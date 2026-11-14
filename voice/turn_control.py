@@ -1,0 +1,112 @@
+"""Coordinated cancel + privacy-safe turn latency marks for one voice reply."""
+
+from __future__ import annotations
+
+import json
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+from .paths import ultron_runtime_dir
+
+
+def voice_interrupt_path() -> Path:
+    return ultron_runtime_dir() / "voice-interrupt.json"
+
+
+def clear_voice_interrupt(path: Path | None = None) -> None:
+    target = path or voice_interrupt_path()
+    try:
+        target.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def request_voice_interrupt(path: Path | None = None) -> int:
+    target = path or voice_interrupt_path()
+    requested_at = int(time.time() * 1000)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_suffix(target.suffix + f".{requested_at}.tmp")
+    try:
+        temporary.write_text(json.dumps({"requestedAt": requested_at}), encoding="utf-8")
+        temporary.replace(target)
+    finally:
+        temporary.unlink(missing_ok=True)
+    return requested_at
+
+
+def voice_interrupt_requested(since_ms: float, path: Path | None = None) -> bool:
+    target = path or voice_interrupt_path()
+    try:
+        value = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if type(value) is not dict:
+        return False
+    requested_at = value.get("requestedAt")
+    return isinstance(requested_at, (int, float)) and float(requested_at) > since_ms
+
+
+@dataclass(slots=True)
+class TurnControl:
+    """In-memory cancel for the active turn, optionally mirrored by a runtime stamp file."""
+
+    interrupt_path: Path | None = None
+    clock_ms: Callable[[], float] = lambda: time.time() * 1000
+    _turn_started_ms: float = field(default=0.0, init=False)
+    _cancelled: bool = field(default=False, init=False)
+
+    def begin_turn(self) -> None:
+        self._cancelled = False
+        self._turn_started_ms = self.clock_ms()
+        clear_voice_interrupt(self.interrupt_path)
+
+    def request_cancel(self) -> None:
+        self._cancelled = True
+        if self.interrupt_path is not None:
+            request_voice_interrupt(self.interrupt_path)
+
+    def is_cancelled(self) -> bool:
+        if self._cancelled:
+            return True
+        if self.interrupt_path is None:
+            return False
+        if voice_interrupt_requested(self._turn_started_ms, self.interrupt_path):
+            self._cancelled = True
+            return True
+        return False
+
+
+class TurnLatencySession:
+    """Report stage durations and absolute marks without transcripts or audio."""
+
+    def __init__(
+        self,
+        reporter: Callable[[str, int], None] | None = None,
+        *,
+        clock: Callable[[], float] = time.perf_counter,
+    ) -> None:
+        self.reporter = reporter
+        self.clock = clock
+        self.started = clock()
+        self.marks: dict[str, int] = {}
+
+    def mark(self, name: str) -> int:
+        elapsed = round((self.clock() - self.started) * 1000)
+        self.marks[name] = elapsed
+        self._emit(f"mark_{name}", elapsed)
+        return elapsed
+
+    def stage(self, name: str, started: float) -> int:
+        duration = round((self.clock() - started) * 1000)
+        self._emit(name, duration)
+        return duration
+
+    def _emit(self, stage: str, duration_ms: int) -> None:
+        if self.reporter is None:
+            return
+        try:
+            self.reporter(stage, duration_ms)
+        except Exception:
+            pass

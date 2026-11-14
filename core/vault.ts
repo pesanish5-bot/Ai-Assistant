@@ -32,7 +32,10 @@ export type VaultEntryKind =
   | "metrics_report"
   | "research"
   | "decision"
-  | "draft";
+  | "draft"
+  | "syllabus"
+  | "learning_progress"
+  | "accountability_agreement";
 
 export interface VaultEntry<TData extends Record<string, unknown> = Record<string, unknown>> {
   id: string;
@@ -449,6 +452,9 @@ function typeForKind(kind: VaultEntryKind): string {
     trend_report: "trend-report",
     metric_snapshot: "metrics-report",
     metrics_report: "metrics-report",
+    syllabus: "wiki",
+    learning_progress: "wiki",
+    accountability_agreement: "wiki",
   };
   return types[kind] ?? kind.replaceAll("_", "-");
 }

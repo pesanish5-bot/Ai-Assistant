@@ -189,6 +189,7 @@ export function createAppOpenTool(
     description: "Launch one allowlisted Windows application after trusted write confirmation. Rejects paths outside the allowlist.",
     risk: "reversible_write",
     permissionScope: (input) => `computer:app:open:${typeof input?.appId === "string" ? input.appId : "unknown"}`,
+    approvalSummary: (input) => `Launch allowlisted Windows app: ${String(input?.appId ?? "unknown").slice(0, 80)}`,
     async execute(input): Promise<AppOpenResult> {
       if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).length !== 1) {
         throw new Error("Malformed app open input.");
@@ -218,6 +219,7 @@ export function createMediaPlayTool(
     description: "Open a YouTube or Spotify search results page for a song/video in the default browser after confirmation. Never opens arbitrary URLs.",
     risk: "reversible_write",
     permissionScope: "computer:media:play",
+    approvalSummary: (input) => `Open ${String(input?.provider ?? "unknown")} search results for: ${String(input?.query ?? "").trim().slice(0, 200)}`,
     async execute(input): Promise<MediaPlayResult> {
       if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).length !== 2) {
         throw new Error("Malformed media play input.");
@@ -321,6 +323,8 @@ export function createTextTypeTool(
     description: "Type drafted text into the currently focused window after trusted confirmation that shows the full text. Does not press Send in messaging apps.",
     risk: "reversible_write",
     permissionScope: "computer:text:type",
+    // No approval summary: the target is whichever window has focus at execution
+    // time, which cannot be safely bound to the confirmation. Native UI denies it.
     async execute(input): Promise<TextTypeResult> {
       if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).length !== 1) {
         throw new Error("Malformed text type input.");
@@ -352,6 +356,7 @@ export function createWindowFocusTool(
     description: "Bring an allowlisted app's visible window to the foreground after trusted confirmation.",
     risk: "reversible_write",
     permissionScope: (input) => `computer:window:focus:${typeof input?.appId === "string" ? input.appId : "unknown"}`,
+    approvalSummary: (input) => `Focus allowlisted Windows app: ${String(input?.appId ?? "unknown").slice(0, 80)}`,
     async execute(input): Promise<WindowFocusResult> {
       if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).length !== 1) {
         throw new Error("Malformed window focus input.");

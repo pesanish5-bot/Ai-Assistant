@@ -41,6 +41,16 @@ class VoiceQualityTests(unittest.TestCase):
         units = list(iter_speakable_units(iter(["Hello there. ", "How are ", "you today? Thanks!"])))
         self.assertEqual(units, ["Hello there.", "How are you today?", "Thanks!"])
 
+    def test_long_clauses_flush_before_a_full_sentence(self) -> None:
+        chunk = (
+            "When you have a longer explanation without punctuation yet the soft limit "
+            "should still release a speakable clause"
+        )
+        units = list(iter_speakable_units(iter([chunk])))
+        self.assertGreaterEqual(len(units), 2)
+        self.assertLess(len(units[0]), len(chunk))
+        self.assertEqual(" ".join(units), chunk)
+
     def test_speech_formatting_omits_code_and_urls(self) -> None:
         self.assertEqual(for_speech('## Result\n```js\nsecret()\n```\nSee https://example.com'),
                          'Result Code is shown on screen. See a link shown on screen')

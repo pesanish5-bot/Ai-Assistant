@@ -4,6 +4,22 @@ import type { PermissionChallenge } from "./permissions.ts";
 
 const execFileAsync = promisify(execFile);
 
+export function formatNativeWriteApproval(challenge: PermissionChallenge): string | null {
+  const summary = challenge.approvalSummary?.trim();
+  // A generic tool description is not sufficient to approve a write.
+  if (!summary || summary.length > 700 || /[\u0000-\u001f]/u.test(summary)) return null;
+  return [
+    "Ultron is requesting this exact action:",
+    "",
+    summary,
+    "",
+    `Tool: ${challenge.toolName}`,
+    `Risk: ${challenge.risk}`,
+    "",
+    "Allow this action?",
+  ].join("\n");
+}
+
 /**
  * Shows a Windows MessageBox owned by the Next process (which holds the launcher
  * event token). Browser loopback clicks are not a trusted write channel.
@@ -12,16 +28,8 @@ export async function promptNativeWriteApproval(challenge: PermissionChallenge):
   if (process.platform !== "win32") return false;
 
   const title = "Ultron write approval";
-  const body = [
-    "Ultron is requesting a write action.",
-    "",
-    `Tool: ${challenge.toolName}`,
-    `Risk: ${challenge.risk}`,
-    `Scope: ${challenge.scope}`,
-    challenge.description,
-    "",
-    "Allow this action?",
-  ].join("\n");
+  const body = formatNativeWriteApproval(challenge);
+  if (!body) return false;
 
   // Escape for a single-quoted PowerShell string.
   const psTitle = title.replace(/'/g, "''");

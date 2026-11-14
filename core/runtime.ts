@@ -16,12 +16,10 @@ import {
 } from "./integrations/android.ts";
 import {
   createAppOpenTool,
-  createMediaAnalyzeTool,
   createMediaPlayTool,
-  createTextTypeTool,
   createWindowFocusTool,
 } from "./integrations/computerActions.ts";
-import { createWebFetchTool, createWebSearchTool } from "./integrations/web.ts";
+import { createWebSearchTool } from "./integrations/web.ts";
 import { ConsoleLogger, type Logger } from "./observability.ts";
 import { AppendOnlyActionLog } from "./actionLog.ts";
 import { getInteractionStateProjector } from "./interactionState.ts";
@@ -41,6 +39,10 @@ import { IntentRouter, type RouteDecision } from "./skills/router.ts";
 import { createTrendsSkill } from "./skills/trendsSkill.ts";
 import { renderSections, type SkillExecutionContext, type SkillResult } from "./skills/types.ts";
 import { createVaultSkill } from "./skills/vaultSkill.ts";
+import { createProfileSkill } from "./skills/profileSkill.ts";
+import { createTeacherSkill } from "./skills/teacherSkill.ts";
+import { createCoachSkill } from "./skills/coachSkill.ts";
+import { formatCompanionGuidance, loadCompanionProfile } from "./companionProfile.ts";
 import { ToolRegistry } from "./tools.ts";
 import { calendarDate, MarkdownVault, type Vault } from "./vault.ts";
 
@@ -110,7 +112,7 @@ export class UltronRuntime {
       dependencies.permissions ??
       createDefaultPermissionService(this.config.dataDir);
     this.logger = dependencies.logger ?? new ConsoleLogger();
-    this.conversation = openConversation(this.config.dataDir, this.config.vaultDir);
+    this.conversation = openConversation(this.config.dataDir);
     this.tools = new ToolRegistry(this.permissions, this.logger);
     this.tools.register(createGitHubMetricsTool(this.config));
     this.tools.register(createGitHubActivityTool(this.config));
@@ -123,11 +125,8 @@ export class UltronRuntime {
     this.tools.register(createAndroidMediaKeyTool());
     this.tools.register(createAppOpenTool(this.config.dataDir));
     this.tools.register(createMediaPlayTool(this.config.dataDir));
-    this.tools.register(createMediaAnalyzeTool());
-    this.tools.register(createTextTypeTool());
     this.tools.register(createWindowFocusTool(this.config.dataDir));
     this.tools.register(createWebSearchTool(this.config.web?.braveSearchApiKey));
-    this.tools.register(createWebFetchTool());
     const brainConfig = this.config.brain;
     const provider = dependencies.provider ?? createLanguageProvider(brainConfig);
     if (provider) this.brain = new ConversationBrain(provider, this.tools);
@@ -139,6 +138,9 @@ export class UltronRuntime {
     this.skills.register(createTrendsSkill());
     this.skills.register(createPlanSkill());
     this.skills.register(createTimeSkill());
+    this.skills.register(createProfileSkill());
+    this.skills.register(createTeacherSkill(provider));
+    this.skills.register(createCoachSkill());
 
     this.router = new IntentRouter(this.skills);
     this.router.registerWorkflow(
@@ -265,10 +267,11 @@ export class UltronRuntime {
         "approved_ultron_workspace_outline",
         "allowlisted_app_launch",
         "media_search_play",
-        "youtube_metadata_analyze",
-        "type_after_confirm_no_send",
         "allowlisted_window_focus",
         "android_adb_actions_unlocked_only",
+        "companion_profile",
+        "personal_teacher",
+        "study_coach_agreements",
       ],
       connectedServices: [
         ...(this.config.github.repositories.length ? ["github_public_read"] : []),
@@ -300,7 +303,10 @@ export class UltronRuntime {
         this.conversation.pending(sessionId, { message: request.message, challenge: response.confirmation });
       } else {
         this.conversation.pending(sessionId);
-        const cloud = response.status === "ok" && response.output.skill === "conversation";
+        const cloud = response.status === "ok" && (
+          response.output.skill === "conversation" ||
+          (response.output.skill === "teacher" && typeof response.output.data === "object" && response.output.data !== null && "cloudUsed" in response.output.data && response.output.data.cloudUsed === true)
+        );
         if (cloud) this.conversation.approveForCloud(sessionId);
         this.conversation.add(sessionId, "assistant", response.human, source, cloud);
       }
@@ -352,6 +358,7 @@ export class UltronRuntime {
       const requestId = randomUUID();
       const conversationRoute: RouteDecision = { target: { type: "workflow", id: "conversation" }, score: 0, matchedPhrase: "conversation" };
       try {
+        await this.applyCompanionGuidance();
         const pieces: string[] = [];
         for await (const delta of this.brain!.replyStream(
           sessionId,
@@ -401,7 +408,10 @@ export class UltronRuntime {
       return;
     }
     this.conversation.pending(sessionId);
-    const cloud = response.status === "ok" && response.output.skill === "conversation";
+    const cloud = response.status === "ok" && (
+      response.output.skill === "conversation" ||
+      (response.output.skill === "teacher" && typeof response.output.data === "object" && response.output.data !== null && "cloudUsed" in response.output.data && response.output.data.cloudUsed === true)
+    );
     if (cloud) this.conversation.approveForCloud(sessionId);
     this.conversation.add(sessionId, "assistant", response.human, source, cloud);
   }
@@ -479,6 +489,16 @@ export class UltronRuntime {
     return true;
   }
 
+  private async applyCompanionGuidance(): Promise<void> {
+    if (!this.brain) return;
+    try {
+      const profile = await loadCompanionProfile(this.vault);
+      this.brain.setCompanionGuidance(formatCompanionGuidance(profile));
+    } catch {
+      this.brain.setCompanionGuidance("");
+    }
+  }
+
   private async executeConversation(request: RuntimeRequest, requestId: string): Promise<RuntimeResponse> {
     if (!this.brain) {
       const providerName = this.config.brain?.provider === "gemini" ? "GEMINI_API_KEY" : "OPENAI_API_KEY";
@@ -489,6 +509,7 @@ export class UltronRuntime {
     const startedAt = performance.now();
     this.logger.log("info", "brain.started", { requestId, provider: this.config.brain?.provider ?? "injected" });
     try {
+      await this.applyCompanionGuidance();
       const text = await this.brain.reply(sessionId, [
         ...this.conversation.history(sessionId),
         { role: "user", content: request.message },

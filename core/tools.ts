@@ -24,6 +24,7 @@ export interface ToolDefinition<TInput, TOutput> {
   description: string;
   risk: PermissionRisk;
   permissionScope: string | ((input: TInput) => string);
+  approvalSummary?: (input: TInput) => string;
   execute(input: TInput, context: ToolExecutionContext): Promise<TOutput>;
 }
 
@@ -76,6 +77,7 @@ export class ToolRegistry {
       risk: definition.risk,
       inputDigest: digestPermissionInput(input),
       requestFingerprint: fingerprintPermissionMessage(invocation.message),
+      ...(definition.approvalSummary ? { approvalSummary: definition.approvalSummary(input) } : {}),
     };
 
     await this.permissions.require(

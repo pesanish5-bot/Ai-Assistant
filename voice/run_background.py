@@ -16,6 +16,7 @@ from typing import Protocol
 
 from .adapters import LocalHudEventAdapter, is_hud_safe_event
 from .activation_control import activation_enabled
+from .quiet_mode import quiet_mode_enabled
 from .background_agent import (
     ActivationDispatcher,
     ActivationMailbox,
@@ -27,7 +28,12 @@ from .clap import ClapConfig, DoubleClapDetector
 from .conversation import DoubleClapListeningSession, build_local_conversation_pipeline
 from .interaction import EventName, InteractionEvent, SessionState, TtsPlaybackGate
 from .locked_auth_workflow import build_locked_authentication_workflow
-from .local_conversation_audio import FasterWhisperSmallAdapter, KokoroMichaelAdapter, default_voice_model_root
+from .local_conversation_audio import (
+    SUPPORTED_STT_MODELS,
+    FasterWhisperSmallAdapter,
+    KokoroMichaelAdapter,
+    default_voice_model_root,
+)
 from .local_endpoint import load_project_env
 from .wake_word import (
     BoundedWakeTranscriber,
@@ -139,8 +145,10 @@ def build_activation_host(
     if not 0 <= follow_up_turns <= 5:
         raise ValueError("ULTRON_VOICE_FOLLOW_UP_TURNS must be an integer from 0 to 5")
     stt_model = os.environ.get("ULTRON_VOICE_STT_MODEL", "small").strip().lower()
-    if stt_model not in {"base", "small"}:
-        raise ValueError("ULTRON_VOICE_STT_MODEL must be base or small")
+    if stt_model == "turbo":
+        stt_model = "large-v3-turbo"
+    if stt_model not in SUPPORTED_STT_MODELS:
+        raise ValueError("ULTRON_VOICE_STT_MODEL must be one of: " + ", ".join(SUPPORTED_STT_MODELS))
     stt_device = os.environ.get("ULTRON_VOICE_STT_DEVICE", "auto").strip().lower()
     if stt_device not in {"auto", "cpu", "cuda"}:
         raise ValueError("ULTRON_VOICE_STT_DEVICE must be auto, cpu, or cuda")
@@ -153,23 +161,40 @@ def build_activation_host(
     model_root = default_voice_model_root().expanduser().resolve()
     shared_stt = FasterWhisperSmallAdapter(
         model_root=model_root, model_size=stt_model, device=stt_device,
+        on_device_selected=lambda model, device: print(
+            f"ultron.voice.stt model={model} device={device}", flush=True,
+        ),
     )
     wake_worker = BoundedWakeTranscriber(
         shared_stt,
     )
+    try:
+        wake_silence_ms = int(os.environ.get("ULTRON_VOICE_WAKE_SILENCE_MS", "900"))
+    except ValueError as error:
+        raise ValueError("ULTRON_VOICE_WAKE_SILENCE_MS must be an integer") from error
+    if not 500 <= wake_silence_ms <= 2000:
+        raise ValueError("ULTRON_VOICE_WAKE_SILENCE_MS must be between 500 and 2000")
     activation_detector = CompositeActivationDetector(
         clap=clap,
         wake_vad=SherpaSileroFrameVad(
             model_root / "sherpa-onnx" / "silero_vad.onnx",
+            silence_seconds=wake_silence_ms / 1000,
         ),
         wake_worker=wake_worker,
         tts_gate=tts_gate,
     )
+    # First live capture used to race model warmup (STT ~13s after speech began).
+    # Keep wake/clap muted until STT+TTS prewarm finishes or fails closed.
+    models_ready = threading.Event()
+
+    def listen_enabled() -> bool:
+        return activation_enabled() and not quiet_mode_enabled() and models_ready.is_set()
+
     clap_agent = BackgroundClapAgent(
         lambda: SoundDeviceFrameSource(device=microphone_device),
         activation_detector,
         activation_sink,
-        activation_enabled=activation_enabled,
+        activation_enabled=listen_enabled,
     )
 
     session_observer = WindowsSessionObserver()
@@ -185,7 +210,10 @@ def build_activation_host(
         microphone_device=microphone_device,
         output_device=output_device,
         stt=shared_stt,
-        conversation_allowed=lambda: activation_enabled() and session_observer.current_state() is SessionState.UNLOCKED,
+        conversation_allowed=lambda: (
+            listen_enabled()
+            and session_observer.current_state() is SessionState.UNLOCKED
+        ),
         timing_reporter=lambda stage, duration_ms: print(
             f"ultron.voice.stage stage={stage} duration_ms={duration_ms}",
             flush=True,
@@ -199,16 +227,33 @@ def build_activation_host(
             pending_wake_transcript=take_pending_wake_transcript,
         )
 
-    def warmup_tts() -> None:
+    def warmup_models() -> None:
         # Model loading is local and has no microphone or speaker side effects.
-        # Failure is reported safely; the normal speech path can retry later.
-        started = time.perf_counter()
+        # STT first: first-turn recognition depends on CUDA kernels being warm.
         try:
-            if activation_enabled() and isinstance(pipeline.tts, KokoroMichaelAdapter):
-                pipeline.tts.prewarm()
-                print(f"ultron.voice.stage stage=tts_warmup duration_ms={round((time.perf_counter() - started) * 1000)}", flush=True)
-        except Exception as error:
-            print(f"ultron.voice.stage stage=tts_warmup failure={type(error).__name__}", flush=True)
+            started = time.perf_counter()
+            try:
+                if activation_enabled():
+                    shared_stt.prewarm()
+                    print(
+                        f"ultron.voice.stage stage=stt_warmup duration_ms={round((time.perf_counter() - started) * 1000)}",
+                        flush=True,
+                    )
+            except Exception as error:
+                print(f"ultron.voice.stage stage=stt_warmup failure={type(error).__name__}", flush=True)
+            started = time.perf_counter()
+            try:
+                if activation_enabled() and isinstance(pipeline.tts, KokoroMichaelAdapter):
+                    pipeline.tts.prewarm()
+                    print(
+                        f"ultron.voice.stage stage=tts_warmup duration_ms={round((time.perf_counter() - started) * 1000)}",
+                        flush=True,
+                    )
+            except Exception as error:
+                print(f"ultron.voice.stage stage=tts_warmup failure={type(error).__name__}", flush=True)
+        finally:
+            models_ready.set()
+            print("ultron.voice.stage stage=models_ready", flush=True)
 
     def create_authentication_workflow():
         return build_locked_authentication_workflow(
@@ -232,9 +277,9 @@ def build_activation_host(
         mailbox,
         controller,
         on_outcome=lambda outcome: publish_outcome(outcome, hud),
-        activation_enabled=activation_enabled,
+        activation_enabled=listen_enabled,
     )
-    return PerUserActivationHost(session_observer, clap_agent, dispatcher, warmup=warmup_tts)
+    return PerUserActivationHost(session_observer, clap_agent, dispatcher, warmup=warmup_models)
 
 
 def main() -> int:

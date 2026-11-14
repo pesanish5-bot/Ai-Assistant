@@ -12,6 +12,8 @@ export interface PermissionRequest {
   risk: PermissionRisk;
   inputDigest: string;
   requestFingerprint: string;
+  /** Human-readable exact action, shown only in approval UI; never in audit logs. */
+  approvalSummary?: string;
 }
 
 export interface PermissionChallenge extends PermissionRequest {
@@ -224,6 +226,7 @@ function sameBinding(challenge: PermissionChallenge, request: PermissionRequest)
     challenge.risk === request.risk &&
     challenge.inputDigest === request.inputDigest &&
     challenge.requestFingerprint === request.requestFingerprint
+    && challenge.approvalSummary === request.approvalSummary
   );
 }
 

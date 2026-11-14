@@ -12,6 +12,9 @@ from voice.local_endpoint import local_base_url
 
 
 class LocalCoreAdapterTests(unittest.TestCase):
+    def test_local_core_read_timeout_is_bounded_near_model_timeout(self) -> None:
+        self.assertEqual(LocalUltronHttpAdapter().timeout, 35.0)
+
     def test_voice_uses_the_shared_conversation_and_preserves_text(self) -> None:
         with patch("urllib.request.urlopen", return_value=io.BytesIO(json.dumps({"status": "ok", "human": "Hello"}).encode())) as mocked:
             self.assertEqual(LocalUltronHttpAdapter().execute("Hello Ultron"), "Hello")

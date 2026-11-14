@@ -7,10 +7,12 @@ import logging
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterator
 
 from .conversation import (
+    UnclearSpeechError,
     UtteranceTimeoutError,
     VoiceMicrophoneError,
     VoicePipelineError,
@@ -31,6 +33,12 @@ def default_voice_model_root() -> Path:
     return Path.home() / ".cache" / "ultron-voice" / "models"
 
 
+def default_tts_threads() -> int:
+    """Use up to half the logical cores for Kokoro, leaving room for STT and games."""
+    cores = os.cpu_count() or 4
+    return max(2, min(8, cores // 2))
+
+
 class SileroVadMicrophoneCapture:
     """Capture one microphone utterance, endpointed locally by sherpa Silero VAD."""
 
@@ -42,6 +50,7 @@ class SileroVadMicrophoneCapture:
         threshold: float = 0.45,
         silence_seconds: float = 1.1,
         timeout_seconds: float = 12.0,
+        max_utterance_seconds: float = 20.0,
         block_size: int = 512,
         clock: Callable[[], float] = time.perf_counter,
         capture_allowed: Callable[[], bool] | None = None,
@@ -49,22 +58,30 @@ class SileroVadMicrophoneCapture:
     ) -> None:
         if timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
+        if not 3.0 <= max_utterance_seconds <= 60.0:
+            raise ValueError("max_utterance_seconds must be between 3 and 60")
         if block_size <= 0:
             raise ValueError("block_size must be positive")
         self.model_path = model_path.expanduser().resolve()
         self.device = device
         self.threshold = threshold
         self.silence_seconds = silence_seconds
+        # ``timeout_seconds`` bounds how long we wait for speech to *begin*.
+        # Once speech starts the user gets ``max_utterance_seconds`` to finish,
+        # so a slow start no longer cuts a sentence in half.
         self.timeout_seconds = timeout_seconds
+        self.max_utterance_seconds = max_utterance_seconds
         self.block_size = block_size
         self.clock = clock
         self.capture_allowed = capture_allowed
         self.on_audio_level = on_audio_level
+        self.last_end_silence_ms: int | None = None
 
     def capture(self, destination: Path, *, timeout_seconds: float | None = None) -> None:
-        deadline_seconds = self.timeout_seconds if timeout_seconds is None else timeout_seconds
-        if deadline_seconds <= 0:
+        start_deadline_seconds = self.timeout_seconds if timeout_seconds is None else timeout_seconds
+        if start_deadline_seconds <= 0:
             raise ValueError("capture timeout must be positive")
+        utterance_budget = self.max_utterance_seconds + self.silence_seconds + 0.5
         if not self.model_path.is_file():
             raise VoicePipelineError(
                 VoicePipelineStage.CAPTURE,
@@ -86,8 +103,8 @@ class SileroVadMicrophoneCapture:
         config.silero_vad.threshold = self.threshold
         config.silero_vad.min_silence_duration = self.silence_seconds
         config.silero_vad.min_speech_duration = 0.25
-        # Cap speech length to the capture deadline so endpointing cannot sit open for 30s.
-        config.silero_vad.max_speech_duration = min(12.0, max(3.0, deadline_seconds))
+        # Long enough for a full spoken question; the loop below still bounds time.
+        config.silero_vad.max_speech_duration = self.max_utterance_seconds
         config.silero_vad.window_size = self.block_size
         config.sample_rate = SAMPLE_RATE
         config.num_threads = 1
@@ -99,10 +116,14 @@ class SileroVadMicrophoneCapture:
             )
         vad = sherpa_onnx.VoiceActivityDetector(
             config,
-            buffer_size_in_seconds=min(15.0, max(4.0, deadline_seconds + 1.0)),
+            buffer_size_in_seconds=self.max_utterance_seconds + 5.0,
         )
 
         started = self.clock()
+        last_speech_at: float | None = None
+        speech_started_at: float | None = None
+        self.last_end_silence_ms = None
+        speech_floor = 0.008
         try:
             capture_device = self.device if self.device is not None else preferred_input_device(sd)
             with sd.InputStream(
@@ -112,20 +133,31 @@ class SileroVadMicrophoneCapture:
                 dtype="float32",
                 device=capture_device,
             ) as stream:
-                while self.clock() - started < deadline_seconds:
+                while True:
+                    now = self.clock()
+                    if speech_started_at is None:
+                        if now - started >= start_deadline_seconds:
+                            break
+                    elif now - speech_started_at >= utterance_budget:
+                        break
                     self._require_capture_allowed()
                     block, _overflowed = stream.read(self.block_size)
                     self._require_capture_allowed()
                     samples = np.asarray(block, dtype=np.float32).reshape(-1)
+                    rms = float(np.sqrt(np.mean(samples * samples))) if len(samples) else 0.0
+                    if rms >= speech_floor:
+                        last_speech_at = self.clock()
                     if self.on_audio_level is not None:
-                        rms = float(np.sqrt(np.mean(samples * samples)))
                         try:
                             self.on_audio_level(min(1.0, max(0.0, (rms - 0.004) / 0.05)))
                         except Exception:
                             pass
                     vad.accept_waveform(samples)
+                    if speech_started_at is None and self._speech_active(vad):
+                        speech_started_at = self.clock()
                     completed = self._pop_completed(vad, np)
                     if completed is not None:
+                        self._record_end_silence(last_speech_at)
                         self._validate_speech(np, completed)
                         self._write_wave(sf, destination, completed)
                         return
@@ -138,10 +170,27 @@ class SileroVadMicrophoneCapture:
         self._require_capture_allowed()
         completed = self._pop_completed(vad, np)
         if completed is not None:
+            self._record_end_silence(last_speech_at)
             self._validate_speech(np, completed)
             self._write_wave(sf, destination, completed)
             return
         raise UtteranceTimeoutError("no completed utterance was detected before timeout")
+
+    def _record_end_silence(self, last_speech_at: float | None) -> None:
+        if last_speech_at is None:
+            self.last_end_silence_ms = None
+            return
+        self.last_end_silence_ms = max(0, round((self.clock() - last_speech_at) * 1000))
+
+    @staticmethod
+    def _speech_active(vad: object) -> bool:
+        probe = getattr(vad, "is_speech_detected", None)
+        if probe is None:
+            return False
+        try:
+            return bool(probe())
+        except Exception:
+            return False
 
     def _require_capture_allowed(self) -> None:
         if self.capture_allowed is None:
@@ -158,12 +207,26 @@ class SileroVadMicrophoneCapture:
         data = numpy_module.asarray(samples, dtype=numpy_module.float32)  # type: ignore[attr-defined]
         duration = len(data) / SAMPLE_RATE
         if duration < 0.35:
-            raise VoicePipelineError(VoicePipelineStage.CAPTURE, "speech was too short; please repeat")
+            raise UnclearSpeechError("speech was too short; please repeat")
         peak = float(numpy_module.max(numpy_module.abs(data)))  # type: ignore[attr-defined]
         rms = float(numpy_module.sqrt(numpy_module.mean(data * data)))  # type: ignore[attr-defined]
         clipped = float(numpy_module.mean(numpy_module.abs(data) >= 0.985))  # type: ignore[attr-defined]
-        if not numpy_module.isfinite(rms) or rms < 0.003 or peak < 0.015 or clipped > 0.08:  # type: ignore[attr-defined]
-            raise VoicePipelineError(VoicePipelineStage.CAPTURE, "microphone audio was unclear; please repeat")
+        # Quiet laptop microphone arrays are normalized before recognition, so only
+        # near-silence or heavy clipping is rejected here.
+        if not numpy_module.isfinite(rms) or rms < 0.0012 or peak < 0.006 or clipped > 0.08:  # type: ignore[attr-defined]
+            raise UnclearSpeechError("microphone audio was unclear; please repeat")
+
+    @staticmethod
+    def _normalize_level(numpy_module: object, samples: object, *, target_peak: float = 0.6) -> object:
+        """Raise quiet speech toward a consistent level without clipping."""
+        data = numpy_module.asarray(samples, dtype=numpy_module.float32)  # type: ignore[attr-defined]
+        if len(data) == 0:
+            return data
+        peak = float(numpy_module.max(numpy_module.abs(data)))  # type: ignore[attr-defined]
+        if peak <= 0 or peak >= target_peak:
+            return data
+        gain = min(target_peak / peak, 12.0)
+        return (data * gain).astype(numpy_module.float32)  # type: ignore[attr-defined]
 
     @staticmethod
     def _pop_completed(vad: object, numpy_module: object) -> object | None:
@@ -177,6 +240,9 @@ class SileroVadMicrophoneCapture:
     @staticmethod
     def _write_wave(soundfile_module: object, destination: Path, samples: object) -> None:
         try:
+            import numpy as np
+
+            samples = SileroVadMicrophoneCapture._normalize_level(np, samples)
             soundfile_module.write(  # type: ignore[attr-defined]
                 destination,
                 samples,
@@ -190,27 +256,62 @@ class SileroVadMicrophoneCapture:
             ) from error
 
 
+SUPPORTED_STT_MODELS = ("base", "small", "medium", "large-v3-turbo", "distil-large-v3")
+
+
 class FasterWhisperSmallAdapter:
     """Lazy local Whisper model with optional CUDA acceleration and CPU fallback."""
 
     def __init__(
         self, *, model_root: Path, language: str | None = None,
         model_size: str = "small", device: str = "auto",
+        hotwords: str | None = "Ultron",
+        on_device_selected: Callable[[str, str], None] | None = None,
     ) -> None:
-        if model_size not in {"base", "small"}:
-            raise ValueError("local Whisper model must be base or small")
+        if model_size == "turbo":
+            model_size = "large-v3-turbo"
+        if model_size not in SUPPORTED_STT_MODELS:
+            raise ValueError("local Whisper model must be one of: " + ", ".join(SUPPORTED_STT_MODELS))
         if device not in {"auto", "cpu", "cuda"}:
             raise ValueError("local Whisper device must be auto, cpu, or cuda")
         self.model_root = model_root.expanduser().resolve()
         self.language = language
         self.model_size = model_size
         self.device = device
+        # Biases decoding toward the wake word spelling without rewriting output.
+        self.hotwords = hotwords.strip() if hotwords and hotwords.strip() else None
+        self.on_device_selected = on_device_selected
         self._model: object | None = None
         self._active_device: str | None = None
         self._gpu_unavailable = False
         self._dll_handles: list[object] = []
         self._model_lock = threading.Lock()
         self._transcribe_lock = threading.Lock()
+
+    def prewarm(self) -> None:
+        """Load the model and run one silent decode so the first real turn is warm.
+
+        CUDA kernels compile lazily; on this class of GPU the first decode costs
+        over a second even after the weights are loaded. The synthetic audio is
+        generated in memory and never touches the microphone.
+        """
+        import tempfile
+
+        import numpy as np
+        import soundfile as sf
+
+        with self._transcribe_lock:
+            model = self._load_model()
+            with tempfile.TemporaryDirectory(prefix="ultron-stt-warm-") as temporary:
+                path = Path(temporary) / "warm.wav"
+                t = np.linspace(0, 1.0, SAMPLE_RATE, endpoint=False, dtype=np.float32)
+                tone = (0.05 * np.sin(2 * np.pi * 180.0 * t) * np.sin(2 * np.pi * 2.0 * t)).astype(np.float32)
+                sf.write(path, tone, SAMPLE_RATE, subtype="PCM_16")
+                try:
+                    self._infer(model, path)
+                except Exception:
+                    # A failing warm decode is reported by the first real turn.
+                    pass
 
     def transcribe(self, audio_path: Path) -> str:
         # Wake recognition and an accepted clap can briefly overlap. Keep one
@@ -236,13 +337,15 @@ class FasterWhisperSmallAdapter:
                     ) from fallback_error
 
     def _infer(self, model: object, audio_path: Path) -> str:
-        segments, _info = model.transcribe(  # type: ignore[attr-defined]
-            str(audio_path),
-            language=self.language,
-            beam_size=5,
-            vad_filter=False,
-            condition_on_previous_text=False,
-        )
+        options: dict[str, object] = {
+            "language": self.language,
+            "beam_size": 5,
+            "vad_filter": False,
+            "condition_on_previous_text": False,
+        }
+        if self.hotwords:
+            options["hotwords"] = self.hotwords
+        segments, _info = model.transcribe(str(audio_path), **options)  # type: ignore[attr-defined]
         accepted = []
         for segment in segments:
             # Reject weak short decodes over noise; never rewrite recognized words.
@@ -285,6 +388,11 @@ class FasterWhisperSmallAdapter:
                         download_root=str(self.model_root), local_files_only=True,
                     )
                 self._active_device = selected
+                if self.on_device_selected is not None:
+                    try:
+                        self.on_device_selected(self.model_size, selected)
+                    except Exception:
+                        pass
                 return self._model
             except Exception as error:
                 raise VoicePipelineError(
@@ -312,23 +420,32 @@ class KokoroMichaelAdapter:
         *,
         model_directory: Path,
         device: int | None = None,
-        threads: int = 4,
+        threads: int | None = None,
         speed: float = 1.0,
         gain: float = 1.8,
         playback_allowed: Callable[[], bool] | None = None,
         timing_reporter: Callable[[str, int], None] | None = None,
+        output_idle_seconds: float = 45.0,
     ) -> None:
         if not 0.5 <= gain <= 3.0:
             raise ValueError("TTS gain must be between 0.5 and 3.0")
         self.model_directory = model_directory.expanduser().resolve()
         self.device = device
-        self.threads = threads
+        self.threads = threads if threads is not None else default_tts_threads()
         self.speed = speed
         self.gain = gain
         self.playback_allowed = playback_allowed
         self.timing_reporter = timing_reporter
+        self.output_idle_seconds = output_idle_seconds
         self._tts: object | None = None
         self._load_lock = threading.Lock()
+        # One speaker stream is reused across sentences and follow-up turns.
+        # Opening a Bluetooth output costs seconds; doing it per sentence was a
+        # large share of the audible delay.
+        self._output_lock = threading.Lock()
+        self._output_stream: object | None = None
+        self._output_key: tuple[int, int] | None = None
+        self._output_last_used = 0.0
 
     def prewarm(self) -> None:
         """Load the local model while voice is enabled, without opening a speaker."""
@@ -336,6 +453,61 @@ class KokoroMichaelAdapter:
 
         with self._load_lock:
             self._load_tts(sherpa_onnx)
+
+    def prepare_output(self) -> None:
+        """Open (or re-validate) the speaker stream ahead of the first sentence."""
+        import sherpa_onnx
+        import sounddevice as sd
+
+        with self._load_lock:
+            tts = self._load_tts(sherpa_onnx)
+        sample_rate = int(tts.sample_rate)  # type: ignore[attr-defined]
+        self._acquire_output(sd, sample_rate)
+
+    def release_output(self) -> None:
+        """Close the reused speaker stream at the end of a conversation session."""
+        with self._output_lock:
+            self._close_output_locked()
+
+    def _acquire_output(self, sounddevice: object, sample_rate: int) -> object:
+        output_device = selected_output_device(sounddevice, self.device)
+        key = (output_device, sample_rate)
+        with self._output_lock:
+            stream = self._output_stream
+            stale = (
+                stream is None
+                or self._output_key != key
+                or time.monotonic() - self._output_last_used > self.output_idle_seconds
+            )
+            if stale:
+                self._close_output_locked()
+                sounddevice.check_output_settings(  # type: ignore[attr-defined]
+                    device=output_device, channels=1, samplerate=sample_rate,
+                )
+                block_size = max(1, round(sample_rate * 0.05))
+                stream = sounddevice.OutputStream(  # type: ignore[attr-defined]
+                    samplerate=sample_rate,
+                    channels=1,
+                    dtype="float32",
+                    device=output_device,
+                    blocksize=block_size,
+                )
+                stream.start()  # type: ignore[attr-defined]
+                self._output_stream = stream
+                self._output_key = key
+            self._output_last_used = time.monotonic()
+            return stream
+
+    def _close_output_locked(self) -> None:
+        stream, self._output_stream = self._output_stream, None
+        self._output_key = None
+        if stream is None:
+            return
+        for method in ("stop", "close"):
+            try:
+                getattr(stream, method)()
+            except Exception:
+                pass
 
     def speak(self, text: str) -> None:
         started = time.perf_counter()
@@ -367,22 +539,19 @@ class KokoroMichaelAdapter:
 
         self._require_playback_allowed()
         sample_rate = int(tts.sample_rate)  # type: ignore[attr-defined]
-        output_device = selected_output_device(sounddevice, self.device)
-        sounddevice.check_output_settings(  # type: ignore[attr-defined]
-            device=output_device, channels=1, samplerate=sample_rate,
-        )
         block_size = max(1, round(sample_rate * 0.05))
         first_write = True
+        stopped = False
 
-        with sounddevice.OutputStream(  # type: ignore[attr-defined]
-            samplerate=sample_rate,
-            channels=1,
-            dtype="float32",
-            device=output_device,
-            blocksize=block_size,
-        ) as stream:
+        with self._reused_output(sounddevice, sample_rate) as stream:
             def play_chunk(samples: object, _progress: float) -> int:
-                nonlocal first_write
+                nonlocal first_write, stopped
+                try:
+                    self._require_playback_allowed()
+                except VoicePipelineError:
+                    stopped = True
+                    # Returning 0 asks sherpa-onnx to stop further synthesis promptly.
+                    return 0
                 data = np.asarray(samples, dtype=np.float32)
                 if len(data) == 0:
                     return 1  # sherpa-onnx continues generation on a nonzero result.
@@ -390,7 +559,11 @@ class KokoroMichaelAdapter:
                 if peak > 0:
                     data = data * min(self.gain, 0.9 / peak)
                 for offset in range(0, len(data), block_size):
-                    self._require_playback_allowed()
+                    try:
+                        self._require_playback_allowed()
+                    except VoicePipelineError:
+                        stopped = True
+                        return 0
                     stream.write(data[offset : offset + block_size].reshape(-1, 1))
                     if first_write:
                         first_write = False
@@ -398,12 +571,33 @@ class KokoroMichaelAdapter:
                 return 1
 
             audio = tts.generate(text, generation, play_chunk)  # type: ignore[attr-defined]
-            if first_write:
+            if first_write and not stopped:
                 # Keep playback working if a future sherpa version omits callbacks.
-                play_chunk(audio.samples, 1.0)
+                if play_chunk(audio.samples, 1.0) == 0:
+                    stopped = True
         self._report_timing("tts_stream_total", started)
+        if stopped:
+            raise VoicePipelineError(
+                VoicePipelineStage.TTS,
+                "local playback stopped because the Windows session changed",
+            )
         if first_write:
             raise RuntimeError("Kokoro generated no audio")
+
+    @contextmanager
+    def _reused_output(self, sounddevice: object, sample_rate: int) -> Iterator[object]:
+        """Yield the shared speaker stream; drop it on write failure so the next reply reopens."""
+        stream = self._acquire_output(sounddevice, sample_rate)
+        try:
+            yield stream
+        except Exception:
+            with self._output_lock:
+                if self._output_stream is stream:
+                    self._close_output_locked()
+            raise
+        else:
+            with self._output_lock:
+                self._output_last_used = time.monotonic()
 
     def _play_samples(
         self,

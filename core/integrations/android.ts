@@ -208,6 +208,7 @@ export function createAndroidAppOpenTool(
     description: "Open an allowlisted Android package via adb monkey on one unlocked authorized device after trusted confirmation. Cannot unlock the phone.",
     risk: "reversible_write",
     permissionScope: (input) => `android:app:open:${typeof input?.packageId === "string" ? input.packageId : "unknown"}`,
+    approvalSummary: (input) => `Open allowlisted Android app: ${String(input?.packageId ?? "unknown").slice(0, 80)}`,
     async execute(input): Promise<AndroidAppOpenResult> {
       if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).length !== 1) {
         throw new Error("Malformed Android app open input.");
@@ -238,6 +239,7 @@ export function createAndroidMediaKeyTool(
     description: "Send play/pause or volume keyevents via ADB on one unlocked authorized device after trusted confirmation. Cannot unlock the phone or send messages.",
     risk: "reversible_write",
     permissionScope: "android:media:key",
+    approvalSummary: (input) => `Send Android media key: ${String(input?.action ?? "unknown").slice(0, 80)}`,
     async execute(input): Promise<AndroidMediaKeyResult> {
       if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).length !== 1) {
         throw new Error("Malformed Android media input.");

@@ -8,6 +8,7 @@ export const SAFE_BRIDGE_EVENTS = [
   "voice.transcribing",
   "voice.thinking",
   "voice.speaking",
+  "voice.cancelled",
   "clap.double_detected",
   "clap.activation_detected",
   "hud.open_requested",
@@ -16,6 +17,7 @@ export const SAFE_BRIDGE_EVENTS = [
   "auth.failed",
   "activation.rejected",
   "activation.changed",
+  "quiet.changed",
   "permission.write_required",
   "permission.write_resolved",
 ] as const;

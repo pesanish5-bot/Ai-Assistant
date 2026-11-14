@@ -18,6 +18,7 @@ class EventName(StrEnum):
     VOICE_TRANSCRIBING = "voice.transcribing"
     VOICE_THINKING = "voice.thinking"
     VOICE_SPEAKING = "voice.speaking"
+    VOICE_CANCELLED = "voice.cancelled"
     CLAP_DOUBLE_DETECTED = "clap.double_detected"
     CLAP_ACTIVATION_DETECTED = "clap.activation_detected"
     HUD_OPEN_REQUESTED = "hud.open_requested"

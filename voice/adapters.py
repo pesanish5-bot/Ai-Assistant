@@ -45,7 +45,7 @@ class LocalUltronHttpAdapter:
     this adapter. Only loopback endpoints are accepted.
     """
 
-    def __init__(self, endpoint: str | None = None, timeout: float = 90.0) -> None:
+    def __init__(self, endpoint: str | None = None, timeout: float = 35.0) -> None:
         endpoint = endpoint if endpoint is not None else local_base_url() + "/api/ultron"
         parsed = urllib.parse.urlparse(endpoint)
         if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
@@ -230,6 +230,7 @@ HUD_SAFE_EVENTS = frozenset(
         EventName.VOICE_TRANSCRIBING,
         EventName.VOICE_THINKING,
         EventName.VOICE_SPEAKING,
+        EventName.VOICE_CANCELLED,
         EventName.CLAP_DOUBLE_DETECTED,
         EventName.CLAP_ACTIVATION_DETECTED,
         EventName.HUD_OPEN_REQUESTED,

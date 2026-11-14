@@ -150,6 +150,43 @@ function Get-UltronTailscaleIPv4 {
     return $ip
 }
 
+function Import-UltronLocalEnvironment {
+    param([Parameter(Mandatory = $true)][string]$ProjectRoot)
+
+    $envPath = Join-Path $ProjectRoot '.env.local'
+    if (-not (Test-Path -LiteralPath $envPath -PathType Leaf)) { return }
+
+    foreach ($rawLine in Get-Content -LiteralPath $envPath) {
+        $line = $rawLine.Trim()
+        if (-not $line -or $line.StartsWith('#')) { continue }
+        $separator = $line.IndexOf('=')
+        if ($separator -lt 1) { continue }
+        $name = $line.Substring(0, $separator).Trim().TrimStart([char]0xFEFF)
+        $value = $line.Substring($separator + 1).Trim()
+        if ($value.StartsWith('"') -and $value.EndsWith('"') -and $value.Length -ge 2) {
+            $value = $value.Substring(1, $value.Length - 2)
+        } elseif ($value.StartsWith("'") -and $value.EndsWith("'") -and $value.Length -ge 2) {
+            $value = $value.Substring(1, $value.Length - 2)
+        }
+        if ($name -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') { continue }
+        Set-Item -Path "Env:$name" -Value $value
+    }
+}
+
+function Resolve-UltronDataDir {
+    param([Parameter(Mandatory = $true)][string]$ProjectRoot)
+
+    $configured = $env:ULTRON_DATA_DIR
+    if (-not $configured -or -not $configured.Trim()) {
+        return (Join-Path $ProjectRoot '.ultron')
+    }
+    $configured = $configured.Trim()
+    if ([System.IO.Path]::IsPathRooted($configured)) {
+        return [System.IO.Path]::GetFullPath($configured)
+    }
+    return [System.IO.Path]::GetFullPath((Join-Path $ProjectRoot $configured))
+}
+
 function Start-Ultron {
     param(
         [ValidateRange(1, 65535)]
@@ -166,7 +203,18 @@ function Start-Ultron {
 
     $ErrorActionPreference = 'Stop'
     $projectRoot = [System.IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot)).TrimEnd('\', '/')
-    $runtimeRoot = Join-Path $projectRoot '.ultron\runtime'
+    Import-UltronLocalEnvironment -ProjectRoot $projectRoot
+    $dataDir = Resolve-UltronDataDir -ProjectRoot $projectRoot
+    $runtimeRoot = Join-Path $dataDir 'runtime'
+    if ($dataDir -match '^([A-Za-z]):\\' -and -not (Test-Path -LiteralPath ($Matches[1] + ':\'))) {
+        throw "Ultron data drive is missing ($dataDir). Attach the Expansion SSD (or fix ULTRON_DATA_DIR) and retry."
+    }
+    if ($env:ULTRON_VOICE_MODEL_DIR -and -not (Test-Path -LiteralPath $env:ULTRON_VOICE_MODEL_DIR)) {
+        throw "Ultron voice model directory is missing ($($env:ULTRON_VOICE_MODEL_DIR)). Attach Expansion or fix ULTRON_VOICE_MODEL_DIR."
+    }
+    if ($env:ULTRON_VOICE_PYTHON -and -not (Test-Path -LiteralPath $env:ULTRON_VOICE_PYTHON)) {
+        throw "Ultron voice Python is missing ($($env:ULTRON_VOICE_PYTHON)). Attach Expansion or fix ULTRON_VOICE_PYTHON."
+    }
     $statePath = Join-Path $runtimeRoot 'processes.json'
     $lockPath = Join-Path $runtimeRoot 'launcher.lock'
     $nextCli = Join-Path $projectRoot 'node_modules\next\dist\bin\next'
@@ -182,6 +230,7 @@ function Start-Ultron {
 
     $pythonCandidates = @()
     if ($env:ULTRON_VOICE_PYTHON) { $pythonCandidates += $env:ULTRON_VOICE_PYTHON }
+    $pythonCandidates += 'F:\ultron\python-env\python.exe'
     if ($env:USERPROFILE) {
         $pythonCandidates += (Join-Path $env:USERPROFILE '.conda\envs\ultron-voice\python.exe')
     }

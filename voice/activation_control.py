@@ -5,9 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from .paths import ultron_runtime_dir
+
 
 def activation_control_path() -> Path:
-    return Path(__file__).resolve().parents[1] / ".ultron" / "runtime" / "activation-control.json"
+    return ultron_runtime_dir() / "activation-control.json"
 
 
 def activation_enabled(path: Path | None = None) -> bool:

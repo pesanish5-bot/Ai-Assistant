@@ -3,6 +3,43 @@ function Get-CanonicalUltronPath {
     return [System.IO.Path]::GetFullPath($Path).TrimEnd('\', '/')
 }
 
+function Import-UltronLocalEnvironment {
+    param([Parameter(Mandatory = $true)][string]$ProjectRoot)
+
+    $envPath = Join-Path $ProjectRoot '.env.local'
+    if (-not (Test-Path -LiteralPath $envPath -PathType Leaf)) { return }
+
+    foreach ($rawLine in Get-Content -LiteralPath $envPath) {
+        $line = $rawLine.Trim()
+        if (-not $line -or $line.StartsWith('#')) { continue }
+        $separator = $line.IndexOf('=')
+        if ($separator -lt 1) { continue }
+        $name = $line.Substring(0, $separator).Trim().TrimStart([char]0xFEFF)
+        $value = $line.Substring($separator + 1).Trim()
+        if ($value.StartsWith('"') -and $value.EndsWith('"') -and $value.Length -ge 2) {
+            $value = $value.Substring(1, $value.Length - 2)
+        } elseif ($value.StartsWith("'") -and $value.EndsWith("'") -and $value.Length -ge 2) {
+            $value = $value.Substring(1, $value.Length - 2)
+        }
+        if ($name -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') { continue }
+        Set-Item -Path "Env:$name" -Value $value
+    }
+}
+
+function Resolve-UltronDataDir {
+    param([Parameter(Mandatory = $true)][string]$ProjectRoot)
+
+    $configured = $env:ULTRON_DATA_DIR
+    if (-not $configured -or -not $configured.Trim()) {
+        return (Join-Path $ProjectRoot '.ultron')
+    }
+    $configured = $configured.Trim()
+    if ([System.IO.Path]::IsPathRooted($configured)) {
+        return [System.IO.Path]::GetFullPath($configured)
+    }
+    return [System.IO.Path]::GetFullPath((Join-Path $ProjectRoot $configured))
+}
+
 function Assert-UltronProcessFingerprint {
     param(
         [Parameter(Mandatory = $true)]
@@ -66,7 +103,9 @@ function Stop-VerifiedUltronProcessTree {
 function Stop-Ultron {
     $ErrorActionPreference = 'Stop'
     $projectRoot = Get-CanonicalUltronPath -Path (Split-Path -Parent $PSScriptRoot)
-    $runtimeRoot = Join-Path $projectRoot '.ultron\runtime'
+    Import-UltronLocalEnvironment -ProjectRoot $projectRoot
+    $dataDir = Resolve-UltronDataDir -ProjectRoot $projectRoot
+    $runtimeRoot = Join-Path $dataDir 'runtime'
     $statePath = Join-Path $runtimeRoot 'processes.json'
     $lockPath = Join-Path $runtimeRoot 'launcher.lock'
 

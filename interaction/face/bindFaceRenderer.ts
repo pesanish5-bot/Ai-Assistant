@@ -55,6 +55,9 @@ export function bindFaceRenderer(scene: OrbSceneApi): () => void {
     interactionEventBus.on("voice.speaking", ({ payload }) => {
       faceController.setState(payload.active ? "speaking" : "idle");
     }),
+    interactionEventBus.on("voice.cancelled", () => {
+      faceController.setState("idle");
+    }),
     interactionEventBus.on("auth.started", () => faceController.setState("authenticating", 0.8)),
     interactionEventBus.on("auth.failed", () => {
       faceController.setState("error", 0.55);

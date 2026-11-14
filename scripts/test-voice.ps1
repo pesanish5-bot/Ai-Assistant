@@ -4,6 +4,16 @@ param()
 $ErrorActionPreference = 'Stop'
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $candidates = @()
+$envFile = Join-Path $repoRoot '.env.local'
+if (Test-Path -LiteralPath $envFile -PathType Leaf) {
+    $configured = Get-Content -LiteralPath $envFile |
+        Where-Object { $_ -match '^\s*ULTRON_VOICE_PYTHON\s*=' } |
+        Select-Object -Last 1
+    if ($configured) {
+        $configuredPath = ($configured -split '=', 2)[1].Trim().Trim('"').Trim("'")
+        if ($configuredPath) { $candidates += $configuredPath }
+    }
+}
 if ($env:ULTRON_VOICE_PYTHON) { $candidates += $env:ULTRON_VOICE_PYTHON }
 if ($env:USERPROFILE) {
     $candidates += (Join-Path $env:USERPROFILE '.conda\envs\ultron-voice\python.exe')

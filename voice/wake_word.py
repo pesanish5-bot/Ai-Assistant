@@ -232,7 +232,7 @@ class SherpaSileroFrameVad:
         model_path: Path,
         *,
         threshold: float = 0.5,
-        silence_seconds: float = 1.25,
+        silence_seconds: float = 0.9,
     ) -> None:
         self.model_path = model_path.expanduser().resolve()
         self.threshold = threshold

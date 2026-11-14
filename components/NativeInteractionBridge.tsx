@@ -36,6 +36,18 @@ function projectNativeEvent(event: NonNullable<BridgeSnapshot["event"]>) {
         payload: { active: event.payload.active === true },
       });
       return;
+    case "voice.cancelled":
+      interactionEventBus.emit({
+        type: "voice.cancelled",
+        timestamp,
+        payload: {
+          reason:
+            event.payload.reason === "superseded" || event.payload.reason === "session"
+              ? event.payload.reason
+              : "user_stop",
+        },
+      });
+      return;
     case "voice.audio_level":
       if (typeof event.payload.level === "number") {
         interactionEventBus.emit({

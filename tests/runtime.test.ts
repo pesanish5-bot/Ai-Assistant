@@ -256,8 +256,37 @@ test("expired conversation text is removed from local state when reopened", asyn
     const persisted = await readFile(stateFile, "utf8");
     assert.doesNotMatch(persisted, /expired private text/);
     assert.match(persisted, /recent private text/);
+    // Expiry must not silently move private chat into the knowledge Vault.
+    const vault = new MarkdownVault(path.join(directory, "vault"));
+    assert.equal((await vault.search({ text: "expired private text" })).length, 0);
     memory.add("recent", "assistant", "second reply", "text");
     assert.match(await readFile(stateFile, "utf8"), /second reply/);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("production runtime does not register unsafe early computer and web actions", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "ultron-runtime-tools-"));
+  try {
+    const config: UltronConfig = {
+      dataDir: directory,
+      vaultDir: path.join(directory, "vault"),
+      timezone: "UTC",
+      github: { repositories: [] },
+    };
+    const runtime = new UltronRuntime({
+      config,
+      vault: new MarkdownVault(config.vaultDir),
+      permissions: new PermissionService(new MemoryPermissionGrantStore()),
+      logger: new MemoryLogger(),
+    });
+    const names = runtime.tools.list().map((tool) => tool.name);
+    assert.ok(names.includes("web.search"));
+    assert.ok(names.includes("computer.app.open"));
+    for (const disabled of ["web.fetch", "computer.media.analyze", "computer.text.type"]) {
+      assert.equal(names.includes(disabled), false, disabled);
+    }
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

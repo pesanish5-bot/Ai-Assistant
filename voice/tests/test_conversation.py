@@ -3,6 +3,7 @@ from __future__ import annotations
 import unittest
 import threading
 import time
+import os
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -120,6 +121,36 @@ def make_pipeline(
 
 
 class ConversationalVoiceTests(unittest.TestCase):
+    def test_initial_capture_timeout_speaks_retry_but_silent_followup_exits_quietly(self) -> None:
+        pipeline, _, tts, _ = make_pipeline(
+            capture=FakeCapture(error=UtteranceTimeoutError("no speech")),
+            stt=QueueStt(), core=FakeCore(),
+        )
+        result = pipeline.run_once(ConversationMode.DOUBLE_CLAP)
+        self.assertFalse(result.accepted)
+        self.assertEqual(tts.messages, ["I didn't catch that. Please say Ultron and try again."])
+        with self.assertRaises(UtteranceTimeoutError):
+            pipeline.run_once(ConversationMode.DIRECT, capture_timeout_seconds=8.0)
+        self.assertEqual(len(tts.messages), 1)
+
+    def test_initial_stt_failure_speaks_retry_and_logs_only_error_types(self) -> None:
+        pipeline, _, tts, _ = make_pipeline(
+            capture=FakeCapture(), stt=QueueStt(error=RuntimeError("private audio details")),
+            core=FakeCore(),
+        )
+        diagnostics: list[str] = []
+        pipeline.timing_reporter = lambda stage, _duration: diagnostics.append(stage)
+        result = pipeline.run_once(ConversationMode.DOUBLE_CLAP)
+        self.assertFalse(result.accepted)
+        self.assertEqual(tts.messages, ["I had trouble hearing that. Please try again."])
+        self.assertIn("failure_transcription_RuntimeError_None", diagnostics)
+        self.assertNotIn("private audio details", " ".join(diagnostics))
+
+    def test_static_environment_flag_does_not_verify_a_live_speaker(self) -> None:
+        with patch.dict(os.environ, {"ULTRON_SPEAKER_SESSION_VERIFIED": "1"}):
+            pipeline, _, _, _ = make_pipeline(capture=FakeCapture(), stt=QueueStt(), core=FakeCore())
+            self.assertFalse(pipeline.speaker_verified())
+
     def test_kokoro_prewarm_and_speech_share_one_model_load(self) -> None:
         adapter = KokoroMichaelAdapter(model_directory=Path("."))
         loaded = object()
@@ -159,8 +190,22 @@ class ConversationalVoiceTests(unittest.TestCase):
     def test_speech_model_choice_is_explicit_and_bounded(self) -> None:
         self.assertEqual(FasterWhisperSmallAdapter(model_root=Path("."), model_size="base").model_size, "base")
         self.assertEqual(FasterWhisperSmallAdapter(model_root=Path(".")).model_size, "small")
+        self.assertEqual(FasterWhisperSmallAdapter(model_root=Path("."), model_size="turbo").model_size, "large-v3-turbo")
         with self.assertRaises(ValueError):
             FasterWhisperSmallAdapter(model_root=Path("."), model_size="tiny")
+
+    def test_transcription_biases_toward_wake_word_without_rewriting(self) -> None:
+        seen: dict[str, object] = {}
+
+        class Model:
+            def transcribe(self, _path, **options):
+                seen.update(options)
+                return [SimpleNamespace(text="Aldron what time is it", no_speech_prob=0.1, avg_logprob=-0.3)], None
+
+        adapter = FasterWhisperSmallAdapter(model_root=Path("."))
+        with patch.object(adapter, "_load_model", return_value=Model()):
+            self.assertEqual(adapter.transcribe(Path("unused.wav")), "Aldron what time is it")
+        self.assertEqual(seen.get("hotwords"), "Ultron")
         with self.assertRaises(ValueError):
             FasterWhisperSmallAdapter(model_root=Path("."), device="invalid")
 
@@ -266,8 +311,56 @@ class ConversationalVoiceTests(unittest.TestCase):
             tts_gate=TtsPlaybackGate(), timing_reporter=lambda stage, duration: timings.append((stage, duration)),
         )
         pipeline.run_once()
-        self.assertEqual([stage for stage, _ in timings], ["capture", "transcription", "core", "tts_and_playback"])
+        stages = [stage for stage, _ in timings]
+        self.assertEqual(stages[:2], ["capture", "mark_end_of_turn"])
+        self.assertIn("mark_final_transcript", stages)
+        self.assertIn("mark_model_request", stages)
+        self.assertIn("mark_first_speakable_phrase", stages)
+        self.assertIn("mark_completion", stages)
+        self.assertIn("core", stages)
+        self.assertIn("tts_and_playback", stages)
         self.assertTrue(all(isinstance(duration, int) and duration >= 0 for _, duration in timings))
+        self.assertTrue(all(" " not in stage and "\n" not in stage for stage, _ in timings))
+
+    def test_cancel_during_streamed_speech_keeps_only_spoken_units(self) -> None:
+        from voice.turn_control import TurnControl
+
+        class StreamingCore:
+            def execute_stream(self, message: str):
+                def gen():
+                    yield "First sentence. "
+                    yield "Second sentence stays unsaid."
+                    return "First sentence. Second sentence stays unsaid."
+                return gen()
+
+        class CancellingTts:
+            def __init__(self, control: TurnControl) -> None:
+                self.control = control
+                self.messages: list[str] = []
+
+            def speak(self, text: str) -> None:
+                self.messages.append(text)
+                if len(self.messages) == 1:
+                    self.control.request_cancel()
+
+        control = TurnControl()
+        tts = CancellingTts(control)
+        pipeline = LocalConversationalVoicePipeline(
+            capture=FakeCapture(),
+            stt=QueueStt("Hello there"),
+            core=StreamingCore(),
+            tts=tts,
+            events=RecordingSink(),
+            tts_gate=TtsPlaybackGate(post_playback_ms=0),
+            turn_control=control,
+            clock=StepClock(),
+        )
+        result = pipeline.run_once()
+        self.assertTrue(result.accepted)
+        self.assertTrue(result.cancelled)
+        self.assertEqual(tts.messages, ["First sentence."])
+        self.assertEqual(result.response, "First sentence.")
+        self.assertTrue(any(event.name is EventName.VOICE_CANCELLED for event in pipeline.events.events))
 
     def test_local_tts_stops_between_chunks_when_session_locks(self) -> None:
         import numpy as np
@@ -345,6 +438,61 @@ class ConversationalVoiceTests(unittest.TestCase):
         adapter._play_samples(sound, np.full(100, 0.8, dtype=np.float32), 1000)
         self.assertLessEqual(float(np.max(np.concatenate(stream.blocks))), 0.900001)
 
+    def test_kokoro_reuses_one_speaker_stream_across_sentences(self) -> None:
+        import numpy as np
+        import types
+
+        opened: list[object] = []
+
+        class Stream:
+            def __init__(self):
+                self.started = False
+                self.closed = False
+                self.writes = 0
+
+            def start(self):
+                self.started = True
+
+            def stop(self):
+                pass
+
+            def close(self):
+                self.closed = True
+
+            def write(self, _block):
+                self.writes += 1
+
+        def open_stream(**_kwargs):
+            stream = Stream()
+            opened.append(stream)
+            return stream
+
+        class Tts:
+            sample_rate = 1000
+
+            def generate(self, _text, _config, callback):
+                callback(np.full(100, 0.2, dtype=np.float32), 1.0)
+                return types.SimpleNamespace(samples=np.full(100, 0.2, dtype=np.float32))
+
+        sound = types.SimpleNamespace(
+            default=types.SimpleNamespace(device=(0, 1)),
+            query_devices=lambda: [{"max_output_channels": 0}, {"max_output_channels": 2}],
+            check_output_settings=lambda **kwargs: None,
+            OutputStream=open_stream,
+        )
+        adapter = KokoroMichaelAdapter(model_directory=Path("."))
+        tts = Tts()
+        adapter._stream_generated_audio(sound, tts, "One.", object(), 0.0)
+        adapter._stream_generated_audio(sound, tts, "Two.", object(), 0.0)
+        self.assertEqual(len(opened), 1)
+        self.assertTrue(opened[0].started)
+        self.assertFalse(opened[0].closed)
+        self.assertEqual(opened[0].writes, 4)  # two 50-sample blocks per sentence
+        adapter.release_output()
+        self.assertTrue(opened[0].closed)
+        adapter._stream_generated_audio(sound, tts, "Three.", object(), 0.0)
+        self.assertEqual(len(opened), 2)
+
     def test_kokoro_streams_every_chunk_before_generation_finishes(self) -> None:
         import numpy as np
         import types
@@ -352,10 +500,13 @@ class ConversationalVoiceTests(unittest.TestCase):
         events: list[str] = []
 
         class Stream:
-            def __enter__(self):
-                return self
+            def start(self):
+                events.append("opened")
 
-            def __exit__(self, *args):
+            def stop(self):
+                pass
+
+            def close(self):
                 events.append("closed")
 
             def write(self, block):
@@ -390,6 +541,10 @@ class ConversationalVoiceTests(unittest.TestCase):
         self.assertEqual(tts.assert_continues_again, 1)
         self.assertLess(events.index("write:50"), events.index("generate:middle"))
         self.assertEqual(events.count("write:50"), 3)
+        # The speaker stays open for the next sentence; the session releases it.
+        self.assertEqual(events[0], "opened")
+        self.assertNotIn("closed", events)
+        adapter.release_output()
         self.assertEqual(events[-1], "closed")
         self.assertEqual(timings, ["tts_first_audio", "tts_stream_total"])
 
@@ -400,10 +555,13 @@ class ConversationalVoiceTests(unittest.TestCase):
         events: list[str] = []
 
         class Stream:
-            def __enter__(self):
-                return self
+            def start(self):
+                pass
 
-            def __exit__(self, *args):
+            def stop(self):
+                pass
+
+            def close(self):
                 events.append("closed")
 
             def write(self, _block):
@@ -573,6 +731,44 @@ class ConversationalVoiceTests(unittest.TestCase):
         self.assertTrue(parser.detected("Ultron"))
         self.assertTrue(parser.detected("Ultron, listen"))
         self.assertFalse(parser.detected("Ultronic hello"))
+
+    def test_wake_word_tolerates_common_recognizer_misspellings(self) -> None:
+        parser = WakeWordParser()
+        for heard in ("Aldron, what's the time today?", "Altron what's the time", "Oltron, hello", "Hey Ultron, hi"):
+            with self.subTest(heard=heard):
+                self.assertTrue(parser.detected(heard))
+                self.assertIsNotNone(parser.parse(heard, required=True))
+        self.assertEqual(parser.parse("Aldron, what's the time today?", required=True), "what's the time today?")
+        for heard in ("Ultra fast cars", "Walton is here", "Alton Towers", "Electron microscope", "Hello Ultron"):
+            with self.subTest(heard=heard):
+                self.assertFalse(parser.detected(heard))
+        self.assertIsNone(parser.parse("Aldron, Altron", required=True))
+
+    def test_unclear_speech_asks_to_repeat_instead_of_ending_session(self) -> None:
+        from voice.conversation import UnclearSpeechError
+
+        capture = FakeCapture(error=UnclearSpeechError())
+        pipeline, _sink, tts, _gate = make_pipeline(capture=capture, stt=QueueStt(), core=FakeCore())
+        result = pipeline.run_once()
+        self.assertFalse(result.accepted)
+        self.assertEqual(tts.messages, ["I couldn't hear that clearly. Please try again."])
+
+    def test_session_releases_reused_speaker_output(self) -> None:
+        class ReleasingTts(FakeTts):
+            released = 0
+
+            def release_output(self) -> None:
+                self.released += 1
+
+        sink = RecordingSink()
+        gate = TtsPlaybackGate(post_playback_ms=0)
+        tts = ReleasingTts(gate)
+        pipeline = LocalConversationalVoicePipeline(
+            capture=FakeCapture(), stt=QueueStt("Hello"), core=FakeCore(), tts=tts,
+            events=sink, tts_gate=gate, clock=StepClock(),
+        )
+        DoubleClapListeningSession(pipeline, max_follow_ups=0).start(1.0)
+        self.assertEqual(tts.released, 1)
 
     def test_michael_speaker_id_is_fixed(self) -> None:
         self.assertEqual(MICHAEL_SPEAKER_ID, 6)

@@ -9,8 +9,12 @@ from typing import Iterator
 _SENTENCE_BOUNDARY = re.compile(r"(?<=[.!?…])(?:[\"')\]]+)?(?:\s+|$)")
 
 
-def iter_speakable_units(chunks: Iterator[str], *, soft_limit: int = 110) -> Iterator[str]:
-    """Yield complete sentences as streamed text arrives; flush a long clause if needed."""
+def iter_speakable_units(chunks: Iterator[str], *, soft_limit: int = 72) -> Iterator[str]:
+    """Yield complete sentences as streamed text arrives; flush a long clause if needed.
+
+    The soft limit is intentionally below a long spoken breath so first audio is
+    not held waiting for a full multi-clause sentence when the model streams slowly.
+    """
 
     if soft_limit < 40:
         raise ValueError("soft_limit is too small")
@@ -28,18 +32,23 @@ def iter_speakable_units(chunks: Iterator[str], *, soft_limit: int = 110) -> Ite
                     yield unit
                 continue
             if len(buffer) >= soft_limit:
-                split_at = max(buffer.rfind(", "), buffer.rfind("; "), buffer.rfind(" "))
+                split_at = -1
+                delim_len = 1
+                for delim in (", ", "; ", ": ", " — ", " - ", " "):
+                    at = buffer.rfind(delim)
+                    if at > split_at:
+                        split_at = at
+                        delim_len = len(delim)
                 if split_at < soft_limit // 3:
                     break
                 unit = buffer[:split_at].strip()
-                buffer = buffer[split_at + 1 :].lstrip()
+                buffer = buffer[split_at + delim_len :].lstrip()
                 if unit:
                     yield unit
                 continue
             break
     if buffer.strip():
         yield buffer.strip()
-
 
 def for_speech(text: str, *, max_characters: int = 900) -> str:
     if max_characters < 80:

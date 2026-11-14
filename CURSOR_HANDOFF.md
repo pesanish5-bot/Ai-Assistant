@@ -10,7 +10,39 @@ Git remote: `https://github.com/pesanish5-bot/Ai-Assistant.git`. Branch: `main`.
 
 Never copy `.env.local`, `.ultron/`, cached voice models, credentials, raw audio, or speaker profiles into a public commit or a handoff prompt. **User action required:** rotate the Gemini API key in Google AI Studio (it appeared in past chat sessions) and confirm the previously exposed OpenAI key is revoked. Update `.env.local` locally only. Do not print key values. This handoff contains no credentials.
 
-## Progress (2026-11-08 Full Upgrade Prompt) — Phases 0–8 complete (code)
+## Progress (2026-11-09 companion brief)
+
+Capability matrix: `docs/COMPANION_CAPABILITY.md`. Companion slices B–D are implemented in code (profile, teacher, coach, quiet mode) with unit tests; live mic verification of slice A remains the user gate.
+
+This checkout also contains **uncommitted safety hardening** (inspect `git diff` before continuing):
+
+- Expired 24-hour conversations disappear from local conversation state; they are **not** silently archived into the Vault.
+- A static `ULTRON_SPEAKER_SESSION_VERIFIED` environment value no longer authorizes voice writes. Live session-bound speaker verification is not installed, so voice write approval fails closed.
+- Native Windows write approval shows the exact action; a missing/unsafe summary is denied.
+- `computer.text.type`, `web.fetch`, and `computer.media.analyze` are not registered or offered by the production brain.
+- Live hardware behavior, key rotation, and remote mobile access remain unverified.
+
+### Companion slice A (in progress) — responsive conversation
+
+- Privacy-safe turn latency marks (`mark_*`, `end_silence_observed`, stage durations) without transcripts/audio.
+- Earlier speakable units (clause soft-limit 72) for streamed TTS onset.
+- Coordinated cancel: `POST /api/voice/interrupt`, HUD STOP + Esc, runtime stamp under `.ultron/runtime/voice-interrupt.json`; cancels further TTS units and stops Kokoro playback. Cancelled text is not treated as a full spoken reply.
+- Mic barge-in during playback is **not** enabled (echo/self-trigger risk).
+- Live-log diagnosis (see `docs/COMPANION_CAPABILITY.md` latency section): STT prewarm, reused Bluetooth speaker stream, speech-start-only capture timeout (20 s utterance budget), unclear-audio recovery, fuzzy wake word + hotwords, quiet-mic normalization.
+- All Ultron private storage now lives on the Expansion SSD (`F:\ultron\`): models, vault/runtime data, Hugging Face/torch cache, and the `ultron-voice` Python env. `.env.local` points `ULTRON_DATA_DIR`, `ULTRON_VAULT_DIR`, `ULTRON_VOICE_MODEL_DIR`, `ULTRON_VOICE_PYTHON`, `HF_HOME`, and `TORCH_HOME` there. Keep Expansion attached. `large-v3-turbo` is present under `F:\ultron\models` but **not** default (RAM pressure).
+- **2026-11-10 live log check:** a turn captured speech before `stt_warmup` finished (~13.5 s), then HUD `HTTPError` and no completion stages — first listen was racing model warmup. Fix: wake/clap stay muted until `models_ready` after STT-then-TTS prewarm.
+- **Still needed:** restart the host, wait for `models_ready` in the log, then re-check latency + audible cancel. C: drive was ~0.17 GB free — free more disk before heavy CUDA use.
+
+### 2026-11-09 intermittent wake/response investigation
+
+- The user reported two consecutive successful live wake → transcript → spoken replies after a restart, but another activation logged `voice_pipeline_unavailable` immediately after STT. Do **not** call intermittent voice reliability solved from the two successes.
+- First-turn capture timeout or transcription failure now speaks a short retry message; a silent follow-up timeout still exits quietly. STT failures report exception **types only** through `ultron.voice.stage`, never audio or transcript content. The next live failure should be classified from these diagnostics.
+- `LocalUltronHttpAdapter` read timeout is now 35 seconds rather than 90; this bounds a stalled local model connection but does not yet provide true cancellation during a blocked HTTP read.
+- Next.js build workers are capped at 2 in `next.config.ts`: the 14-worker build ran out of memory while voice was active; the 2-worker production build passed.
+- Verification: 92 Node tests, 142 Python voice tests, launcher tests, typecheck, and 2-worker production build passed (the Python changes after the build were covered by the 142 voice tests).
+- The HUD/activation host was restarted on `http://localhost:3000`; the user-controlled Voice switch was observed **Off** afterward. Do not silently turn it On. Obtain a live repeat with Voice On and inspect the new failure-type logs before tuning VAD or replacing STT.
+
+## Earlier implementation history (2026-11-08)
 
 ### Phase 0 — Protect existing work — DONE
 Secrets scan clean; unpublished work committed in six chunks; CI workflow; pushed.
@@ -23,7 +55,7 @@ Gemini SSE streaming → NDJSON `/api/ultron` → sentence-chunked Kokoro. Captu
 `POST /api/activation` requires Bearer event token **or** same-origin HUD; publishes `activation.changed`.
 
 ### Phase 3 — Internet access — DONE (needs Brave API key from user)
-`web.search` / `web.fetch` with SSRF protections. Add `BRAVE_SEARCH_API_KEY` to `.env.local` for live facts.
+`web.search` remains available with a Brave key. `web.fetch` is temporarily disabled in production pending network hardening.
 
 ### Phase 4 — Trusted confirmation channel — DONE (code; native dialog + live voice stamp need user)
 Writes need launcher Bearer stamp or native MessageBox; voice yes only for reversible + speaker verified; `.ultron/state/actions.log`.
@@ -31,8 +63,8 @@ Writes need launcher Bearer stamp or native MessageBox; voice yes only for rever
 ### Phase 5 — Computer use (PC action tools) — DONE (code; hardware needs user)
 - Allowlisted `computer.app.open`, `computer.window.focus` (edit `.ultron/config/computer-allowlist.json`; example in `config/computer-allowlist.example.json`).
 - `computer.media.play` — YouTube/Spotify search URL templates only.
-- `computer.media.analyze` — YouTube title/description/caption metadata only (does not watch frames).
-- `computer.text.type` — types after trusted confirm; never presses Send.
+- `computer.media.analyze` — currently disabled in production pending network hardening.
+- `computer.text.type` — currently disabled in production pending reliable target binding.
 - Brain honesty + `needs*` gates + runTool re-checks. No unrestricted shell.
 
 ### Phase 6 — Tailscale mobile remote — DONE (code; Tailscale install needs user)
@@ -49,29 +81,32 @@ Writes need launcher Bearer stamp or native MessageBox; voice yes only for rever
 
 ### Phase 8 — Polish — DONE (code)
 - Hindi/Bengali router phrases + Unicode normalize; `needs*` multilingual hints.
-- Conversation TTL raised to **24h**; expired sessions archive a Vault draft summary.
+- Conversation TTL raised to **24h**; expired sessions are removed without automatic Vault archiving.
 - HUD polling replaced by `/api/hud-stream` SSE (conversation + interaction).
 - Morning-brief Vault writes skip identical same-day content.
 
 ## Verification (this session)
-- `tsc --noEmit` green
-- **88** Node tests green
-- Voice suite: not re-run in this session (prior Phase 4 was 136 green)
+- Re-run `tsc --noEmit` and Node/voice tests after companion slice edits.
+- Live mic timings: not collected yet.
 
 ## Still for the user (hands required)
 1. Rotate Gemini / confirm old OpenAI revoked
 2. Add `BRAVE_SEARCH_API_KEY` if live web answers are wanted
 3. Copy `config/computer-allowlist.example.json` → `.ultron/config/computer-allowlist.json` and edit paths
 4. Install Tailscale on PC + phone; start with `-Tailscale`; paste the printed device token on the phone
-5. Optional: set `ULTRON_SPEAKER_SESSION_VERIFIED=1` after real speaker auth for voice write stamps
+5. Voice write approval needs a real, live session-bound speaker verifier; do **not** use a static environment flag.
 6. ADB: set `ULTRON_ADB_PATH`, authorize one unlocked device; never expect lockscreen bypass
-7. Live mic WER / MessageBox / type-into-focused-window / phone monkey checks on hardware
+7. Live mic WER / MessageBox / phone monkey checks on hardware. Focused-window typing is disabled pending target binding.
+8. Ten short live conversations; note `ultron.voice.stage` mark timings only (no transcripts in shared notes). Try STOP / Esc while Ultron is speaking.
 
 ## Architecture reality
 - No general shell, GUI click-automation beyond focus/type/SendKeys, email send, or phone unlock.
 - Loopback UI alone cannot unlock writes; launcher token, device token (reversible only), or native dialog required.
 - Web/media results are untrusted data.
 - Streaming is skipped when tools are offered for a turn.
+- Media “play” opens allowlisted search URLs; it does not guarantee in-app playback.
 
 ## Next exact task
-Hardware/user validation of Phases 1–7 items above; then optional ROADMAP items (OAuth mail, scheduler, Wi-Fi debugging workflow) that were **not** in the Full Upgrade Prompt.
+1. User: finish verifying slice A on hardware (latency marks + cancel + WER).
+2. User: try companion commands live — profile, one lesson, one agreement, quiet mode.
+3. Rotate exposed API keys; add Brave key / allowlist / Tailscale only if those features are wanted.

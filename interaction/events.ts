@@ -68,6 +68,10 @@ export interface InteractionEventMap {
   "voice.transcribing": InteractionEventBase<"voice.transcribing", { active: boolean }>;
   "voice.thinking": InteractionEventBase<"voice.thinking", { active: boolean }>;
   "voice.speaking": InteractionEventBase<"voice.speaking", { active: boolean }>;
+  "voice.cancelled": InteractionEventBase<
+    "voice.cancelled",
+    { reason: "user_stop" | "superseded" | "session" }
+  >;
   "clap.double_detected": InteractionEventBase<
     "clap.double_detected",
     { intervalMs: number; confidence?: number }
@@ -108,6 +112,10 @@ export interface InteractionEventMap {
   >;
   "activation.changed": InteractionEventBase<
     "activation.changed",
+    { enabled: boolean }
+  >;
+  "quiet.changed": InteractionEventBase<
+    "quiet.changed",
     { enabled: boolean }
   >;
   "hud.open_requested": InteractionEventBase<
