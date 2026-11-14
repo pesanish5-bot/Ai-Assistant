@@ -23,6 +23,12 @@ This repository is an incremental foundation, not a claim that every integration
 - A composed `UltronActivationHost` for local wake word, two-clap activation by default, WTS session state, warm-HUD activation, and on-demand voice
 - A safe speaker/challenge/liveness authentication test that always stops before Windows unlock
 
+## Live checkout (this machine)
+
+Canonical project path: `F:\ultron\Ai-Assistant`. Private data/models/Python live under `F:\ultron\` (`data`, `models`, `python-env`, `cache`). Prefer `scripts/start-ultron.ps1` over bare `npm run dev` so the voice host and event token are wired.
+
+Docs for the production pass: [ARCHITECTURE](docs/ARCHITECTURE.md), [VOICE_PIPELINE](docs/VOICE_PIPELINE.md), [TOOLS](docs/TOOLS.md), [MEMORY](docs/MEMORY.md), [SECURITY](docs/SECURITY.md), [MODEL_PROVIDERS](docs/MODEL_PROVIDERS.md), [TROUBLESHOOTING](docs/TROUBLESHOOTING.md), [PRODUCTION_CHECKLIST](docs/PRODUCTION_CHECKLIST.md).
+
 ## Run the HUD locally
 
 Requirements: a current Node.js release with TypeScript type-stripping support and npm.
@@ -30,28 +36,27 @@ Requirements: a current Node.js release with TypeScript type-stripping support a
 ```powershell
 npm install
 Copy-Item .env.example .env.local
-npm run dev
+# edit .env.local — never commit it
+.\scripts\start-ultron.ps1
 ```
 
-On macOS or Linux, use `cp .env.example .env.local`. Open [http://localhost:3000](http://localhost:3000).
+Open [http://localhost:3000](http://localhost:3000). For HUD-only iteration you can still run `npm run dev`.
 
-Configure only the services you actually use in `.env.local`:
+Configure only the services you actually use in `.env.local` (see `.env.example` for the full list). Minimum for a conversational brain:
 
 ```dotenv
-ULTRON_DATA_DIR=.ultron
-ULTRON_VAULT_DIR=.ultron/vault
-ULTRON_TIMEZONE=
+ULTRON_DATA_DIR=F:/ultron/data
+ULTRON_VAULT_DIR=F:/ultron/data/vault
+ULTRON_TIMEZONE=Asia/Kolkata
 ULTRON_LLM_PROVIDER=gemini
 ULTRON_LLM_MODEL=gemini-3.5-flash-lite
 GEMINI_API_KEY=
-ULTRON_GITHUB_REPOSITORIES=
+ULTRON_VOICE_MODEL_DIR=F:/ultron/models
+ULTRON_VOICE_PYTHON=F:/ultron/python-env/python.exe
 ULTRON_SPEAKER_NAME=
-GITHUB_TOKEN=
-ULTRON_ADB_PATH=
-ULTRON_LOCAL_EVENT_TOKEN=
 ```
 
-Blank `ULTRON_TIMEZONE` uses the computer's local timezone. Set `ULTRON_SPEAKER_NAME` privately before enrollment or locked-session authentication; no identity is embedded in the repository. The native Python host does not parse `.env.local`, so set this variable in the PowerShell session that launches Ultron (as shown below) or pass `--name` to the standalone commands.
+Blank `ULTRON_TIMEZONE` uses the computer's local timezone. Set `ULTRON_SPEAKER_NAME` privately before enrollment or locked-session authentication. The launcher loads non-credential settings from `.env.local`; cloud keys stay out of the voice host. Voice tuning keys (`ULTRON_VOICE_*`) are also readable by `python -m voice.doctor` and related tools.
 
 `GITHUB_TOKEN` is optional for public repositories. Keep `ULTRON_LOCAL_EVENT_TOKEN` blank when using the provided launcher: it generates a fresh 32-byte token in memory for each run and passes it to both child processes. Never commit either token.
 

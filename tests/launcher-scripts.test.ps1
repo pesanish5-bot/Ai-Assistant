@@ -181,7 +181,7 @@ Assert-LauncherTest ($startText -match 'ULTRON_ACTIVATION_READY_FILE') `
 Assert-LauncherTest ($startText -match 'did not confirm session and microphone readiness') `
     'The launcher must fail unless the activation host explicitly reports readiness.'
 
-Assert-LauncherTest ($startText -match "activation\.err\.log'\)\s+`\s*\r?\n\s*-WithoutCredentials") `
+Assert-LauncherTest ($startText -match '(?ms)activation\.err\.log''\)[\s`]+-WithoutCredentials') `
     'The voice host must be started without credential environment variables.'
 
 $stopText = Get-Content -Raw -LiteralPath $stopScript

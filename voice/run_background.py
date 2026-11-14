@@ -152,12 +152,22 @@ def build_activation_host(
         static={"settings": settings.describe()},
     )
 
+    # Filled in once the pipeline exists, so the status file can follow its barge-in policy.
+    barge_in_status: dict[str, object] = {"policy": None, "published": None}
+
     def on_state_change(change: StateChange) -> None:
         print(
             f"ultron.voice.state from={change.previous.value} to={change.current.value} "
             f"reason={change.reason or 'none'}" + ("" if change.valid else " unexpected=true"),
             flush=True,
         )
+        policy = barge_in_status["policy"]
+        if policy is not None:
+            described = policy.describe()  # type: ignore[attr-defined]
+            if described != barge_in_status["published"]:
+                # Margin changes and automatic switch-off become visible in diagnostics.
+                barge_in_status["published"] = described
+                status_file.update(bargeIn=described)
         status_file.on_change(change)
 
     state_machine = VoiceStateMachine(on_change=on_state_change)
@@ -273,10 +283,10 @@ def build_activation_host(
             models_ready.set()
             print("ultron.voice.stage stage=models_ready", flush=True)
             policy = pipeline.barge_in
-            status_file.update(
-                modelsReady=True,
-                bargeIn=policy.describe() if policy is not None else None,
-            )
+            described = policy.describe() if policy is not None else None
+            barge_in_status["policy"] = policy
+            barge_in_status["published"] = described
+            status_file.update(modelsReady=True, bargeIn=described)
             state_machine.to(resting_state(), "models_ready")
 
     def create_authentication_workflow():

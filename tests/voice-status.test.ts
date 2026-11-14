@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { parseVoiceStatus } from "../core/voiceStatus.ts";
+
+test("parseVoiceStatus reports stopped when the process is gone or the file is empty", () => {
+  assert.equal(parseVoiceStatus(null, () => true).state, "stopped");
+  assert.equal(parseVoiceStatus({ state: "listening", pid: 1 }, () => false).state, "stopped");
+  assert.equal(parseVoiceStatus({ state: "not-a-state", pid: 1 }, () => true).state, "stopped");
+});
+
+test("parseVoiceStatus keeps only short printable diagnostic fields", () => {
+  const status = parseVoiceStatus(
+    {
+      state: "speaking",
+      reason: "tts_started",
+      since: 1_700_000_000_000,
+      pid: 42,
+      modelsReady: true,
+      sttActiveModel: "small",
+      sttActiveDevice: "cuda",
+      settings: { sttModel: "small", sttDevice: "auto", sttLanguage: "en" },
+      bargeIn: { mode: "auto", enabled: true, disabledReason: null, falseTriggers: 1 },
+      transcript: "should never leak",
+      reply: "should never leak",
+    },
+    () => true,
+  );
+  assert.deepEqual(status, {
+    running: true,
+    state: "speaking",
+    reason: "tts_started",
+    since: 1_700_000_000_000,
+    modelsReady: true,
+    stt: { model: "small", device: "cuda", language: "en" },
+    bargeIn: { mode: "auto", enabled: true, disabledReason: null, falseTriggers: 1 },
+  });
+  assert.equal("transcript" in status, false);
+  assert.equal("reply" in status, false);
+});
+
+test("parseVoiceStatus drops oversized or non-printable strings", () => {
+  const status = parseVoiceStatus(
+    {
+      state: "error",
+      reason: "x".repeat(200),
+      pid: 7,
+      settings: { sttModel: "small<script>" },
+      bargeIn: { mode: "auto", enabled: false, disabledReason: "repeated_false_triggers", falseTriggers: 2 },
+    },
+    () => true,
+  );
+  assert.equal(status.running, true);
+  assert.equal(status.reason, "");
+  assert.equal(status.stt.model, null);
+  assert.equal(status.bargeIn?.disabledReason, "repeated_false_triggers");
+});

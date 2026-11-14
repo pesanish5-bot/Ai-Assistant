@@ -12,6 +12,7 @@ import { createActivityRecallTool } from "./integrations/memory.ts";
 import { createProjectCommandTool, createProjectStatusTool } from "./integrations/developer.ts";
 import { loadComputerAllowlist } from "./integrations/allowlist.ts";
 import { TurnMetrics, type TurnMetric } from "./metrics.ts";
+import { readVoiceStatus } from "./voiceStatus.ts";
 import { createMemorySkill } from "./skills/memorySkill.ts";
 import { createGitHubActivityTool, createGitHubMetricsTool } from "./integrations/github.ts";
 import { createWorkspaceOutlineTool } from "./integrations/workspace.ts";
@@ -324,11 +325,13 @@ export class UltronRuntime {
   }
 
   /** Operational snapshot for the HUD and the doctor command. Contains no message text or keys. */
-  diagnostics() {
+  async diagnostics() {
     return {
       brain: this.brainStatus(),
       metrics: this.metrics.summary(),
       recentTurns: this.metrics.recent(10),
+      latestTurn: this.metrics.latest(),
+      voice: await readVoiceStatus(this.config.dataDir),
       memory: {
         journalEnabled: this.journalEnabled,
         retentionDays: this.config.memory?.journalRetentionDays ?? 30,

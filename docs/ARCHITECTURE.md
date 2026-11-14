@@ -49,17 +49,19 @@ Authentication audio, speaker embeddings, challenges, detailed scores, phrases, 
 | Conversation UI | `components/AssistantConsole.tsx` | Text requests, structured responses, and confirmation cards |
 | AI API | `app/api/ultron/route.ts` | Validates local requests and returns runtime responses |
 | Runtime | `core/runtime.ts` | Dependency wiring, execution, morning workflow, and graceful failures |
-| Conversation brain | `core/brain.ts`, `core/llm.ts` | Stateless Responses API requests, bounded tool loop, safe failure handling, and approved Vault context |
-| Working memory | `core/conversationMemory.ts`, `core/conversationStore.ts`, `app/api/conversation/route.ts` | Bounded voice/text history persisted in ignored local state, cancellation, clearing, and loopback-only access |
+| Conversation brain | `core/brain.ts`, `core/llm.ts`, `core/providers.ts`, `core/modelRouter.ts` | Provider stack (primary / fallback / tiers), bounded tool loop, approved Vault context |
+| Working memory | `core/conversationMemory.ts`, `core/conversationStore.ts`, `core/journal.ts` | Bounded chat history plus local activity journal with approval-gated recall |
 | Skills and routing | `core/skills/` | Focused jobs, typed results, registration, and deterministic intent routing |
-| Tools and permissions | `core/tools.ts`, `core/permissions.ts` | Reusable external actions and scope-specific confirmation |
-| Vault | `core/vault.ts`, private `.ultron/vault/` | Atomic Markdown persistence, discovery, validation, wikilinks, index, and changelog |
-| Configuration | `core/config.ts` | Validated environment settings with no embedded credentials |
-| Observability | `core/observability.ts` | Safe route, skill, tool, duration, and error logging |
-| Voice | `voice/` | Local STT/VAD/TTS, clap, speaker verification, authentication, and Windows activation seams |
-| Activation host | `voice/run_background.py`, `voice/background_agent.py`, `voice/wake_word.py` | Composes one microphone stream, clap/wake detection, WTS routing, HUD activation, and deferred voice/authentication |
-| Manual launcher | `scripts/start-ultron.ps1`, `scripts/stop-ultron.ps1` | Starts/stops the Next node server and Python `UltronActivationHost`; stores ignored logs and process fingerprints only |
+| Tools and permissions | `core/tools.ts`, `core/permissions.ts`, `core/integrations/` | Allowlisted computer/project/web/Android actions with timeouts and traces |
+| Vault | `core/vault.ts`, private data-dir vault | Atomic Markdown persistence, discovery, validation, wikilinks, index, and changelog |
+| Configuration | `core/config.ts`, `voice/config.py` | Validated environment settings with no embedded credentials |
+| Observability | `core/observability.ts`, `core/metrics.ts`, `core/voiceStatus.ts`, `app/api/diagnostics/route.ts` | Turn metrics, voice host status, HUD diagnostics (no prompts or keys) |
+| Voice | `voice/` | Local STT/VAD/TTS, clap, barge-in, speaker verification, authentication, Windows activation |
+| Activation host | `voice/run_background.py`, `voice/state.py`, `voice/barge_in.py` | Explicit voice states, one mic stream, clap/wake, barge-in, WTS routing, HUD events |
+| Manual launcher | `scripts/start-ultron.ps1`, `scripts/stop-ultron.ps1` | Starts/stops Next + voice host; withholds cloud credentials from the voice process |
 | Tests | `tests/`, `voice/tests/` | Hardware-free unit/integration coverage with mocked browser, audio, and Windows boundaries |
+
+See also: [VOICE_PIPELINE](VOICE_PIPELINE.md), [TOOLS](TOOLS.md), [MEMORY](MEMORY.md), [SECURITY](SECURITY.md), [MODEL_PROVIDERS](MODEL_PROVIDERS.md), [TROUBLESHOOTING](TROUBLESHOOTING.md), [PRODUCTION_CHECKLIST](PRODUCTION_CHECKLIST.md).
 
 ## Unified interaction events
 

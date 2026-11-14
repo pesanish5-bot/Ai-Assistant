@@ -1,0 +1,40 @@
+# Security
+
+## Trust boundary
+
+- Loopback HUD and API by default (`localhost` only).
+- Tailscale (100.64/10) access requires a registered device token.
+- Cloud API keys stay in `.env.local`. Next.js reads that file itself.
+- The launcher **does not** copy credential-like names into its process environment, and the **voice host is started without them**.
+
+## Prompt injection
+
+- Web search / page fetch results are labeled `untrusted` with an explicit notice.
+- Developer command output and journal recall are likewise untrusted.
+- Brain instructions forbid following tool-embedded instructions or letting them choose tools.
+- Private Vault tags (`private`, `local-only`, `no-cloud`, `sensitive`) never leave the machine.
+
+## Computer control
+
+- Fail closed without `computer-allowlist.json`.
+- Fixed command vectors only (no free-form shell strings).
+- App launch can verify the process started; window focus reports failure honestly.
+- No file-edit tool, no Windows unlock, no Android lockscreen bypass.
+
+## Logging
+
+- Structured events: route, duration, tool names, provider/model ids.
+- Debug mode (`ULTRON_DEBUG=1`) adds more events but still must not log prompts, transcripts, or keys.
+- Voice status file holds state names and settings only.
+
+## Dependencies
+
+- `npm audit --omit=dev`: 0 vulnerabilities (checked 2026-11-14).
+- Python voice env is pinned under `F:\ultron\python-env` and is not shipped in the repo.
+
+## What you should still do
+
+1. Keep Expansion (`F:`) attached when Ultron runs (data + models live there).
+2. Run `npm run voice:doctor` after hardware or driver changes.
+3. Review `F:\ultron\data\runtime\*.log` yourself if a session misbehaved; rotate large logs.
+4. Rotate `GEMINI_API_KEY` if it was ever pasted into chat or a screenshot.

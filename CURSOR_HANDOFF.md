@@ -4,9 +4,11 @@ Read this before continuing development. It describes the **current local checko
 
 ## Open this exact checkout
 
-`C:\Users\pesan\Documents\Codex\2026-08-10\https-github-com-sagar-tamang-ultron\work\ultron-by-sagar-builds`
+**Canonical live path:** `F:\ultron\Ai-Assistant` (Expansion SSD). Private data: `F:\ultron\data`, models `F:\ultron\models`, Python `F:\ultron\python-env`.
 
-Git remote: `https://github.com/pesanish5-bot/Ai-Assistant.git`. Branch: `main`.
+The older Codex mirror at `C:\Users\pesan\Documents\Codex\2026-08-10\https-github-com-sagar-tamang-ultron\work\ultron-by-sagar-builds` may still open in Cursor as a workspace root — prefer editing and running from `F:\ultron\Ai-Assistant`.
+
+Git remote: `https://github.com/pesanish5-bot/Ai-Assistant.git`. Active engineering branch: `production-pass` (do not force-push).
 
 Never copy `.env.local`, `.ultron/`, cached voice models, credentials, raw audio, or speaker profiles into a public commit or a handoff prompt. **User action required:** rotate the Gemini API key in Google AI Studio (it appeared in past chat sessions) and confirm the previously exposed OpenAI key is revoked. Update `.env.local` locally only. Do not print key values. This handoff contains no credentials.
 
@@ -27,7 +29,7 @@ This checkout also contains **uncommitted safety hardening** (inspect `git diff`
 - Privacy-safe turn latency marks (`mark_*`, `end_silence_observed`, stage durations) without transcripts/audio.
 - Earlier speakable units (clause soft-limit 72) for streamed TTS onset.
 - Coordinated cancel: `POST /api/voice/interrupt`, HUD STOP + Esc, runtime stamp under `.ultron/runtime/voice-interrupt.json`; cancels further TTS units and stops Kokoro playback. Cancelled text is not treated as a full spoken reply.
-- Mic barge-in during playback is **not** enabled (echo/self-trigger risk).
+- Mic barge-in is implemented (`voice/barge_in.py`, `ULTRON_VOICE_BARGE_IN=auto`) with echo guards and auto-disable after false triggers. Synthetic tests pass; **real Echo Dot path is unvalidated** — user must run `npm run voice:barge-in-check`.
 - Live-log diagnosis (see `docs/COMPANION_CAPABILITY.md` latency section): STT prewarm, reused Bluetooth speaker stream, speech-start-only capture timeout (20 s utterance budget), unclear-audio recovery, fuzzy wake word + hotwords, quiet-mic normalization.
 - All Ultron private storage now lives on the Expansion SSD (`F:\ultron\`): models, vault/runtime data, Hugging Face/torch cache, and the `ultron-voice` Python env. `.env.local` points `ULTRON_DATA_DIR`, `ULTRON_VAULT_DIR`, `ULTRON_VOICE_MODEL_DIR`, `ULTRON_VOICE_PYTHON`, `HF_HOME`, and `TORCH_HOME` there. Keep Expansion attached. `large-v3-turbo` is present under `F:\ultron\models` but **not** default (RAM pressure).
 - **2026-11-10 live log check:** a turn captured speech before `stt_warmup` finished (~13.5 s), then HUD `HTTPError` and no completion stages — first listen was racing model warmup. Fix: wake/clap stay muted until `models_ready` after STT-then-TTS prewarm.
