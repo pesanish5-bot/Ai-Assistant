@@ -6,6 +6,7 @@ import type { ToolDefinition } from "../tools.ts";
 import {
   loadComputerAllowlist,
   resolveAllowlistedApp,
+  resolveAllowlistedProject,
   type ComputerAllowlist,
   type MediaProvider,
 } from "./allowlist.ts";
@@ -52,7 +53,11 @@ export function escapeSendKeys(text: string): string {
 export interface AppOpenResult {
   appId: string;
   label: string;
+  /** The launch command was issued without error. */
   launched: true;
+  /** A process with the allowlisted name was observed running afterwards. */
+  verified: boolean;
+  projectId?: string;
 }
 
 export interface MediaPlayResult {
@@ -99,15 +104,40 @@ function defaultLoader(dataDir: string): AllowlistLoader {
 async function launchExecutable(
   exePath: string,
   runner: Runner,
+  folderArgument?: string,
 ): Promise<void> {
   await access(exePath);
   if (process.platform !== "win32") throw new Error("Computer app launch requires Windows.");
+  // The folder comes from the user's allowlist, never from the model. It is
+  // passed as one double-quoted argument inside a single-quoted PowerShell string.
+  const argumentList = folderArgument
+    ? ` -ArgumentList ${powershellSingleQuoted(`"${folderArgument}"`)}`
+    : "";
   await runner("powershell.exe", [
     "-NoProfile",
     "-NonInteractive",
     "-Command",
-    `Start-Process -FilePath ${powershellSingleQuoted(exePath)}`,
+    `Start-Process -FilePath ${powershellSingleQuoted(exePath)}${argumentList}`,
   ], { timeout: 10_000, maxBuffer: 16_384, windowsHide: true });
+}
+
+/** Confirm a launch by observing the allowlisted process, instead of assuming it worked. */
+async function processIsRunning(processName: string, runner: Runner, attempts = 4): Promise<boolean> {
+  const script = `if (Get-Process -Name ${powershellSingleQuoted(processName)} -ErrorAction SilentlyContinue) { 'running' }`;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try {
+      const { stdout } = await runner("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+        timeout: 8_000,
+        maxBuffer: 16_384,
+        windowsHide: true,
+      });
+      if (stdout.includes("running")) return true;
+    } catch {
+      return false;
+    }
+    if (attempt < attempts - 1) await new Promise((resolve) => setTimeout(resolve, 600));
+  }
+  return false;
 }
 
 async function openDefaultBrowser(url: string, runner: Runner): Promise<void> {
@@ -129,7 +159,8 @@ async function focusProcess(processName: string, runner: Runner): Promise<void> 
     "Add-Type -Namespace UltronWin -Name Native -MemberDefinition @'",
     "[DllImport(\"user32.dll\")] public static extern bool SetForegroundWindow(IntPtr hWnd);",
     "'@;",
-    "[UltronWin.Native]::SetForegroundWindow($p.MainWindowHandle) | Out-Null;",
+    // Windows can refuse a foreground change; report that instead of claiming focus.
+    "if (-not [UltronWin.Native]::SetForegroundWindow($p.MainWindowHandle)) { throw 'Windows refused to bring that window to the front.' };",
   ].join("");
   await runner("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
     timeout: 10_000,
@@ -181,29 +212,47 @@ function extractYouTubeMetadata(html: string): { title: string; description: str
 export function createAppOpenTool(
   dataDir: string,
   deps: { loadAllowlist?: AllowlistLoader; run?: Runner } = {},
-): ToolDefinition<{ appId: string }, AppOpenResult> {
+): ToolDefinition<{ appId: string; projectId?: string }, AppOpenResult> {
   const load = deps.loadAllowlist ?? defaultLoader(dataDir);
   const runner = deps.run ?? defaultRunner;
+  const projectSuffix = (input: { projectId?: unknown } | undefined) =>
+    typeof input?.projectId === "string" ? `:${input.projectId}` : "";
   return {
     name: "computer.app.open",
-    description: "Launch one allowlisted Windows application after trusted write confirmation. Rejects paths outside the allowlist.",
+    description: "Launch one allowlisted Windows application, optionally on an allowlisted project folder, after trusted write confirmation. Rejects paths outside the allowlist.",
     risk: "reversible_write",
-    permissionScope: (input) => `computer:app:open:${typeof input?.appId === "string" ? input.appId : "unknown"}`,
-    approvalSummary: (input) => `Launch allowlisted Windows app: ${String(input?.appId ?? "unknown").slice(0, 80)}`,
+    permissionScope: (input) => `computer:app:open:${typeof input?.appId === "string" ? input.appId : "unknown"}${projectSuffix(input)}`,
+    approvalSummary: (input) =>
+      `Launch allowlisted Windows app: ${String(input?.appId ?? "unknown").slice(0, 80)}`
+      + (typeof input?.projectId === "string" ? ` on allowlisted project: ${input.projectId.slice(0, 40)}` : ""),
     async execute(input): Promise<AppOpenResult> {
-      if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).length !== 1) {
+      if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("Malformed app open input.");
+      const keys = Object.keys(input);
+      if (keys.length < 1 || keys.length > 2 || keys.some((key) => key !== "appId" && key !== "projectId")) {
         throw new Error("Malformed app open input.");
       }
       const appId = typeof input.appId === "string" ? input.appId.trim() : "";
       if (!/^[a-z][a-z0-9_-]{0,39}$/.test(appId)) throw new Error("Malformed app id.");
       const allowlist = await load();
       const app = resolveAllowlistedApp(allowlist, appId);
+      let projectPath: string | undefined;
+      let projectId: string | undefined;
+      if (input.projectId !== undefined) {
+        projectId = typeof input.projectId === "string" ? input.projectId.trim() : "";
+        if (!/^[a-z][a-z0-9_-]{0,39}$/.test(projectId)) throw new Error("Malformed project id.");
+        if (!app.acceptsProjectPath) {
+          throw new Error(`${app.label} is not allowlisted to open project folders. Set "acceptsProjectPath": true for it in the allowlist.`);
+        }
+        projectPath = resolveAllowlistedProject(allowlist, projectId).path;
+        await access(projectPath);
+      }
       try {
-        await launchExecutable(app.path, runner);
+        await launchExecutable(app.path, runner, projectPath);
       } catch (error) {
         throw new Error(error instanceof Error ? `Could not launch ${app.label}: ${error.message}` : `Could not launch ${app.label}.`);
       }
-      return { appId: app.id, label: app.label, launched: true };
+      const verified = await processIsRunning(app.processName, runner);
+      return { appId: app.id, label: app.label, launched: true, verified, ...(projectId ? { projectId } : {}) };
     },
   };
 }

@@ -1,14 +1,27 @@
+/** Routing hint. Providers ignore it; `RoutedProvider` uses it to pick a model. */
+export type ModelTier = "fast" | "reasoning" | "coding";
+
 export interface LanguageModelRequest {
   system: string;
   messages: Array<{ role: "user" | "assistant"; content: string }>;
+  /** `json` requests structured output: the reply must be a single JSON object. */
   responseFormat?: "text" | "json";
+  /**
+   * Provider-neutral tool transcript for the current turn:
+   * `{ type: "function_call", call_id, name, arguments }` and
+   * `{ type: "function_call_output", call_id, output }`. Providers may attach
+   * extra fields to their own items but must tolerate items from another provider.
+   */
   continuation?: Record<string, unknown>[];
   tools?: ModelFunctionTool[];
+  tier?: ModelTier;
 }
 
 export interface LanguageModelResponse {
   text: string;
   model: string;
+  /** Provider id that actually produced this response (after any fallback). */
+  provider?: string;
   output?: Record<string, unknown>[];
   toolCalls?: ModelToolCall[];
   usage?: {
@@ -17,11 +30,30 @@ export interface LanguageModelResponse {
   };
 }
 
+export interface ProviderHealth {
+  ok: boolean;
+  provider: string;
+  model: string;
+  latencyMs: number;
+  /** Present when `ok` is false. Never contains upstream error text. */
+  code?: ModelProviderError["code"];
+}
+
+/**
+ * The one seam between Ultron and any language model.
+ *
+ * - `generate` covers plain replies, tool calling (`tools` → `toolCalls`), and
+ *   structured output (`responseFormat: "json"`).
+ * - `streamText` is incremental text for low-latency speech.
+ * - `healthCheck` verifies credentials and reachability without sending user text.
+ */
 export interface LanguageModelProvider {
   readonly id: string;
+  readonly model?: string;
   generate(request: LanguageModelRequest): Promise<LanguageModelResponse>;
   /** Optional incremental text; tool calls still use generate(). Never yields secrets. */
   streamText?(request: LanguageModelRequest): AsyncIterable<string>;
+  healthCheck?(): Promise<ProviderHealth>;
 }
 
 export interface ModelFunctionTool {
@@ -47,6 +79,49 @@ export class ModelProviderError extends Error {
   }
 }
 
+/** Map an HTTP status to a safe error code. Upstream bodies are never read into errors. */
+export function statusToErrorCode(status: number): ModelProviderError["code"] {
+  if (status === 401 || status === 403) return "authentication";
+  if (status === 429 || status === 503 || status === 529) return "rate_limit";
+  if (status === 400 || status === 404 || status === 422) return "configuration";
+  return "unavailable";
+}
+
+/** Classify a thrown fetch error as a timeout or a transport failure. */
+export function transportErrorCode(error: unknown): ModelProviderError["code"] {
+  return error instanceof Error && /Timeout|Abort/.test(error.name) ? "timeout" : "unavailable";
+}
+
+/**
+ * Credential/reachability probe that sends no user text and spends no tokens:
+ * a GET against the provider's model-metadata endpoint.
+ */
+export async function probeEndpoint(
+  fetcher: typeof fetch,
+  target: { url: string; headers: Record<string, string>; provider: string; model: string; timeoutMs?: number },
+): Promise<ProviderHealth> {
+  const started = performance.now();
+  const done = (ok: boolean, code?: ModelProviderError["code"]): ProviderHealth => ({
+    ok,
+    provider: target.provider,
+    model: target.model,
+    latencyMs: Math.round(performance.now() - started),
+    ...(code ? { code } : {}),
+  });
+  try {
+    const response = await fetcher(target.url, {
+      method: "GET",
+      redirect: "error",
+      signal: AbortSignal.timeout(target.timeoutMs ?? 8_000),
+      headers: target.headers,
+    });
+    await response.body?.cancel();
+    return response.ok ? done(true) : done(false, statusToErrorCode(response.status));
+  } catch (error) {
+    return done(false, transportErrorCode(error));
+  }
+}
+
 /** Text and explicitly approved context only; audio/authentication never enter this provider. */
 export class OpenAIResponsesProvider implements LanguageModelProvider {
   readonly id = "openai";
@@ -57,6 +132,17 @@ export class OpenAIResponsesProvider implements LanguageModelProvider {
     options: { apiKey: string; model: string; timeoutMs: number; maxOutputTokens: number },
     fetcher: typeof fetch = fetch,
   ) { this.options = options; this.fetcher = fetcher; }
+
+  get model(): string { return this.options.model; }
+
+  healthCheck(): Promise<ProviderHealth> {
+    return probeEndpoint(this.fetcher, {
+      url: `https://api.openai.com/v1/models/${encodeURIComponent(this.options.model)}`,
+      headers: { Authorization: `Bearer ${this.options.apiKey}` },
+      provider: this.id,
+      model: this.options.model,
+    });
+  }
 
   async generate(request: LanguageModelRequest): Promise<LanguageModelResponse> {
     if (!this.options.apiKey) throw new ModelProviderError("configuration");
@@ -144,6 +230,17 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
     options: { apiKey: string; model: string; timeoutMs: number; maxOutputTokens: number },
     fetcher: typeof fetch = fetch,
   ) { this.options = options; this.fetcher = fetcher; }
+
+  get model(): string { return this.options.model; }
+
+  healthCheck(): Promise<ProviderHealth> {
+    return probeEndpoint(this.fetcher, {
+      url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.options.model)}`,
+      headers: { "x-goog-api-key": this.options.apiKey },
+      provider: this.id,
+      model: this.options.model,
+    });
+  }
 
   private requestBody(request: LanguageModelRequest): Record<string, unknown> {
     const contents = geminiContents(request);

@@ -25,19 +25,57 @@ export interface ToolDefinition<TInput, TOutput> {
   risk: PermissionRisk;
   permissionScope: string | ((input: TInput) => string);
   approvalSummary?: (input: TInput) => string;
+  /** Overrides the registry default for tools that legitimately run long (builds, tests). */
+  timeoutMs?: number;
   execute(input: TInput, context: ToolExecutionContext): Promise<TOutput>;
 }
 
 type UnknownToolDefinition = ToolDefinition<unknown, unknown>;
 
+/** One tool execution that actually ran (permission was granted). */
+export interface ToolTraceEntry {
+  tool: string;
+  ok: boolean;
+  durationMs: number;
+}
+
+export class ToolTimeoutError extends Error {
+  constructor(tool: string, timeoutMs: number) {
+    super(`Tool ${tool} did not finish within ${Math.round(timeoutMs / 1000)} seconds.`);
+    this.name = "ToolTimeoutError";
+  }
+}
+
+const MAX_TRACED_REQUESTS = 64;
+
 export class ToolRegistry {
   private readonly definitions = new Map<string, UnknownToolDefinition>();
   private readonly permissions: PermissionService;
   private readonly logger: Logger;
+  private readonly defaultTimeoutMs: number;
+  private readonly traces = new Map<string, ToolTraceEntry[]>();
 
-  constructor(permissions: PermissionService, logger: Logger) {
+  constructor(permissions: PermissionService, logger: Logger, options: { defaultTimeoutMs?: number } = {}) {
     this.permissions = permissions;
     this.logger = logger;
+    this.defaultTimeoutMs = options.defaultTimeoutMs ?? 30_000;
+  }
+
+  private trace(requestId: string, entry: ToolTraceEntry): void {
+    const existing = this.traces.get(requestId);
+    if (existing) {
+      existing.push(entry);
+      return;
+    }
+    if (this.traces.size >= MAX_TRACED_REQUESTS) this.traces.delete(this.traces.keys().next().value!);
+    this.traces.set(requestId, [entry]);
+  }
+
+  /** Tools that executed for a request, removed once read. Used for the activity journal and HUD trace. */
+  takeTrace(requestId: string): ToolTraceEntry[] {
+    const entries = this.traces.get(requestId) ?? [];
+    this.traces.delete(requestId);
+    return entries;
   }
 
   register<TInput, TOutput>(definition: ToolDefinition<TInput, TOutput>): void {
@@ -93,25 +131,34 @@ export class ToolRegistry {
       tool: name,
       risk: definition.risk,
     });
+    const timeoutMs = definition.timeoutMs ?? this.defaultTimeoutMs;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const output = await definition.execute(input, {
-        requestId: invocation.requestId,
-        logger: this.logger,
-      });
-      this.logger.log("info", "tool.completed", {
-        requestId: invocation.requestId,
-        tool: name,
-        durationMs: Math.round(performance.now() - startedAt),
-      });
+      // A hung tool must not hold the conversation open forever. Tools that
+      // start subprocesses also enforce their own tighter limits and clean up.
+      const output = await Promise.race([
+        definition.execute(input, { requestId: invocation.requestId, logger: this.logger }),
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => reject(new ToolTimeoutError(name, timeoutMs)), timeoutMs);
+        }),
+      ]);
+      const durationMs = Math.round(performance.now() - startedAt);
+      this.trace(invocation.requestId, { tool: name, ok: true, durationMs });
+      this.logger.log("info", "tool.completed", { requestId: invocation.requestId, tool: name, durationMs });
       return output;
     } catch (error) {
+      const durationMs = Math.round(performance.now() - startedAt);
+      this.trace(invocation.requestId, { tool: name, ok: false, durationMs });
       this.logger.log("error", "tool.failed", {
         requestId: invocation.requestId,
         tool: name,
-        durationMs: Math.round(performance.now() - startedAt),
+        durationMs,
+        timedOut: error instanceof ToolTimeoutError,
         error: error instanceof Error ? error.message : "Unknown tool failure",
       });
       throw error;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 }

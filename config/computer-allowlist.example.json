@@ -10,7 +10,27 @@
       "id": "explorer",
       "label": "File Explorer",
       "path": "C:\\Windows\\explorer.exe",
-      "processName": "explorer"
+      "processName": "explorer",
+      "acceptsProjectPath": true
+    },
+    {
+      "id": "vscode",
+      "label": "Visual Studio Code",
+      "path": "C:\\Users\\YOUR_NAME\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe",
+      "processName": "Code",
+      "acceptsProjectPath": true
+    }
+  ],
+  "projects": [
+    {
+      "id": "ultron",
+      "label": "Ultron assistant",
+      "path": "F:\\ultron\\Ai-Assistant",
+      "commands": {
+        "test": ["npm", "run", "test:node"],
+        "typecheck": ["npm", "run", "typecheck"],
+        "voice-test": ["npm", "run", "test:voice"]
+      }
     }
   ],
   "mediaProviders": ["youtube", "spotify"],

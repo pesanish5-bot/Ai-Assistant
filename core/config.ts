@@ -1,16 +1,58 @@
 import path from "node:path";
 
+/** Every brain endpoint Ultron can talk to. `local` is an OpenAI-compatible server on this machine (Ollama, LM Studio). */
+export type BrainProviderId =
+  | "gemini"
+  | "openai"
+  | "anthropic"
+  | "openrouter"
+  | "openai-compatible"
+  | "local";
+
+export interface BrainEndpointConfig {
+  provider: BrainProviderId;
+  model: string;
+  apiKey?: string;
+  /** Only for `openai-compatible` and `local`. */
+  baseUrl?: string;
+  timeoutMs: number;
+  maxOutputTokens: number;
+}
+
 export interface UltronConfig {
   dataDir: string;
   vaultDir: string;
   timezone: string;
   brain?: {
-    provider: "openai" | "gemini" | "disabled";
+    provider: BrainProviderId | "disabled";
     model: string;
     apiKey?: string;
+    baseUrl?: string;
     timeoutMs: number;
     maxOutputTokens: number;
   };
+  /** Used when the primary brain is unavailable, rate limited, or times out. */
+  brainFallback?: BrainEndpointConfig;
+  /** Optional stronger/specialized models. Unset tiers use the primary brain. */
+  brainTiers?: {
+    reasoning?: BrainEndpointConfig;
+    coding?: BrainEndpointConfig;
+  };
+  agent?: {
+    /** Upper bound on model→tool round trips in one turn. */
+    maxToolSteps: number;
+    /** Upper bound on a single tool execution. */
+    toolTimeoutMs: number;
+  };
+  memory?: {
+    /** Local-only activity journal that powers "what was I working on" recall. */
+    journalEnabled: boolean;
+    journalRetentionDays: number;
+  };
+  /** Verbose diagnostics. Never enables logging of prompts, transcripts, or keys. */
+  debug?: boolean;
+  /** Non-fatal configuration problems worth showing in diagnostics. */
+  warnings?: string[];
   github: {
     repositories: string[];
     token?: string;
@@ -21,6 +63,19 @@ export interface UltronConfig {
 }
 
 const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const MODEL_PATTERN = /^[a-zA-Z0-9_.:\/-]{1,120}$/;
+const PROVIDER_IDS: readonly BrainProviderId[] = [
+  "gemini", "openai", "anthropic", "openrouter", "openai-compatible", "local",
+];
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
+/** Models used only when the user names a provider but no model. Other providers require an explicit model. */
+const DEFAULT_MODELS: Partial<Record<BrainProviderId, string>> = {
+  gemini: "gemini-3.5-flash-lite",
+  openai: "gpt-6-sol",
+};
+
+const DEFAULT_LOCAL_BASE_URL = "http://127.0.0.1:11434/v1";
 
 function resolveTimezone(value: string | undefined): string {
   const timezone = value?.trim() || Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
@@ -47,6 +102,128 @@ function parseRepositories(value: string | undefined): string[] {
   return repositories;
 }
 
+function boundedInteger(
+  value: string | undefined,
+  name: string,
+  fallback: number,
+  minimum: number,
+  maximum: number,
+): number {
+  const raw = value?.trim();
+  if (!raw) return fallback;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < minimum || parsed > maximum) {
+    throw new Error(`${name} must be an integer from ${minimum} to ${maximum}.`);
+  }
+  return parsed;
+}
+
+function flag(value: string | undefined, fallback: boolean): boolean {
+  const raw = value?.trim().toLowerCase();
+  if (!raw) return fallback;
+  if (["1", "true", "on", "yes"].includes(raw)) return true;
+  if (["0", "false", "off", "no"].includes(raw)) return false;
+  return fallback;
+}
+
+/**
+ * Prompts must not cross the network in clear text. Plain HTTP is accepted only
+ * for a model server on this machine.
+ */
+export function validateBrainBaseUrl(value: string, name: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`${name} must be a valid URL.`);
+  }
+  if (url.username || url.password) throw new Error(`${name} must not contain credentials.`);
+  const loopback = LOOPBACK_HOSTS.has(url.hostname.toLowerCase());
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) {
+    throw new Error(`${name} must use https, or http only for a model server on this computer.`);
+  }
+  return url.toString().replace(/\/+$/, "");
+}
+
+function apiKeyFor(provider: BrainProviderId, environment: Record<string, string | undefined>): string | undefined {
+  const name = {
+    gemini: "GEMINI_API_KEY",
+    openai: "OPENAI_API_KEY",
+    anthropic: "ANTHROPIC_API_KEY",
+    openrouter: "OPENROUTER_API_KEY",
+    "openai-compatible": "ULTRON_LLM_COMPAT_API_KEY",
+    local: "",
+  }[provider];
+  return name ? environment[name]?.trim() || undefined : undefined;
+}
+
+/** Name of the environment variable holding a provider's key, for user-facing guidance. */
+export function apiKeyVariable(provider: BrainProviderId | "disabled" | undefined): string {
+  switch (provider) {
+    case "gemini": return "GEMINI_API_KEY";
+    case "anthropic": return "ANTHROPIC_API_KEY";
+    case "openrouter": return "OPENROUTER_API_KEY";
+    case "openai-compatible": return "ULTRON_LLM_COMPAT_API_KEY";
+    case "local": return "ULTRON_LLM_BASE_URL";
+    default: return "OPENAI_API_KEY";
+  }
+}
+
+interface EndpointEnvironment {
+  provider: string | undefined;
+  model: string | undefined;
+  baseUrl: string | undefined;
+  /** Variable prefix used in error messages, e.g. ULTRON_LLM_FALLBACK. */
+  prefix: string;
+}
+
+/**
+ * Build one optional endpoint (fallback or tier). A named provider with a
+ * missing key or model is skipped with a warning so a typo in an optional
+ * setting cannot take the primary brain down.
+ */
+function optionalEndpoint(
+  source: EndpointEnvironment,
+  environment: Record<string, string | undefined>,
+  limits: { timeoutMs: number; maxOutputTokens: number },
+  warnings: string[],
+): BrainEndpointConfig | undefined {
+  const provider = source.provider?.trim().toLowerCase();
+  if (!provider) return undefined;
+  if (!PROVIDER_IDS.includes(provider as BrainProviderId)) {
+    throw new Error(`${source.prefix}_PROVIDER must be one of: ${PROVIDER_IDS.join(", ")}.`);
+  }
+  const id = provider as BrainProviderId;
+  const model = source.model?.trim() || DEFAULT_MODELS[id];
+  if (!model) {
+    warnings.push(`${source.prefix}_MODEL is required for provider "${id}"; that endpoint is disabled.`);
+    return undefined;
+  }
+  if (!MODEL_PATTERN.test(model)) throw new Error(`Invalid ${source.prefix}_MODEL.`);
+  const apiKey = apiKeyFor(id, environment);
+  if (id !== "local" && !apiKey) {
+    warnings.push(`${apiKeyVariable(id)} is not set; the ${source.prefix} endpoint is disabled.`);
+    return undefined;
+  }
+  let baseUrl: string | undefined;
+  if (id === "local") {
+    baseUrl = validateBrainBaseUrl(source.baseUrl?.trim() || DEFAULT_LOCAL_BASE_URL, `${source.prefix}_BASE_URL`);
+  } else if (id === "openai-compatible") {
+    if (!source.baseUrl?.trim()) {
+      warnings.push(`${source.prefix}_BASE_URL is required for provider "openai-compatible"; that endpoint is disabled.`);
+      return undefined;
+    }
+    baseUrl = validateBrainBaseUrl(source.baseUrl.trim(), `${source.prefix}_BASE_URL`);
+  }
+  return {
+    provider: id,
+    model,
+    ...(apiKey ? { apiKey } : {}),
+    ...(baseUrl ? { baseUrl } : {}),
+    ...limits,
+  };
+}
+
 export function loadConfig(
   environment: Record<string, string | undefined> = process.env,
   workingDirectory = process.cwd(),
@@ -58,13 +235,54 @@ export function loadConfig(
   const token = environment.GITHUB_TOKEN?.trim();
   const geminiKey = environment.GEMINI_API_KEY?.trim();
   const openaiKey = environment.OPENAI_API_KEY?.trim();
-  const requestedProvider = environment.ULTRON_LLM_PROVIDER?.trim() || (geminiKey && !openaiKey ? "gemini" : "openai");
-  if (requestedProvider !== "openai" && requestedProvider !== "gemini" && requestedProvider !== "disabled") {
-    throw new Error("ULTRON_LLM_PROVIDER must be gemini, openai, or disabled.");
+  const warnings: string[] = [];
+
+  const requestedProvider = (environment.ULTRON_LLM_PROVIDER?.trim().toLowerCase()
+    || (geminiKey && !openaiKey ? "gemini" : "openai")) as BrainProviderId | "disabled";
+  if (requestedProvider !== "disabled" && !PROVIDER_IDS.includes(requestedProvider)) {
+    throw new Error(`ULTRON_LLM_PROVIDER must be one of: ${PROVIDER_IDS.join(", ")}, or disabled.`);
   }
-  const model = environment.ULTRON_LLM_MODEL?.trim() || (requestedProvider === "gemini" ? "gemini-3.5-flash-lite" : "gpt-6-sol");
-  if (!/^[a-zA-Z0-9_.:-]{1,100}$/.test(model)) throw new Error("Invalid ULTRON_LLM_MODEL.");
-  const apiKey = requestedProvider === "gemini" ? geminiKey : requestedProvider === "openai" ? openaiKey : undefined;
+  const limits = {
+    timeoutMs: boundedInteger(environment.ULTRON_LLM_TIMEOUT_MS, "ULTRON_LLM_TIMEOUT_MS", 25_000, 2_000, 120_000),
+    maxOutputTokens: boundedInteger(environment.ULTRON_LLM_MAX_OUTPUT_TOKENS, "ULTRON_LLM_MAX_OUTPUT_TOKENS", 2_048, 64, 16_384),
+  };
+
+  const defaultModel = requestedProvider === "disabled" ? DEFAULT_MODELS.openai! : DEFAULT_MODELS[requestedProvider];
+  const model = environment.ULTRON_LLM_MODEL?.trim() || defaultModel || "";
+  if (requestedProvider !== "disabled" && !model) {
+    throw new Error(`ULTRON_LLM_MODEL is required for provider "${requestedProvider}".`);
+  }
+  if (model && !MODEL_PATTERN.test(model)) throw new Error("Invalid ULTRON_LLM_MODEL.");
+
+  let baseUrl: string | undefined;
+  if (requestedProvider === "local") {
+    baseUrl = validateBrainBaseUrl(environment.ULTRON_LLM_BASE_URL?.trim() || DEFAULT_LOCAL_BASE_URL, "ULTRON_LLM_BASE_URL");
+  } else if (requestedProvider === "openai-compatible") {
+    if (!environment.ULTRON_LLM_BASE_URL?.trim()) {
+      throw new Error('ULTRON_LLM_BASE_URL is required for provider "openai-compatible".');
+    }
+    baseUrl = validateBrainBaseUrl(environment.ULTRON_LLM_BASE_URL.trim(), "ULTRON_LLM_BASE_URL");
+  }
+  const apiKey = requestedProvider === "disabled" ? undefined : apiKeyFor(requestedProvider, environment);
+
+  const brainFallback = optionalEndpoint({
+    provider: environment.ULTRON_LLM_FALLBACK_PROVIDER,
+    model: environment.ULTRON_LLM_FALLBACK_MODEL,
+    baseUrl: environment.ULTRON_LLM_FALLBACK_BASE_URL,
+    prefix: "ULTRON_LLM_FALLBACK",
+  }, environment, limits, warnings);
+  const reasoning = optionalEndpoint({
+    provider: environment.ULTRON_LLM_REASONING_PROVIDER,
+    model: environment.ULTRON_LLM_REASONING_MODEL,
+    baseUrl: environment.ULTRON_LLM_REASONING_BASE_URL,
+    prefix: "ULTRON_LLM_REASONING",
+  }, environment, { ...limits, timeoutMs: Math.max(limits.timeoutMs, 60_000) }, warnings);
+  const coding = optionalEndpoint({
+    provider: environment.ULTRON_LLM_CODING_PROVIDER,
+    model: environment.ULTRON_LLM_CODING_MODEL,
+    baseUrl: environment.ULTRON_LLM_CODING_BASE_URL,
+    prefix: "ULTRON_LLM_CODING",
+  }, environment, { ...limits, timeoutMs: Math.max(limits.timeoutMs, 60_000) }, warnings);
 
   return {
     dataDir,
@@ -76,9 +294,23 @@ export function loadConfig(
       provider: requestedProvider,
       model,
       ...(apiKey ? { apiKey } : {}),
-      timeoutMs: 25_000,
-      maxOutputTokens: 2_048,
+      ...(baseUrl ? { baseUrl } : {}),
+      ...limits,
     },
+    ...(brainFallback ? { brainFallback } : {}),
+    ...(reasoning || coding
+      ? { brainTiers: { ...(reasoning ? { reasoning } : {}), ...(coding ? { coding } : {}) } }
+      : {}),
+    agent: {
+      maxToolSteps: boundedInteger(environment.ULTRON_MAX_AGENT_STEPS, "ULTRON_MAX_AGENT_STEPS", 4, 1, 8),
+      toolTimeoutMs: boundedInteger(environment.ULTRON_TOOL_TIMEOUT_MS, "ULTRON_TOOL_TIMEOUT_MS", 30_000, 1_000, 600_000),
+    },
+    memory: {
+      journalEnabled: flag(environment.ULTRON_MEMORY_JOURNAL, true),
+      journalRetentionDays: boundedInteger(environment.ULTRON_MEMORY_RETENTION_DAYS, "ULTRON_MEMORY_RETENTION_DAYS", 30, 1, 365),
+    },
+    debug: flag(environment.ULTRON_DEBUG, false),
+    warnings,
     github: {
       repositories: parseRepositories(environment.ULTRON_GITHUB_REPOSITORIES),
       ...(token ? { token } : {}),

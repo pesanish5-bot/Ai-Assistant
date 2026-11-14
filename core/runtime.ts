@@ -1,10 +1,18 @@
 import { randomUUID } from "node:crypto";
-import { loadConfig, type UltronConfig } from "./config.ts";
-import { ConversationBrain } from "./brain.ts";
+import { apiKeyVariable, loadConfig, type UltronConfig } from "./config.ts";
+import { ConversationBrain, type BrainToolCatalog } from "./brain.ts";
 import { ConversationMemory } from "./conversationMemory.ts";
 import { openConversation } from "./conversationStore.ts";
 import { createBrainVaultTool } from "./integrations/brainVault.ts";
-import { GeminiGenerateProvider, ModelProviderError, OpenAIResponsesProvider, type LanguageModelProvider } from "./llm.ts";
+import { ModelProviderError, type LanguageModelProvider, type ProviderHealth } from "./llm.ts";
+import { createBrainProviderStack, type BrainProviderStack } from "./providers.ts";
+import { selectModelTier } from "./modelRouter.ts";
+import { FileJournal, MemoryJournal, type Journal } from "./journal.ts";
+import { createActivityRecallTool } from "./integrations/memory.ts";
+import { createProjectCommandTool, createProjectStatusTool } from "./integrations/developer.ts";
+import { loadComputerAllowlist } from "./integrations/allowlist.ts";
+import { TurnMetrics, type TurnMetric } from "./metrics.ts";
+import { createMemorySkill } from "./skills/memorySkill.ts";
 import { createGitHubActivityTool, createGitHubMetricsTool } from "./integrations/github.ts";
 import { createWorkspaceOutlineTool } from "./integrations/workspace.ts";
 import { createDesktopAppsTool } from "./integrations/desktop.ts";
@@ -85,6 +93,15 @@ interface RuntimeDependencies {
   permissions?: PermissionService;
   logger?: Logger;
   provider?: LanguageModelProvider;
+  journal?: Journal;
+}
+
+/** Requests whose text must not be copied into the activity journal. */
+function journalRequestText(route: string, message: string): string {
+  if (route === "dictation") return "[dictation — text kept out of the journal]";
+  // Vault commands carry the exact personal fact being saved; the Vault itself is the record.
+  if (route === "vault") return `[Vault command: ${message.trim().split(/\s+/).slice(0, 2).join(" ")} …]`;
+  return message;
 }
 
 interface MorningData {
@@ -103,7 +120,11 @@ export class UltronRuntime {
   readonly skills: SkillRegistry;
   readonly router: IntentRouter;
   readonly conversation: ConversationMemory;
+  readonly journal: Journal;
+  readonly metrics = new TurnMetrics();
   private readonly brain?: ConversationBrain;
+  private readonly providerStack?: BrainProviderStack;
+  private readonly journalEnabled: boolean;
 
   constructor(dependencies: RuntimeDependencies = {}) {
     this.config = dependencies.config ?? loadConfig();
@@ -111,9 +132,23 @@ export class UltronRuntime {
     this.permissions =
       dependencies.permissions ??
       createDefaultPermissionService(this.config.dataDir);
-    this.logger = dependencies.logger ?? new ConsoleLogger();
+    this.logger = dependencies.logger ?? new ConsoleLogger({ debug: this.config.debug === true });
     this.conversation = openConversation(this.config.dataDir);
-    this.tools = new ToolRegistry(this.permissions, this.logger);
+    this.journalEnabled = this.config.memory?.journalEnabled ?? true;
+    this.journal = dependencies.journal ?? (this.journalEnabled
+      ? new FileJournal(this.config.dataDir, {
+          timezone: this.config.timezone,
+          retentionDays: this.config.memory?.journalRetentionDays ?? 30,
+        })
+      : new MemoryJournal({ enabled: false }));
+    // Retention is enforced at startup; a failure here must not block the assistant.
+    void this.journal.prune().catch(() => undefined);
+    this.tools = new ToolRegistry(this.permissions, this.logger, {
+      defaultTimeoutMs: this.config.agent?.toolTimeoutMs ?? 30_000,
+    });
+    this.tools.register(createActivityRecallTool(this.journal));
+    this.tools.register(createProjectStatusTool(this.config.dataDir));
+    this.tools.register(createProjectCommandTool(this.config.dataDir));
     this.tools.register(createGitHubMetricsTool(this.config));
     this.tools.register(createGitHubActivityTool(this.config));
     this.tools.register(createBrainVaultTool(this.vault));
@@ -127,11 +162,31 @@ export class UltronRuntime {
     this.tools.register(createMediaPlayTool(this.config.dataDir));
     this.tools.register(createWindowFocusTool(this.config.dataDir));
     this.tools.register(createWebSearchTool(this.config.web?.braveSearchApiKey));
-    const brainConfig = this.config.brain;
-    const provider = dependencies.provider ?? createLanguageProvider(brainConfig);
-    if (provider) this.brain = new ConversationBrain(provider, this.tools);
+    // An injected provider (tests) bypasses the configured stack entirely.
+    this.providerStack = dependencies.provider
+      ? undefined
+      : createBrainProviderStack(this.config, { logger: this.logger });
+    const provider = dependencies.provider ?? this.providerStack?.provider;
+    const tiers = {
+      reasoning: Boolean(this.config.brainTiers?.reasoning),
+      coding: Boolean(this.config.brainTiers?.coding),
+    };
+    if (provider) {
+      this.brain = new ConversationBrain(provider, this.tools, {
+        maxToolSteps: this.config.agent?.maxToolSteps ?? 4,
+        ...(this.providerStack?.routed ? {
+          tierFor: (message, source) => {
+            const decision = selectModelTier(message, source, tiers);
+            if (decision.tier !== "fast") this.logger.log("info", "brain.tier_selected", { tier: decision.tier, reason: decision.reason });
+            return decision.tier;
+          },
+        } : {}),
+        catalog: () => this.toolCatalog(),
+      });
+    }
 
     this.skills = new SkillRegistry();
+    this.skills.register(createMemorySkill(this.journal, this.journalEnabled));
     this.skills.register(createVaultSkill());
     this.skills.register(createInboxSkill());
     this.skills.register(createMetricsSkill());
@@ -253,11 +308,95 @@ export class UltronRuntime {
     return output;
   }
 
+  /** Allowlisted ids the model may choose from. Labels and paths stay local. */
+  private async toolCatalog(): Promise<BrainToolCatalog> {
+    const allowlist = await loadComputerAllowlist(this.config.dataDir);
+    return {
+      apps: allowlist.apps.map((app) => app.id),
+      projectApps: allowlist.apps.filter((app) => app.acceptsProjectPath).map((app) => app.id),
+      projects: allowlist.projects.map((project) => ({ id: project.id, commands: Object.keys(project.commands).sort() })),
+    };
+  }
+
+  /** Reachability and credential check for every configured model endpoint. Sends no user text. */
+  async brainHealth(): Promise<ProviderHealth[]> {
+    return this.providerStack ? this.providerStack.healthCheckAll() : [];
+  }
+
+  /** Operational snapshot for the HUD and the doctor command. Contains no message text or keys. */
+  diagnostics() {
+    return {
+      brain: this.brainStatus(),
+      metrics: this.metrics.summary(),
+      recentTurns: this.metrics.recent(10),
+      memory: {
+        journalEnabled: this.journalEnabled,
+        retentionDays: this.config.memory?.journalRetentionDays ?? 30,
+      },
+      agent: this.config.agent ?? { maxToolSteps: 4, toolTimeoutMs: 30_000 },
+      debug: this.config.debug === true,
+      warnings: this.config.warnings ?? [],
+    };
+  }
+
+  private async recordTurn(
+    request: RuntimeRequest,
+    response: RuntimeResponse,
+    source: "text" | "voice",
+    timing: { startedAt: number; firstTextAt?: number; streamed: boolean },
+  ): Promise<void> {
+    const route = response.status === "ok" ? response.output.skill
+      : response.status === "confirmation_required" ? response.route.target.id
+      : "none";
+    const tools = this.tools.takeTrace(response.requestId);
+    const served = route === "conversation" ? this.providerStack?.lastServed() : null;
+    const metric: TurnMetric = {
+      requestId: response.requestId,
+      at: new Date().toISOString(),
+      source,
+      route,
+      status: response.status,
+      totalMs: Math.round(performance.now() - timing.startedAt),
+      ...(timing.firstTextAt !== undefined ? { firstTokenMs: Math.round(timing.firstTextAt - timing.startedAt) } : {}),
+      streamed: timing.streamed,
+      ...(served ? { provider: served.provider, model: served.model } : {}),
+      tools,
+    };
+    this.metrics.record(metric);
+    this.logger.log("info", "turn.completed", {
+      requestId: metric.requestId,
+      source,
+      route,
+      status: metric.status,
+      totalMs: metric.totalMs,
+      // Named "firstText" because log fields containing "token" are redacted.
+      ...(metric.firstTokenMs !== undefined ? { firstTextMs: metric.firstTokenMs } : {}),
+      streamed: metric.streamed,
+      ...(served ? { provider: served.provider, model: served.model } : {}),
+      tools: tools.map((tool) => `${tool.tool}:${tool.ok ? "ok" : "failed"}`),
+    });
+
+    // A turn waiting on approval has not happened yet; its confirmed leg is recorded instead.
+    if (response.status === "confirmation_required" || !request.message.trim()) return;
+    // Awaited so "remember what we changed" right after a turn always sees that turn.
+    await this.journal.append({
+      source,
+      route,
+      status: response.status,
+      request: journalRequestText(route, request.message),
+      outcome: route === "dictation" ? "" : response.human,
+      tools: tools.filter((tool) => tool.ok).map((tool) => tool.tool),
+    }).catch(() => undefined);
+  }
+
   brainStatus() {
+    const stack = this.providerStack?.describe();
     return {
       configured: Boolean(this.brain),
       provider: this.config.brain?.provider ?? "disabled",
       model: this.config.brain?.model ?? null,
+      fallback: stack?.fallback ?? null,
+      tiers: stack?.tiers ?? [],
       capabilities: [
         "conversation",
         "writing",
@@ -272,6 +411,9 @@ export class UltronRuntime {
         "companion_profile",
         "personal_teacher",
         "study_coach_agreements",
+        "activity_journal_recall",
+        "allowlisted_project_status",
+        "allowlisted_project_commands",
       ],
       connectedServices: [
         ...(this.config.github.repositories.length ? ["github_public_read"] : []),
@@ -292,6 +434,7 @@ export class UltronRuntime {
     if (!this.conversation.begin(sessionId)) {
       return { status: "error", requestId: randomUUID(), human: "Ultron is already working on this conversation. Try again when it finishes." };
     }
+    const startedAt = performance.now();
     try {
       if (!request.confirmationId) {
         this.conversation.pending(sessionId);
@@ -299,6 +442,7 @@ export class UltronRuntime {
         this.conversation.add(sessionId, "user", request.message, source);
       }
       const response = await this.executeRequest(request);
+      await this.recordTurn(request, response, source, { startedAt, streamed: false });
       if (response.status === "confirmation_required") {
         this.conversation.pending(sessionId, { message: request.message, challenge: response.confirmation });
       } else {
@@ -332,6 +476,8 @@ export class UltronRuntime {
       };
       return;
     }
+    const startedAt = performance.now();
+    let firstTextAt: number | undefined;
     try {
       if (!request.confirmationId) {
         this.conversation.pending(sessionId);
@@ -351,7 +497,7 @@ export class UltronRuntime {
         && !!this.brain;
       if (!canStreamConversation) {
         const response = await this.executeRequest(request);
-        this.finalizeStreamSession(sessionId, request, response, source);
+        await this.finalizeStreamSession(sessionId, request, response, source, { startedAt, streamed: false });
         yield response.status === "error" ? { type: "error", response } : { type: "done", response };
         return;
       }
@@ -366,6 +512,7 @@ export class UltronRuntime {
           { requestId, message: request.message, confirmationId: request.confirmationId, rememberPermission: request.rememberPermission },
           source,
         )) {
+          firstTextAt ??= performance.now();
           pieces.push(delta);
           yield { type: "delta", text: delta };
         }
@@ -375,34 +522,32 @@ export class UltronRuntime {
           status: "ok", requestId, route: conversationRoute, human: text,
           output: { skill: "conversation", timestamp: new Date().toISOString(), summary: text, sections: [], data: { draftOnly: true, streamed: true }, warnings: [] },
         };
-        this.finalizeStreamSession(sessionId, request, response, source);
+        await this.finalizeStreamSession(sessionId, request, response, source, { startedAt, firstTextAt, streamed: true });
         yield { type: "done", response };
       } catch (error) {
         if (error instanceof PermissionRequiredError) {
           const response: RuntimeResponse = { status: "confirmation_required", requestId, route: conversationRoute, confirmation: error.challenge };
-          this.finalizeStreamSession(sessionId, request, response, source);
+          await this.finalizeStreamSession(sessionId, request, response, source, { startedAt, firstTextAt, streamed: true });
           yield { type: "done", response };
           return;
         }
         const code = error instanceof ModelProviderError ? error.code : "conversation_failed";
-        const keyName = this.config.brain?.provider === "gemini" ? "GEMINI_API_KEY" : "OPENAI_API_KEY";
-        const human = code === "authentication" ? `The cloud API key was rejected. Check ${keyName} privately and restart Ultron.`
-          : code === "rate_limit" ? "The cloud provider rejected this request because of a usage or rate limit. Check your API billing and retry later."
-          : code === "timeout" ? "The cloud response timed out. Local skill and dictation commands are still available."
-          : "The conversational brain could not complete this request. Nothing was sent or changed in your external applications.";
-        const response: RuntimeResponse = { status: "error", requestId, human };
-        this.finalizeStreamSession(sessionId, request, response, source);
+        this.logger.log("error", "brain.failed", { requestId, code });
+        const response: RuntimeResponse = { status: "error", requestId, human: this.brainFailureMessage(code) };
+        await this.finalizeStreamSession(sessionId, request, response, source, { startedAt, firstTextAt, streamed: true });
         yield { type: "error", response };
       }
     } finally { this.conversation.finish(sessionId); }
   }
 
-  private finalizeStreamSession(
+  private async finalizeStreamSession(
     sessionId: string,
     request: RuntimeRequest,
     response: RuntimeResponse,
     source: "text" | "voice",
-  ): void {
+    timing: { startedAt: number; firstTextAt?: number; streamed: boolean },
+  ): Promise<void> {
+    await this.recordTurn(request, response, source, timing);
     if (response.status === "confirmation_required") {
       this.conversation.pending(sessionId, { message: request.message, challenge: response.confirmation });
       return;
@@ -489,6 +634,23 @@ export class UltronRuntime {
     return true;
   }
 
+  private brainKeyName(): string {
+    return apiKeyVariable(this.config.brain?.provider ?? "gemini") ?? "the model endpoint settings";
+  }
+
+  /** User-facing wording for a model failure after the whole fallback chain was tried. */
+  private brainFailureMessage(code: string): string {
+    const local = this.config.brain?.provider === "local";
+    if (code === "authentication") return `The model API key was rejected. Check ${this.brainKeyName()} privately and restart Ultron.`;
+    if (code === "rate_limit") return "The model provider rejected this request because of a usage or rate limit. Check your API billing and retry later.";
+    if (code === "timeout") return "The model response timed out. Local skill and dictation commands are still available.";
+    if (code === "configuration") return "The model provider rejected the request configuration. Check the model name in .env.local and restart Ultron.";
+    if (code === "unavailable") return local
+      ? "The local model server is not reachable. Start it, then try again. Local skill and dictation commands are still available."
+      : "The model provider is not reachable right now. Check the internet connection. Local skill and dictation commands are still available.";
+    return "The conversational brain could not complete this request. Nothing was sent or changed in your external applications.";
+  }
+
   private async applyCompanionGuidance(): Promise<void> {
     if (!this.brain) return;
     try {
@@ -501,8 +663,7 @@ export class UltronRuntime {
 
   private async executeConversation(request: RuntimeRequest, requestId: string): Promise<RuntimeResponse> {
     if (!this.brain) {
-      const providerName = this.config.brain?.provider === "gemini" ? "GEMINI_API_KEY" : "OPENAI_API_KEY";
-      return { status: "unsupported", requestId, human: `Ultron's conversational brain needs configuration. Add ${providerName} privately in .env.local and restart Ultron. Local dictation, plan, inbox, metrics, trends, and Vault commands still work.` };
+      return { status: "unsupported", requestId, human: `Ultron's conversational brain needs configuration. Add ${this.brainKeyName()} privately in .env.local and restart Ultron. Local dictation, plan, inbox, metrics, trends, and Vault commands still work.` };
     }
     const route: RouteDecision = { target: { type: "workflow", id: "conversation" }, score: 0, matchedPhrase: "conversation" };
     const sessionId = request.sessionId ?? "local";
@@ -523,22 +684,9 @@ export class UltronRuntime {
       if (error instanceof PermissionRequiredError) return { status: "confirmation_required", requestId, route, confirmation: error.challenge };
       const code = error instanceof ModelProviderError ? error.code : "conversation_failed";
       this.logger.log("error", "brain.failed", { requestId, code });
-      const keyName = this.config.brain?.provider === "gemini" ? "GEMINI_API_KEY" : "OPENAI_API_KEY";
-      const human = code === "authentication" ? `The cloud API key was rejected. Check ${keyName} privately and restart Ultron.`
-        : code === "rate_limit" ? "The cloud provider rejected this request because of a usage or rate limit. Check your API billing and retry later."
-        : code === "timeout" ? "The cloud response timed out. Local skill and dictation commands are still available."
-        : "The conversational brain could not complete this request. Nothing was sent or changed in your external applications.";
-      return { status: "error", requestId, human };
+      return { status: "error", requestId, human: this.brainFailureMessage(code) };
     }
   }
-}
-
-function createLanguageProvider(brainConfig: UltronConfig["brain"]): LanguageModelProvider | undefined {
-  if (!brainConfig?.apiKey) return undefined;
-  const options = { ...brainConfig, apiKey: brainConfig.apiKey };
-  if (brainConfig.provider === "gemini") return new GeminiGenerateProvider(options);
-  if (brainConfig.provider === "openai") return new OpenAIResponsesProvider(options);
-  return undefined;
 }
 
 function publishWriteChallenge(challenge: PermissionChallenge): void {
