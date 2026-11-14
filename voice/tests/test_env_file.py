@@ -38,3 +38,30 @@ class ProjectEnvTests(unittest.TestCase):
         self.assertNotIn("OPENAI_API_KEY", environ)
         self.assertNotIn("GITHUB_TOKEN", environ)
         self.assertNotIn("ULTRON_TIMEZONE", environ)
+
+    def test_voice_settings_load_but_credential_like_names_never_do(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            env_file = Path(directory) / ".env.local"
+            env_file.write_text(
+                "\n".join(
+                    [
+                        "ULTRON_VOICE_STT_LANGUAGE=en",
+                        "ULTRON_VOICE_BARGE_IN=off",
+                        "ULTRON_DATA_DIR=D:/ultron-data",
+                        "ULTRON_VOICE_CLOUD_API_KEY=sk-test-secret",
+                        "ULTRON_VOICE_UPLOAD_TOKEN=test-secret",
+                        "GEMINI_API_KEY=test-secret",
+                        "ULTRON_LLM_MODEL=some-model",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            environ: dict[str, str] = {}
+            applied = load_project_env(env_file, environ)
+
+        self.assertEqual(applied, ["ULTRON_VOICE_STT_LANGUAGE", "ULTRON_VOICE_BARGE_IN", "ULTRON_DATA_DIR"])
+        self.assertEqual(environ["ULTRON_VOICE_STT_LANGUAGE"], "en")
+        self.assertNotIn("ULTRON_VOICE_CLOUD_API_KEY", environ)
+        self.assertNotIn("ULTRON_VOICE_UPLOAD_TOKEN", environ)
+        self.assertNotIn("GEMINI_API_KEY", environ)
+        self.assertNotIn("ULTRON_LLM_MODEL", environ)

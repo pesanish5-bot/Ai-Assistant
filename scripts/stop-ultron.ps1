@@ -3,6 +3,15 @@ function Get-CanonicalUltronPath {
     return [System.IO.Path]::GetFullPath($Path).TrimEnd('\', '/')
 }
 
+function Test-UltronCredentialName {
+    # Names that look like credentials. They are never copied from .env.local
+    # into the launcher's environment (Next.js reads that file itself), and they
+    # are withheld from the voice host, which has no use for cloud keys.
+    param([Parameter(Mandatory = $true)][string]$Name)
+    if ($Name -eq 'ULTRON_LOCAL_EVENT_TOKEN') { return $false }
+    return $Name -match '(?i)(API_?KEY|SECRET|PASSWORD|PASSWD|PRIVATE_KEY|ACCESS_KEY|CREDENTIAL|(^|_)TOKEN$)'
+}
+
 function Import-UltronLocalEnvironment {
     param([Parameter(Mandatory = $true)][string]$ProjectRoot)
 
@@ -22,6 +31,7 @@ function Import-UltronLocalEnvironment {
             $value = $value.Substring(1, $value.Length - 2)
         }
         if ($name -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') { continue }
+        if (Test-UltronCredentialName -Name $name) { continue }
         Set-Item -Path "Env:$name" -Value $value
     }
 }

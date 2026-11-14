@@ -1,6 +1,7 @@
 """Resolve the shared loopback address for Ultron's native components."""
 
 import os
+import re
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -15,8 +16,20 @@ PROJECT_ENV_ALLOWLIST = frozenset(
         "ULTRON_LOCAL_EVENT_TOKEN",
         "ULTRON_VOICE_FOLLOW_UP_TURNS",
         "ULTRON_VOICE_STT_MODEL",
+        "ULTRON_DATA_DIR",
+        "ULTRON_DEBUG",
     }
 )
+# Every voice tuning setting (see voice/config.py) is read from the same file,
+# so tools run by hand see what the launcher-started host sees.
+_VOICE_SETTING = re.compile(r"^ULTRON_VOICE_[A-Z0-9_]+$")
+_CREDENTIAL_NAME = re.compile(r"(API_?KEY|SECRET|PASSWORD|PASSWD|PRIVATE_KEY|ACCESS_KEY|CREDENTIAL|(^|_)TOKEN$)")
+
+
+def is_project_env_key_allowed(key: str) -> bool:
+    if key in PROJECT_ENV_ALLOWLIST:
+        return True
+    return bool(_VOICE_SETTING.match(key)) and not _CREDENTIAL_NAME.search(key)
 
 
 def local_base_url() -> str:
@@ -52,7 +65,7 @@ def load_project_env(path: Path, environ: dict[str, str] | None = None) -> list[
             continue
         key, value = line.split("=", 1)
         key = key.strip()
-        if key not in PROJECT_ENV_ALLOWLIST or target.get(key, "").strip():
+        if not is_project_env_key_allowed(key) or target.get(key, "").strip():
             continue
         value = value.strip()
         if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:

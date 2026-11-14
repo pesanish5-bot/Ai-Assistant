@@ -82,9 +82,20 @@ function Invoke-UltronChildProcess {
         [Parameter(Mandatory = $true)][object[]]$ArgumentList,
         [Parameter(Mandatory = $true)][string]$WorkingDirectory,
         [Parameter(Mandatory = $true)][string]$StandardOutputPath,
-        [Parameter(Mandatory = $true)][string]$StandardErrorPath
+        [Parameter(Mandatory = $true)][string]$StandardErrorPath,
+        # Start the child without any credential-like environment variables.
+        [switch]$WithoutCredentials
     )
 
+    $withheld = @{}
+    if ($WithoutCredentials) {
+        foreach ($entry in @(Get-ChildItem Env:)) {
+            if (Test-UltronCredentialName -Name $entry.Name) {
+                $withheld[$entry.Name] = $entry.Value
+                Remove-Item -LiteralPath "Env:$($entry.Name)" -ErrorAction SilentlyContinue
+            }
+        }
+    }
     $snapshots = @(Remove-DuplicateProcessEnvironmentKeys)
     try {
         return Start-Process -FilePath $FilePath `
@@ -96,6 +107,9 @@ function Invoke-UltronChildProcess {
             -PassThru
     } finally {
         Restore-DuplicateProcessEnvironmentKeys -Snapshots $snapshots
+        foreach ($name in $withheld.Keys) {
+            Set-Item -LiteralPath "Env:$name" -Value $withheld[$name]
+        }
     }
 }
 
@@ -150,6 +164,15 @@ function Get-UltronTailscaleIPv4 {
     return $ip
 }
 
+function Test-UltronCredentialName {
+    # Names that look like credentials. They are never copied from .env.local
+    # into the launcher's environment (Next.js reads that file itself), and they
+    # are withheld from the voice host, which has no use for cloud keys.
+    param([Parameter(Mandatory = $true)][string]$Name)
+    if ($Name -eq 'ULTRON_LOCAL_EVENT_TOKEN') { return $false }
+    return $Name -match '(?i)(API_?KEY|SECRET|PASSWORD|PASSWD|PRIVATE_KEY|ACCESS_KEY|CREDENTIAL|(^|_)TOKEN$)'
+}
+
 function Import-UltronLocalEnvironment {
     param([Parameter(Mandatory = $true)][string]$ProjectRoot)
 
@@ -169,6 +192,7 @@ function Import-UltronLocalEnvironment {
             $value = $value.Substring(1, $value.Length - 2)
         }
         if ($name -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') { continue }
+        if (Test-UltronCredentialName -Name $name) { continue }
         Set-Item -Path "Env:$name" -Value $value
     }
 }
@@ -378,7 +402,8 @@ function Start-Ultron {
             -ArgumentList $activationArguments `
             -WorkingDirectory $projectRoot `
             -StandardOutputPath (Join-Path $runtimeRoot 'activation.out.log') `
-            -StandardErrorPath (Join-Path $runtimeRoot 'activation.err.log')
+            -StandardErrorPath (Join-Path $runtimeRoot 'activation.err.log') `
+            -WithoutCredentials
 
         $activationReady = $false
         foreach ($attempt in 1..80) {

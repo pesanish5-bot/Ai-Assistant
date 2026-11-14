@@ -96,6 +96,55 @@ try {
     Remove-Item -LiteralPath $speakerErrorPath -Force -ErrorAction SilentlyContinue
 }
 
+# Cloud credentials must stay out of the launcher's environment and out of the
+# voice host. Next.js reads .env.local itself, so nothing else needs the keys.
+foreach ($credentialName in @('GEMINI_API_KEY', 'OPENAI_API_KEY', 'HF_TOKEN', 'GITHUB_TOKEN', 'AWS_SECRET_ACCESS_KEY', 'DB_PASSWORD')) {
+    Assert-LauncherTest (Test-UltronCredentialName -Name $credentialName) "$credentialName was not treated as a credential."
+}
+foreach ($plainName in @('ULTRON_DATA_DIR', 'ULTRON_LLM_MODEL', 'ULTRON_LOCAL_EVENT_TOKEN', 'ULTRON_MAX_OUTPUT_TOKENS', 'PATH')) {
+    Assert-LauncherTest (-not (Test-UltronCredentialName -Name $plainName)) "$plainName was wrongly treated as a credential."
+}
+
+$envProjectRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("ultron-env-{0}" -f [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $envProjectRoot | Out-Null
+$credentialOutputPath = Join-Path $envProjectRoot 'child.out'
+$credentialErrorPath = Join-Path $envProjectRoot 'child.err'
+try {
+    Set-Content -LiteralPath (Join-Path $envProjectRoot '.env.local') -Encoding utf8 -Value @(
+        'ULTRON_LAUNCHER_TEST_API_KEY=not-a-real-key',
+        'ULTRON_LAUNCHER_TEST_PLAIN=plain-value'
+    )
+    Import-UltronLocalEnvironment -ProjectRoot $envProjectRoot
+    Assert-LauncherTest ($env:ULTRON_LAUNCHER_TEST_PLAIN -eq 'plain-value') `
+        'The launcher did not import a plain setting from .env.local.'
+    Assert-LauncherTest (-not (Test-Path Env:ULTRON_LAUNCHER_TEST_API_KEY)) `
+        'The launcher copied a credential from .env.local into its own environment.'
+
+    # A key the user exported in their own shell must still not reach the voice host.
+    $env:ULTRON_LAUNCHER_TEST_API_KEY = 'not-a-real-key'
+    $env:ULTRON_LOCAL_EVENT_TOKEN = 'launcher-test-token'
+    $readCredentialCommand = "[Console]::Out.Write(('{0}|{1}' -f [Environment]::GetEnvironmentVariable('ULTRON_LAUNCHER_TEST_API_KEY','Process'), [Environment]::GetEnvironmentVariable('ULTRON_LOCAL_EVENT_TOKEN','Process')))"
+    $encodedReadCredentialCommand = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($readCredentialCommand))
+    $credentialChild = Invoke-UltronChildProcess `
+        -FilePath ([System.Diagnostics.Process]::GetCurrentProcess().Path) `
+        -ArgumentList @('-NoProfile', '-NonInteractive', '-EncodedCommand', $encodedReadCredentialCommand) `
+        -WorkingDirectory $repoRoot `
+        -StandardOutputPath $credentialOutputPath `
+        -StandardErrorPath $credentialErrorPath `
+        -WithoutCredentials
+    $credentialChild.WaitForExit()
+    $credentialRoundTrip = (Get-Content -Raw -LiteralPath $credentialOutputPath).Trim()
+    Assert-LauncherTest ($credentialRoundTrip -eq '|launcher-test-token') `
+        'The voice host child received a credential, or lost the local event token.'
+    Assert-LauncherTest ($env:ULTRON_LAUNCHER_TEST_API_KEY -eq 'not-a-real-key') `
+        'Withheld credentials were not restored in the launcher after the child started.'
+} finally {
+    Remove-Item Env:ULTRON_LAUNCHER_TEST_API_KEY -ErrorAction SilentlyContinue
+    Remove-Item Env:ULTRON_LAUNCHER_TEST_PLAIN -ErrorAction SilentlyContinue
+    Remove-Item Env:ULTRON_LOCAL_EVENT_TOKEN -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $envProjectRoot -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 $currentProcess = [System.Diagnostics.Process]::GetCurrentProcess()
 $fingerprint = Get-UltronProcessFingerprint -Process $currentProcess -Role 'test_process'
 Assert-UltronProcessFingerprint -Process $currentProcess -Fingerprint ([PSCustomObject]$fingerprint)
@@ -131,6 +180,9 @@ Assert-LauncherTest ($startText -match 'ULTRON_ACTIVATION_READY_FILE') `
     'The launcher must provide an activation readiness channel to the Python host.'
 Assert-LauncherTest ($startText -match 'did not confirm session and microphone readiness') `
     'The launcher must fail unless the activation host explicitly reports readiness.'
+
+Assert-LauncherTest ($startText -match "activation\.err\.log'\)\s+`\s*\r?\n\s*-WithoutCredentials") `
+    'The voice host must be started without credential environment variables.'
 
 $stopText = Get-Content -Raw -LiteralPath $stopScript
 $lockOpenIndex = $stopText.IndexOf('[System.IO.File]::Open(')
