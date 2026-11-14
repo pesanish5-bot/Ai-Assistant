@@ -1,0 +1,165 @@
+"""One validated source of truth for every voice setting.
+
+Each setting is read from the environment once, at host start, and checked
+against its supported range. A typo fails loudly at launch instead of
+surfacing later as a confusing audio problem in the middle of a turn.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from typing import Mapping
+
+
+SUPPORTED_STT_MODELS = ("base", "small", "medium", "large-v3-turbo", "distil-large-v3")
+BARGE_IN_MODES = ("auto", "on", "off")
+
+
+class VoiceConfigError(ValueError):
+    """A voice setting is missing, malformed, or outside its supported range."""
+
+
+def _text(environ: Mapping[str, str], name: str, default: str) -> str:
+    return (environ.get(name) or default).strip()
+
+
+def _integer(environ: Mapping[str, str], name: str, default: int, low: int, high: int) -> int:
+    raw = (environ.get(name) or "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError as error:
+        raise VoiceConfigError(f"{name} must be an integer from {low} to {high}") from error
+    if not low <= value <= high:
+        raise VoiceConfigError(f"{name} must be an integer from {low} to {high}")
+    return value
+
+
+def _number(environ: Mapping[str, str], name: str, default: float, low: float, high: float) -> float:
+    raw = (environ.get(name) or "").strip()
+    if not raw:
+        return default
+    try:
+        value = float(raw)
+    except ValueError as error:
+        raise VoiceConfigError(f"{name} must be a number from {low} to {high}") from error
+    if not low <= value <= high:
+        raise VoiceConfigError(f"{name} must be a number from {low} to {high}")
+    return value
+
+
+def _choice(environ: Mapping[str, str], name: str, default: str, choices: tuple[str, ...]) -> str:
+    value = _text(environ, name, default).lower()
+    if value not in choices:
+        raise VoiceConfigError(f"{name} must be one of: {', '.join(choices)}")
+    return value
+
+
+def _device(environ: Mapping[str, str], name: str) -> int | None:
+    raw = (environ.get(name) or "").strip()
+    if not raw:
+        return None
+    try:
+        value = int(raw)
+    except ValueError as error:
+        raise VoiceConfigError(f"{name} must be a sounddevice index (see: python -m voice.doctor)") from error
+    if value < 0:
+        raise VoiceConfigError(f"{name} must be a non-negative sounddevice index")
+    return value
+
+
+@dataclass(frozen=True, slots=True)
+class VoiceSettings:
+    # Speech recognition
+    stt_model: str = "small"
+    stt_device: str = "auto"
+    #: ``None`` lets Whisper detect the language per utterance (multilingual use).
+    stt_language: str | None = None
+    stt_beam_size: int = 5
+    #: Comma-separated words Whisper should prefer, e.g. project and product names.
+    stt_hotwords: str = "Ultron"
+
+    # Endpointing
+    vad_threshold: float = 0.45
+    end_silence_ms: int = 1100
+    wake_silence_ms: int = 900
+
+    # Conversation flow
+    follow_up_turns: int = 3
+    follow_up_timeout_seconds: float = 8.0
+
+    # Speech output
+    tts_gain: float = 1.8
+    tts_speed: float = 1.0
+
+    # Interruption while Ultron is speaking
+    barge_in: str = "auto"
+    barge_in_margin: float = 2.2
+    barge_in_hold_ms: int = 260
+
+    # Devices; ``None`` follows the Windows default so Bluetooth switches are seen.
+    microphone_device: int | None = None
+    speaker_device: int | None = None
+
+    debug: bool = False
+
+    @classmethod
+    def from_env(cls, environ: Mapping[str, str] | None = None) -> "VoiceSettings":
+        env = os.environ if environ is None else environ
+        model = _text(env, "ULTRON_VOICE_STT_MODEL", "small").lower()
+        if model == "turbo":
+            model = "large-v3-turbo"
+        if model not in SUPPORTED_STT_MODELS:
+            raise VoiceConfigError(
+                "ULTRON_VOICE_STT_MODEL must be one of: " + ", ".join(SUPPORTED_STT_MODELS)
+            )
+        language = _text(env, "ULTRON_VOICE_STT_LANGUAGE", "").lower() or None
+        if language in {"auto", "detect"}:
+            language = None
+        if language is not None and not (2 <= len(language) <= 3 and language.isalpha()):
+            raise VoiceConfigError("ULTRON_VOICE_STT_LANGUAGE must be a language code such as en or hi")
+        hotwords = ", ".join(
+            word for word in (part.strip() for part in _text(env, "ULTRON_VOICE_STT_HOTWORDS", "Ultron").split(","))
+            if word
+        )[:400]
+        return cls(
+            stt_model=model,
+            stt_device=_choice(env, "ULTRON_VOICE_STT_DEVICE", "auto", ("auto", "cpu", "cuda")),
+            stt_language=language,
+            stt_beam_size=_integer(env, "ULTRON_VOICE_STT_BEAM", 5, 1, 10),
+            stt_hotwords=hotwords or "Ultron",
+            vad_threshold=_number(env, "ULTRON_VOICE_VAD_THRESHOLD", 0.45, 0.2, 0.9),
+            end_silence_ms=_integer(env, "ULTRON_VOICE_END_SILENCE_MS", 1100, 500, 2000),
+            wake_silence_ms=_integer(env, "ULTRON_VOICE_WAKE_SILENCE_MS", 900, 500, 2000),
+            follow_up_turns=_integer(env, "ULTRON_VOICE_FOLLOW_UP_TURNS", 3, 0, 5),
+            follow_up_timeout_seconds=_number(env, "ULTRON_VOICE_FOLLOW_UP_TIMEOUT_S", 8.0, 3.0, 20.0),
+            tts_gain=_number(env, "ULTRON_VOICE_TTS_GAIN", 1.8, 0.5, 3.0),
+            tts_speed=_number(env, "ULTRON_VOICE_TTS_SPEED", 1.0, 0.7, 1.4),
+            barge_in=_choice(env, "ULTRON_VOICE_BARGE_IN", "auto", BARGE_IN_MODES),
+            barge_in_margin=_number(env, "ULTRON_VOICE_BARGE_IN_MARGIN", 2.2, 1.3, 6.0),
+            barge_in_hold_ms=_integer(env, "ULTRON_VOICE_BARGE_IN_HOLD_MS", 260, 120, 800),
+            microphone_device=_device(env, "ULTRON_VOICE_MIC_DEVICE"),
+            speaker_device=_device(env, "ULTRON_VOICE_SPEAKER_DEVICE"),
+            debug=_text(env, "ULTRON_DEBUG", "0").lower() in {"1", "true", "on", "yes"},
+        )
+
+    def describe(self) -> dict[str, object]:
+        """Settings safe to print or expose in diagnostics (there are no secrets here)."""
+
+        return {
+            "sttModel": self.stt_model,
+            "sttDevice": self.stt_device,
+            "sttLanguage": self.stt_language or "auto",
+            "sttBeamSize": self.stt_beam_size,
+            "vadThreshold": self.vad_threshold,
+            "endSilenceMs": self.end_silence_ms,
+            "wakeSilenceMs": self.wake_silence_ms,
+            "followUpTurns": self.follow_up_turns,
+            "ttsGain": self.tts_gain,
+            "ttsSpeed": self.tts_speed,
+            "bargeIn": self.barge_in,
+            "microphoneDevice": self.microphone_device,
+            "speakerDevice": self.speaker_device,
+        }

@@ -25,16 +25,18 @@ from .background_agent import (
     SoundDeviceFrameSource,
 )
 from .clap import ClapConfig, DoubleClapDetector
+from .config import VoiceSettings
 from .conversation import DoubleClapListeningSession, build_local_conversation_pipeline
 from .interaction import EventName, InteractionEvent, SessionState, TtsPlaybackGate
 from .locked_auth_workflow import build_locked_authentication_workflow
 from .local_conversation_audio import (
-    SUPPORTED_STT_MODELS,
     FasterWhisperSmallAdapter,
     KokoroMichaelAdapter,
     default_voice_model_root,
 )
 from .local_endpoint import load_project_env
+from .paths import ultron_runtime_dir
+from .state import StateChange, VoiceState, VoiceStateMachine, VoiceStatusFile
 from .wake_word import (
     BoundedWakeTranscriber,
     CompositeActivationDetector,
@@ -137,21 +139,32 @@ def build_activation_host(
     if len(hud_token) < 32:
         raise ValueError("ULTRON_LOCAL_EVENT_TOKEN must contain at least 32 characters")
 
-    follow_up_value = os.environ.get("ULTRON_VOICE_FOLLOW_UP_TURNS", "3")
-    try:
-        follow_up_turns = int(follow_up_value)
-    except ValueError as error:
-        raise ValueError("ULTRON_VOICE_FOLLOW_UP_TURNS must be an integer from 0 to 5") from error
-    if not 0 <= follow_up_turns <= 5:
-        raise ValueError("ULTRON_VOICE_FOLLOW_UP_TURNS must be an integer from 0 to 5")
-    stt_model = os.environ.get("ULTRON_VOICE_STT_MODEL", "small").strip().lower()
-    if stt_model == "turbo":
-        stt_model = "large-v3-turbo"
-    if stt_model not in SUPPORTED_STT_MODELS:
-        raise ValueError("ULTRON_VOICE_STT_MODEL must be one of: " + ", ".join(SUPPORTED_STT_MODELS))
-    stt_device = os.environ.get("ULTRON_VOICE_STT_DEVICE", "auto").strip().lower()
-    if stt_device not in {"auto", "cpu", "cuda"}:
-        raise ValueError("ULTRON_VOICE_STT_DEVICE must be auto, cpu, or cuda")
+    # Every voice setting is validated here, once, before any hardware is touched.
+    settings = VoiceSettings.from_env()
+    if microphone_device is None:
+        microphone_device = settings.microphone_device
+    if output_device is None:
+        output_device = settings.speaker_device
+    follow_up_turns = settings.follow_up_turns
+
+    status_file = VoiceStatusFile(
+        ultron_runtime_dir() / "voice-status.json",
+        static={"settings": settings.describe()},
+    )
+
+    def on_state_change(change: StateChange) -> None:
+        print(
+            f"ultron.voice.state from={change.previous.value} to={change.current.value} "
+            f"reason={change.reason or 'none'}" + ("" if change.valid else " unexpected=true"),
+            flush=True,
+        )
+        status_file.on_change(change)
+
+    state_machine = VoiceStateMachine(on_change=on_state_change)
+
+    def on_stt_device(model: str, device: str) -> None:
+        print(f"ultron.voice.stt model={model} device={device}", flush=True)
+        status_file.update(sttActiveModel=model, sttActiveDevice=device)
 
     tts_gate = TtsPlaybackGate(post_playback_ms=650)
     hud = BestEffortHudSink(LocalHudEventAdapter(token=hud_token))
@@ -160,20 +173,18 @@ def build_activation_host(
     clap = DoubleClapDetector(ClapConfig(required_claps=clap_count), tts_gate=tts_gate)
     model_root = default_voice_model_root().expanduser().resolve()
     shared_stt = FasterWhisperSmallAdapter(
-        model_root=model_root, model_size=stt_model, device=stt_device,
-        on_device_selected=lambda model, device: print(
-            f"ultron.voice.stt model={model} device={device}", flush=True,
-        ),
+        model_root=model_root,
+        model_size=settings.stt_model,
+        device=settings.stt_device,
+        language=settings.stt_language,
+        hotwords=settings.stt_hotwords,
+        beam_size=settings.stt_beam_size,
+        on_device_selected=on_stt_device,
     )
     wake_worker = BoundedWakeTranscriber(
         shared_stt,
     )
-    try:
-        wake_silence_ms = int(os.environ.get("ULTRON_VOICE_WAKE_SILENCE_MS", "900"))
-    except ValueError as error:
-        raise ValueError("ULTRON_VOICE_WAKE_SILENCE_MS must be an integer") from error
-    if not 500 <= wake_silence_ms <= 2000:
-        raise ValueError("ULTRON_VOICE_WAKE_SILENCE_MS must be between 500 and 2000")
+    wake_silence_ms = settings.wake_silence_ms
     activation_detector = CompositeActivationDetector(
         clap=clap,
         wake_vad=SherpaSileroFrameVad(
@@ -189,6 +200,9 @@ def build_activation_host(
 
     def listen_enabled() -> bool:
         return activation_enabled() and not quiet_mode_enabled() and models_ready.is_set()
+
+    def resting_state() -> VoiceState:
+        return VoiceState.LISTENING_FOR_WAKE_WORD if listen_enabled() else VoiceState.IDLE
 
     clap_agent = BackgroundClapAgent(
         lambda: SoundDeviceFrameSource(device=microphone_device),
@@ -218,12 +232,16 @@ def build_activation_host(
             f"ultron.voice.stage stage={stage} duration_ms={duration_ms}",
             flush=True,
         ),
+        settings=settings,
+        state_machine=state_machine,
+        idle_state=resting_state,
     )
 
     def create_listening_session() -> DoubleClapListeningSession:
         return DoubleClapListeningSession(
             pipeline,
             max_follow_ups=follow_up_turns,
+            follow_up_timeout_seconds=settings.follow_up_timeout_seconds,
             pending_wake_transcript=take_pending_wake_transcript,
         )
 
@@ -254,6 +272,12 @@ def build_activation_host(
         finally:
             models_ready.set()
             print("ultron.voice.stage stage=models_ready", flush=True)
+            policy = pipeline.barge_in
+            status_file.update(
+                modelsReady=True,
+                bargeIn=policy.describe() if policy is not None else None,
+            )
+            state_machine.to(resting_state(), "models_ready")
 
     def create_authentication_workflow():
         return build_locked_authentication_workflow(
@@ -310,7 +334,9 @@ def main() -> int:
             listen_after_open=not args.open_only,
         )
     except Exception as error:
-        print(f"Ultron activation initialization failed: {type(error).__name__}.")
+        # Configuration messages name the setting and its range; they contain no secrets.
+        detail = f" {error}" if isinstance(error, ValueError) else ""
+        print(f"Ultron activation initialization failed: {type(error).__name__}.{detail}")
         return 1
     stop = threading.Event()
     print("UltronActivationHost is running for this user session.")

@@ -78,6 +78,21 @@ class SileroVadMicrophoneCapture:
         self.last_end_silence_ms: int | None = None
 
     def capture(self, destination: Path, *, timeout_seconds: float | None = None) -> None:
+        self._capture(destination, timeout_seconds=timeout_seconds, source=None)
+
+    def capture_from(
+        self, source: object, destination: Path, *, timeout_seconds: float | None = None,
+    ) -> None:
+        """Endpoint an utterance from an already-open audio source.
+
+        Used after a barge-in: the monitor that heard the interruption keeps
+        its microphone stream open and hands over its blocks (pre-roll first),
+        so the first words are not lost while a new stream is opened.
+        """
+
+        self._capture(destination, timeout_seconds=timeout_seconds, source=source)
+
+    def _capture(self, destination: Path, *, timeout_seconds: float | None, source: object | None) -> None:
         start_deadline_seconds = self.timeout_seconds if timeout_seconds is None else timeout_seconds
         if start_deadline_seconds <= 0:
             raise ValueError("capture timeout must be positive")
@@ -124,42 +139,55 @@ class SileroVadMicrophoneCapture:
         speech_started_at: float | None = None
         self.last_end_silence_ms = None
         speech_floor = 0.008
+
+        def consume(read_block: Callable[[], object | None]) -> bool:
+            """Feed blocks to the VAD until an utterance completes. True when one was written."""
+            nonlocal last_speech_at, speech_started_at
+            while True:
+                now = self.clock()
+                if speech_started_at is None:
+                    if now - started >= start_deadline_seconds:
+                        return False
+                elif now - speech_started_at >= utterance_budget:
+                    return False
+                self._require_capture_allowed()
+                block = read_block()
+                if block is None:
+                    return False  # A handed-over source ended.
+                self._require_capture_allowed()
+                samples = np.asarray(block, dtype=np.float32).reshape(-1)
+                rms = float(np.sqrt(np.mean(samples * samples))) if len(samples) else 0.0
+                if rms >= speech_floor:
+                    last_speech_at = self.clock()
+                if self.on_audio_level is not None:
+                    try:
+                        self.on_audio_level(min(1.0, max(0.0, (rms - 0.004) / 0.05)))
+                    except Exception:
+                        pass
+                vad.accept_waveform(samples)
+                if speech_started_at is None and self._speech_active(vad):
+                    speech_started_at = self.clock()
+                completed = self._pop_completed(vad, np)
+                if completed is not None:
+                    self._record_end_silence(last_speech_at)
+                    self._validate_speech(np, completed)
+                    self._write_wave(sf, destination, completed)
+                    return True
+
         try:
-            capture_device = self.device if self.device is not None else preferred_input_device(sd)
-            with sd.InputStream(
-                samplerate=SAMPLE_RATE,
-                blocksize=self.block_size,
-                channels=1,
-                dtype="float32",
-                device=capture_device,
-            ) as stream:
-                while True:
-                    now = self.clock()
-                    if speech_started_at is None:
-                        if now - started >= start_deadline_seconds:
-                            break
-                    elif now - speech_started_at >= utterance_budget:
-                        break
-                    self._require_capture_allowed()
-                    block, _overflowed = stream.read(self.block_size)
-                    self._require_capture_allowed()
-                    samples = np.asarray(block, dtype=np.float32).reshape(-1)
-                    rms = float(np.sqrt(np.mean(samples * samples))) if len(samples) else 0.0
-                    if rms >= speech_floor:
-                        last_speech_at = self.clock()
-                    if self.on_audio_level is not None:
-                        try:
-                            self.on_audio_level(min(1.0, max(0.0, (rms - 0.004) / 0.05)))
-                        except Exception:
-                            pass
-                    vad.accept_waveform(samples)
-                    if speech_started_at is None and self._speech_active(vad):
-                        speech_started_at = self.clock()
-                    completed = self._pop_completed(vad, np)
-                    if completed is not None:
-                        self._record_end_silence(last_speech_at)
-                        self._validate_speech(np, completed)
-                        self._write_wave(sf, destination, completed)
+            if source is not None:
+                if consume(source.read):  # type: ignore[attr-defined]
+                    return
+            else:
+                capture_device = self.device if self.device is not None else preferred_input_device(sd)
+                with sd.InputStream(
+                    samplerate=SAMPLE_RATE,
+                    blocksize=self.block_size,
+                    channels=1,
+                    dtype="float32",
+                    device=capture_device,
+                ) as stream:
+                    if consume(lambda: stream.read(self.block_size)[0]):
                         return
         except VoicePipelineError:
             raise
@@ -267,7 +295,11 @@ class FasterWhisperSmallAdapter:
         model_size: str = "small", device: str = "auto",
         hotwords: str | None = "Ultron",
         on_device_selected: Callable[[str, str], None] | None = None,
+        beam_size: int = 5,
     ) -> None:
+        if not 1 <= beam_size <= 10:
+            raise ValueError("beam_size must be between 1 and 10")
+        self.beam_size = beam_size
         if model_size == "turbo":
             model_size = "large-v3-turbo"
         if model_size not in SUPPORTED_STT_MODELS:
@@ -287,6 +319,11 @@ class FasterWhisperSmallAdapter:
         self._dll_handles: list[object] = []
         self._model_lock = threading.Lock()
         self._transcribe_lock = threading.Lock()
+
+    @property
+    def active_device(self) -> str | None:
+        """``cuda`` or ``cpu`` once the model is loaded; ``None`` before that."""
+        return self._active_device
 
     def prewarm(self) -> None:
         """Load the model and run one silent decode so the first real turn is warm.
@@ -339,7 +376,7 @@ class FasterWhisperSmallAdapter:
     def _infer(self, model: object, audio_path: Path) -> str:
         options: dict[str, object] = {
             "language": self.language,
-            "beam_size": 5,
+            "beam_size": self.beam_size,
             "vad_filter": False,
             "condition_on_previous_text": False,
         }
@@ -437,6 +474,9 @@ class KokoroMichaelAdapter:
         self.playback_allowed = playback_allowed
         self.timing_reporter = timing_reporter
         self.output_idle_seconds = output_idle_seconds
+        #: Receives the RMS level of every block written to the speaker. The
+        #: barge-in detector uses it as the reference for the expected echo.
+        self.on_playback_level: Callable[[float], None] | None = None
         self._tts: object | None = None
         self._load_lock = threading.Lock()
         # One speaker stream is reused across sentences and follow-up turns.
@@ -564,7 +604,9 @@ class KokoroMichaelAdapter:
                     except VoicePipelineError:
                         stopped = True
                         return 0
-                    stream.write(data[offset : offset + block_size].reshape(-1, 1))
+                    block = data[offset : offset + block_size]
+                    self._report_playback_level(np, block)
+                    stream.write(block.reshape(-1, 1))
                     if first_write:
                         first_write = False
                         self._report_timing("tts_first_audio", started)
@@ -575,6 +617,8 @@ class KokoroMichaelAdapter:
                 # Keep playback working if a future sherpa version omits callbacks.
                 if play_chunk(audio.samples, 1.0) == 0:
                     stopped = True
+            if stopped:
+                self._drop_buffered_audio(stream)
         self._report_timing("tts_stream_total", started)
         if stopped:
             raise VoicePipelineError(
@@ -583,6 +627,22 @@ class KokoroMichaelAdapter:
             )
         if first_write:
             raise RuntimeError("Kokoro generated no audio")
+
+    def _drop_buffered_audio(self, stream: object) -> None:
+        """After a cancel, discard audio already queued so Ultron goes quiet at once.
+
+        ``abort`` drops the driver's pending buffers (``stop`` would play them
+        out). The stream is restarted so the next reply does not pay the cost
+        of reopening a Bluetooth device; if that fails it is simply reopened.
+        """
+
+        try:
+            stream.abort()  # type: ignore[attr-defined]
+            stream.start()  # type: ignore[attr-defined]
+        except Exception:
+            with self._output_lock:
+                if self._output_stream is stream:
+                    self._close_output_locked()
 
     @contextmanager
     def _reused_output(self, sounddevice: object, sample_rate: int) -> Iterator[object]:
@@ -639,6 +699,15 @@ class KokoroMichaelAdapter:
             self.timing_reporter(stage, round((time.perf_counter() - started) * 1000))
         except Exception:
             pass
+
+    def _report_playback_level(self, numpy_module: object, block: object) -> None:
+        listener = self.on_playback_level
+        if listener is None or len(block) == 0:  # type: ignore[arg-type]
+            return
+        try:
+            listener(float(numpy_module.sqrt(numpy_module.mean(block * block))))  # type: ignore[attr-defined, operator]
+        except Exception:
+            pass  # Level reporting must never interrupt playback.
 
     def _require_playback_allowed(self) -> None:
         if self.playback_allowed is None:

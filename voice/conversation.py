@@ -25,8 +25,11 @@ from .adapters import (
     TextToSpeechAdapter,
     UltronCoreAdapter,
 )
+from .barge_in import BargeInDetector, BargeInMonitor, BargeInPolicy, is_stop_phrase, looks_like_echo
+from .config import VoiceSettings
 from .interaction import EventName, InteractionEvent, TtsPlaybackGate
 from .speech_text import for_speech, iter_speakable_units
+from .state import VoiceState, VoiceStateMachine
 from .turn_control import TurnControl, TurnLatencySession, voice_interrupt_path
 from .windows_activation import MicrophoneUnavailableError
 from .windows_activation import ListeningPipelineError
@@ -104,6 +107,8 @@ class VoiceTurnResult:
     response: str | None
     accepted: bool
     cancelled: bool = False
+    #: The user spoke over the reply; the next capture continues from that audio.
+    barge_in: bool = False
 
 
 def _edit_distance(left: str, right: str) -> int:
@@ -201,6 +206,10 @@ class LocalConversationalVoicePipeline:
         write_confirm: LocalWriteConfirmAdapter | None = None,
         speaker_verified: Callable[[], bool] | None = None,
         turn_control: TurnControl | None = None,
+        barge_in: BargeInPolicy | None = None,
+        barge_in_monitor: Callable[[Callable[[], None]], BargeInMonitor] | None = None,
+        state_machine: VoiceStateMachine | None = None,
+        idle_state: Callable[[], VoiceState] | None = None,
     ) -> None:
         self.capture = capture
         self.stt = stt
@@ -221,6 +230,15 @@ class LocalConversationalVoicePipeline:
         self._pending_write: PendingWriteApproval | None = None
         self._turn_lock = threading.Lock()
         self._latency: TurnLatencySession | None = None
+        self.barge_in = barge_in
+        self._barge_in_monitor = barge_in_monitor
+        #: A triggered monitor still holding the microphone for the next capture.
+        self._handoff: BargeInMonitor | None = None
+        #: Text of the reply being spoken, used to recognize Ultron's own echo.
+        self._speaking_text = ""
+        self._after_barge_in = False
+        self.state_machine = state_machine
+        self.idle_state = idle_state
 
     def request_cancel(self) -> None:
         """Stop in-flight model consumption, synthesis, and queued playback."""
@@ -239,6 +257,7 @@ class LocalConversationalVoicePipeline:
             raise VoicePipelineError(VoicePipelineStage.CAPTURE, "a voice turn is already active")
         try:
             self._begin_turn_observability()
+            self._after_barge_in = False
             self._require_conversation_allowed()
             try:
                 transcript = self._capture_and_transcribe(capture_timeout_seconds)
@@ -259,6 +278,11 @@ class LocalConversationalVoicePipeline:
                     self.tts.speak("I had trouble hearing that. Please try again.")
                 return VoiceTurnResult(mode, "", None, None, False)
             return self._execute_transcript(mode, transcript)
+        except UtteranceTimeoutError:
+            raise  # Silence is an ordinary end of a follow-up window, not a fault.
+        except (VoicePipelineError, MicrophoneUnavailableError) as error:
+            self._set_state(VoiceState.ERROR, type(error).__name__)
+            raise
         finally:
             self._latency = None
             self._turn_lock.release()
@@ -274,7 +298,12 @@ class LocalConversationalVoicePipeline:
             if self._latency is not None:
                 self._latency.mark("end_of_turn")
                 self._latency.mark("final_transcript")
+            self._after_barge_in = False
+            self._discard_handoff()
             return self._execute_transcript(ConversationMode.WAKE_WORD, transcript)
+        except (VoicePipelineError, MicrophoneUnavailableError) as error:
+            self._set_state(VoiceState.ERROR, type(error).__name__)
+            raise
         finally:
             self._latency = None
             self._turn_lock.release()
@@ -282,6 +311,123 @@ class LocalConversationalVoicePipeline:
     def _begin_turn_observability(self) -> None:
         self.turn_control.begin_turn()
         self._latency = TurnLatencySession(self.timing_reporter)
+
+    # -- explicit state -------------------------------------------------
+
+    def _set_state(self, state: VoiceState, reason: str = "") -> None:
+        if self.state_machine is not None:
+            self.state_machine.to(state, reason)
+
+    def settle(self) -> None:
+        """Return to the resting state once a conversation session has ended."""
+
+        self._discard_handoff()
+        if self.state_machine is None:
+            return
+        target = VoiceState.IDLE
+        if self.idle_state is not None:
+            try:
+                target = self.idle_state()
+            except Exception:
+                target = VoiceState.IDLE
+        self.state_machine.to(target, "session_ended")
+
+    # -- barge-in -------------------------------------------------------
+
+    def _start_barge_in(self) -> BargeInMonitor | None:
+        policy = self.barge_in
+        if policy is None or not policy.enabled or self._barge_in_monitor is None:
+            return None
+        # Without the playback level there is no echo reference, so no safe detection.
+        if not hasattr(self.tts, "on_playback_level"):
+            return None
+        self._discard_handoff()
+        try:
+            monitor = self._barge_in_monitor(self._on_barge_in)
+            monitor.detector.margin = policy.margin
+            self.tts.on_playback_level = monitor.note_playback  # type: ignore[attr-defined]
+            monitor.start()
+        except Exception:
+            return None
+        return monitor
+
+    def _on_barge_in(self) -> None:
+        self.turn_control.request_cancel()
+        self._emit_marker("barge_in_detected")
+
+    def _finish_barge_in(self, monitor: BargeInMonitor | None) -> None:
+        if monitor is None:
+            return
+        try:
+            self.tts.on_playback_level = None  # type: ignore[attr-defined]
+        except Exception:
+            pass
+        if monitor.triggered:
+            # Keep the microphone open: the user is mid-sentence.
+            self._handoff = monitor
+            return
+        monitor.close()
+        if monitor.failure:
+            self._emit_marker(f"barge_in_monitor_failure_{monitor.failure}")
+
+    def _discard_handoff(self) -> None:
+        handoff, self._handoff = self._handoff, None
+        if handoff is not None:
+            handoff.close()
+
+    def _emit_marker(self, name: str) -> None:
+        if self.timing_reporter is None:
+            return
+        try:
+            self.timing_reporter(name, 0)
+        except Exception:
+            pass
+
+    def _hear_interruption(self, handoff: BargeInMonitor, audio_path: Path) -> str | None:
+        """Transcribe what the user said while interrupting.
+
+        Returns the transcript, or ``None`` when the trigger was false (silence,
+        noise, or Ultron's own voice), in which case the caller listens normally.
+        """
+
+        genuine = False
+        try:
+            capture_from = getattr(self.capture, "capture_from", None)
+            if not callable(capture_from):
+                return None
+            with self._state(EventName.VOICE_LISTENING, "microphone"):
+                try:
+                    capture_from(handoff, audio_path, timeout_seconds=3.0)
+                except (MicrophoneUnavailableError, VoicePipelineError):
+                    return None
+            handoff.close()
+            with self._state(EventName.VOICE_TRANSCRIBING, "stt"):
+                try:
+                    text = self.stt.transcribe(audio_path)
+                except Exception:
+                    return None
+            text = text.strip() if isinstance(text, str) else ""
+            if not text or looks_like_echo(text, self._speaking_text):
+                return None
+            genuine = True
+            if self._latency is not None:
+                self._latency.mark("end_of_turn")
+                self._latency.mark("final_transcript")
+            return text
+        finally:
+            handoff.close()
+            if not genuine:
+                try:
+                    audio_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            policy = self.barge_in
+            if policy is not None:
+                was_enabled = policy.enabled
+                policy.record(genuine=genuine)
+                self._emit_marker("barge_in_genuine" if genuine else "barge_in_false_trigger")
+                if was_enabled and not policy.enabled:
+                    self._emit_marker("barge_in_auto_disabled")
 
     def _execute_transcript(self, mode: ConversationMode, transcript: str) -> VoiceTurnResult:
         command = self.wake_word.parse(
@@ -293,6 +439,10 @@ class LocalConversationalVoicePipeline:
                 with self._tts_state():
                     self.tts.speak("I couldn't hear that clearly. Please try again.")
             return VoiceTurnResult(mode, transcript, None, None, False)
+
+        if self._after_barge_in and is_stop_phrase(command):
+            # "Stop" while Ultron was talking means be quiet, not a new question.
+            return VoiceTurnResult(mode, transcript, command, None, True)
 
         # Revalidate immediately before ordinary text reaches the shared core.
         self._require_conversation_allowed()
@@ -307,13 +457,18 @@ class LocalConversationalVoicePipeline:
                 response = self._speak_blocking_reply(command)
             if self._latency is not None:
                 self._latency.mark("completion")
-            return VoiceTurnResult(mode, transcript, command, response, True)
+            return VoiceTurnResult(
+                mode, transcript, command, response, True, barge_in=self._handoff is not None,
+            )
         except VoiceCancelledError as error:
             self._publish_cancelled()
             if self._latency is not None:
                 self._latency.mark("cancellation")
             spoken = error.spoken.strip() or None
-            return VoiceTurnResult(mode, transcript, command, spoken, True, cancelled=True)
+            return VoiceTurnResult(
+                mode, transcript, command, spoken, True,
+                cancelled=True, barge_in=self._handoff is not None,
+            )
 
     def _resolve_pending_write_approval(self, command: str) -> str:
         pending = self._pending_write
@@ -393,6 +548,7 @@ class LocalConversationalVoicePipeline:
         if self._latency is not None:
             self._latency.mark("first_speakable_phrase")
         speech_started = time.perf_counter()
+        self._speaking_text = response
         with self._tts_state():
             try:
                 self.tts.speak(for_speech(response))
@@ -474,15 +630,18 @@ class LocalConversationalVoicePipeline:
                         )
                     if self._latency is not None:
                         self._latency.mark("first_speakable_phrase")
+                    self._speaking_text = response
                     self.tts.speak(for_speech(response))
                     return response
                 if self._latency is not None:
                     self._latency.mark("first_speakable_phrase")
+                self._speaking_text = first
                 self.tts.speak(for_speech(first))
                 spoken.append(first)
                 for unit in units:
                     self._require_conversation_allowed()
                     self._raise_if_cancelled(spoken=" ".join(spoken))
+                    self._speaking_text = " ".join([*spoken, unit])
                     self.tts.speak(for_speech(unit))
                     spoken.append(unit)
             except VoiceCancelledError as error:
@@ -532,6 +691,7 @@ class LocalConversationalVoicePipeline:
             raise VoiceCancelledError(spoken=spoken)
 
     def _publish_cancelled(self) -> None:
+        self._set_state(VoiceState.INTERRUPTED, "barge_in" if self._handoff is not None else "user_stop")
         try:
             self._publish(InteractionEvent(
                 EventName.VOICE_CANCELLED,
@@ -545,6 +705,13 @@ class LocalConversationalVoicePipeline:
     def _capture_and_transcribe(self, timeout_seconds: float | None = None) -> str:
         with tempfile.TemporaryDirectory(prefix="ultron-conversation-") as temporary:
             audio_path = Path(temporary) / "utterance.wav"
+            handoff, self._handoff = self._handoff, None
+            if handoff is not None:
+                heard = self._hear_interruption(handoff, audio_path)
+                if heard is not None:
+                    self._after_barge_in = True
+                    return heard
+                # False trigger: carry on as an ordinary follow-up.
             with self._state(EventName.VOICE_LISTENING, "microphone"):
                 capture_started = time.perf_counter()
                 unclear = False
@@ -661,6 +828,10 @@ class LocalConversationalVoicePipeline:
 
     @contextmanager
     def _state(self, name: EventName, source: str) -> Iterator[None]:
+        self._set_state(
+            VoiceState.LISTENING if name is EventName.VOICE_LISTENING else VoiceState.PROCESSING,
+            source,
+        )
         self._publish(InteractionEvent(name, self.clock(), source, {"active": True}))
         try:
             yield
@@ -681,9 +852,12 @@ class LocalConversationalVoicePipeline:
         except BaseException:
             self.tts_gate.playback_finished(self.clock())
             raise
+        self._set_state(VoiceState.SPEAKING, "tts")
+        monitor = self._start_barge_in()
         try:
             yield
         except BaseException:
+            self._finish_barge_in(monitor)
             finished = self.tts_gate.playback_finished(self.clock())
             try:
                 self._publish(finished)
@@ -691,6 +865,7 @@ class LocalConversationalVoicePipeline:
                 pass
             raise
         else:
+            self._finish_barge_in(monitor)
             self._publish(self.tts_gate.playback_finished(self.clock()))
 
     def _publish(self, event: InteractionEvent) -> None:
@@ -713,9 +888,12 @@ def build_local_conversation_pipeline(
     output_device: int | None = None,
     model_root: Path | None = None,
     stt: SpeechToTextAdapter | None = None,
-        conversation_allowed: Callable[[], bool] | None = None,
-        timing_reporter: Callable[[str, int], None] | None = None,
-        turn_control: TurnControl | None = None,
+    conversation_allowed: Callable[[], bool] | None = None,
+    timing_reporter: Callable[[str, int], None] | None = None,
+    turn_control: TurnControl | None = None,
+    settings: VoiceSettings | None = None,
+    state_machine: VoiceStateMachine | None = None,
+    idle_state: Callable[[], VoiceState] | None = None,
 ) -> LocalConversationalVoicePipeline:
     """Build the production-local adapters without loading hardware/models yet."""
 
@@ -730,17 +908,21 @@ def build_local_conversation_pipeline(
     events = event_sink or LocalHudEventAdapter(token=hud_token)
     level_publisher = AudioLevelPublisher(events)
     control = turn_control or TurnControl(interrupt_path=voice_interrupt_path())
-    try:
-        vad_threshold = float(os.environ.get("ULTRON_VOICE_VAD_THRESHOLD", "0.45"))
-        end_silence_ms = int(os.environ.get("ULTRON_VOICE_END_SILENCE_MS", "1100"))
-    except ValueError as error:
-        raise ValueError("voice VAD configuration is invalid") from error
-    if not 0.2 <= vad_threshold <= 0.9 or not 500 <= end_silence_ms <= 2000:
-        raise ValueError("voice VAD threshold/silence is outside supported range")
-    try:
-        tts_gain = float(os.environ.get("ULTRON_VOICE_TTS_GAIN", "1.8"))
-    except ValueError as error:
-        raise ValueError("voice TTS gain is invalid") from error
+    settings = settings or VoiceSettings.from_env()
+    if microphone_device is None:
+        microphone_device = settings.microphone_device
+    if output_device is None:
+        output_device = settings.speaker_device
+    policy = BargeInPolicy(mode=settings.barge_in, margin=settings.barge_in_margin)
+    detector = BargeInDetector(margin=settings.barge_in_margin, hold_ms=settings.barge_in_hold_ms)
+
+    def create_monitor(on_barge_in: Callable[[], None]) -> BargeInMonitor:
+        return BargeInMonitor(
+            detector,
+            on_barge_in=on_barge_in,
+            device=microphone_device,
+            capture_allowed=conversation_allowed,
+        )
 
     def playback_allowed() -> bool:
         if control.is_cancelled():
@@ -753,17 +935,25 @@ def build_local_conversation_pipeline(
         capture=SileroVadMicrophoneCapture(
             model_path=root / "sherpa-onnx" / "silero_vad.onnx",
             device=microphone_device,
-            threshold=vad_threshold,
-            silence_seconds=end_silence_ms / 1000,
+            threshold=settings.vad_threshold,
+            silence_seconds=settings.end_silence_ms / 1000,
             capture_allowed=conversation_allowed,
             on_audio_level=level_publisher.publish_level,
         ),
-        stt=stt or FasterWhisperSmallAdapter(model_root=root),
+        stt=stt or FasterWhisperSmallAdapter(
+            model_root=root,
+            model_size=settings.stt_model,
+            device=settings.stt_device,
+            language=settings.stt_language,
+            hotwords=settings.stt_hotwords,
+            beam_size=settings.stt_beam_size,
+        ),
         core=core or LocalUltronHttpAdapter(),
         tts=KokoroMichaelAdapter(
             model_directory=root / "sherpa-onnx" / "kokoro-en-v0_19",
             device=output_device,
-            gain=tts_gain,
+            gain=settings.tts_gain,
+            speed=settings.tts_speed,
             playback_allowed=playback_allowed,
             timing_reporter=timing_reporter,
         ),
@@ -772,6 +962,10 @@ def build_local_conversation_pipeline(
         conversation_allowed=conversation_allowed,
         timing_reporter=timing_reporter,
         turn_control=control,
+        barge_in=policy,
+        barge_in_monitor=create_monitor,
+        state_machine=state_machine,
+        idle_state=idle_state,
     )
 
 
@@ -793,6 +987,12 @@ class DoubleClapListeningSession:
         try:
             return self._run(timestamp)
         finally:
+            settle = getattr(self.pipeline, "settle", None)
+            if callable(settle):
+                try:
+                    settle()
+                except Exception:
+                    pass
             release = getattr(self.pipeline.tts, "release_output", None)
             if callable(release):
                 try:
@@ -808,10 +1008,21 @@ class DoubleClapListeningSession:
         )
         if not first.accepted:
             return None
-        for _ in range(self.max_follow_ups):
-            # Bluetooth speakers can trail after playback has returned. Wait for
-            # the same suppression interval used by wake/clap detection.
-            self.sleeper(self.pipeline.tts_gate.post_playback_ms / 1000.0)
+        previous = first
+        remaining = self.max_follow_ups
+        # Interruptions do not use up follow-up turns, but the session stays bounded.
+        turn_budget = self.max_follow_ups + 6
+        while turn_budget > 0 and (remaining > 0 or previous.barge_in):
+            turn_budget -= 1
+            if previous.barge_in:
+                # The user is already speaking: listen now, from the audio that
+                # triggered the interruption, instead of waiting out the echo guard.
+                pass
+            else:
+                remaining -= 1
+                # Bluetooth speakers can trail after playback has returned. Wait for
+                # the same suppression interval used by wake/clap detection.
+                self.sleeper(self.pipeline.tts_gate.post_playback_ms / 1000.0)
             try:
                 follow_up = self.pipeline.run_once(
                     ConversationMode.DIRECT,
@@ -825,4 +1036,5 @@ class DoubleClapListeningSession:
                 flags=re.IGNORECASE,
             ):
                 break
+            previous = follow_up
         return None
