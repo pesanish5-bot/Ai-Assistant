@@ -37,6 +37,7 @@ export interface ToolTraceEntry {
   tool: string;
   ok: boolean;
   durationMs: number;
+  projectCommand?: { project: string; command: string; exitCode: number | null; timedOut: boolean };
 }
 
 export class ToolTimeoutError extends Error {
@@ -143,8 +144,17 @@ export class ToolRegistry {
         }),
       ]);
       const durationMs = Math.round(performance.now() - startedAt);
-      this.trace(invocation.requestId, { tool: name, ok: true, durationMs });
-      this.logger.log("info", "tool.completed", { requestId: invocation.requestId, tool: name, durationMs });
+      const ok = !(output && typeof output === "object" && "succeeded" in output && output.succeeded === false);
+      const trace: ToolTraceEntry = { tool: name, ok, durationMs };
+      if (name === "dev.project.run" && output && typeof output === "object"
+        && "projectId" in output && typeof output.projectId === "string" && /^[a-z][a-z0-9_-]{0,39}$/.test(output.projectId)
+        && "command" in output && typeof output.command === "string" && /^[a-z][a-z0-9_-]{0,23}$/.test(output.command)
+        && "exitCode" in output && (output.exitCode === null || (typeof output.exitCode === "number" && Number.isInteger(output.exitCode)))
+        && "timedOut" in output && typeof output.timedOut === "boolean") {
+        trace.projectCommand = { project: output.projectId, command: output.command, exitCode: output.exitCode, timedOut: output.timedOut };
+      }
+      this.trace(invocation.requestId, trace);
+      this.logger.log(ok ? "info" : "warn", ok ? "tool.completed" : "tool.failed", { requestId: invocation.requestId, tool: name, durationMs });
       return output;
     } catch (error) {
       const durationMs = Math.round(performance.now() - startedAt);

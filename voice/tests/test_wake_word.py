@@ -6,6 +6,7 @@ import time
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 from voice.authentication import AuthenticationDecision, AuthenticationState
 from voice.background_agent import ActivationDispatcher, ActivationMailbox
@@ -342,6 +343,25 @@ class CompositeWakeDetectorTests(unittest.TestCase):
         self.assertIsInstance(detector.clap, DoubleClapDetector)
         self.assertEqual(detector.clap.config.required_claps, 2)
         self.assertFalse(detector.wake_worker.busy)
+
+    def test_host_can_prewarm_before_first_wake_and_never_on_quiet(self) -> None:
+        with patch("voice.run_background.activation_enabled", return_value=True), \
+                patch("voice.run_background.quiet_mode_enabled", return_value=False) as quiet, \
+                patch("voice.run_background.VoiceStatusFile"), \
+                patch("voice.run_background.FasterWhisperSmallAdapter.prewarm", side_effect=RuntimeError), \
+                patch("voice.local_conversation_audio.KokoroMichaelAdapter.prewarm") as tts:
+            host = build_activation_host(hud_token="x" * 32)
+            self.assertTrue(host.warmup_enabled())
+            self.assertFalse(host.dispatcher.activation_enabled())
+            self.assertFalse(host.warmup())
+            self.assertFalse(host.dispatcher.activation_enabled())
+            tts.assert_not_called()
+            with patch("voice.run_background.FasterWhisperSmallAdapter.prewarm"):
+                self.assertTrue(host.warmup())
+            self.assertTrue(host.dispatcher.activation_enabled())
+            quiet.return_value = True
+            self.assertFalse(host.warmup_enabled())
+            self.assertFalse(host.dispatcher.activation_enabled())
 
     def test_wake_vad_failure_does_not_take_down_clap(self) -> None:
         class BrokenVad(FakeFrameVad):

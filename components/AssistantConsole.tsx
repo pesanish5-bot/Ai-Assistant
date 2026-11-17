@@ -197,15 +197,14 @@ export default function AssistantConsole() {
     setNotice("");
     faceController.setState("thinking");
     let completedState: FaceState = "idle";
-    try {
-      const response = await fetch("/api/ultron", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...deviceAuthHeaders() },
-        body: JSON.stringify({ message, confirmationId, rememberPermission, sessionId: "local", source: "text" }),
-        signal: AbortSignal.timeout(90_000),
-      });
-      const body = (await response.json()) as ApiResponse | { error?: string };
-
+    let streamId: number | null = null;
+    const ensureStreamMessage = () => {
+      if (streamId !== null) return streamId;
+      streamId = nextId.current++;
+      setMessages((current) => [...current, { id: streamId!, role: "assistant", text: "" }]);
+      return streamId;
+    };
+    const applyFinal = (body: ApiResponse | { error?: string }) => {
       if (!("status" in body)) {
         setNotice(body.error ?? "Ultron returned an invalid response.");
         completedState = "error";
@@ -221,9 +220,82 @@ export default function AssistantConsole() {
         });
         return;
       }
-
       setPending(null);
       if (body.status === "error") completedState = "error";
+    };
+    try {
+      const response = await fetch("/api/ultron", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/x-ndjson",
+          ...deviceAuthHeaders(),
+        },
+        body: JSON.stringify({
+          message,
+          confirmationId,
+          rememberPermission,
+          sessionId: "local",
+          source: "text",
+          stream: true,
+        }),
+        signal: AbortSignal.timeout(90_000),
+      });
+      if (!response.ok || !response.body) {
+        const fallback = await response.json().catch(() => null) as ApiResponse | { error?: string } | null;
+        if (fallback) applyFinal(fallback);
+        else {
+          setNotice("Ultron returned an invalid response.");
+          completedState = "error";
+        }
+        return;
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let sawFinal = false;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let split = buffer.indexOf("\n");
+        while (split >= 0) {
+          const line = buffer.slice(0, split).trim();
+          buffer = buffer.slice(split + 1);
+          if (line) {
+            let frame: { type?: string; text?: string; response?: ApiResponse } | null = null;
+            try { frame = JSON.parse(line) as { type?: string; text?: string; response?: ApiResponse }; }
+            catch {
+              setNotice("Ultron returned an invalid stream frame.");
+              completedState = "error";
+              return;
+            }
+            if (frame?.type === "delta" && typeof frame.text === "string" && frame.text) {
+              const id = ensureStreamMessage();
+              setMessages((current) => current.map((item) => (
+                item.id === id ? { ...item, text: item.text + frame!.text } : item
+              )));
+            } else if (frame?.type === "done" || frame?.type === "error") {
+              sawFinal = true;
+              if (frame.response) applyFinal(frame.response);
+              else {
+                setNotice("Ultron returned an invalid stream frame.");
+                completedState = "error";
+              }
+            } else {
+              setNotice("Ultron returned an unknown stream frame.");
+              completedState = "error";
+              return;
+            }
+          }
+          split = buffer.indexOf("\n");
+        }
+      }
+      if (!sawFinal) {
+        setNotice("Ultron stream ended before a final reply.");
+        completedState = "error";
+      }
     } catch {
       setNotice("Ultron could not reach its local runtime.");
       completedState = "error";

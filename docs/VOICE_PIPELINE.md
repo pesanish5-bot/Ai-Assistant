@@ -61,4 +61,8 @@ Energy-based double-talk detection with a learned echo gain. No AEC. On Bluetoot
 
 ## Wake word
 
+After starting the HUD, wait for the voice host to report `modelsReady: true`. A live Python process alone does not prove the models are ready. Warm-up retries after failure; Voice Off and Quiet Mode suppress activation. Use `python -m voice.doctor --all-models` to check unused caches too.
+
+Per-turn timing marks go to `<data>/runtime/voice-timings.log` (512 KiB plus three backups). `speech_end_to_audio_write` ends at a completed audio-device write, not acoustic onset on Bluetooth. A preheard wake-and-command without an observed speech boundary cannot supply this metric. Do not combine marks from different turns. For a local technical-vocabulary check, run `python -m voice.evaluate_stt --live --technical --model small --device cuda` in the voice environment. A partial evaluation exits nonzero.
+
 Current wake is local VAD + Whisper hotword bias toward "Ultron", not a dedicated keyword spotter. A dedicated KWS model is the next accuracy upgrade if false wakes become a problem.

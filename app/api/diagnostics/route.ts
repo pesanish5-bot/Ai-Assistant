@@ -1,6 +1,6 @@
 import { getUltronRuntime } from "@/core/runtime";
 import { authorizeRuntimeRequest } from "@/core/localHttp";
-import { acquireRequestBudget } from "@/core/requestLimit";
+import { acquireDiagnosticsBudget } from "@/core/requestLimit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,7 +10,7 @@ export async function GET(request: Request) {
   const auth = await authorizeRuntimeRequest(request);
   if (!auth.ok) return auth.response;
 
-  const limit = acquireRequestBudget(auth.remote);
+  const limit = acquireDiagnosticsBudget(auth.remote);
   if (!limit.ok) {
     return Response.json(
       { error: "Too many diagnostics requests. Wait a moment before trying again." },

@@ -24,6 +24,32 @@ class RecordingSink:
 
 
 class BackgroundRuntimeTests(unittest.TestCase):
+    def test_stage_timing_log_rotates_with_bounded_backups(self) -> None:
+        from voice.run_background import stage_logger
+        with TemporaryDirectory() as directory:
+            logger = stage_logger(Path(directory))
+            handler = logger.handlers[0]
+            try:
+                handler.maxBytes = 100
+                for _ in range(40):
+                    logger.info("stage=transcription duration_ms=123")
+            finally:
+                handler.close()
+            self.assertEqual(len(list(Path(directory).glob("voice-timings.log*"))), 4)
+
+    def test_latency_intervals_require_observed_endpoints_in_the_same_turn(self) -> None:
+        from voice.turn_control import TurnLatencySession
+        stages = {}
+        tick = iter((0, 1, 2, 3, 4, 5))
+        turn = TurnLatencySession(stages.__setitem__, clock=lambda: next(tick))
+        for mark in ("last_user_speech", "final_transcript", "first_text_delta", "first_audio_write", "completion"):
+            turn.mark(mark)
+        self.assertEqual(stages["speech_end_to_audio_write"], 3000)
+        self.assertEqual(stages["first_delta_to_audio_write"], 1000)
+        stages.clear()
+        TurnLatencySession(stages.__setitem__).mark("completion")
+        self.assertNotIn("speech_end_to_audio_write", stages)
+
     def test_tts_warmup_starts_once_only_after_voice_is_enabled(self) -> None:
         state = {"enabled": False, "warmups": 0}
         stop = threading.Event()

@@ -85,7 +85,8 @@ class DoctorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             _make_models(root, base_bytes=0)
-            checks = doctor.check_models(root, VoiceSettings())
+            self.assertFalse(any("'base'" in check.name for check in doctor.check_models(root, VoiceSettings())))
+            checks = doctor.check_models(root, VoiceSettings(), all_models=True)
         self.assertEqual([check.level for check in checks if "'base'" in check.name], [doctor.WARN])
         self.assertFalse(any(check.level == doctor.FAIL for check in checks))
 

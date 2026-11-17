@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import test from "node:test";
 import { loadConfig, validateBrainBaseUrl } from "../core/config.ts";
 import { ModelProviderError, type LanguageModelProvider, type LanguageModelRequest, type ModelFunctionTool } from "../core/llm.ts";
@@ -250,7 +252,7 @@ test("configuration selects providers by environment and fails safe on optional 
   assert.equal(gemini.brain?.provider, "gemini");
   assert.equal(gemini.brainFallback, undefined);
   assert.deepEqual(gemini.agent, { maxToolSteps: 4, toolTimeoutMs: 30_000 });
-  assert.deepEqual(gemini.memory, { journalEnabled: true, journalRetentionDays: 30 });
+  assert.deepEqual(gemini.memory, { journalEnabled: true, journalContent: false, journalRetentionDays: 30 });
 
   const withFallback = loadConfig({
     GEMINI_API_KEY: "g", ULTRON_LLM_PROVIDER: "gemini",
@@ -308,6 +310,39 @@ test("the configured stack falls back from Gemini to a local model and reports w
 
   assert.equal(createBrainProviderStack(loadConfig({ ULTRON_LLM_PROVIDER: "disabled" })), undefined);
   assert.equal(createBrainProviderStack(loadConfig({ ULTRON_LLM_PROVIDER: "gemini" })), undefined);
+});
+
+test("HTTP transport fails over after a real 503 without forwarding the primary credential", async () => {
+  const seen: string[] = [];
+  const server = createServer((req, res) => {
+    req.resume();
+    seen.push(req.url ?? "");
+    if (req.url?.startsWith("/primary/")) {
+      res.writeHead(503).end(); return;
+    }
+    if (req.headers.authorization?.includes("dummy-primary")) {
+      res.writeHead(403).end(); return;
+    }
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ choices: [{ message: { content: "fixture reply" } }] }));
+  });
+  await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
+  try {
+    const base = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
+    const stack = createBrainProviderStack(loadConfig({
+      ULTRON_LLM_PROVIDER: "openai-compatible", ULTRON_LLM_MODEL: "primary",
+      ULTRON_LLM_BASE_URL: base + "/primary", ULTRON_LLM_COMPAT_API_KEY: "dummy-primary",
+      ULTRON_LLM_FALLBACK_PROVIDER: "local", ULTRON_LLM_FALLBACK_MODEL: "test-local",
+      ULTRON_LLM_FALLBACK_BASE_URL: base + "/fallback",
+    }));
+    assert.ok(stack);
+    assert.equal((await stack.provider.generate(prompt)).text, "fixture reply");
+    assert.deepEqual(stack.lastServed(), { provider: "local", model: "test-local" });
+    assert.ok(seen[0].startsWith("/primary/") && seen.at(-1)?.startsWith("/fallback/"));
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
 });
 
 test("health checks probe without sending user text and report missing credentials", async () => {

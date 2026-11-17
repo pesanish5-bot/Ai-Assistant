@@ -161,15 +161,15 @@ class VoiceStatusFile:
                 **self._static,
                 **self._extra,
             }
-        temporary = self.path.with_suffix(self.path.suffix + f".{os.getpid()}.tmp")
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            temporary.write_text(json.dumps(document, separators=(",", ":")), encoding="utf-8")
-            temporary.replace(self.path)
-        except OSError:
-            pass  # Diagnostics are best-effort.
-        finally:
+            temporary = self.path.with_suffix(self.path.suffix + f".{os.getpid()}.tmp")
             try:
-                temporary.unlink(missing_ok=True)
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                temporary.write_text(json.dumps(document, separators=(",", ":")), encoding="utf-8")
+                temporary.replace(self.path)
             except OSError:
-                pass
+                pass  # Diagnostics are best-effort.
+            finally:
+                try:
+                    temporary.unlink(missing_ok=True)
+                except OSError:
+                    pass

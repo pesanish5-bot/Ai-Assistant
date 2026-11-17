@@ -97,12 +97,24 @@ interface RuntimeDependencies {
   journal?: Journal;
 }
 
-/** Requests whose text must not be copied into the activity journal. */
-function journalRequestText(route: string, message: string): string {
-  if (route === "dictation") return "[dictation — text kept out of the journal]";
-  // Vault commands carry the exact personal fact being saved; the Vault itself is the record.
-  if (route === "vault") return `[Vault command: ${message.trim().split(/\s+/).slice(0, 2).join(" ")} …]`;
-  return message;
+// Conservative exclusions even for users who enable journal excerpts.
+const PRIVATE_TURN = /\b(?:do not|don['’]?t|never)\s+(?:remember|save|record|log|store)\b/i;
+const SENSITIVE_TEXT = /\b(?:password|passphrase|otp|api[ _-]?key|auth(?:entication)? token|access token|bearer|secret|sk-[\w-]{12,}|AIza[\w-]{20,}|gh[pousr]_[\w]{15,})/i;
+
+
+/** Strip credential-shaped spans and collapse whitespace for journal storage. */
+function scrubJournalText(text: string): string {
+  return text
+    .replace(/\b(?:sk-[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9_]{15,})\b/g, "[redacted]")
+    .replace(/\b(?:password|passphrase|otp|api[ _-]?key|auth(?:entication)? token|access token|bearer\s+\S+|secret)\b/gi, "[redacted]")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function clipJournalText(text: string, limit: number): string {
+  const cleaned = scrubJournalText(text);
+  if (!cleaned) return "";
+  return cleaned.length > limit ? `${cleaned.slice(0, Math.max(0, limit - 1))}…` : cleaned;
 }
 
 interface MorningData {
@@ -316,6 +328,7 @@ export class UltronRuntime {
       apps: allowlist.apps.map((app) => app.id),
       projectApps: allowlist.apps.filter((app) => app.acceptsProjectPath).map((app) => app.id),
       projects: allowlist.projects.map((project) => ({ id: project.id, commands: Object.keys(project.commands).sort() })),
+      webSearch: Boolean(this.config.web?.braveSearchApiKey),
     };
   }
 
@@ -382,12 +395,38 @@ export class UltronRuntime {
     // A turn waiting on approval has not happened yet; its confirmed leg is recorded instead.
     if (response.status === "confirmation_required" || !request.message.trim()) return;
     // Awaited so "remember what we changed" right after a turn always sees that turn.
+    if (!this.journalEnabled || PRIVATE_TURN.test(request.message)) return;
+
+    // Dictation / Vault commands carry private text; never copy their bodies into the journal.
+    if (route === "dictation" || route === "vault") {
+      await this.journal.append({
+        source, route, status: response.status, request: `[${route}]`, outcome: "",
+        tools: tools.filter((tool) => tool.ok).map((tool) => tool.tool),
+      }).catch(() => undefined);
+      return;
+    }
+
+    if (SENSITIVE_TEXT.test(request.message) || SENSITIVE_TEXT.test(response.human)) {
+      await this.journal.append({
+        source, route, status: response.status, request: `[${route}:redacted]`, outcome: "",
+        tools: tools.filter((tool) => tool.ok).map((tool) => tool.tool),
+      }).catch(() => undefined);
+      return;
+    }
+
+    const receipts = tools.flatMap(({ projectCommand: run }) => run
+      ? [`Project ${run.project}: ${run.command} — ${run.timedOut ? "timed out" : run.exitCode === null ? "no exit code" : "exit " + run.exitCode}`]
+      : []);
+    // Default: short scrubbed topic summaries so recall works. Full excerpts need ULTRON_MEMORY_JOURNAL_CONTENT=on.
+    const full = this.config.memory?.journalContent === true && route === "conversation" && !tools.length;
     await this.journal.append({
       source,
       route,
       status: response.status,
-      request: journalRequestText(route, request.message),
-      outcome: route === "dictation" ? "" : response.human,
+      request: receipts.length
+        ? receipts.join("; ")
+        : clipJournalText(request.message, full ? 800 : 160),
+      outcome: receipts.length ? "" : clipJournalText(response.human, full ? 800 : 200),
       tools: tools.filter((tool) => tool.ok).map((tool) => tool.tool),
     }).catch(() => undefined);
   }

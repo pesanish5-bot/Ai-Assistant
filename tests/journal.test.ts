@@ -101,8 +101,22 @@ async function fixture(provider?: LanguageModelProvider, environment: Record<str
   return { runtime, vault, logger, directory, cleanup: () => rm(directory, { recursive: true, force: true }) };
 }
 
+test("default journal keeps short scrubbed summaries and skips private requests", async () => {
+  const data = await fixture({ id: "mock", async generate() { return { text: "private-response-sentinel", model: "mock" }; } });
+  try {
+    await data.runtime.execute({ message: "Explain private-request-sentinel" });
+    await data.runtime.execute({ message: "Explain this but don’t remember this" });
+    const entries = await data.runtime.journal.recall({ period: "all" });
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].route, "conversation");
+    assert.match(entries[0].request, /private-request-sentinel/);
+    assert.match(entries[0].outcome, /private-response-sentinel/);
+    assert.doesNotMatch(JSON.stringify(entries), /remember this/);
+  } finally { await data.cleanup(); }
+});
+
 test("every turn is journaled, dictated text is kept out, and a session can be saved or forgotten", async () => {
-  const data = await fixture({ id: "mock", model: "mock-1", async generate() { return { text: "The fallback chain is wired.", model: "mock-1" }; } });
+  const data = await fixture({ id: "mock", model: "mock-1", async generate() { return { text: "The fallback chain is wired.", model: "mock-1" }; } }, { ULTRON_MEMORY_JOURNAL_CONTENT: "on" });
   try {
     await data.runtime.execute({ message: "Explain how the provider fallback works", source: "voice" });
     await data.runtime.execute({ message: "dictate: my private diary sentence" });
@@ -130,6 +144,9 @@ test("every turn is journaled, dictated text is kept out, and a session can be s
     assert.match(JSON.stringify(notes[0]), /provider fallback/);
     assert.doesNotMatch(JSON.stringify(notes[0]), /private diary sentence/);
 
+    await data.runtime.execute({ message: "Explain my password journal-sentinel" });
+    await data.runtime.execute({ message: "Don't remember this: other-sentinel" });
+    assert.doesNotMatch(JSON.stringify(await data.runtime.journal.recall({ period: "all" })), /journal-sentinel|other-sentinel/);
     const forgotten = await data.runtime.execute({ message: "Clear my activity" });
     assert.equal(forgotten.status, "ok");
     // Only the forget command itself is recorded after the wipe.

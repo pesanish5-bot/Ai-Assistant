@@ -96,6 +96,15 @@ class TurnLatencySession:
         elapsed = round((self.clock() - self.started) * 1000)
         self.marks[name] = elapsed
         self._emit(f"mark_{name}", elapsed)
+        if name == "completion":
+            for metric, start, end in (
+                ("speech_end_to_stt", "last_user_speech", "final_transcript"),
+                ("stt_to_first_delta", "final_transcript", "first_text_delta"),
+                ("first_delta_to_audio_write", "first_text_delta", "first_audio_write"),
+                ("speech_end_to_audio_write", "last_user_speech", "first_audio_write"),
+            ):
+                if start in self.marks and end in self.marks and self.marks[end] >= self.marks[start]:
+                    self._emit(metric, self.marks[end] - self.marks[start])
         return elapsed
 
     def stage(self, name: str, started: float) -> int:

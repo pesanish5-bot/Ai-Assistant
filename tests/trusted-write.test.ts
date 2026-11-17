@@ -174,7 +174,9 @@ test("voice stamp requires speaker verification and rejects consequential writes
 });
 
 test("challenge tampering and expired writes fail closed", async () => {
-  const permissions = new PermissionService(new MemoryPermissionGrantStore(), 1, {
+  // Tampering must be rejected for the wrong digest, not for a scheduling delay.
+  // The separate shortLived case below still explicitly checks actual expiry.
+  const permissions = new PermissionService(new MemoryPermissionGrantStore(), 60_000, {
     enableTrustedWrites: true,
     actionLog: new MemoryActionLog(),
   });

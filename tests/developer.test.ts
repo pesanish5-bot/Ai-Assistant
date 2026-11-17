@@ -9,6 +9,7 @@ import { createAppOpenTool } from "../core/integrations/computerActions.ts";
 import {
   createProjectCommandTool,
   createProjectStatusTool,
+  redactCommandFailureSummary,
   runProcess,
   type ProcessResult,
 } from "../core/integrations/developer.ts";
@@ -110,6 +111,19 @@ test("project status reports a folder that is not a git repository instead of gu
   } finally { await fixture.cleanup(); }
 });
 
+test("failure summaries keep failing lines and drop secret-shaped spans", () => {
+  const summary = redactCommandFailureSummary([
+    "ok noise that should vanish",
+    "AssertionError: expected true",
+    "api_key=sk-abcdefghijklmnopqrstuvwxyz0123456789",
+    "Error: password leaked in stack",
+    "FAIL tests/demo.test.ts",
+  ].join("\n"));
+  assert.match(summary, /AssertionError: expected true/);
+  assert.match(summary, /FAIL tests\/demo\.test\.ts/);
+  assert.doesNotMatch(summary, /ok noise|sk-abcdefghijklmnopqrstuvwxyz0123456789|password/);
+});
+
 test("project command reports success only from a real zero exit code", async () => {
   const fixture = await projectFixture();
   let result: ProcessResult = ok("all 12 tests passed");
@@ -128,9 +142,14 @@ test("project command reports success only from a real zero exit code", async ()
     const failed = await tool.execute({ projectId: "demo", command: "test" }, context);
     assert.equal(failed.succeeded, false);
     assert.equal(failed.exitCode, 1);
-    assert.ok(failed.outputTail.length <= 6_001);
-    assert.match(failed.outputTail, /expected 2 got 3$/);
+    assert.equal(failed.outputWithheld, true);
+    assert.match(failed.failureSummary ?? "", /FAIL tests\/x\.test\.ts: expected 2 got 3/);
+    assert.doesNotMatch(JSON.stringify(failed), /noise/);
     assert.equal(failed.untrusted, true);
+    result = { exitCode: 1, output: "# pass 4\n# fail 1\nprivate diagnostic", timedOut: false, durationMs: 7 };
+    const counted = await tool.execute({ projectId: "demo", command: "test" }, context);
+    assert.deepEqual(counted.testCounts, { passed: 4, failed: 1 });
+    assert.doesNotMatch(JSON.stringify(counted), /private diagnostic/);
 
     result = { exitCode: null, output: "", timedOut: true, durationMs: 600_000 };
     assert.equal((await tool.execute({ projectId: "demo", command: "test" }, context)).succeeded, false);
@@ -138,18 +157,20 @@ test("project command reports success only from a real zero exit code", async ()
     // The model can only name a command; it can never supply one.
     await assert.rejects(tool.execute({ projectId: "demo", command: "deploy" }, context), /not allowlisted.*Available: test, typecheck/);
     await assert.rejects(tool.execute({ projectId: "demo", command: "rm -rf /" }, context), /Malformed project command name/);
-    assert.equal(ran.length, 3);
+    assert.equal(ran.length, 4);
   } finally { await fixture.cleanup(); }
 });
 
 test("the process runner returns real exit codes and stops a command that overruns", async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "ultron-run-test-"));
   try {
-    await writeFile(path.join(directory, "pass.mjs"), "console.log('fine');\n");
+    await writeFile(path.join(directory, "pass.mjs"), "console.log(process.env.ULTRON_TEST_SECRET ? 'leaked' : 'fine');\n");
     await writeFile(path.join(directory, "fail.mjs"), "console.error('boom'); process.exit(3);\n");
     await writeFile(path.join(directory, "hang.mjs"), "setTimeout(() => {}, 60000);\n");
 
-    const passed = await runProcess(["node", "pass.mjs"], { cwd: directory, timeoutMs: 20_000 });
+    process.env.ULTRON_TEST_SECRET = "dummy-value";
+    const passed = await runProcess(["node", "pass.mjs"], { cwd: directory, timeoutMs: 20_000 })
+      .finally(() => { delete process.env.ULTRON_TEST_SECRET; });
     assert.equal(passed.exitCode, 0);
     assert.match(passed.output, /fine/);
 
@@ -214,8 +235,18 @@ test("a tool that hangs is cut off by the registry timeout and recorded as faile
     return tools.invoke(name, {}, { requestId: "r1", message: "go", confirmationId: id });
   };
   await assert.rejects(approve("test.hang"), ToolTimeoutError);
+  tools.register({
+    name: "dev.project.run", description: "Test receipt", risk: "read", permissionScope: "test.receipt",
+    execute: async () => ({ succeeded: false, projectId: "demo", command: "test", exitCode: 1, timedOut: false, output: "private-text" }),
+  });
+  await approve("dev.project.run");
+  const receipt = tools.takeTrace("r1");
+  assert.equal(receipt[0].ok, false);
+  assert.equal(receipt[1].ok, false);
+  assert.deepEqual(receipt[1].projectCommand, { project: "demo", command: "test", exitCode: 1, timedOut: false });
+  assert.doesNotMatch(JSON.stringify(receipt), /private-text/);
   assert.equal(await approve("test.quick"), "done");
-  assert.deepEqual(tools.takeTrace("r1").map((item) => [item.tool, item.ok]), [["test.hang", false], ["test.quick", true]]);
+  assert.deepEqual(tools.takeTrace("r1").map((item) => [item.tool, item.ok]), [["test.quick", true]]);
   assert.deepEqual(tools.takeTrace("r1"), []);
   assert.equal(logger.records.find((record) => record.event === "tool.failed")?.fields.timedOut, true);
 });
@@ -228,6 +259,7 @@ function brainFixture(provider: LanguageModelProvider, options: { projects?: boo
     catalog: async () => ({
       apps: [], projectApps: [],
       projects: options.projects === false ? [] : [{ id: "demo", commands: ["test"] }],
+      webSearch: false,
     }),
   });
   return { brain, tools };

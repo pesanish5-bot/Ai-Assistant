@@ -337,18 +337,13 @@ class FasterWhisperSmallAdapter:
         import numpy as np
         import soundfile as sf
 
-        with self._transcribe_lock:
-            model = self._load_model()
-            with tempfile.TemporaryDirectory(prefix="ultron-stt-warm-") as temporary:
-                path = Path(temporary) / "warm.wav"
-                t = np.linspace(0, 1.0, SAMPLE_RATE, endpoint=False, dtype=np.float32)
-                tone = (0.05 * np.sin(2 * np.pi * 180.0 * t) * np.sin(2 * np.pi * 2.0 * t)).astype(np.float32)
-                sf.write(path, tone, SAMPLE_RATE, subtype="PCM_16")
-                try:
-                    self._infer(model, path)
-                except Exception:
-                    # A failing warm decode is reported by the first real turn.
-                    pass
+        with tempfile.TemporaryDirectory(prefix="ultron-stt-warm-") as temporary:
+            path = Path(temporary) / "warm.wav"
+            t = np.linspace(0, 1.0, SAMPLE_RATE, endpoint=False, dtype=np.float32)
+            tone = (0.05 * np.sin(2 * np.pi * 180.0 * t) * np.sin(2 * np.pi * 2.0 * t)).astype(np.float32)
+            sf.write(path, tone, SAMPLE_RATE, subtype="PCM_16")
+            # Use the real decode path, including auto-device fallback. Empty text is fine.
+            self.transcribe(path)
 
     def transcribe(self, audio_path: Path) -> str:
         # Wake recognition and an accepted clap can briefly overlap. Keep one

@@ -7,6 +7,8 @@ shortcut, or Windows credential provider. It must be started explicitly.
 from __future__ import annotations
 
 import argparse
+import logging
+from logging.handlers import RotatingFileHandler
 import os
 import threading
 import time
@@ -31,7 +33,6 @@ from .interaction import EventName, InteractionEvent, SessionState, TtsPlaybackG
 from .locked_auth_workflow import build_locked_authentication_workflow
 from .local_conversation_audio import (
     FasterWhisperSmallAdapter,
-    KokoroMichaelAdapter,
     default_voice_model_root,
 )
 from .local_endpoint import load_project_env
@@ -127,6 +128,17 @@ def write_ready_marker(path: Path) -> None:
         temporary.unlink(missing_ok=True)
 
 
+def stage_logger(directory: Path) -> logging.Logger:
+    # Only emit fixed stage labels and elapsed milliseconds. Do not attach to root.
+    logger = logging.Logger("ultron.voice.timings")
+    logger.propagate = False
+    handler = RotatingFileHandler(directory / "voice-timings.log", maxBytes=512 * 1024,
+                                  backupCount=3, encoding="utf-8", delay=True)
+    handler.setFormatter(logging.Formatter("%(asctime)s %(message)s"))
+    logger.addHandler(handler)
+    return logger
+
+
 def build_activation_host(
     *,
     hud_token: str,
@@ -141,6 +153,7 @@ def build_activation_host(
 
     # Every voice setting is validated here, once, before any hardware is touched.
     settings = VoiceSettings.from_env()
+    timings = stage_logger(ultron_runtime_dir())
     if microphone_device is None:
         microphone_device = settings.microphone_device
     if output_device is None:
@@ -238,10 +251,7 @@ def build_activation_host(
             listen_enabled()
             and session_observer.current_state() is SessionState.UNLOCKED
         ),
-        timing_reporter=lambda stage, duration_ms: print(
-            f"ultron.voice.stage stage={stage} duration_ms={duration_ms}",
-            flush=True,
-        ),
+        timing_reporter=lambda stage, duration_ms: timings.info("stage=%s duration_ms=%d", stage, duration_ms),
         settings=settings,
         state_machine=state_machine,
         idle_state=resting_state,
@@ -255,39 +265,30 @@ def build_activation_host(
             pending_wake_transcript=take_pending_wake_transcript,
         )
 
-    def warmup_models() -> None:
-        # Model loading is local and has no microphone or speaker side effects.
-        # STT first: first-turn recognition depends on CUDA kernels being warm.
-        try:
+    def warmup_enabled() -> bool:
+        return activation_enabled() and not quiet_mode_enabled()
+
+    def warmup_models() -> bool:
+        status_file.update(modelsReady=False)
+        for stage, adapter in (("stt_warmup", shared_stt), ("tts_warmup", pipeline.tts)):
+            if not warmup_enabled():
+                return False
             started = time.perf_counter()
             try:
-                if activation_enabled():
-                    shared_stt.prewarm()
-                    print(
-                        f"ultron.voice.stage stage=stt_warmup duration_ms={round((time.perf_counter() - started) * 1000)}",
-                        flush=True,
-                    )
+                adapter.prewarm()
             except Exception as error:
-                print(f"ultron.voice.stage stage=stt_warmup failure={type(error).__name__}", flush=True)
-            started = time.perf_counter()
-            try:
-                if activation_enabled() and isinstance(pipeline.tts, KokoroMichaelAdapter):
-                    pipeline.tts.prewarm()
-                    print(
-                        f"ultron.voice.stage stage=tts_warmup duration_ms={round((time.perf_counter() - started) * 1000)}",
-                        flush=True,
-                    )
-            except Exception as error:
-                print(f"ultron.voice.stage stage=tts_warmup failure={type(error).__name__}", flush=True)
-        finally:
-            models_ready.set()
-            print("ultron.voice.stage stage=models_ready", flush=True)
-            policy = pipeline.barge_in
-            described = policy.describe() if policy is not None else None
-            barge_in_status["policy"] = policy
-            barge_in_status["published"] = described
-            status_file.update(modelsReady=True, bargeIn=described)
-            state_machine.to(resting_state(), "models_ready")
+                print(f"ultron.voice.stage stage={stage} failure={type(error).__name__}", flush=True)
+                state_machine.to(VoiceState.ERROR, stage + "_failed")
+                return False
+            print(f"ultron.voice.stage stage={stage} duration_ms={round((time.perf_counter() - started) * 1000)}", flush=True)
+        policy = pipeline.barge_in
+        described = policy.describe() if policy is not None else None
+        barge_in_status.update(policy=policy, published=described)
+        status_file.update(modelsReady=True, bargeIn=described)
+        models_ready.set()
+        state_machine.to(resting_state(), "models_ready")
+        print("ultron.voice.stage stage=models_ready", flush=True)
+        return True
 
     def create_authentication_workflow():
         return build_locked_authentication_workflow(
@@ -313,7 +314,7 @@ def build_activation_host(
         on_outcome=lambda outcome: publish_outcome(outcome, hud),
         activation_enabled=listen_enabled,
     )
-    return PerUserActivationHost(session_observer, clap_agent, dispatcher, warmup=warmup_models)
+    return PerUserActivationHost(session_observer, clap_agent, dispatcher, warmup=warmup_models, warmup_enabled=warmup_enabled)
 
 
 def main() -> int:

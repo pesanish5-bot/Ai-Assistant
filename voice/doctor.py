@@ -99,7 +99,7 @@ def stt_model_weights(model_root: Path, model: str) -> tuple[Path | None, int]:
     return best
 
 
-def check_models(model_root: Path, settings: VoiceSettings) -> list[Check]:
+def check_models(model_root: Path, settings: VoiceSettings, *, all_models: bool = False) -> list[Check]:
     checks: list[Check] = []
     if not model_root.is_dir():
         return [Check(FAIL, "model folder", f"{model_root} does not exist (is the Expansion drive attached?)")]
@@ -118,7 +118,7 @@ def check_models(model_root: Path, settings: VoiceSettings) -> list[Check]:
     else:
         checks.append(Check(OK, f"speech recognition model '{settings.stt_model}'", f"{size / 1_048_576:.0f} MB"))
 
-    for other in SUPPORTED_STT_MODELS:
+    for other in (SUPPORTED_STT_MODELS if all_models else ()):
         if other == settings.stt_model:
             continue
         other_weights, other_size = stt_model_weights(model_root, other)
@@ -293,12 +293,12 @@ def check_core(timeout_seconds: float = 2.0) -> Check:
     return Check(WARN, "Ultron server", f"{base} answered HTTP {status}")
 
 
-def run_checks() -> list[Check]:
+def run_checks(*, all_models: bool = False) -> list[Check]:
     settings, settings_check = check_settings()
     checks = [settings_check]
     checks.extend(check_packages())
     if settings is not None:
-        checks.extend(check_models(default_voice_model_root().expanduser().resolve(), settings))
+        checks.extend(check_models(default_voice_model_root().expanduser().resolve(), settings, all_models=all_models))
         checks.append(check_gpu(settings))
         checks.extend(check_audio_devices(settings))
     checks.extend(check_data_dir())
@@ -310,10 +310,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--devices", action="store_true", help="List every audio device with its index")
     parser.add_argument("--json", action="store_true", help="Print the report as JSON")
+    parser.add_argument("--all-models", action="store_true", help="Also diagnose unselected cached STT models")
     args = parser.parse_args()
     load_project_env(Path(__file__).resolve().parents[1] / ".env.local")
 
-    checks = run_checks()
+    checks = run_checks(all_models=args.all_models)
     failed = sum(check.level == FAIL for check in checks)
     warned = sum(check.level == WARN for check in checks)
     if args.json:

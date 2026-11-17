@@ -931,7 +931,15 @@ def build_local_conversation_pipeline(
             return True
         return conversation_allowed()
 
-    return LocalConversationalVoicePipeline(
+    def synthesis_timing(stage: str, milliseconds: int) -> None:
+        latency = pipeline._latency
+        if stage == "tts_first_audio" and latency is not None and "first_audio_write" not in latency.marks:
+            # After the first device write returns, not when sound reaches a Bluetooth speaker.
+            latency.mark("first_audio_write")
+        if timing_reporter:
+            timing_reporter(stage, milliseconds)
+
+    pipeline = LocalConversationalVoicePipeline(
         capture=SileroVadMicrophoneCapture(
             model_path=root / "sherpa-onnx" / "silero_vad.onnx",
             device=microphone_device,
@@ -955,7 +963,7 @@ def build_local_conversation_pipeline(
             gain=settings.tts_gain,
             speed=settings.tts_speed,
             playback_allowed=playback_allowed,
-            timing_reporter=timing_reporter,
+            timing_reporter=synthesis_timing,
         ),
         events=events,
         tts_gate=tts_gate or TtsPlaybackGate(),
@@ -967,6 +975,7 @@ def build_local_conversation_pipeline(
         state_machine=state_machine,
         idle_state=idle_state,
     )
+    return pipeline
 
 
 @dataclass(slots=True)

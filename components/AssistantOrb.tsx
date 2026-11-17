@@ -12,6 +12,7 @@ import { faceController } from "@/interaction/face/faceController";
 import type { FaceState } from "@/lib/faceState";
 import { createOrbScene, type OrbSceneApi } from "@/lib/orbScene";
 import { HandTracker, type TrackerStatus } from "@/lib/handTracker";
+import { deviceAuthHeaders } from "@/lib/deviceToken";
 
 const MODE_LABEL: Record<TrackerStatus["mode"], string> = {
   idle: "STANDBY",
@@ -43,7 +44,10 @@ export default function AssistantOrb() {
     let active = true;
     const refresh = async () => {
       try {
-        const response = await fetch("/api/activation", { cache: "no-store" });
+        const response = await fetch("/api/activation", {
+          cache: "no-store",
+          headers: deviceAuthHeaders(),
+        });
         if (!response.ok) throw new Error("Activation control unavailable");
         const body = (await response.json()) as { enabled: boolean };
         if (active) setAutoWake(body.enabled);
@@ -62,7 +66,7 @@ export default function AssistantOrb() {
     try {
       const response = await fetch("/api/activation", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...deviceAuthHeaders() },
         body: JSON.stringify({ enabled: !autoWake }),
       });
       if (!response.ok) throw new Error("Activation control unavailable");

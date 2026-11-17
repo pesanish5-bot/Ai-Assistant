@@ -14,7 +14,7 @@ Ultron uses several memory layers. Only the ones you approve are shared with a c
 
 ## Journal
 
-Every completed turn appends a short record (route, status, redacted request, outcome, successful tools). Dictation and vault-command text are redacted. Retention defaults to 30 days (`ULTRON_MEMORY_RETENTION_DAYS`).
+By default the journal records route, status, and successful tools, not your words or the answer. Explicit “don't remember” requests skip the journal. Set `ULTRON_MEMORY_JOURNAL_CONTENT=on` to retain bounded excerpts of ordinary tool-free conversation. Common credential indicators suppress excerpts even then; this is not a general secret detector. This setting does not erase older entries or change short-term chat history. Retention defaults to 30 days (`ULTRON_MEMORY_RETENTION_DAYS`).
 
 Recall is BM25-style ranking over recent days — not "dump the whole journal into the prompt."
 

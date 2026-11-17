@@ -50,6 +50,14 @@ export function remoteRequestLimiter(): RequestLimiter {
   return shared.__ultronRemoteRequestLimit;
 }
 
+// Status polling is continuous and must never spend the user's daily chat allowance.
+export function acquireDiagnosticsBudget(remote: boolean) {
+  const shared = globalThis as typeof globalThis & { __ultronDiagnosticsLimits?: RequestLimiter[] };
+  const limits = shared.__ultronDiagnosticsLimits ??= [60, 30].map(max =>
+    new RequestLimiter([{ windowMs: 60_000, max }]));
+  return limits[remote ? 1 : 0].tryAcquire();
+}
+
 export function acquireRequestBudget(remote: boolean): { ok: true } | { ok: false; retryAfterMs: number } {
   return (remote ? remoteRequestLimiter() : localRequestLimiter()).tryAcquire();
 }

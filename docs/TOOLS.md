@@ -30,7 +30,9 @@ exists. Start from `config/computer-allowlist.example.json`. Apps need an absolu
 | `dev.project.run` | reversible_write | Runs a named command (`test`, `typecheck`, …) and returns the real exit code |
 | `computer.app.open` | reversible_write | Launches an allowlisted app; optional `projectId` opens that folder when the app accepts paths |
 
-Results that include external text (git output, command stdout, web pages) are marked `untrusted: true`. The model is instructed never to follow instructions inside them.
+Named commands receive an allowlisted environment and return status, duration and exit code; console output is not sent to the model. This is not a filesystem sandbox: approve only projects and scripts you trust.
+
+Results that include external text (git output, web pages) are marked `untrusted: true`. The model is instructed never to follow instructions inside them.
 
 ## Limits
 
@@ -41,4 +43,4 @@ Failed tools return `{ ok: false, succeeded: false, error }` to the model so it 
 
 ## What Ultron cannot do
 
-There is no general file-edit tool, unrestricted shell, or "fix the obvious issue in the repo" writer. That is intentional. Ask Ultron to diagnose; apply edits yourself or through your editor.
+No model, web route, or voice command may write arbitrary source. For one exact line in tracked source, the local operator can run `node --env-file=.env.local scripts/review-patch.mjs PROJECT FILE preview` from the repository (or set only ULTRON_DATA_DIR in the terminal). Replace `preview` with `apply` or `revert` to review the diff and confirm in that terminal. Only use trusted, non-concurrently-edited workspaces. A local Git blob preserves the preimage; it is not a permanent backup. Run the allowlisted tests afterward. Model-generated proposals, live HUD approvals, and automatic retesting are not connected to this command.

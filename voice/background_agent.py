@@ -358,7 +358,8 @@ class PerUserActivationHost:
     session_observer: SessionObserverControl
     clap_agent: BackgroundClapAgent
     dispatcher: ActivationDispatcher
-    warmup: Callable[[], None] | None = None
+    warmup: Callable[[], bool | None] | None = None
+    warmup_enabled: Callable[[], bool] | None = None
 
     def run(
         self,
@@ -384,11 +385,21 @@ class PerUserActivationHost:
             if ready_callback is not None:
                 ready_callback()
 
-            warmup_started = False
+            warmup_done = threading.Event()
+            warmup_thread = None
+            next_attempt = 0.0
+            def attempt_warmup() -> None:
+                if self.warmup is not None and self.warmup() is not False:
+                    warmup_done.set()
+
             while not stop_event.is_set():
-                if not warmup_started and self.warmup is not None and self.dispatcher.activation_enabled():
-                    warmup_started = True
-                    threading.Thread(target=self.warmup, name="UltronTtsWarmup", daemon=True).start()
+                if (self.warmup is not None and not warmup_done.is_set()
+                        and (warmup_thread is None or not warmup_thread.is_alive())
+                        and time.monotonic() >= next_attempt
+                        and (self.warmup_enabled or self.dispatcher.activation_enabled)()):
+                    next_attempt = time.monotonic() + 30.0
+                    warmup_thread = threading.Thread(target=attempt_warmup, name="UltronModelWarmup", daemon=True)
+                    warmup_thread.start()
                 try:
                     outcome = self.dispatcher.dispatch_once(timeout=0.1)
                 finally:

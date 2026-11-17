@@ -47,6 +47,7 @@ export interface UltronConfig {
   memory?: {
     /** Local-only activity journal that powers "what was I working on" recall. */
     journalEnabled: boolean;
+    journalContent?: boolean;
     journalRetentionDays: number;
   };
   /** Verbose diagnostics. Never enables logging of prompts, transcripts, or keys. */
@@ -307,6 +308,7 @@ export function loadConfig(
     },
     memory: {
       journalEnabled: flag(environment.ULTRON_MEMORY_JOURNAL, true),
+      journalContent: flag(environment.ULTRON_MEMORY_JOURNAL_CONTENT, false),
       journalRetentionDays: boundedInteger(environment.ULTRON_MEMORY_RETENTION_DAYS, "ULTRON_MEMORY_RETENTION_DAYS", 30, 1, 365),
     },
     debug: flag(environment.ULTRON_DEBUG, false),
