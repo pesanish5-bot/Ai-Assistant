@@ -54,3 +54,8 @@ test("parseVoiceStatus drops oversized or non-printable strings", () => {
   assert.equal(status.stt.model, null);
   assert.equal(status.bargeIn?.disabledReason, "repeated_false_triggers");
 });
+
+test("hotkey diagnostics expose registration conflicts without trusting arbitrary values", () => {
+  assert.equal(parseVoiceStatus({ state: 'idle', pid: 7, pushToTalkRegistered: false }, () => true).pushToTalkRegistered, false);
+  assert.equal(parseVoiceStatus({ state: 'idle', pid: 7, pushToTalkRegistered: 'secret' }, () => true).pushToTalkRegistered, undefined);
+});

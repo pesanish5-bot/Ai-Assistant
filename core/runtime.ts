@@ -29,6 +29,7 @@ import {
   createWindowFocusTool,
 } from "./integrations/computerActions.ts";
 import { createWebSearchTool } from "./integrations/web.ts";
+import { createReminderSkill } from "./skills/reminderSkill.ts";
 import { ConsoleLogger, type Logger } from "./observability.ts";
 import { AppendOnlyActionLog } from "./actionLog.ts";
 import { getInteractionStateProjector } from "./interactionState.ts";
@@ -175,6 +176,7 @@ export class UltronRuntime {
     this.tools.register(createMediaPlayTool(this.config.dataDir));
     this.tools.register(createWindowFocusTool(this.config.dataDir));
     this.tools.register(createWebSearchTool(this.config.web?.braveSearchApiKey));
+    // Screen/clipboard drafts are not registered until their per-use privacy review.
     // An injected provider (tests) bypasses the configured stack entirely.
     this.providerStack = dependencies.provider
       ? undefined
@@ -206,6 +208,7 @@ export class UltronRuntime {
     this.skills.register(createTrendsSkill());
     this.skills.register(createPlanSkill());
     this.skills.register(createTimeSkill());
+    this.skills.register(createReminderSkill());
     this.skills.register(createProfileSkill());
     this.skills.register(createTeacherSkill(provider));
     this.skills.register(createCoachSkill());

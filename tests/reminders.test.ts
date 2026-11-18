@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { createFileReminderStore, parseRelativeDelay, parseAbsoluteReminder } from '../core/reminders.ts';
+import { POST } from '../app/api/reminders/delivery/route.ts';
+import { UltronRuntime } from '../core/runtime.ts';
+import { MemoryLogger } from '../core/observability.ts';
+
+test('reminders preserve concurrent creates, overdue items, and pending capacity', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ultron-reminders-'));
+  try {
+    const store = createFileReminderStore(dir);
+    const fireAt = new Date(Date.now() + 10000);
+    const rows = await Promise.all(Array.from({ length: 12 }, (_, i) =>
+      createFileReminderStore(dir).create({ kind: 'timer', text: `timer ${i}`, fireAt })));
+    assert.equal((await store.list()).length, 12);
+    const due = await store.claimDue(new Date(fireAt.getTime() + 1));
+    assert.ok(due?.deliveryId);
+    assert.equal((await store.list()).length, 12);
+    assert.equal(await store.finishDelivery(due!.id, 'wrong-attempt', true), null);
+    await store.finishDelivery(due!.id, due!.deliveryId!, false);
+    assert.equal((await store.list()).length, 12, 'failed playback is not delivered');
+    await store.cancel(rows[1].id);
+    assert.equal((await store.list()).length, 11);
+    const next = await store.claimDue(new Date(fireAt.getTime() + 100000));
+    assert.ok(next);
+    await store.finishDelivery(next!.id, next!.deliveryId!, true);
+    assert.equal((await store.list()).length, 10);
+    assert.equal(await store.finishDelivery(next!.id, next!.deliveryId!, true), null);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('damaged reminder file is not silently replaced by an empty schedule', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ultron-reminders-'));
+  try {
+    await mkdir(path.join(dir, 'state'));
+    const file = path.join(dir, 'state/reminders.json');
+    await writeFile(file, 'damaged');
+    await assert.rejects(createFileReminderStore(dir).create({ kind: 'timer', text: 'test', fireAt: new Date(Date.now() + 10000) }));
+    assert.equal(await readFile(file, 'utf8'), 'damaged');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('timer parser supports spoken forms and rejects unsafe or missing durations', () => {
+  const now = new Date('2026-11-19T04:00:00Z');
+  for (const input of ['set a timer for 5 minutes', 'remind me in 5 minutes to stretch', 'remind me to stretch in 5 minutes']) {
+    assert.equal(parseRelativeDelay(input, now)?.fireAt.toISOString(), '2026-11-19T04:05:00.000Z');
+  }
+  assert.equal(parseRelativeDelay('set a timer for 0 seconds', now), null);
+  assert.equal(parseRelativeDelay('set a timer for 900 hours', now), null);
+  assert.equal(parseAbsoluteReminder('remind me to stretch at 10 am', now, 'Asia/Kolkata')?.fireAt.toISOString(), '2026-11-19T04:30:00.000Z');
+  assert.equal(parseAbsoluteReminder('remind me to stretch at 9 am', new Date('2026-03-07T15:00:00Z'), 'America/New_York')?.fireAt.toISOString(), '2026-03-08T13:00:00.000Z');
+});
+
+test('active reminders are never evicted to make space for a new timer', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ultron-capacity-'));
+  try {
+    const store = createFileReminderStore(dir);
+    const row = await store.create({ kind: 'timer', text: 'existing', fireAt: new Date(Date.now() + 10000) });
+    const file = path.join(dir, 'state/reminders.json');
+    await writeFile(file, JSON.stringify({ reminders: Array.from({ length: 200 }, (_, i) => ({ ...row, id: String(i) })) }));
+    await assert.rejects(store.create({ kind: 'timer', text: 'new', fireAt: new Date(Date.now() + 10000) }), /limit reached/);
+    assert.equal((await store.list()).length, 200);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('native reminder bridge rejects browser calls and binds delivery acknowledgements', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ultron-delivery-'));
+  const oldDir = process.env.ULTRON_DATA_DIR;
+  const oldToken = process.env.ULTRON_LOCAL_EVENT_TOKEN;
+  process.env.ULTRON_DATA_DIR = dir;
+  process.env.ULTRON_LOCAL_EVENT_TOKEN = 'test-only-native-reminder-token-12345';
+  const request = (body: object, token?: string, origin?: string) => new Request('http://localhost:3000/api/reminders/delivery', {
+    method: 'POST', body: JSON.stringify(body), headers: {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(origin ? { Origin: origin } : {}),
+    },
+  });
+  try {
+    assert.equal((await POST(request({ action: 'claim' }))).status, 401);
+    assert.equal((await POST(request({ action: 'claim' }, 'wrong'))).status, 401);
+    assert.equal((await POST(request({ action: 'claim' }, process.env.ULTRON_LOCAL_EVENT_TOKEN, 'https://untrusted.example'))).status, 403);
+    assert.equal((await POST(request({ action: 'finish', id: '../../secret' }, process.env.ULTRON_LOCAL_EVENT_TOKEN))).status, 400);
+    const store = createFileReminderStore(dir);
+    const item = await store.create({ kind: 'timer', text: 'private-local-text', fireAt: new Date(Date.now() + 10000) });
+    const file = path.join(dir, 'state/reminders.json');
+    const doc = JSON.parse(await readFile(file, 'utf8'));
+    doc.reminders[0].fireAt = new Date(Date.now() - 1000).toISOString();
+    await writeFile(file, JSON.stringify(doc));
+    const claims = await Promise.all([1, 2].map(() => POST(request({ action: 'claim' }, process.env.ULTRON_LOCAL_EVENT_TOKEN))));
+    const values = await Promise.all(claims.map((r) => r.json()));
+    assert.equal(values.filter((v) => v.reminder).length, 1);
+    const claimed = values.find((v) => v.reminder)!.reminder;
+    assert.equal(claimed.id, item.id);
+    const ack = await POST(request({ action: 'finish', id: item.id, deliveryId: claimed.deliveryId, spoken: true }, process.env.ULTRON_LOCAL_EVENT_TOKEN));
+    assert.equal(ack.status, 200);
+    assert.equal((await store.list()).length, 0);
+  } finally {
+    if (oldDir === undefined) delete process.env.ULTRON_DATA_DIR; else process.env.ULTRON_DATA_DIR = oldDir;
+    if (oldToken === undefined) delete process.env.ULTRON_LOCAL_EVENT_TOKEN; else process.env.ULTRON_LOCAL_EVENT_TOKEN = oldToken;
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('timer chat routes locally, persists, lists and cancels without an LLM', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ultron-timer-chat-'));
+  try {
+    const runtime = new UltronRuntime({ config: { dataDir: dir, vaultDir: path.join(dir, 'vault'), timezone: 'Asia/Kolkata', github: { repositories: [] } }, logger: new MemoryLogger() });
+    const result = await runtime.execute({ message: 'set a timer for 5 minutes', sessionId: 'test' });
+    assert.match(JSON.stringify(result), /Timer finished/);
+    assert.equal((await createFileReminderStore(dir).list()).length, 1);
+    assert.match(JSON.stringify(await runtime.execute({ message: 'list timers', sessionId: 'test' })), /Timer finished/);
+    await runtime.execute({ message: 'cancel timer', sessionId: 'test' });
+    assert.equal((await createFileReminderStore(dir).list()).length, 0);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});

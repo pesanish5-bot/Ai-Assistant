@@ -24,6 +24,30 @@ class RecordingSink:
 
 
 class BackgroundRuntimeTests(unittest.TestCase):
+    def test_idle_poll_does_not_resume_microphone_for_a_new_queued_activation(self):
+        stop = threading.Event()
+        class Observer:
+            def start(self): pass
+            def stop(self): pass
+        class Agent:
+            activation_pending = False
+            status = BackgroundAgentStatus.READY
+            detector = object()
+            resumes = 0
+            def run(self, stop_event): stop_event.wait()
+            def wait_until_started(self, timeout): return BackgroundAgentStatus.READY
+            def close(self): pass
+            def resume(self): self.resumes += 1
+        class Dispatcher:
+            event_received = False
+            def dispatch_once(self, timeout): return None
+        agent = Agent()
+        def idle():
+            agent.activation_pending = True  # Hotkey/wake arrives while an HTTP poll finishes.
+            stop.set()
+        PerUserActivationHost(Observer(), agent, Dispatcher(), on_idle=idle).run(stop)
+        self.assertEqual(agent.resumes, 0)
+
     def test_stage_timing_log_rotates_with_bounded_backups(self) -> None:
         from voice.run_background import stage_logger
         with TemporaryDirectory() as directory:
@@ -77,6 +101,7 @@ class BackgroundRuntimeTests(unittest.TestCase):
                 pass
 
         class Dispatcher:
+            event_received = False
             def activation_enabled(self):
                 return state["enabled"]
 

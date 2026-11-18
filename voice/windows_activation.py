@@ -250,7 +250,9 @@ class WindowsActivationController:
                 EventName.HUD_OPEN_REQUESTED,
                 event.timestamp,
                 "wake-word-router",
-                {"enter_listening": True, "activation_method": "wake_word"},
+                {"enter_listening": True, "activation_method": (
+                    "push_to_talk" if event.source == "push-to-talk-hotkey" else "wake_word"
+                )},
             )
 
         reason = (

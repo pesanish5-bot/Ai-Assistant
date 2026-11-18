@@ -10,6 +10,7 @@ export interface VoiceStatus {
   /** Epoch milliseconds of the last state change. */
   since: number | null;
   modelsReady: boolean;
+  pushToTalkRegistered?: boolean;
   stt: { model: string | null; device: string | null; language: string | null };
   bargeIn: { mode: string; enabled: boolean; disabledReason: string | null; falseTriggers: number } | null;
 }
@@ -68,6 +69,7 @@ export function parseVoiceStatus(document: unknown, isAlive: (pid: unknown) => b
     reason: text(source.reason) ?? "",
     since: typeof source.since === "number" && Number.isFinite(source.since) ? source.since : null,
     modelsReady: source.modelsReady === true,
+    ...(typeof source.pushToTalkRegistered === "boolean" ? { pushToTalkRegistered: source.pushToTalkRegistered } : {}),
     stt: {
       model: text(source.sttActiveModel) ?? text(settings.sttModel),
       device: text(source.sttActiveDevice) ?? text(settings.sttDevice),

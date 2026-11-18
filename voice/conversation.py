@@ -312,6 +312,21 @@ class LocalConversationalVoicePipeline:
         self.turn_control.begin_turn()
         self._latency = TurnLatencySession(self.timing_reporter)
 
+    def speak_notification(self, text: str) -> bool:
+        """Speak local scheduled text between turns, using reply mute/cancel gates."""
+        if not self._turn_lock.acquire(blocking=False):
+            return False
+        try:
+            self.turn_control.begin_turn()
+            self._require_conversation_allowed()
+            # No recording for unsolicited alerts; STOP/Esc still works.
+            with self._tts_state(monitor_barge_in=False):
+                self.tts.speak(for_speech(text))
+            return not self.turn_control.is_cancelled()
+        finally:
+            self.settle()
+            self._turn_lock.release()
+
     # -- explicit state -------------------------------------------------
 
     def _set_state(self, state: VoiceState, reason: str = "") -> None:
@@ -845,7 +860,7 @@ class LocalConversationalVoicePipeline:
             self._publish(InteractionEvent(name, self.clock(), source, {"active": False}))
 
     @contextmanager
-    def _tts_state(self) -> Iterator[None]:
+    def _tts_state(self, *, monitor_barge_in: bool = True) -> Iterator[None]:
         started = self.tts_gate.playback_started(self.clock())
         try:
             self._publish(started)
@@ -853,7 +868,7 @@ class LocalConversationalVoicePipeline:
             self.tts_gate.playback_finished(self.clock())
             raise
         self._set_state(VoiceState.SPEAKING, "tts")
-        monitor = self._start_barge_in()
+        monitor = self._start_barge_in() if monitor_barge_in else None
         try:
             yield
         except BaseException:

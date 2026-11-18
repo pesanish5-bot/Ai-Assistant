@@ -19,6 +19,8 @@ from typing import Protocol
 from .adapters import LocalHudEventAdapter, is_hud_safe_event
 from .activation_control import activation_enabled
 from .quiet_mode import quiet_mode_enabled
+from .hotkeys import PushToTalkHotkey
+from .reminder_poller import LocalReminderClient, ReminderPoller
 from .background_agent import (
     ActivationDispatcher,
     ActivationMailbox,
@@ -314,7 +316,27 @@ def build_activation_host(
         on_outcome=lambda outcome: publish_outcome(outcome, hud),
         activation_enabled=listen_enabled,
     )
-    return PerUserActivationHost(session_observer, clap_agent, dispatcher, warmup=warmup_models, warmup_enabled=warmup_enabled)
+    hotkey = PushToTalkHotkey(
+        on_activate=clap_agent.request_activation,
+        enabled=lambda: (
+            listen_enabled() and not clap_agent.activation_pending
+            and not tts_gate.is_suppressed(time.time())
+            and session_observer.current_state() is SessionState.UNLOCKED
+        ),
+        on_status=lambda registered: status_file.update(pushToTalkRegistered=registered),
+    )
+    reminders = ReminderPoller(
+        client=LocalReminderClient(hud_token), speak=pipeline.speak_notification,
+        enabled=lambda: (
+            listen_enabled() and not clap_agent.activation_pending
+            and not tts_gate.is_suppressed(time.time())
+            and session_observer.current_state() is SessionState.UNLOCKED
+        ),
+    )
+    return PerUserActivationHost(
+        session_observer, clap_agent, dispatcher, warmup=warmup_models,
+        warmup_enabled=warmup_enabled, services=(hotkey,), on_idle=reminders.tick,
+    )
 
 
 def main() -> int:

@@ -190,15 +190,25 @@ class BackgroundClapAgent:
     _resume_event: threading.Event = field(default_factory=threading.Event, init=False)
     _startup_event: threading.Event = field(default_factory=threading.Event, init=False)
     _startup_status: BackgroundAgentStatus | None = field(default=None, init=False)
+    _manual_event: InteractionEvent | None = field(default=None, init=False)
+    _manual_lock: threading.Lock = field(default_factory=threading.Lock, init=False)
 
     def __post_init__(self) -> None:
         self._resume_event.set()
 
     def poll_once(self) -> InteractionEvent | None:
         if not self.activation_enabled():
+            with self._manual_lock:
+                self._manual_event = None
             self.close()
             self._reset_detector()
             return None
+        with self._manual_lock:
+            manual, self._manual_event = self._manual_event, None
+        if manual is not None:
+            self._reset_detector()
+            self._emit_activation(manual)
+            return manual
         if not self._ensure_source():
             return None
         assert self._source is not None
@@ -209,9 +219,7 @@ class BackgroundClapAgent:
                 # Release the microphone before VAD/STT or authentication tries
                 # to acquire it. The host resumes lightweight clap monitoring
                 # only after the routed interaction completes.
-                self._resume_event.clear()
-                self.close()
-                self.sink.publish(event)
+                self._emit_activation(event)
             return event
         except MicrophoneUnavailableError:
             self._report_microphone_unavailable()
@@ -223,10 +231,27 @@ class BackgroundClapAgent:
             self.close()
             return None
 
+    def request_activation(self, event: InteractionEvent) -> bool:
+        """Queue one manual wake; only the capture thread may close its microphone."""
+        with self._manual_lock:
+            if not self.activation_enabled() or self.activation_pending or self._manual_event is not None:
+                return False
+            self._manual_event = event
+            return True
+
+    def _emit_activation(self, event: InteractionEvent) -> None:
+        with self._manual_lock:
+            self._resume_event.clear()
+            self._manual_event = None
+        self.close()
+        self.sink.publish(event)
+
     def run(self, stop_event: threading.Event) -> None:
         try:
             while not stop_event.is_set():
                 if not self.activation_enabled():
+                    with self._manual_lock:
+                        self._manual_event = None
                     if self._source is not None:
                         self.close()
                         self._reset_detector()
@@ -326,11 +351,14 @@ class ActivationDispatcher:
     controller: WindowsActivationController
     on_outcome: Callable[[ActivationOutcome], None] | None = None
     activation_enabled: Callable[[], bool] = lambda: True
+    event_received: bool = field(default=False, init=False)
 
     def dispatch_once(self, timeout: float | None = None) -> ActivationOutcome | None:
+        self.event_received = False
         event = self.mailbox.receive(timeout)
         if event is None:
             return None
+        self.event_received = True
         if event.name not in {
             EventName.CLAP_ACTIVATION_DETECTED,
             EventName.CLAP_DOUBLE_DETECTED,
@@ -360,6 +388,8 @@ class PerUserActivationHost:
     dispatcher: ActivationDispatcher
     warmup: Callable[[], bool | None] | None = None
     warmup_enabled: Callable[[], bool] | None = None
+    services: tuple[SessionObserverControl, ...] = ()
+    on_idle: Callable[[], None] | None = None
 
     def run(
         self,
@@ -384,6 +414,8 @@ class PerUserActivationHost:
                 raise RuntimeError("activation microphone did not become ready")
             if ready_callback is not None:
                 ready_callback()
+            for service in self.services:
+                service.start()
 
             warmup_done = threading.Event()
             warmup_thread = None
@@ -403,14 +435,20 @@ class PerUserActivationHost:
                 try:
                     outcome = self.dispatcher.dispatch_once(timeout=0.1)
                 finally:
-                    if self.clap_agent.activation_pending:
+                    # Resume only the activation actually consumed, not a new
+                    # one queued while a reminder HTTP poll was completing.
+                    if self.dispatcher.event_received and self.clap_agent.activation_pending:
                         self.clap_agent.resume()
+                if outcome is None and self.on_idle is not None:
+                    self.on_idle()
                 if not stop_event.is_set() and not audio_thread.is_alive():
                     if self.clap_agent.status is BackgroundAgentStatus.MICROPHONE_UNAVAILABLE:
                         raise MicrophoneUnavailableError("activation microphone became unavailable")
                     raise RuntimeError("activation audio detector stopped unexpectedly")
         finally:
             stop_event.set()
+            for service in reversed(self.services):
+                service.stop()
             self.clap_agent.close()
             detector_reset = getattr(self.clap_agent.detector, "reset", None)
             if detector_reset is not None:

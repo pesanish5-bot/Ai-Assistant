@@ -1,5 +1,9 @@
 # ULTRON handoff for Cursor
 
+Latest continuation: see **Current continuation — 2026-11-19** below and
+[the Alt+Space/reminders handoff](docs/PTT_REMINDERS.md). Older status counts below
+are historical, not current verification.
+
 Read this before continuing development. It describes the **current local checkout**, not just the published GitHub branch. Do not clone over it, reset it, discard uncommitted files, or assume the README proves a feature works. Reinspect the code and run tests before making a claim.
 
 ## Open this exact checkout
@@ -112,3 +116,21 @@ Writes need launcher Bearer stamp or native MessageBox; voice yes only for rever
 1. User: finish verifying slice A on hardware (latency marks + cancel + WER).
 2. User: try companion commands live — profile, one lesson, one agreement, quiet mode.
 3. Rotate exposed API keys; add Brave key / allowlist / Tailscale only if those features are wanted.
+
+## Current continuation — 2026-11-19
+
+Active checkout: `F:\ultron\Ai-Assistant`, branch `production-pass`.
+Cursor stabilization was already committed as `fe1310c` (not pending).
+Before continuation, all 11 pending files were copied to
+`F:\ultron\checkpoints\ux-resume-20261119-011159`. No reset or push was performed.
+
+Alt+Space tap-to-talk and local reminders are now connected to the existing voice
+host. See [PTT_REMINDERS.md](docs/PTT_REMINDERS.md) for commands, limitations,
+automated results and the pending real-device checklist. Preserve the existing
+voice/quiet switches; do not switch the microphone on without the user's action.
+
+The original pending calendar wiring caused a TypeScript error. Calendar and
+screen/clipboard draft registrations were removed from the active runtime while
+their files and optional calendar config remain preserved. Do not enable them
+just because the files exist: those next-stage features need separate review.
+OpenWakeWord and audio profile drafts also remain unconnected.
