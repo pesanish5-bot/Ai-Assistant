@@ -1,5 +1,27 @@
 # ULTRON handoff for Cursor
 
+**NEXT TASK (handed to Codex, 2026-11-22): put the island on the real desktop.**
+User chose "Island on my desktop". Build the transparent overlay (Step 2/3
+under "Step 2 TODO" below) showing `/design/island`'s island instead of the
+old orb + bubble:
+1. Ask the user before installing: Electron 45.2.3 (released 2026-11-04,
+   pinned, devDependency; its postinstall downloads ~110 MB from Electron's
+   GitHub releases with checksum). The user had not answered yet.
+2. `electron/overlay.cjs`: transparent, frameless, focusable:false,
+   skipTaskbar, alwaysOnTop 'screen-saver', hasShadow:false, sandbox +
+   contextIsolation; 520x220 at top-centre of the active monitor (DPI aware),
+   flush with the top edge; click-through via setIgnoreMouseEvents(true,
+   {forward:true}) except over Allow/Deny. stdin JSON lines from the host.
+3. Turn the island preview into a live page (e.g. `/island?overlay=1`):
+   reuse `IslandPreview` shape/springs (`lib/spring.ts`), drop the fake desktop
+   and preview bar, transparent page background, drive state from the real
+   events MiniPanel already uses (listening/thinking/speaking/approval,
+   `/api/voice/interrupt`, approvals via the same requests as the HUD).
+4. `voice/mini_hud.py`: use the overlay when available, fall back to the
+   shaped Edge window; keep never-steal-focus behaviour; add tests.
+5. Never rebuild `.next` while the user's Ultron runs on :3000 (it is
+   `next dev`; new routes hot-load). Commit locally, do not push.
+
 **HUD refinement preview (Claude Code, 2026-11-21, late):** the user rejected
 the three redesign directions (Studio / Companion / Mission control) as "AI
 slop" and said they LIKE the current HUD and only want it improved. So: one
