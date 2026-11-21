@@ -11,7 +11,8 @@ import s from "./Island.module.css";
 /**
  * Design preview: Ultron's drop-down as a black island flush with the top of
  * the screen. The orb drops out of it while listening, tucks inside while
- * thinking, and the island grows into a reply panel. Sample content only.
+ * thinking, and the island grows into a reply panel. Defaults to sample content;
+ * /island passes live data using the same shape, springs and renderer.
  */
 
 export interface LiveIsland {

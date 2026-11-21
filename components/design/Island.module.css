@@ -17,6 +17,9 @@
 }
 
 .live { background: transparent; }
+:global(html):has(.live), :global(body):has(.live) { background: transparent; }
+:global(body):has(.live) :global(nextjs-portal) { display: none !important; }
+.live .layer[data-for="approval"] .caption { -webkit-line-clamp: 2; }
 .liveMic .wave i { animation: none; transform: scaleY(calc(0.12 + var(--mic-level, 0) * 0.88)); }
 .stop { color: var(--gold); background: transparent; border: 1px solid #705637; border-radius: 12px; padding: 3px 9px; cursor: pointer; }
 .stop:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }

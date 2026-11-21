@@ -2,12 +2,14 @@
 // stdin pipe; closing the pipe closes this process. No tray/startup persistence.
 const { app, BrowserWindow, screen, ipcMain, session } = require('electron');
 const path = require('node:path');
+const fs = require('node:fs');
 const { overlayUrl, parseCommand, windowBounds, allowedRequest, buttonRects, hitTest } = require('./policy.cjs');
 
 const url = overlayUrl(process.env.ULTRON_LOCAL_BASE_URL || 'http://localhost:3000');
 const origin = new URL(url).origin;
 const data = process.env.ULTRON_DATA_DIR;
 if (!data || !path.isAbsolute(data)) throw new Error('Overlay needs an absolute private data directory');
+fs.mkdirSync(path.join(data, 'island-electron', 'session'), { recursive: true });
 app.setPath('userData', path.join(data, 'island-electron'));
 app.setPath('sessionData', path.join(data, 'island-electron', 'session'));
 app.setName('Ultron Island');
