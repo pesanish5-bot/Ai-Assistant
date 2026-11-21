@@ -52,6 +52,9 @@ Files: `app/design/hud/page.tsx` (hidden in production unless
   Checked: every state on dark and light desktops (screenshots); springs by
   unit test. Motion feel not yet seen by the user. Next after approval: the
   transparent overlay window (Electron, Step 2) to put this on the real desktop.
+- User verdict (2026-11-22): island preview "good", direction accepted, but
+  expects more changes later. Refined HUD preview: no verdict yet. Neither is
+  wired into the live app.
 
 **Latest implementation — 2026-11-21 (Claude Code, implementer this slice):**
 The user handed implementation to Claude Code; Codex is paused. Only one
