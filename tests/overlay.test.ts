@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const { overlayUrl, parseCommand, windowBounds, allowedRequest, buttonRects, hitTest } = require("../electron/policy.cjs");
+const { overlayUrl, parseCommand, windowBounds, allowedRequest, buttonRects, hitTest, pipeName } = require("../electron/policy.cjs");
 
 test("island only accepts a credential-free loopback origin", () => {
   assert.equal(overlayUrl("http://localhost:3000"), "http://localhost:3000/island?overlay=1");
@@ -11,7 +11,7 @@ test("island only accepts a credential-free loopback origin", () => {
   }
 });
 
-test("stdin cannot execute arbitrary actions or supply URLs", () => {
+test("pipe commands cannot execute arbitrary actions or supply URLs", () => {
   assert.deepEqual(parseCommand('{"command":"show","id":1,"point":{"x":-1200,"y":400}}'),
     { command: "show", id: 1, point: { x: -1200, y: 400 } });
   for (const text of ['{"command":"exec"}', '{"command":"show","url":"https://evil.test"}', '{"command":"show","point":{"x":"1","y":2}}', "null", "not json", "x".repeat(8193)]) {
@@ -40,4 +40,14 @@ test("only bounded action rectangles catch clicks; blank desktop remains click-t
   assert.deepEqual(buttonRects([{ x: 0, y: 0, width: 520, height: 220 }]), []);
   assert.deepEqual(buttonRects([{ x: -1, y: 0, width: 10, height: 10 }]), []);
   assert.deepEqual(buttonRects(null), []);
+});
+
+test("commands only come from the host's random per-launch pipe", () => {
+  const prefix = String.raw`\\.\pipe\ultron-island-`;
+  const good = prefix + "a1".repeat(16);
+  assert.equal(pipeName(good), good);
+  for (const bad of [undefined, "", prefix + "short", String.raw`\\.\pipe\other-` + "a1".repeat(16),
+    String.raw`\\evil-host\pipe\ultron-island-` + "a1".repeat(16), good + "x", "/tmp/ultron-island.sock"]) {
+    assert.throws(() => pipeName(bad));
+  }
 });

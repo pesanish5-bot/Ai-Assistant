@@ -41,4 +41,11 @@ function buttonRects(value) {
 function hitTest(point, rects) {
   return rects.some(r => point.x >= r.x && point.y >= r.y && point.x < r.x + r.width && point.y < r.y + r.height);
 }
-module.exports = { overlayUrl, parseCommand, windowBounds, allowedRequest, buttonRects, hitTest };
+/** The host picks a random per-launch pipe; anything else is refused. */
+function pipeName(raw) {
+  if (typeof raw !== 'string' || !/^\\\\\.\\pipe\\ultron-island-[0-9a-f]{32}$/.test(raw)) {
+    throw new Error('Overlay requires a private ultron-island pipe name');
+  }
+  return raw;
+}
+module.exports = { overlayUrl, parseCommand, windowBounds, allowedRequest, buttonRects, hitTest, pipeName };

@@ -1,6 +1,7 @@
 // Opt-in integration test: real Electron + real localhost page, fixture SSE.
 // Does not touch live conversation, voice switches, approvals or microphone.
 const { app, BrowserWindow, session, net } = require('electron');
+const nodeNet = require('node:net');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -58,6 +59,9 @@ require('./overlay.cjs');
 app.whenReady().then(async () => {
   try {
     await waitFor(() => BrowserWindow.getAllWindows().length, 'window');
+    // Drive the island exactly like the voice host: over its private named pipe.
+    const host = nodeNet.connect(process.env.ULTRON_ISLAND_PIPE);
+    await new Promise((resolve, reject) => { host.once('connect', resolve); host.once('error', reject); });
     const win = BrowserWindow.getAllWindows()[0];
     const errors = [];
     win.webContents.on('console-message', details => {
@@ -70,7 +74,7 @@ app.whenReady().then(async () => {
     assert.equal(prefs.nodeIntegration, false); assert.equal(win.isFocusable(), false);
     assert.equal(await win.webContents.executeJavaScript('typeof window.require'), 'undefined');
     assert.equal(await win.webContents.executeJavaScript('getComputedStyle(document.body).backgroundColor'), 'rgba(0, 0, 0, 0)');
-    process.stdin.emit('data', '{"command":"show","id":100}\n');
+    host.write('{"command":"show","id":100}\n');
     await waitFor(() => win.isVisible(), 'showInactive');
     assert.equal(win.isFocused(), false);
     const state = () => win.webContents.executeJavaScript('document.querySelector("[data-state]")?.getAttribute("data-state")');
@@ -99,8 +103,8 @@ app.whenReady().then(async () => {
     await waitFor(() => actions.some(a => a.path === '/api/ultron' && a.method === 'POST'), 'existing approval request');
     assert.equal(win.isFocused(), false);
     assert.deepEqual(errors, []);
-    process.stdin.emit('data', '{"command":"hide","id":101}\n');
-    assert.equal(win.isVisible(), false);
+    host.write('{"command":"hide","id":101}\n');
+    await waitFor(() => !win.isVisible(), 'hide');
     console.log('ISLAND_SMOKE_PASS sandbox transparency voice-states approval no-focus show/hide');
     app.exit(0);
   } catch (error) {

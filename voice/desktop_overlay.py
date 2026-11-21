@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import queue
+import secrets
 import subprocess
 import threading
 import time
@@ -12,22 +13,34 @@ from pathlib import Path
 from .windows_hud import HudOpenResult
 
 
-def overlay_environment(base_url: str, data_dir: str) -> dict[str, str]:
+def overlay_environment(base_url: str, data_dir: str, pipe: str) -> dict[str, str]:
     allowed = {"SYSTEMROOT", "WINDIR", "TEMP", "TMP", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "PATH"}
     env = {key: value for key, value in os.environ.items() if key.upper() in allowed}
-    env.update(ULTRON_LOCAL_BASE_URL=base_url, ULTRON_DATA_DIR=data_dir)
+    env.update(ULTRON_LOCAL_BASE_URL=base_url, ULTRON_DATA_DIR=data_dir, ULTRON_ISLAND_PIPE=pipe)
     return env
 
 
+def new_pipe_name() -> str:
+    """Per-launch private command pipe. Electron's GUI main process cannot read stdin on Windows."""
+    return "\\\\.\\pipe\\ultron-island-" + secrets.token_hex(16)
+
+
+def _open_pipe(name: str):
+    return open(name, "wb", buffering=0)
+
+
 class ElectronOverlayClient:
-    """One warm child, bounded acknowledgments; EOF also shuts it down if the host dies."""
+    """One warm child, bounded acknowledgments; closing the pipe shuts it down if the host dies."""
 
     def __init__(self, base_url: str, data_dir: Path, *, root: Path | None = None,
-                 popen=subprocess.Popen, startup_timeout: float = 35.0):
+                 popen=subprocess.Popen, startup_timeout: float = 35.0, open_pipe=_open_pipe):
         self.root = root or Path(__file__).resolve().parents[1]
         self.base_url, self.data_dir = base_url, data_dir
-        self.popen, self.startup_timeout = popen, startup_timeout
+        self.popen, self.startup_timeout, self.open_pipe = popen, startup_timeout, open_pipe
         self.process = None
+        self.pipe = None
+        self._pipe_name = ""
+        self._listening = threading.Event()
         self._ready = threading.Event()
         self._replies = queue.Queue(maxsize=32)
         self._lock = threading.RLock()
@@ -42,7 +55,8 @@ class ElectronOverlayClient:
                 try:
                     message = json.loads(line)
                     if not isinstance(message, dict): continue
-                    if message.get("event") == "ready" and self.process is process: self._ready.set()
+                    if message.get("event") == "listening" and self.process is process: self._listening.set()
+                    elif message.get("event") == "ready" and self.process is process: self._ready.set()
                     elif message.get("event") in {"shown", "hidden"}:
                         try: replies.put_nowait(message)
                         except queue.Full: pass
@@ -60,8 +74,8 @@ class ElectronOverlayClient:
             process = None
             try:
                 process = self.popen([str(executable), str(script)], cwd=str(self.root),
-                    env=overlay_environment(self.base_url, str(self.data_dir)),
-                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    env=overlay_environment(self.base_url, str(self.data_dir), self._pipe_name),
+                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                     text=True, encoding="utf-8", bufsize=1, close_fds=True,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             except (OSError, ValueError):
@@ -88,12 +102,18 @@ class ElectronOverlayClient:
             script = self.root / "electron/overlay.cjs"
             if not executable.is_file() or not script.is_file(): return False
             self._ready.clear()
+            self._listening.clear()
+            self._pipe_name = new_pipe_name()
             self._replies = queue.Queue(maxsize=32)
             try:
                 deadline = time.monotonic() + self.startup_timeout
                 self.process = self._spawn(executable, script, self.startup_timeout)
                 if self.process is None: return False
                 threading.Thread(target=self._read, args=(self.process,), daemon=True, name="UltronIslandPipe").start()
+                while self.process.poll() is None and time.monotonic() < deadline:
+                    if self._listening.wait(0.1): break
+                if not self._listening.is_set(): raise OSError("island pipe never opened")
+                self.pipe = self.open_pipe(self._pipe_name)
                 while self.process.poll() is None and time.monotonic() < deadline:
                     if self._ready.wait(0.1): return True
             except (OSError, ValueError):
@@ -111,8 +131,7 @@ class ElectronOverlayClient:
             payload = {"command": command, "id": self._sequence}
             if point is not None: payload["point"] = {"x": point[0], "y": point[1]}
             try:
-                self.process.stdin.write(json.dumps(payload) + "\n")
-                self.process.stdin.flush()
+                self.pipe.write((json.dumps(payload) + "\n").encode("utf-8"))
                 deadline = time.monotonic() + 3.0
                 while time.monotonic() < deadline:
                     reply = self._replies.get(timeout=max(0.01, deadline - time.monotonic()))
@@ -126,14 +145,18 @@ class ElectronOverlayClient:
     def close(self) -> None:
         with self._lock:
             process, self.process = self.process, None
+            pipe, self.pipe = self.pipe, None
+            if pipe is not None:
+                try: pipe.close()  # Disconnecting is the lifecycle signal.
+                except OSError: pass
+            self._ready.clear()
+            self._listening.clear()
             if process is None: return
             self._dispose(process)
-            self._ready.clear()
 
     @staticmethod
     def _dispose(process) -> None:
         try:
-            if process.stdin: process.stdin.close()  # EOF is the lifecycle signal.
             process.wait(timeout=2)
         except (OSError, subprocess.TimeoutExpired):
             if process.poll() is None:

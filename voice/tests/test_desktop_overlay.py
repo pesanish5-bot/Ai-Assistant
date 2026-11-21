@@ -7,7 +7,10 @@ import sys
 from pathlib import Path
 from unittest.mock import patch
 
-from voice.desktop_overlay import ElectronOverlayClient, IslandMiniHudController, overlay_environment
+import os
+import shutil
+
+from voice.desktop_overlay import ElectronOverlayClient, IslandMiniHudController, new_pipe_name, overlay_environment
 from voice.windows_hud import HudOpenResult
 
 
@@ -71,9 +74,15 @@ class DesktopOverlayTests(unittest.TestCase):
     def test_overlay_gets_no_cloud_keys_native_token_or_node_injection(self):
         with patch.dict("os.environ", {"GEMINI_API_KEY": "never-copy", "ULTRON_LOCAL_EVENT_TOKEN": "never-copy",
                 "NODE_OPTIONS": "--require unsafe", "ELECTRON_RUN_AS_NODE": "1", "SystemRoot": "C:/Windows"}, clear=True):
-            env = overlay_environment("http://localhost:3000", "F:/ultron/data")
+            env = overlay_environment("http://localhost:3000", "F:/ultron/data", new_pipe_name())
         self.assertEqual({key.upper(): value for key, value in env.items()}["SYSTEMROOT"], "C:/Windows")
-        self.assertEqual({key.upper() for key in env}, {"SYSTEMROOT", "ULTRON_LOCAL_BASE_URL", "ULTRON_DATA_DIR"})
+        self.assertEqual({key.upper() for key in env},
+                         {"SYSTEMROOT", "ULTRON_LOCAL_BASE_URL", "ULTRON_DATA_DIR", "ULTRON_ISLAND_PIPE"})
+
+    def test_each_launch_gets_a_fresh_unguessable_pipe(self):
+        first, second = new_pipe_name(), new_pipe_name()
+        self.assertNotEqual(first, second)
+        self.assertRegex(first, r"^\\\\\.\\pipe\\ultron-island-[0-9a-f]{32}$")
 
     def test_blocked_windows_process_creation_cannot_stall_voice_activation(self):
         release = threading.Event()
@@ -115,13 +124,25 @@ class DesktopOverlayTests(unittest.TestCase):
             (root / "node_modules/electron/dist/electron.exe").touch()
             (root / "electron").mkdir()
             (root / "electron/overlay.cjs").touch()
+            node = shutil.which("node")
+            if node is None or sys.platform != "win32":
+                self.skipTest("needs Windows named pipes and node, like the real overlay")
             launched = []
+            # Same protocol as electron/overlay.cjs: listen on the private pipe named in
+            # the environment, one client, acknowledge on stdout, quit on disconnect.
+            relay_js = (
+                "const net=require('node:net');let c=null;"
+                "const s=net.createServer(k=>{if(c){k.destroy();return}c=k;s.close();"
+                "console.log(JSON.stringify({event:'ready'}));let b='';k.setEncoding('utf8');"
+                "k.on('data',d=>{b+=d;let i;while((i=b.indexOf('\\n'))>=0){const v=JSON.parse(b.slice(0,i));b=b.slice(i+1);"
+                "console.log(JSON.stringify({id:v.id,event:v.command==='show'?'shown':'hidden'}))}});"
+                "k.on('close',()=>process.exit(0))});"
+                "s.listen(process.env.ULTRON_ISLAND_PIPE,()=>console.log(JSON.stringify({event:'listening'})));"
+            )
             def relay(command, **options):
                 launched.append(command)
-                return subprocess.Popen([sys.executable, "-u", "-c",
-                    "import json,sys; print(json.dumps({'event':'ready'})); "
-                    "\nfor line in sys.stdin:"
-                    "\n v=json.loads(line); print(json.dumps({'id':v['id'],'event':'shown' if v['command']=='show' else 'hidden'}))"], **options)
+                options["env"] = {**options["env"], "PATH": os.environ.get("PATH", "")}
+                return subprocess.Popen([node, "-e", relay_js], **options)
             client = ElectronOverlayClient("http://localhost:3000", root, root=root, popen=relay, startup_timeout=3)
             try:
                 self.assertTrue(client.prewarm())

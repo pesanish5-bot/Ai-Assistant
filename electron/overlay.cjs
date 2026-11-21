@@ -3,7 +3,10 @@
 const { app, BrowserWindow, screen, ipcMain, session } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
-const { overlayUrl, parseCommand, windowBounds, allowedRequest, buttonRects, hitTest } = require('./policy.cjs');
+const net = require('node:net');
+const { overlayUrl, parseCommand, windowBounds, allowedRequest, buttonRects, hitTest, pipeName } = require('./policy.cjs');
+
+const pipe = pipeName(process.env.ULTRON_ISLAND_PIPE);
 
 const url = overlayUrl(process.env.ULTRON_LOCAL_BASE_URL || 'http://localhost:3000');
 const origin = new URL(url).origin;
@@ -45,20 +48,36 @@ function command(value) {
   else show(value);
 }
 
+// Commands arrive on a private named pipe, not stdin: a Windows GUI-subsystem
+// Electron main process sees stdin end immediately, which used to quit the
+// island before its page loaded. Exactly one client (the voice host) may
+// connect; its disconnect is the lifecycle signal.
 let buffer = '';
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', chunk => {
-  buffer += chunk;
-  let end;
-  while ((end = buffer.indexOf('\n')) >= 0) {
-    const line = buffer.slice(0, end); buffer = buffer.slice(end + 1);
-    const value = parseCommand(line);
-    if (value) command(value);
-  }
-  if (buffer.length > 8192) app.quit();
+let client = null;
+const server = net.createServer(socket => {
+  if (client) { socket.destroy(); return; }
+  client = socket;
+  clearTimeout(connectTimer);
+  server.close();
+  socket.setEncoding('utf8');
+  socket.on('data', chunk => {
+    buffer += chunk;
+    let end;
+    while ((end = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, end); buffer = buffer.slice(end + 1);
+      const value = parseCommand(line);
+      if (value) command(value);
+    }
+    if (buffer.length > 8192) app.quit();
+  });
+  socket.on('end', () => app.quit());
+  socket.on('close', () => app.quit());
+  socket.on('error', () => app.quit());
 });
-process.stdin.on('end', () => app.quit());
-process.stdin.on('error', () => app.quit());
+server.maxConnections = 1;
+server.on('error', () => { report('failed'); app.quit(); });
+const connectTimer = setTimeout(() => { if (!client) app.quit(); }, 30_000);
+server.listen(pipe, () => report('listening'));
 
 app.whenReady().then(async () => {
   const isolated = session.fromPartition('ultron-island'); // Memory-only cookies/cache.
@@ -105,4 +124,9 @@ app.whenReady().then(async () => {
   await win.loadURL(url);
 }).catch(() => { report('failed'); app.quit(); });
 app.on('window-all-closed', () => app.quit());
-app.on('will-quit', () => clearInterval(pointerTimer));
+app.on('will-quit', () => {
+  clearInterval(pointerTimer);
+  clearTimeout(connectTimer);
+  server.close();
+  client?.destroy();
+});
