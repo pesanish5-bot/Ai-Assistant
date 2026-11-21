@@ -1,6 +1,32 @@
 # ULTRON handoff for Cursor
 
-**NEXT TASK — unblock and verify the real desktop island (Codex, 2026-11-22).**
+**Desktop island UNBLOCKED (Claude Code, 2026-11-22 ~02:30, commit 224d27f).**
+Codex's "Access is denied" was Codex's sandbox plus an intermittent Windows
+refusal of the first launch of the 250 MB electron.exe (a retry works; likely
+antivirus scanning). Electron 45.2.3 runs here.
+- Real bug found and fixed: a Windows GUI-subsystem Electron main process sees
+  **stdin end ~19 ms after start**, so `overlay.cjs` quit before its page
+  loaded (`ERR_FAILED (-2)`, `{"event":"failed"}`), even when launched from
+  Python with `stdin=PIPE`. Commands now use a private per-launch named pipe:
+  the host makes `\\.\pipe\ultron-island-<32 hex>` (`new_pipe_name()`) and
+  passes it in `ULTRON_ISLAND_PIPE`; the overlay validates it
+  (`policy.pipeName`), listens, prints `{"event":"listening"}`, accepts exactly
+  ONE client (others destroyed), and quits on disconnect or if nobody connects
+  within 30 s. Python opens the pipe after "listening" and writes JSON lines;
+  closing it is the lifecycle signal. stdout acks unchanged; stdin=DEVNULL.
+- Verified for real: Python `ElectronOverlayClient` -> real Electron -> live
+  :3000 page: prewarm 12 s (first page compile), show ~0.5 s, hide, re-show,
+  clean exit on close. `npm run test:island` PASSES on real Electron (sandbox,
+  transparency, listening/thinking/speaking, approval click, no focus,
+  show/hide) and now fails unless it sees ISLAND_SMOKE_PASS. Live `/island`
+  loads Chakra Petch + IBM Plex Mono (was falling back to Courier New).
+- Tests: Node 173/173, Python 249/249 (new: pipe-name policy, one-client
+  refusal, Python <-> node relay over a real named pipe). Typecheck ok.
+- NOT done yet: restart the user's voice host so it uses the island, then the
+  real voice check with the user (wake, mic motion, reply, Stop, approval,
+  hide, focus). Edge fallback still in place.
+
+**Earlier: unblock and verify the real desktop island (Codex, 2026-11-22).**
 
 Implementation is checkpointed locally on `production-pass`, but **not yet
 desktop-verified**. User approved Electron 45.2.3 ("yes"); installed pinned

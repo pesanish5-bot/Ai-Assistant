@@ -18,7 +18,9 @@ Download cache: `F:\ultron\cache\electron`. Runtime: the checkout's
 
 `build_adaptive_hud()` prefers `IslandMiniHudController` outside the active
 full HUD. The voice host prewarms Electron behind its existing voice-on/model
-gate. A private stdin/stdout pipe carries only `show`, `hide`, `quit`, IDs,
+gate. A private per-launch named pipe (host to island; stdin cannot be used
+because a Windows GUI Electron main process sees it end at once) plus stdout
+acknowledgements carry only `show`, `hide`, `quit`, IDs,
 and an optional foreground-monitor point in physical pixels. Electron converts
 the point to DIP and places a 520x220 window flush with that monitor's top.
 No transcript, credentials, or approval authority crosses this pipe.
