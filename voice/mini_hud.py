@@ -50,9 +50,21 @@ WS_EX_NOACTIVATE = 0x08000000
 MONITOR_DEFAULTTONEAREST = 2
 
 MINI_TITLE = "Ultron Mini [Local]"
-PANEL_WIDTH = 440
-PANEL_HEIGHT = 168
+# Visible panel size in device-independent pixels (scaled by the monitor DPI).
+PANEL_WIDTH = 480
+PANEL_HEIGHT = 136
+PANEL_RADIUS = 26
 TOP_MARGIN = 12
+# Edge app windows draw their own title bar and have invisible resize borders.
+# Measured as a per-monitor-DPI-aware process at 125 % scaling (Windows 11,
+# Edge 2026): page starts 38 px down (30.4 DIP) and 9 px in (7.2 DIP). The
+# window is made larger and clipped with a rounded region so only the panel
+# shows; the page draws the panel PAGE_INSET_DIP inside its viewport so a
+# pixel of measurement error never reveals the title bar.
+# ULTRON_MINI_TITLEBAR_DIP overrides the title bar height if Edge changes.
+EDGE_TITLEBAR_DIP = 30.4
+EDGE_BORDER_DIP = 7.2
+PAGE_INSET_DIP = 4
 
 HUD_MODES = ("adaptive", "full")
 
@@ -66,6 +78,8 @@ class MiniWindowApi(Protocol):
     def place_window(self, hwnd: int, insert_after: int, x: int, y: int, width: int, height: int, flags: int) -> bool: ...
     def work_area(self, hwnd: int | None) -> tuple[int, int, int, int]: ...
     def window_title(self, hwnd: int) -> str | None: ...
+    def dpi(self, hwnd: int) -> int: ...
+    def set_rounded_region(self, hwnd: int, left: int, top: int, right: int, bottom: int, radius: int) -> bool: ...
 
 
 class _MonitorInfo(ctypes.Structure):
@@ -95,6 +109,29 @@ class CtypesMiniWindowApi(CtypesWindowApi):
         user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
         user32.MonitorFromWindow.restype = wintypes.HANDLE
         user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_MonitorInfo)]
+        user32.SetWindowRgn.argtypes = [wintypes.HWND, wintypes.HANDLE, wintypes.BOOL]
+        user32.SetWindowRgn.restype = ctypes.c_int
+        self._gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
+        self._gdi32.CreateRoundRectRgn.argtypes = [ctypes.c_int] * 6
+        self._gdi32.CreateRoundRectRgn.restype = wintypes.HANDLE
+        self._gdi32.DeleteObject.argtypes = [wintypes.HANDLE]
+        self._get_dpi = getattr(user32, "GetDpiForWindow", None)
+        if self._get_dpi is not None:
+            self._get_dpi.argtypes = [wintypes.HWND]
+            self._get_dpi.restype = wintypes.UINT
+
+    def dpi(self, hwnd: int) -> int:
+        value = int(self._get_dpi(wintypes.HWND(hwnd))) if self._get_dpi is not None else 0
+        return value if 48 <= value <= 768 else 96
+
+    def set_rounded_region(self, hwnd: int, left: int, top: int, right: int, bottom: int, radius: int) -> bool:
+        region = self._gdi32.CreateRoundRectRgn(left, top, right + 1, bottom + 1, radius * 2, radius * 2)
+        if not region:
+            return False
+        if self._user32.SetWindowRgn(wintypes.HWND(hwnd), region, True):
+            return True  # The system now owns the region.
+        self._gdi32.DeleteObject(region)
+        return False
 
     def get_foreground_window(self) -> int | None:
         hwnd = self._user32.GetForegroundWindow()
@@ -140,13 +177,55 @@ def _title_matches(title: str | None, hint: str) -> bool:
     return normalized in {expected, f"{expected} - microsoft edge"}
 
 
-def panel_rect(work: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
-    """Top-centre of the work area, clamped for small screens."""
+def panel_rect(work: tuple[int, int, int, int], scale: float = 1.0) -> tuple[int, int, int, int]:
+    """Visible panel at the top-centre of the work area, clamped for small screens."""
     left, top, right, bottom = work
-    width = min(PANEL_WIDTH, max(200, right - left - 2 * TOP_MARGIN))
-    height = min(PANEL_HEIGHT, max(100, bottom - top - 2 * TOP_MARGIN))
+    margin = round(TOP_MARGIN * scale)
+    width = min(round(PANEL_WIDTH * scale), max(200, right - left - 2 * margin))
+    height = min(round(PANEL_HEIGHT * scale), max(100, bottom - top - 2 * margin))
     x = left + (right - left - width) // 2
-    return x, top + TOP_MARGIN, width, height
+    return x, top + margin, width, height
+
+
+def titlebar_dip(environment: dict[str, str] | None = None) -> float:
+    raw = (environment if environment is not None else os.environ).get("ULTRON_MINI_TITLEBAR_DIP", "").strip()
+    try:
+        value = float(raw)
+    except ValueError:
+        return EDGE_TITLEBAR_DIP
+    return value if 0 <= value <= 80 else EDGE_TITLEBAR_DIP
+
+
+def framed_rect(
+    visible: tuple[int, int, int, int], scale: float, title_dip: float = EDGE_TITLEBAR_DIP,
+) -> tuple[tuple[int, int, int, int], tuple[int, int, int, int]]:
+    """Window rect that places the panel exactly at `visible`, and the clip region inside it.
+
+    Returns ((x, y, width, height) of the window, (left, top, right, bottom) of
+    the region in window coordinates).
+    """
+    x, y, width, height = visible
+    title = round(title_dip * scale)
+    border = round(EDGE_BORDER_DIP * scale)
+    inset = round(PAGE_INSET_DIP * scale)
+    left, top = border + inset, title + inset
+    window = (x - left, y - top, width + 2 * left, height + top + border + inset)
+    region = (left, top, left + width, top + height)
+    return window, region
+
+
+def enable_per_monitor_dpi() -> bool:
+    """Work in real pixels so placement and clipping match what Edge draws.
+
+    Without this, Windows silently rescales every coordinate of this process on
+    displays above 100 %. The host creates no windows of its own, so this only
+    changes how it measures and positions the Edge panel.
+    """
+    try:
+        user32 = ctypes.WinDLL("user32")
+        return bool(user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)))  # PER_MONITOR_AWARE_V2
+    except Exception:
+        return False
 
 
 def _schedule(delay: float, callback: Callable[[], None]) -> None:
@@ -230,8 +309,12 @@ class EdgeMiniHudController:
                 return HudOpenResult(False, True, False, False, False, error="Ultron mini panel was not found")
             self._hwnd = hwnd
             self.api.add_ex_style(hwnd, WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST)
-            x, y, width, height = panel_rect(self.api.work_area(self.api.get_foreground_window()))
+            scale = self.api.dpi(hwnd) / 96
+            visible = panel_rect(self.api.work_area(self.api.get_foreground_window()), scale)
+            (x, y, width, height), (left, top, right, bottom) = framed_rect(visible, scale, titlebar_dip())
             self.api.place_window(hwnd, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW)
+            # Clip away Edge's title bar and borders; round the corners.
+            self.api.set_rounded_region(hwnd, left, top, right, bottom, round(PANEL_RADIUS * scale))
             self.api.show_window(hwnd, SW_SHOWNOACTIVATE)
             return HudOpenResult(
                 ready=True, launched=launched, reused=not launched,
@@ -351,6 +434,7 @@ def local_approval_pending(timeout: float = 1.0) -> bool:
 def build_adaptive_hud(mode: str | None = None) -> AdaptiveHudController:
     if os.name != "nt":
         raise HudLaunchError("Ultron HUD activation requires Windows")
+    enable_per_monitor_dpi()
     api = CtypesMiniWindowApi()
     return AdaptiveHudController(
         full=EdgeAppHudController(),

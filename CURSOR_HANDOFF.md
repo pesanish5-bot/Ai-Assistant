@@ -95,6 +95,21 @@ Code-proven causes and changes (not yet live-verified):
   failed=<checks> peak rms crest ...` at most once a second for loud impulses.
 - Clap thresholds deliberately unchanged: a measured laptop clap had crest
   7.18 vs max 7.5 and keyboard 8.0, so tune from the new clap lines, not guesses.
+- "Ember Lens" panel redesign (Claude Code, later 2026-11-21): real-window
+  captures showed Edge's red title bar covering the old panel and content cut
+  off. Now: the host is per-monitor DPI aware (`enable_per_monitor_dpi`; the
+  user's display is 125 %/120 DPI and coordinates were being virtualised),
+  the window is enlarged and clipped with a rounded `SetWindowRgn` to exactly
+  the panel (Edge chrome measured: page 30.4 DIP down, 7.2 DIP in; panel drawn
+  4 DIP inside the page; override `ULTRON_MINI_TITLEBAR_DIP`). Panel is a fixed
+  480x136 CSS box in `components/MiniPanel.module.css` (old `.mini-*` rules
+  removed from `app/globals.css`); smoked-amber glass, orb in a lens, and
+  `components/MoltenSeam.tsx` (canvas line: ripples with mic level while
+  listening, bead while thinking, pulses while speaking, honours reduced
+  motion). Live capture: no title bar, rounded, focus unchanged. Listening/
+  speaking animation not yet seen with real voice. Skills installed for the
+  user (outside repo): frontend-design, vercel-react-best-practices,
+  web-design-guidelines in `%USERPROFILE%\.claude\skills` (reviewed, text only).
 - Next: user repeats "Hey Ultron" x10 and claps x10, shares those log lines;
   then tune. Larger option: a dedicated streaming keyword spotter (sherpa-onnx
   KWS) instead of Whisper-per-clip for ~instant wake.

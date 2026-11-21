@@ -6,6 +6,8 @@ import { interactionEventBus } from "@/interaction/events";
 import type { FaceState } from "@/lib/faceState";
 import { createOrbScene, type OrbSceneApi } from "@/lib/orbScene";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
+import MoltenSeam from "./MoltenSeam";
+import styles from "./MiniPanel.module.css";
 
 interface MiniMessage {
   role: "user" | "assistant";
@@ -27,12 +29,12 @@ interface ConversationSnapshot {
 }
 
 const LABEL: Partial<Record<FaceState, string>> = {
-  listening: "Listening…",
-  transcribing: "Hearing you…",
-  thinking: "Thinking…",
+  listening: "Listening",
+  transcribing: "Catching that",
+  thinking: "Thinking",
   speaking: "Speaking",
-  error: "Something went wrong",
-  authenticating: "Checking…",
+  error: "That didn't work — try again",
+  authenticating: "Checking it's you",
 };
 
 /** Compact, read-mostly drop-down view. The Python host shows/hides its window without taking focus. */
@@ -45,8 +47,12 @@ export default function MiniPanel() {
   const [deciding, setDeciding] = useState(false);
   const [notice, setNotice] = useState("");
   const [stopping, setStopping] = useState(false);
+  const level = useRef(0);
 
   useEffect(() => interactionEventBus.on("face.state_changed", ({ payload }) => setFace(payload.state)), []);
+  useEffect(() => interactionEventBus.on("voice.audio_level", ({ payload }) => {
+    level.current = Math.max(0, Math.min(1, payload.level));
+  }), []);
 
   useEffect(() => {
     const container = faceRef.current;
@@ -183,49 +189,50 @@ export default function MiniPanel() {
   }
 
   const busy = face !== "idle" && face !== "error";
+  const isRead = pending?.risk === "read";
   return (
-    <main className={`mini-panel mini-${face}`} aria-live="polite">
-      <div className="mini-face" ref={faceRef} aria-hidden="true" />
-      <section className="mini-body">
-        <header className="mini-status">
-          <span className="mini-dot" />
-          <span>{LABEL[face] ?? "Ultron"}</span>
-          {busy && (
-            <button type="button" className="mini-stop" onClick={stop} disabled={stopping}>
-              STOP
+    <main className={`${styles.panel} ${styles[face] ?? ""}`} aria-live="polite">
+      <div className={styles.lens} aria-hidden="true">
+        <div className={styles.face} ref={faceRef} />
+      </div>
+      <section className={styles.body}>
+        <div className={styles.statusRow}>
+          <span className={styles.status}>{LABEL[face] ?? "Ready"}</span>
+          {busy && !pending && (
+            <button type="button" className={`${styles.quiet} ${styles.stop}`} onClick={stop} disabled={stopping}>
+              Stop
             </button>
           )}
-        </header>
+        </div>
         {pending ? (
-          <div className="mini-approval" role="group" aria-label="Approval needed">
-            <p className="mini-approval-title">Allow this? · {pending.risk === "read" ? "read" : "action"}</p>
-            <p className="mini-approval-text" title={pending.scope}>{pending.description}</p>
-            {pending.risk !== "read" && (
-              <p className="mini-approval-hint">Confirm the Windows dialog, then press Continue.</p>
-            )}
-            <div className="mini-actions">
-              <button type="button" onClick={() => void approve(pending, false)} disabled={deciding}>
-                {pending.risk === "read" ? "ALLOW ONCE" : "CONTINUE"}
+          <div role="group" aria-label="Approval needed">
+            <p className={styles.question}>{isRead ? "Let Ultron read this?" : "Let Ultron do this?"}</p>
+            <p className={styles.request} title={pending.scope}>{pending.description}</p>
+            {!isRead && <p className={styles.hint}>Confirm the Windows dialog first, then continue.</p>}
+            <div className={styles.actions}>
+              <button type="button" className={styles.button} onClick={() => void approve(pending, false)} disabled={deciding}>
+                {isRead ? "Allow once" : "Continue"}
               </button>
-              {pending.risk === "read" && (
-                <button type="button" onClick={() => void approve(pending, true)} disabled={deciding}>
-                  ALWAYS
+              {isRead && (
+                <button type="button" className={styles.quiet} onClick={() => void approve(pending, true)} disabled={deciding}>
+                  Always allow
                 </button>
               )}
-              <button type="button" className="mini-deny" onClick={() => void deny()} disabled={deciding}>
-                DENY
+              <button type="button" className={styles.quiet} onClick={() => void deny()} disabled={deciding}>
+                Deny
               </button>
             </div>
-            {notice && <p className="mini-approval-hint">{notice}</p>}
+            {notice && <p className={styles.hint}>{notice}</p>}
           </div>
         ) : (
           <>
-            {heard && <p className="mini-heard">“{heard}”</p>}
-            {reply && <p className="mini-reply">{reply}</p>}
-            {notice && <p className="mini-approval-hint">{notice}</p>}
+            {heard && <p className={styles.heard}>“{heard}”</p>}
+            {reply && <p className={styles.reply}>{reply}</p>}
+            {notice && <p className={styles.hint}>{notice}</p>}
           </>
         )}
       </section>
+      <MoltenSeam state={face} level={level} className={styles.seam} />
     </main>
   );
 }

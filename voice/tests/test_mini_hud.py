@@ -56,6 +56,15 @@ class FakeApi:
         self.calls.append(("work_area", hwnd))
         return (1920, 0, 3840, 1040) if hwnd == 500 else (0, 0, 1920, 1040)
 
+    dpi_value = 96
+
+    def dpi(self, hwnd):
+        return self.dpi_value
+
+    def set_rounded_region(self, hwnd, left, top, right, bottom, radius):
+        self.calls.append(("region", hwnd, left, top, right, bottom, radius))
+        return True
+
     def set_foreground_window(self, hwnd):  # must never be called for the mini panel
         raise AssertionError("mini panel stole focus")
 
@@ -122,9 +131,33 @@ class MiniHudTests(unittest.TestCase):
         _, hwnd, insert_after, x, y, width, height, flags = place
         self.assertEqual((hwnd, insert_after), (77, HWND_TOPMOST))
         self.assertTrue(flags & SWP_NOACTIVATE)
-        # Top-centre of the monitor the user is working on (the foreground app's).
-        self.assertEqual((x, y, width, height), (1920 + (1920 - 440) // 2, 12, 440, 168))
+        # The page lands top-centre of the monitor the user is working on; the
+        # window is larger so Edge's 36 px title bar and 8 px borders sit outside
+        # the rounded clip region.
+        visible_x = 1920 + (1920 - 480) // 2
+        # 100 %: title 30 px, border 7 px, page inset 4 px.
+        self.assertEqual((x, y, width, height), (visible_x - 11, 12 - 34, 480 + 22, 136 + 34 + 11))
+        region = next(call for call in api.calls if call[0] == "region")
+        self.assertEqual(region, ("region", 77, 11, 34, 11 + 480, 34 + 136, 26))
         self.assertIn(("show", 77, SW_SHOWNOACTIVATE), api.calls)
+
+    def test_high_dpi_scales_panel_title_bar_and_corners(self):
+        api = FakeApi()
+        api.dpi_value = 144  # 150 % display scaling
+        hud, _, _, _ = make(api)
+        hud.open_or_focus()
+        place = next(call for call in api.calls if call[0] == "place")
+        region = next(call for call in api.calls if call[0] == "region")
+        # 150 %: title 46 px, border 11 px, inset 6 px.
+        self.assertEqual(place[5:7], (720 + 34, 204 + 52 + 17))
+        self.assertEqual(region[2:], (17, 52, 17 + 720, 52 + 204, 39))
+
+    def test_measured_edge_chrome_at_125_percent(self):
+        from voice.mini_hud import framed_rect
+        window, region = framed_rect((100, 12, 600, 170), 1.25)
+        # Page measured at 38 px down / 9 px in; panel drawn 5 px inside it.
+        self.assertEqual(region[:2], (9 + 5, 38 + 5))
+        self.assertEqual(window[:2], (100 - 14, 12 - 43))
 
     def test_active_full_hud_is_used_as_before(self):
         api = FakeApi()
@@ -275,8 +308,13 @@ class MiniHudTests(unittest.TestCase):
         self.assertFalse(parse_pending_approval([], now))
 
     def test_layout_and_settings(self):
-        self.assertEqual(panel_rect((0, 0, 1366, 728)), ((1366 - 440) // 2, 12, 440, 168))
+        self.assertEqual(panel_rect((0, 0, 1366, 728)), ((1366 - 480) // 2, 12, 480, 136))
         self.assertEqual(panel_rect((0, 0, 300, 200))[2], 276)
+        from voice.mini_hud import titlebar_dip
+        self.assertEqual(titlebar_dip({}), 30.4)
+        self.assertEqual(titlebar_dip({"ULTRON_MINI_TITLEBAR_DIP": "32"}), 32.0)
+        self.assertEqual(titlebar_dip({"ULTRON_MINI_TITLEBAR_DIP": "999"}), 30.4)
+        self.assertEqual(titlebar_dip({"ULTRON_MINI_TITLEBAR_DIP": "tall"}), 30.4)
         self.assertEqual(hud_mode_from_env({}), "adaptive")
         self.assertEqual(hud_mode_from_env({"ULTRON_HUD_MODE": " FULL "}), "full")
         with self.assertRaises(ValueError):
