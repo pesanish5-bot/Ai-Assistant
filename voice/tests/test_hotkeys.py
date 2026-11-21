@@ -51,6 +51,41 @@ class HotkeyTests(unittest.TestCase):
         self.assertEqual(events, [])
         self.assertTrue(api.released)
 
+    def test_callback_error_does_not_kill_hotkey_and_status_clears_on_exit(self):
+        stop = threading.Event()
+        presses = iter((True, True))
+
+        class Api:
+            released = False
+            def RegisterHotKey(self, *args): return True
+            def UnregisterHotKey(self, *args): self.released = True
+            def PeekMessageW(self, ptr, *args):
+                if next(presses, None) is None:
+                    stop.set()
+                    return False
+                ptr._obj.message = WM_HOTKEY
+                ptr._obj.wParam = HOTKEY_ID
+                return True
+
+        calls = {"enabled": 0}
+        def enabled():
+            calls["enabled"] += 1
+            if calls["enabled"] == 1:
+                raise OSError("session query failed")
+            return True
+
+        def flaky_status(registered):
+            status.append(registered)
+            if registered:
+                raise OSError("status file locked")
+
+        status, events = [], []
+        api = Api()
+        PushToTalkHotkey(events.append, enabled=enabled, user32=api, on_status=flaky_status)._run(stop)
+        self.assertEqual(len(events), 1, "second press must still activate after a callback error")
+        self.assertEqual(status, [True, False])
+        self.assertTrue(api.released)
+
     def test_hotkey_releases_activation_mic_and_drops_busy_presses(self):
         class Source:
             closed = False

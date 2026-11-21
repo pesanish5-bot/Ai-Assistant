@@ -63,7 +63,7 @@ class PushToTalkHotkey:
             return
         print("ultron.voice.hotkey registered=Alt+Space", flush=True)
         try:
-            self.on_status(True)
+            self._report_status(True)
             msg = wintypes.MSG()
             while not stop.is_set():
                 # Peek so Ctrl+C / host stop can unwind without a stuck GetMessage.
@@ -72,17 +72,31 @@ class PushToTalkHotkey:
                     stop.wait(0.05)
                     continue
                 if msg.message == WM_HOTKEY and msg.wParam == HOTKEY_ID:
-                    if self.enabled():
-                        self.on_activate(
-                            InteractionEvent(
-                                EventName.VOICE_WAKE_DETECTED,
-                                self.clock(),
-                                "push-to-talk-hotkey",
-                                {"activation_method": "push_to_talk"},
-                            )
-                        )
+                    self._handle_press()
                 else:
                     user32.TranslateMessage(ctypes.byref(msg))
                     user32.DispatchMessageW(ctypes.byref(msg))
         finally:
             user32.UnregisterHotKey(None, HOTKEY_ID)
+            self._report_status(False)
+
+    def _handle_press(self) -> None:
+        # One failing gate or callback must not end push-to-talk for the session.
+        try:
+            if self.enabled():
+                self.on_activate(
+                    InteractionEvent(
+                        EventName.VOICE_WAKE_DETECTED,
+                        self.clock(),
+                        "push-to-talk-hotkey",
+                        {"activation_method": "push_to_talk"},
+                    )
+                )
+        except Exception as error:
+            print(f"ultron.voice.hotkey press_failure={type(error).__name__}", flush=True)
+
+    def _report_status(self, registered: bool) -> None:
+        try:
+            self.on_status(registered)
+        except Exception as error:
+            print(f"ultron.voice.hotkey status_failure={type(error).__name__}", flush=True)
