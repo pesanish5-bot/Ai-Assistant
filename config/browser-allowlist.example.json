@@ -1,0 +1,7 @@
+{
+  "sites": [
+    { "id": "wikipedia", "label": "Wikipedia", "domains": ["en.wikipedia.org", "*.wikimedia.org"] },
+    { "id": "python-docs", "label": "Python docs", "domains": ["docs.python.org"] },
+    { "id": "mdn", "label": "MDN Web Docs", "domains": ["developer.mozilla.org"] }
+  ]
+}

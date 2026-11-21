@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "0.10.35",
+    "agent-browser": "0.41.2",
     "next": "16.4.5",
     "react": "19.2.8",
     "react-dom": "19.2.8",

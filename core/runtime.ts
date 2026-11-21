@@ -29,6 +29,7 @@ import {
   createWindowFocusTool,
 } from "./integrations/computerActions.ts";
 import { createWebSearchTool } from "./integrations/web.ts";
+import { createBrowserReadTool, loadBrowserAllowlist } from "./integrations/browser.ts";
 import { createReminderSkill } from "./skills/reminderSkill.ts";
 import { ConsoleLogger, type Logger } from "./observability.ts";
 import { AppendOnlyActionLog } from "./actionLog.ts";
@@ -176,6 +177,7 @@ export class UltronRuntime {
     this.tools.register(createMediaPlayTool(this.config.dataDir));
     this.tools.register(createWindowFocusTool(this.config.dataDir));
     this.tools.register(createWebSearchTool(this.config.web?.braveSearchApiKey));
+    this.tools.register(createBrowserReadTool(this.config.dataDir));
     // Screen/clipboard drafts are not registered until their per-use privacy review.
     // An injected provider (tests) bypasses the configured stack entirely.
     this.providerStack = dependencies.provider
@@ -327,7 +329,9 @@ export class UltronRuntime {
   /** Allowlisted ids the model may choose from. Labels and paths stay local. */
   private async toolCatalog(): Promise<BrainToolCatalog> {
     const allowlist = await loadComputerAllowlist(this.config.dataDir);
+    const browserSites = await loadBrowserAllowlist(this.config.dataDir);
     return {
+      browserSites: browserSites.map((site) => site.id),
       apps: allowlist.apps.map((app) => app.id),
       projectApps: allowlist.apps.filter((app) => app.acceptsProjectPath).map((app) => app.id),
       projects: allowlist.projects.map((project) => ({ id: project.id, commands: Object.keys(project.commands).sort() })),

@@ -21,6 +21,28 @@ assistant edits at a time.
 - Next planned: hold-to-talk and a non-focus-stealing mini "drop-down" HUD panel
   (user-approved direction 2026-11-21), after the live voice gate.
 
+**Later the same day (Claude Code), all committed locally, not pushed:**
+- `28bf827` encrypted backup/restore: `npm run ultron:backup` / `ultron:restore`
+  ([docs/BACKUP.md](docs/BACKUP.md)); default destination `E:\UltronBackups`
+  (Google Drive for desktop). The user has not made a first real backup yet
+  (needs their password).
+- `a372230` Alt+Space thread survives callback errors; status clears on exit.
+- Read-only browser `browser.read` / brain tool `read_web_page` on top of
+  agent-browser 0.41.2 (pinned; npm install scripts NOT approved — the Windows
+  binary ships in the package). Deny-by-default action policy, domain allowlist
+  from `<data>/config/browser-allowlist.json`, single-use session, untrusted
+  output. [docs/BROWSER_READ.md](docs/BROWSER_READ.md). Live check: example.com
+  and a Wikipedia article read in ~26–29 s each; off-site URL refused; no
+  leftover processes. No allowlist file has been created in the user's data
+  dir, so the tool is not yet offered in their running Ultron.
+- Checks: `npm test` (160 Node, 216 Python, launcher) exit 0; typecheck and
+  production build pass.
+- User actions pending: update Google Chrome (157 lacked 204 CVE fixes in 158);
+  first backup; STOP-on-reminder decision; live 10-turn voice gate; restart the
+  host to load today's fixes.
+- Next for an implementer: speed up browser reads (reuse one contained session
+  per conversation), then the non-focus-stealing mini panel and hold-to-talk.
+
 **Latest implementation — 2026-11-21:** Claude Code is open on the canonical F:
 checkout in the session **ULTRON checkout code review**, using Opus 5.5 Medium.
 The user approved workspace trust. Claude completed a read-only review; Codex
