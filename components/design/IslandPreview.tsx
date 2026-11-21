@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { FaceState } from "@/lib/faceState";
 import { createOrbScene, type OrbSceneApi } from "@/lib/orbScene";
 import { Spring, type SpringConfig } from "@/lib/spring";
+import type { IslandState } from "@/lib/islandState";
+import { bindFaceRenderer } from "@/interaction/face/bindFaceRenderer";
 import s from "./Island.module.css";
 
 /**
@@ -12,7 +14,19 @@ import s from "./Island.module.css";
  * thinking, and the island grows into a reply panel. Sample content only.
  */
 
-type IslandState = "hidden" | "listening" | "thinking" | "reply" | "approval";
+export interface LiveIsland {
+  state: IslandState;
+  face: FaceState;
+  audioLevel: RefObject<number>;
+  caption: string;
+  heard: string;
+  approval?: {
+    title: string; description: string; allowLabel: string; disabled: boolean;
+    onAllow: () => void; onDeny: () => void;
+  };
+  onStop: () => void;
+  stopping: boolean;
+}
 
 const MAX_W = 520;
 const MAX_H = 220;
@@ -89,8 +103,11 @@ function useTime() {
   return time;
 }
 
-export default function IslandPreview() {
-  const [state, setState] = useState<IslandState>("hidden");
+export default function IslandPreview({ live }: { live?: LiveIsland }) {
+  const [previewState, setState] = useState<IslandState>("hidden");
+  const state = live?.state ?? previewState;
+  const liveRef = useRef(live);
+  liveRef.current = live;
   const [wallpaper, setWallpaper] = useState<"dark" | "light">("dark");
   const [playing, setPlaying] = useState(false);
   const time = useTime();
@@ -104,6 +121,18 @@ export default function IslandPreview() {
   const stateRef = useRef<IslandState>("hidden");
   const levelRef = useRef(0);
   const springs = useRef<Record<keyof Shape, Spring> | null>(null);
+
+  useEffect(() => {
+    if (!liveRef.current) return;
+    const html = document.documentElement.style.background;
+    const body = document.body.style.background;
+    document.documentElement.style.background = "transparent";
+    document.body.style.background = "transparent";
+    return () => {
+      document.documentElement.style.background = html;
+      document.body.style.background = body;
+    };
+  }, []);
 
   if (!springs.current) {
     const h = SHAPES.hidden;
@@ -125,7 +154,9 @@ export default function IslandPreview() {
     try {
       const scene = createOrbScene(el, { transparentBackground: true, voiceDrivenMotion: true });
       sceneRef.current = scene;
+      const unbind = liveRef.current ? bindFaceRenderer(scene) : undefined;
       return () => {
+        unbind?.();
         scene.dispose();
         sceneRef.current = null;
       };
@@ -146,9 +177,11 @@ export default function IslandPreview() {
 
       // Simulated microphone level while listening (the real host sends this).
       const listening = stateRef.current === "listening";
-      const level = listening ? Math.max(0, 0.38 + 0.3 * Math.sin(now / 160) + 0.18 * Math.sin(now / 47)) : 0;
+      const source = liveRef.current;
+      const level = listening ? (source ? source.audioLevel.current : Math.max(0, 0.38 + 0.3 * Math.sin(now / 160) + 0.18 * Math.sin(now / 47))) : 0;
       levelRef.current += (level - levelRef.current) * 0.2;
       sceneRef.current?.setAudioLevel(Math.min(1, levelRef.current));
+      islandRef.current?.style.setProperty("--mic-level", String(levelRef.current));
 
       const w = Math.max(0, sp.w.value);
       const h = Math.max(0, sp.h.value);
@@ -182,7 +215,7 @@ export default function IslandPreview() {
   // Retarget springs on every state change; they continue from where they are.
   useEffect(() => {
     stateRef.current = state;
-    sceneRef.current?.setState(FACE[state]);
+    sceneRef.current?.setState(live?.face ?? FACE[state]);
     const sp = springs.current!;
     const target = SHAPES[state];
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -197,7 +230,7 @@ export default function IslandPreview() {
       if (reduced) sp[key].set(target[key]);
       else sp[key].to(target[key], tucking ? TUCK : orbCfg);
     });
-  }, [state]);
+  }, [state, live?.face]);
 
   // Scripted run of a whole turn.
   useEffect(() => {
@@ -218,6 +251,7 @@ export default function IslandPreview() {
   }, [playing]);
 
   useEffect(() => {
+    if (liveRef.current) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "p" || event.key === "P") {
         setPlaying(true);
@@ -234,8 +268,8 @@ export default function IslandPreview() {
   }, []);
 
   return (
-    <div className={s.desk} data-wallpaper={wallpaper}>
-      <div className={s.wallpaper} aria-hidden="true" />
+    <div className={`${s.desk} ${live ? s.live : ""}`} data-wallpaper={wallpaper} data-island-ready={live ? "true" : undefined}>
+      {!live && <><div className={s.wallpaper} aria-hidden="true" />
       <div className={s.fakeWindow} aria-hidden="true">
         <div className={s.fakeBar} />
         <div className={s.fakeLines}>
@@ -245,7 +279,7 @@ export default function IslandPreview() {
           <i />
         </div>
       </div>
-      <div className={s.taskbar} aria-hidden="true" />
+      <div className={s.taskbar} aria-hidden="true" /></>}
 
       {/* ——— The island ——— */}
       <div className={s.anchor} data-state={state}>
@@ -253,38 +287,39 @@ export default function IslandPreview() {
         <span ref={shoulderR} className={`${s.shoulder} ${s.shoulderRight}`} aria-hidden="true" />
 
         <div ref={islandRef} className={s.island} role="status" aria-live="polite">
-          <div className={s.layer} data-for="listening" data-on={state === "listening"} style={{ width: SHAPES.listening.w, height: SHAPES.listening.h }}>
+          <div className={s.layer} data-for="listening" data-on={state === "listening"} inert={state !== "listening"} style={{ width: SHAPES.listening.w, height: SHAPES.listening.h }}>
             <span className={s.dot} />
             <span className={s.compactLabel}>Listening</span>
-            <Wave bars={7} live={state === "listening"} />
+            <span className={live ? s.liveMic : undefined}><Wave bars={7} live={state === "listening"} /></span>
           </div>
 
-          <div className={s.layer} data-for="thinking" data-on={state === "thinking"} style={{ width: SHAPES.thinking.w, height: SHAPES.thinking.h }}>
-            <span className={s.thinkingText}>Thinking</span>
+          <div className={s.layer} data-for="thinking" data-on={state === "thinking"} inert={state !== "thinking"} style={{ width: SHAPES.thinking.w, height: SHAPES.thinking.h }}>
+            <span className={s.thinkingText}>{live?.face === "transcribing" ? "Transcribing" : "Thinking"}</span>
           </div>
 
-          <div className={s.layer} data-for="reply" data-on={state === "reply"} style={{ width: SHAPES.reply.w, height: SHAPES.reply.h }}>
+          <div className={s.layer} data-for="reply" data-on={state === "reply"} inert={state !== "reply"} style={{ width: SHAPES.reply.w, height: SHAPES.reply.h }}>
             <div className={s.panelHead}>
               <span className={s.name}>Ultron</span>
-              <Wave bars={12} live={state === "reply"} />
+              <Wave bars={12} live={live ? live.face === "speaking" : state === "reply"} />
               <time className={s.time}>{time}</time>
+              {live?.face === "speaking" && <button data-overlay-action type="button" className={s.stop} onClick={live.onStop} disabled={live.stopping}>Stop</button>}
             </div>
             <p className={s.caption}>
-              Two things tonight: the physics worksheet is due tomorrow, and you&rsquo;re calling Riya at 9:30.
+              {live ? live.caption : <>Two things tonight: the physics worksheet is due tomorrow, and you&rsquo;re calling Riya at 9:30.</>}
             </p>
           </div>
 
-          <div className={s.layer} data-for="approval" data-on={state === "approval"} style={{ width: SHAPES.approval.w, height: SHAPES.approval.h }}>
+          <div className={s.layer} data-for="approval" data-on={state === "approval"} inert={state !== "approval"} style={{ width: SHAPES.approval.w, height: SHAPES.approval.h }}>
             <div className={s.panelHead}>
-              <span className={s.name}>Read your calendar?</span>
+              <span className={s.name}>{live ? live.approval?.title ?? "Permission needed" : "Read your calendar?"}</span>
               <time className={s.time}>{time}</time>
             </div>
-            <p className={s.caption}>To plan your evening. Ultron can&rsquo;t change anything.</p>
+            <p className={s.caption}>{live ? live.approval?.description ?? "" : <>To plan your evening. Ultron can&rsquo;t change anything.</>}</p>
             <div className={s.actions}>
-              <button type="button" className={s.allow} tabIndex={state === "approval" ? 0 : -1}>
-                Allow once
+              <button data-overlay-action type="button" className={s.allow} tabIndex={state === "approval" ? 0 : -1} onClick={live?.approval?.onAllow} disabled={live?.approval?.disabled}>
+                {live?.approval?.allowLabel ?? "Allow once"}
               </button>
-              <button type="button" className={s.deny} tabIndex={state === "approval" ? 0 : -1}>
+              <button data-overlay-action type="button" className={s.deny} tabIndex={state === "approval" ? 0 : -1} onClick={live?.approval?.onDeny} disabled={live?.approval?.disabled}>
                 Deny
               </button>
             </div>
@@ -303,7 +338,7 @@ export default function IslandPreview() {
       </div>
 
       {/* ——— Preview-only controls ——— */}
-      <nav className={s.controls} aria-label="Preview controls">
+      {!live && <nav className={s.controls} aria-label="Preview controls">
         <span>Preview</span>
         {STEPS.map((step, index) => (
           <button
@@ -330,7 +365,7 @@ export default function IslandPreview() {
         >
           {wallpaper === "dark" ? "Light desktop" : "Dark desktop"}
         </button>
-      </nav>
+      </nav>}
     </div>
   );
 }

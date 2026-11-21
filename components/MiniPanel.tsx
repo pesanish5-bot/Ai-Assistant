@@ -7,6 +7,8 @@ import type { FaceState } from "@/lib/faceState";
 import { createOrbScene, type OrbSceneApi } from "@/lib/orbScene";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
 import styles from "./MiniPanel.module.css";
+import IslandPreview from "./design/IslandPreview";
+import { islandState } from "@/lib/islandState";
 
 interface MiniMessage {
   role: "user" | "assistant";
@@ -39,8 +41,9 @@ const TALK_ON = 0.06;
 const TALK_OFF = 0.03;
 
 /** Compact, read-mostly drop-down view. The Python host shows/hides its window without taking focus. */
-export default function MiniPanel() {
+export default function MiniPanel({ island = false }: { island?: boolean }) {
   const faceRef = useRef<HTMLDivElement>(null);
+  const audioLevel = useRef(0);
   const [face, setFace] = useState<FaceState>("idle");
   const [heard, setHeard] = useState("");
   const [reply, setReply] = useState("");
@@ -57,6 +60,7 @@ export default function MiniPanel() {
     if (payload.state !== "listening") setTalking(false);
   }), []);
   useEffect(() => interactionEventBus.on("voice.audio_level", ({ payload }) => {
+    audioLevel.current = Math.max(0, Math.min(1, payload.level));
     setTalking((was) => (was ? payload.level > TALK_OFF : payload.level > TALK_ON));
   }), []);
   // The host hides/shows this window; replay the drop-in each time it appears.
@@ -228,6 +232,18 @@ export default function MiniPanel() {
     caption = reply || "Ready";
     isReply = Boolean(reply);
   } else caption = LABEL[face] ?? "Ready";
+
+  if (island) return <IslandPreview live={{
+    state: islandState(face, Boolean(pending), Boolean(reply)), face, audioLevel,
+    caption: notice || caption, heard,
+    approval: pending ? {
+      title: isRead ? "Permission needed" : "Windows confirmation needed",
+      description: notice || (isRead ? pending.description : "Confirm the Windows dialog first, then Continue."),
+      allowLabel: isRead ? "Allow once" : "Continue",
+      onAllow: () => void approve(pending, false), onDeny: () => void deny(), disabled: deciding,
+    } : undefined,
+    onStop: () => void stop(), stopping,
+  }} />;
 
   return (
     <main ref={dropRef} className={`${styles.drop} ${styles.arrive} ${overlay ? styles.overlay : ""}`} aria-live="polite">
