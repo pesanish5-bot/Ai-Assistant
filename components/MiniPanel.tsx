@@ -6,7 +6,6 @@ import { interactionEventBus } from "@/interaction/events";
 import type { FaceState } from "@/lib/faceState";
 import { createOrbScene, type OrbSceneApi } from "@/lib/orbScene";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
-import MoltenSeam from "./MoltenSeam";
 import styles from "./MiniPanel.module.css";
 
 interface MiniMessage {
@@ -29,13 +28,15 @@ interface ConversationSnapshot {
 }
 
 const LABEL: Partial<Record<FaceState, string>> = {
-  listening: "Listening",
-  transcribing: "Catching that",
+  transcribing: "Got it",
   thinking: "Thinking",
-  speaking: "Speaking",
   error: "That didn't work — try again",
   authenticating: "Checking it's you",
 };
+
+/** Voice level that counts as "you are talking" (with a lower release point). */
+const TALK_ON = 0.06;
+const TALK_OFF = 0.03;
 
 /** Compact, read-mostly drop-down view. The Python host shows/hides its window without taking focus. */
 export default function MiniPanel() {
@@ -47,12 +48,31 @@ export default function MiniPanel() {
   const [deciding, setDeciding] = useState(false);
   const [notice, setNotice] = useState("");
   const [stopping, setStopping] = useState(false);
-  const level = useRef(0);
+  const [talking, setTalking] = useState(false);
+  const dropRef = useRef<HTMLElement>(null);
 
-  useEffect(() => interactionEventBus.on("face.state_changed", ({ payload }) => setFace(payload.state)), []);
-  useEffect(() => interactionEventBus.on("voice.audio_level", ({ payload }) => {
-    level.current = Math.max(0, Math.min(1, payload.level));
+  useEffect(() => interactionEventBus.on("face.state_changed", ({ payload }) => {
+    setFace(payload.state);
+    if (payload.state !== "listening") setTalking(false);
   }), []);
+  useEffect(() => interactionEventBus.on("voice.audio_level", ({ payload }) => {
+    setTalking((was) => (was ? payload.level > TALK_OFF : payload.level > TALK_ON));
+  }), []);
+  // The host hides/shows this window; replay the drop-in each time it appears.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== "visible" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      dropRef.current?.animate(
+        [
+          { opacity: 0, transform: "translateY(-36px) scale(0.92)" },
+          { opacity: 1, transform: "none" },
+        ],
+        { duration: 420, easing: "cubic-bezier(0.2, 0.9, 0.25, 1.1)" },
+      );
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
 
   useEffect(() => {
     const container = faceRef.current;
@@ -60,7 +80,9 @@ export default function MiniPanel() {
     let scene: OrbSceneApi | null = null;
     let unbind: (() => void) | null = null;
     try {
-      scene = createOrbScene(container);
+      // The container renders at HUD size and is shrunk with CSS, so the glow
+      // keeps the HUD's proportions and the rings and cross stay visible.
+      scene = createOrbScene(container, { voiceDrivenMotion: true });
       unbind = bindFaceRenderer(scene);
     } catch {
       // The text panel still works without the 3D face.
@@ -188,51 +210,55 @@ export default function MiniPanel() {
     }
   }
 
-  const busy = face !== "idle" && face !== "error";
   const isRead = pending?.risk === "read";
+  let caption: string;
+  let isReply = false;
+  if (face === "listening") caption = talking ? "I'm listening" : "Start speaking";
+  else if (face === "speaking" || face === "idle") {
+    caption = reply || "Ready";
+    isReply = Boolean(reply);
+  } else caption = LABEL[face] ?? "Ready";
+
   return (
-    <main className={`${styles.panel} ${styles[face] ?? ""}`} aria-live="polite">
-      <div className={styles.lens} aria-hidden="true">
-        <div className={styles.face} ref={faceRef} />
+    <main ref={dropRef} className={`${styles.drop} ${styles.arrive}`} aria-live="polite">
+      <div className={styles.orb} aria-hidden="true">
+        <div className={styles.orbRender} ref={faceRef} />
       </div>
-      <section className={styles.body}>
-        <div className={styles.statusRow}>
-          <span className={styles.status}>{LABEL[face] ?? "Ready"}</span>
-          {busy && !pending && (
-            <button type="button" className={`${styles.quiet} ${styles.stop}`} onClick={stop} disabled={stopping}>
-              Stop
-            </button>
-          )}
-        </div>
+      <div className={styles.bubble}>
         {pending ? (
-          <div role="group" aria-label="Approval needed">
-            <p className={styles.question}>{isRead ? "Let Ultron read this?" : "Let Ultron do this?"}</p>
-            <p className={styles.request} title={pending.scope}>{pending.description}</p>
-            {!isRead && <p className={styles.hint}>Confirm the Windows dialog first, then continue.</p>}
-            <div className={styles.actions}>
+          <>
+            <p className={styles.request} title={`${pending.description} (${pending.scope})`}>
+              {notice || (isRead
+                ? `Let Ultron read: ${pending.description}`
+                : "Confirm the Windows dialog, then continue")}
+            </p>
+            <div className={styles.actions} role="group" aria-label="Approval needed">
               <button type="button" className={styles.button} onClick={() => void approve(pending, false)} disabled={deciding}>
                 {isRead ? "Allow once" : "Continue"}
               </button>
               {isRead && (
                 <button type="button" className={styles.quiet} onClick={() => void approve(pending, true)} disabled={deciding}>
-                  Always allow
+                  Always
                 </button>
               )}
               <button type="button" className={styles.quiet} onClick={() => void deny()} disabled={deciding}>
                 Deny
               </button>
             </div>
-            {notice && <p className={styles.hint}>{notice}</p>}
-          </div>
-        ) : (
-          <>
-            {heard && <p className={styles.heard}>“{heard}”</p>}
-            {reply && <p className={styles.reply}>{reply}</p>}
-            {notice && <p className={styles.hint}>{notice}</p>}
           </>
+        ) : (
+          <div className={styles.row}>
+            <p className={`${styles.caption} ${isReply ? styles.reply : ""}`} title={heard ? `You said: ${heard}` : undefined}>
+              {notice || caption}
+            </p>
+            {face === "speaking" && (
+              <button type="button" className={styles.quiet} onClick={stop} disabled={stopping}>
+                Stop
+              </button>
+            )}
+          </div>
         )}
-      </section>
-      <MoltenSeam state={face} level={level} className={styles.seam} />
+      </div>
     </main>
   );
 }

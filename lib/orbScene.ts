@@ -57,7 +57,14 @@ function reportRendererStatus(
   });
 }
 
-export function createOrbScene(container: HTMLElement): OrbSceneApi {
+export interface OrbSceneOptions {
+  /** Hold still when idle or silent; rotate with the microphone level while listening. */
+  voiceDrivenMotion?: boolean;
+}
+
+export function createOrbScene(container: HTMLElement, options: OrbSceneOptions = {}): OrbSceneApi {
+  const voiceDrivenMotion = options.voiceDrivenMotion === true;
+  let voiceMotion = 0;
   const width = container.clientWidth;
   const height = container.clientHeight;
   const homePosition = new THREE.Vector3(0, 0.5, fittedHomeDistance(width, height));
@@ -860,9 +867,22 @@ export function createOrbScene(container: HTMLElement): OrbSceneApi {
         smoothing,
       ),
     };
-    const rotation = visuals.rotationMultiplier;
+    let rotation = visuals.rotationMultiplier;
+    let bounce = listeningBounce(faceState, t);
+    if (voiceDrivenMotion) {
+      // Drop-down orb: perfectly still until the user's voice arrives, then it
+      // turns faster the louder they speak, so being heard is visible.
+      voiceMotion = THREE.MathUtils.lerp(
+        voiceMotion,
+        faceState === "listening" ? Math.min(1, audioLevel * 3) : 0,
+        0.12,
+      );
+      if (faceState === "idle") rotation = 0;
+      else if (faceState === "listening") rotation = voiceMotion * 6;
+      if (faceState === "listening") bounce = voiceMotion * 0.04;
+    }
     orbGroup.scale.setScalar(
-      visuals.shellScale * (1 + listeningBounce(faceState, t) + (faceState === "listening" ? audioLevel * 0.075 : 0)),
+      visuals.shellScale * (1 + bounce + (faceState === "listening" ? audioLevel * 0.075 : 0)),
     );
     renderer.toneMappingExposure = visuals.exposure;
     const blueTarget = speakingPaletteTarget(faceState);

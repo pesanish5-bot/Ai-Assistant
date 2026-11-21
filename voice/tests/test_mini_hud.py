@@ -65,6 +65,10 @@ class FakeApi:
         self.calls.append(("region", hwnd, left, top, right, bottom, radius))
         return True
 
+    def set_orb_shape(self, hwnd, circle, bubble, bubble_radius):
+        self.calls.append(("shape", hwnd, circle, bubble, bubble_radius))
+        return True
+
     def set_foreground_window(self, hwnd):  # must never be called for the mini panel
         raise AssertionError("mini panel stole focus")
 
@@ -134,11 +138,22 @@ class MiniHudTests(unittest.TestCase):
         # The page lands top-centre of the monitor the user is working on; the
         # window is larger so Edge's 36 px title bar and 8 px borders sit outside
         # the rounded clip region.
-        visible_x = 1920 + (1920 - 480) // 2
+        visible_x = 1920 + (1920 - 300) // 2
         # 100 %: title 30 px, border 7 px, page inset 4 px.
-        self.assertEqual((x, y, width, height), (visible_x - 11, 12 - 34, 480 + 22, 136 + 34 + 11))
-        region = next(call for call in api.calls if call[0] == "region")
-        self.assertEqual(region, ("region", 77, 11, 34, 11 + 480, 34 + 136, 26))
+        self.assertEqual((x, y, width, height), (visible_x - 11, 12 - 34, 300 + 22, 300 + 34 + 11))
+        # Cut to the orb circle + caption bubble (page box starts at 11, 34).
+        shape = next(call for call in api.calls if call[0] == "shape")
+        self.assertEqual(shape, ("shape", 77, (11 + 150, 34 + 110, 100), (11 + 10, 34 + 226, 11 + 290, 34 + 290), 18))
+        names = [call[0] for call in api.calls]
+        self.assertNotIn("region", names, "the box-shaped fallback is not used")
+        self.assertLess(names.index("shape"), names.index("show"))
+
+    def test_shape_failure_falls_back_to_the_clipped_box(self):
+        api = FakeApi()
+        api.set_orb_shape = lambda *args: False
+        hud, _, _, _ = make(api)
+        self.assertTrue(hud.open_or_focus().ready)
+        self.assertIn("region", [call[0] for call in api.calls])
         self.assertIn(("show", 77, SW_SHOWNOACTIVATE), api.calls)
 
     def test_high_dpi_scales_panel_title_bar_and_corners(self):
@@ -147,10 +162,10 @@ class MiniHudTests(unittest.TestCase):
         hud, _, _, _ = make(api)
         hud.open_or_focus()
         place = next(call for call in api.calls if call[0] == "place")
-        region = next(call for call in api.calls if call[0] == "region")
-        # 150 %: title 46 px, border 11 px, inset 6 px.
-        self.assertEqual(place[5:7], (720 + 34, 204 + 52 + 17))
-        self.assertEqual(region[2:], (17, 52, 17 + 720, 52 + 204, 39))
+        shape = next(call for call in api.calls if call[0] == "shape")
+        # 150 %: title 46 px, border 11 px, inset 6 px; shapes scale too.
+        self.assertEqual(place[5:7], (450 + 34, 450 + 52 + 17))
+        self.assertEqual(shape[2:], ((17 + 225, 52 + 165, 150), (17 + 15, 52 + 339, 17 + 435, 52 + 435), 27))
 
     def test_measured_edge_chrome_at_125_percent(self):
         from voice.mini_hud import framed_rect
@@ -308,7 +323,7 @@ class MiniHudTests(unittest.TestCase):
         self.assertFalse(parse_pending_approval([], now))
 
     def test_layout_and_settings(self):
-        self.assertEqual(panel_rect((0, 0, 1366, 728)), ((1366 - 480) // 2, 12, 480, 136))
+        self.assertEqual(panel_rect((0, 0, 1366, 728)), ((1366 - 300) // 2, 12, 300, 300))
         self.assertEqual(panel_rect((0, 0, 300, 200))[2], 276)
         from voice.mini_hud import titlebar_dip
         self.assertEqual(titlebar_dip({}), 30.4)

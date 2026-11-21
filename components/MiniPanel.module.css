@@ -1,226 +1,148 @@
 /*
- * "Ember Lens" — Ultron's drop-down panel.
- * A smoked amber-glass slab with the orb set in a lens, and a molten seam of
- * light along the bottom edge that moves with the voice. The window is clipped
- * by the voice host to this exact rounded shape (radius 26 px), so the page
- * fills the viewport edge to edge.
+ * Ultron drop-down: only the orb and a caption bubble float on the desktop.
+ * The voice host cuts the window to exactly two shapes (voice/mini_hud.py):
+ * the orb circle, centre (150, 110) radius 100, and the caption bubble
+ * (10, 226)–(290, 290) radius 18, in CSS px of this 300x300 box. Everything
+ * else is real empty screen. Keep these numbers in sync with the Python side.
  */
 
-.panel {
-  --smoke: #140d08;
-  --smoke-deep: #070403;
-  --ember: #ff8a1f;
-  --molten: #ffc46b;
-  --ash: #f2e4cf;
-  --ash-dim: rgba(242, 228, 207, 0.62);
-  --alert: #ff5a3c;
-  --radius: 26px;
-
-  /* Fixed size at the page's top-left: the voice host clips the window to
-     exactly this box, so a larger window (Edge minimums) is never visible. */
+.drop {
+  /* Fixed box at the page's top-left; the voice host clips the window to it.
+     4px matches PAGE_INSET_DIP in voice/mini_hud.py. */
   position: fixed;
-  /* PAGE_INSET_DIP in voice/mini_hud.py: keeps Edge's title bar out of view. */
   top: 4px;
   left: 4px;
-  width: 480px;
-  height: 136px;
-  display: grid;
-  grid-template-columns: 92px 1fr;
-  align-items: center;
-  gap: 14px;
-  padding: 12px 20px 16px 14px;
-  border-radius: var(--radius);
-  overflow: hidden;
-  isolation: isolate;
-  color: var(--ash);
-  font-family: Bahnschrift, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
-  font-size: 15px;
-  line-height: 1.35;
-  /* Smoked glass: warm light pooled behind the lens, deepening to the right. */
-  background:
-    radial-gradient(140px 120px at 60px 50%, rgba(255, 138, 31, 0.16), transparent 70%),
-    linear-gradient(100deg, var(--smoke) 0%, #0d0805 55%, var(--smoke-deep) 100%);
-}
-
-/* Glass surface: a cool top highlight and a soft diagonal sheen. */
-.panel::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
-  background:
-    linear-gradient(180deg, rgba(255, 244, 228, 0.13) 0, rgba(255, 244, 228, 0.02) 1.5px, transparent 30%),
-    linear-gradient(115deg, transparent 38%, rgba(255, 236, 210, 0.05) 46%, transparent 58%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 240, 220, 0.14),
-    inset 0 0 0 1px rgba(255, 170, 72, 0.16),
-    inset 0 -18px 30px -24px rgba(255, 138, 31, 0.45);
-}
-
-/* Fine grain so the glass reads as a material, not a flat fill. */
-.panel::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  opacity: 0.05;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
-/* The lens: the orb seen through a thick, slightly refracting ring. */
-.lens {
-  position: relative;
-  width: 92px;
-  height: 92px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 50%, #1d1108 0%, #050302 72%);
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 196, 107, 0.35),
-    inset 0 6px 10px rgba(0, 0, 0, 0.7),
-    0 0 0 5px rgba(255, 138, 31, 0.06),
-    0 0 26px rgba(255, 138, 31, 0.22);
-  transition: box-shadow 260ms ease;
-}
-
-.lens::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  pointer-events: none;
-  background: linear-gradient(160deg, rgba(255, 250, 240, 0.22) 0%, transparent 34%);
-}
-
-.face {
-  position: absolute;
-  inset: 8px;
-  border-radius: 50%;
-  overflow: hidden;
-  /* The orb glows from the centre and falls off into the lens, like an ember. */
-  -webkit-mask-image: radial-gradient(circle, #000 38%, rgba(0, 0, 0, 0.55) 56%, transparent 72%);
-  mask-image: radial-gradient(circle, #000 38%, rgba(0, 0, 0, 0.55) 56%, transparent 72%);
-}
-
-.face canvas {
-  display: block;
-  filter: saturate(0.85) brightness(0.92);
-}
-
-.listening .lens,
-.speaking .lens {
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 196, 107, 0.55),
-    inset 0 6px 10px rgba(0, 0, 0, 0.6),
-    0 0 0 5px rgba(255, 138, 31, 0.1),
-    0 0 34px rgba(255, 138, 31, 0.38);
-}
-
-.error .lens {
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 90, 60, 0.6),
-    0 0 26px rgba(255, 90, 60, 0.3);
-}
-
-.body {
-  min-width: 0;
+  width: 300px;
+  height: 300px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-}
-
-.statusRow {
-  display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 24px;
+  background: #000;
+  color: #ffe2b0;
+  font-family: Bahnschrift, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  overflow: hidden;
 }
 
-.status {
-  font-size: 13px;
+.arrive {
+  animation: arrive 420ms cubic-bezier(0.2, 0.9, 0.25, 1.1) both;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(-36px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.orb {
+  position: absolute;
+  top: 0;
+  left: 40px;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+/* Rendered at HUD scale (520px) and shrunk to 220px: the bloom and rings keep
+   the proportions of the full HUD instead of melting into a solid ball. */
+.orbRender {
+  width: 520px;
+  height: 520px;
+  transform: scale(0.4231);
+  transform-origin: 0 0;
+}
+
+.orbRender canvas {
+  display: block;
+}
+
+/* The caption bubble: exactly the shape the window keeps under the orb. */
+.bubble {
+  position: absolute;
+  top: 226px;
+  left: 10px;
+  width: 280px;
+  height: 64px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 14px;
+  border-radius: 18px;
+  background:
+    linear-gradient(180deg, rgba(255, 236, 210, 0.07), transparent 45%),
+    #1a0f07;
+  box-shadow: inset 0 0 0 1px rgba(255, 170, 72, 0.32);
+}
+
+.caption {
+  max-width: 100%;
+  font-size: 16px;
   font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--molten);
+  line-height: 1.3;
+  text-align: center;
+  letter-spacing: 0.01em;
+  color: #ffd896;
+  text-shadow: 0 0 10px rgba(255, 150, 40, 0.75), 0 0 2px rgba(255, 190, 90, 0.9);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
-.error .status {
-  color: var(--alert);
-}
-
-.heard {
+.reply {
   font-size: 13px;
-  color: var(--ash-dim);
+  font-weight: 500;
+}
+
+.request {
+  max-width: 100%;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+  color: #f6e6cf;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.reply {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.hint {
-  font-size: 12px;
-  color: var(--ash-dim);
-}
-
-.question {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--molten);
-}
-
-.request {
-  font-size: 14px;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
 .actions {
   display: flex;
-  gap: 8px;
-  margin-top: 4px;
+  justify-content: center;
+  gap: 6px;
 }
 
 .button,
 .quiet {
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
-  padding: 3px 14px;
+  padding: 3px 12px;
   border-radius: 999px;
   cursor: pointer;
-  transition: background-color 140ms ease, transform 140ms ease;
 }
 
 .button {
   color: #1a0d03;
-  background: linear-gradient(180deg, #ffd08a, var(--ember));
+  background: linear-gradient(180deg, #ffd08a, #ff8a1f);
   border: 0;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
 }
 
 .quiet {
-  color: var(--ash);
-  background: rgba(255, 240, 220, 0.06);
-  border: 1px solid rgba(255, 196, 107, 0.35);
-}
-
-.button:hover,
-.quiet:hover {
-  transform: translateY(-1px);
+  color: #f6e6cf;
+  background: rgba(255, 240, 220, 0.08);
+  border: 1px solid rgba(255, 196, 107, 0.4);
 }
 
 .button:focus-visible,
 .quiet:focus-visible {
-  outline: 2px solid var(--molten);
+  outline: 2px solid #ffc46b;
   outline-offset: 2px;
 }
 
@@ -228,28 +150,17 @@
 .quiet:disabled {
   opacity: 0.55;
   cursor: default;
-  transform: none;
 }
 
-.stop {
-  margin-left: auto;
-}
-
-/* The molten seam: drawn on a canvas along the bottom edge. */
-.seam {
-  position: absolute;
-  left: 22px;
-  bottom: 1px;
-  /* A canvas does not stretch from left/right alone; size it explicitly. */
-  width: calc(100% - 44px);
-  height: 16px;
-  pointer-events: none;
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .button,
-  .quiet,
-  .lens {
-    transition: none;
+  .arrive {
+    animation: none;
   }
 }

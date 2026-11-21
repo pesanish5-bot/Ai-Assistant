@@ -110,6 +110,18 @@ Code-proven causes and changes (not yet live-verified):
   speaking animation not yet seen with real voice. Skills installed for the
   user (outside repo): frontend-design, vercel-react-best-practices,
   web-design-guidelines in `%USERPROFILE%\.claude\skills` (reviewed, text only).
+- Superseded by the floating-orb drop-down (user asked for "no box, just the
+  orb"): the window is cut with `set_orb_shape` to a circle (centre 150,110,
+  r 100 CSS px) plus a caption bubble (10,226)-(290,290) r 18, matching
+  `components/MiniPanel.module.css`. The orb is the HUD scene rendered at
+  520 px and CSS-scaled to 220 px (smaller renders melt into a solid ball);
+  `createOrbScene(..., { voiceDrivenMotion: true })` keeps it still when idle
+  or silent and rotates it with the mic level while listening. Bubble shows
+  "Start speaking" / "I'm listening" / Thinking / the reply / Stop / approval.
+  LWA_COLORKEY transparency was tried and does NOT work on Edge (GPU-rendered);
+  an earlier note claiming it worked was a misread of the invisible border.
+  `MoltenSeam.tsx` removed. Live capture: orb floats on the desktop with no
+  box, focus unchanged. Not yet seen during a real voice turn.
 - Next: user repeats "Hey Ultron" x10 and claps x10, shares those log lines;
   then tune. Larger option: a dedicated streaming keyword spotter (sherpa-onnx
   KWS) instead of Whisper-per-clip for ~instant wake.

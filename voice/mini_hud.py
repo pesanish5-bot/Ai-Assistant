@@ -51,9 +51,17 @@ MONITOR_DEFAULTTONEAREST = 2
 
 MINI_TITLE = "Ultron Mini [Local]"
 # Visible panel size in device-independent pixels (scaled by the monitor DPI).
-PANEL_WIDTH = 480
-PANEL_HEIGHT = 136
-PANEL_RADIUS = 26
+PANEL_WIDTH = 300
+PANEL_HEIGHT = 300
+PANEL_RADIUS = 0
+# The window is cut to exactly two shapes, matching components/MiniPanel.module.css
+# (CSS px inside the 300x300 drop box): the orb circle and the caption bubble.
+# Everything else is real empty screen, also for mouse clicks. (Edge renders on
+# the GPU, so colour-key transparency does not work for it; shaping does.)
+ORB_CENTER = (150, 110)
+ORB_RADIUS = 100
+CAPTION_BOX = (10, 226, 290, 290)  # left, top, right, bottom
+CAPTION_RADIUS = 18
 TOP_MARGIN = 12
 # Edge app windows draw their own title bar and have invisible resize borders.
 # Measured as a per-monitor-DPI-aware process at 125 % scaling (Windows 11,
@@ -80,6 +88,9 @@ class MiniWindowApi(Protocol):
     def window_title(self, hwnd: int) -> str | None: ...
     def dpi(self, hwnd: int) -> int: ...
     def set_rounded_region(self, hwnd: int, left: int, top: int, right: int, bottom: int, radius: int) -> bool: ...
+    def set_orb_shape(
+        self, hwnd: int, circle: tuple[int, int, int], bubble: tuple[int, int, int, int], bubble_radius: int,
+    ) -> bool: ...
 
 
 class _MonitorInfo(ctypes.Structure):
@@ -123,6 +134,31 @@ class CtypesMiniWindowApi(CtypesWindowApi):
     def dpi(self, hwnd: int) -> int:
         value = int(self._get_dpi(wintypes.HWND(hwnd))) if self._get_dpi is not None else 0
         return value if 48 <= value <= 768 else 96
+
+    def set_orb_shape(
+        self, hwnd: int, circle: tuple[int, int, int], bubble: tuple[int, int, int, int], bubble_radius: int,
+    ) -> bool:
+        gdi32 = self._gdi32
+        gdi32.CreateEllipticRgn.argtypes = [ctypes.c_int] * 4
+        gdi32.CreateEllipticRgn.restype = wintypes.HANDLE
+        gdi32.CombineRgn.argtypes = [wintypes.HANDLE] * 3 + [ctypes.c_int]
+        gdi32.CombineRgn.restype = ctypes.c_int
+        cx, cy, radius = circle
+        orb = gdi32.CreateEllipticRgn(cx - radius, cy - radius, cx + radius + 1, cy + radius + 1)
+        left, top, right, bottom = bubble
+        caption = gdi32.CreateRoundRectRgn(left, top, right + 1, bottom + 1, bubble_radius * 2, bubble_radius * 2)
+        try:
+            if not orb or not caption or gdi32.CombineRgn(orb, orb, caption, 2) == 0:  # RGN_OR
+                if orb:
+                    gdi32.DeleteObject(orb)
+                return False
+            if self._user32.SetWindowRgn(wintypes.HWND(hwnd), orb, True):
+                return True  # The system now owns the combined region.
+            gdi32.DeleteObject(orb)
+            return False
+        finally:
+            if caption:
+                gdi32.DeleteObject(caption)
 
     def set_rounded_region(self, hwnd: int, left: int, top: int, right: int, bottom: int, radius: int) -> bool:
         region = self._gdi32.CreateRoundRectRgn(left, top, right + 1, bottom + 1, radius * 2, radius * 2)
@@ -214,6 +250,17 @@ def framed_rect(
     return window, region
 
 
+def orb_shape(
+    left: int, top: int, scale: float,
+) -> tuple[tuple[int, int, int], tuple[int, int, int, int]]:
+    """Window-coordinate circle (cx, cy, r) and caption bubble for a panel whose page box starts at (left, top)."""
+    cx, cy = ORB_CENTER
+    circle = (left + round(cx * scale), top + round(cy * scale), round(ORB_RADIUS * scale))
+    bl, bt, br, bb = CAPTION_BOX
+    bubble = (left + round(bl * scale), top + round(bt * scale), left + round(br * scale), top + round(bb * scale))
+    return circle, bubble
+
+
 def enable_per_monitor_dpi() -> bool:
     """Work in real pixels so placement and clipping match what Edge draws.
 
@@ -273,7 +320,7 @@ class EdgeMiniHudController:
         edge = self.edge_executable or discover_edge_executable()
         self._process = self.launcher.launch([
             str(edge), f"--app={self.hud_url}", "--new-window", "--no-first-run",
-            f"--window-size={PANEL_WIDTH},{PANEL_HEIGHT}", "--window-position=-32000,-32000",
+            f"--window-size={PANEL_WIDTH + 40},{PANEL_HEIGHT + 60}", "--window-position=-32000,-32000",
         ])
         for attempt in range(self.window_attempts):
             hwnd = self.api.find_window(None, self.title_hint)
@@ -313,8 +360,10 @@ class EdgeMiniHudController:
             visible = panel_rect(self.api.work_area(self.api.get_foreground_window()), scale)
             (x, y, width, height), (left, top, right, bottom) = framed_rect(visible, scale, titlebar_dip())
             self.api.place_window(hwnd, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW)
-            # Clip away Edge's title bar and borders; round the corners.
-            self.api.set_rounded_region(hwnd, left, top, right, bottom, round(PANEL_RADIUS * scale))
+            # Cut the window to the orb circle + caption bubble: no title bar, no box.
+            circle, bubble = orb_shape(left, top, scale)
+            if not self.api.set_orb_shape(hwnd, circle, bubble, round(CAPTION_RADIUS * scale)):
+                self.api.set_rounded_region(hwnd, left, top, right, bottom, round(PANEL_RADIUS * scale))
             self.api.show_window(hwnd, SW_SHOWNOACTIVATE)
             return HudOpenResult(
                 ready=True, launched=launched, reused=not launched,
