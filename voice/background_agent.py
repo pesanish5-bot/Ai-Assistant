@@ -358,13 +358,14 @@ class ActivationDispatcher:
         event = self.mailbox.receive(timeout)
         if event is None:
             return None
-        self.event_received = True
         if event.name not in {
             EventName.CLAP_ACTIVATION_DETECTED,
             EventName.CLAP_DOUBLE_DETECTED,
             EventName.VOICE_WAKE_DETECTED,
         }:
             return None
+        # Status/error events do not consume the pending activation's mic pause.
+        self.event_received = True
         if not self.activation_enabled():
             return None
         outcome = self.controller.handle(event)

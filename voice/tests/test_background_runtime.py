@@ -7,7 +7,7 @@ from pathlib import Path
 
 from voice.adapters import LocalHudEventAdapter
 from voice.activation_control import activation_enabled
-from voice.background_agent import BackgroundAgentStatus, BackgroundClapAgent, MicrophoneFrame, PerUserActivationHost
+from voice.background_agent import ActivationDispatcher, ActivationMailbox, BackgroundAgentStatus, BackgroundClapAgent, MicrophoneFrame, PerUserActivationHost
 from voice.interaction import EventName, InteractionEvent
 from voice.run_background import BestEffortHudSink, FanoutEventSink, write_ready_marker
 
@@ -24,6 +24,47 @@ class RecordingSink:
 
 
 class BackgroundRuntimeTests(unittest.TestCase):
+    def test_rejected_event_does_not_release_a_queued_wake_microphone_pause(self):
+        stop = threading.Event()
+        mailbox = ActivationMailbox()
+        rejected = InteractionEvent(EventName.ACTIVATION_REJECTED, 1.0, "microphone")
+        wake = InteractionEvent(EventName.VOICE_WAKE_DETECTED, 2.0, "wake")
+        mailbox.publish(rejected)
+        mailbox.publish(wake)
+
+        class Observer:
+            def start(self): pass
+            def stop(self): pass
+
+        class Agent:
+            activation_pending = True  # Capture paused for the queued wake.
+            status = BackgroundAgentStatus.READY
+            detector = object()
+            resumes = 0
+            def run(self, stop_event): stop_event.wait()
+            def wait_until_started(self, timeout): return BackgroundAgentStatus.READY
+            def close(self): pass
+            def resume(self):
+                self.resumes += 1
+                self.activation_pending = False
+
+        agent = Agent()
+        test_case = self
+        handled = []
+
+        class Controller:
+            def handle(self, event):
+                test_case.assertEqual(agent.resumes, 0,
+                    "background capture resumed before the queued wake was handled")
+                handled.append(event)
+                stop.set()
+                return None
+
+        dispatcher = ActivationDispatcher(mailbox, Controller())
+        PerUserActivationHost(Observer(), agent, dispatcher).run(stop)
+        self.assertEqual(handled, [wake])
+        self.assertEqual(agent.resumes, 1)
+
     def test_idle_poll_does_not_resume_microphone_for_a_new_queued_activation(self):
         stop = threading.Event()
         class Observer:
