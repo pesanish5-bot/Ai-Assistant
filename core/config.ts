@@ -61,6 +61,10 @@ export interface UltronConfig {
   web?: {
     braveSearchApiKey?: string;
   };
+  /** Optional read-only https ICS calendar feed. */
+  calendar?: {
+    icsUrl?: string;
+  };
 }
 
 const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
@@ -322,5 +326,21 @@ export function loadConfig(
         ? { braveSearchApiKey: environment.BRAVE_SEARCH_API_KEY.trim() }
         : {}),
     },
+    calendar: {
+      ...(environment.ULTRON_CALENDAR_ICS_URL?.trim()
+        ? { icsUrl: validateHttpsUrl(environment.ULTRON_CALENDAR_ICS_URL.trim(), "ULTRON_CALENDAR_ICS_URL") }
+        : {}),
+    },
   };
+}
+
+function validateHttpsUrl(value: string, name: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error(`${name} must be a valid https URL.`);
+  }
+  if (parsed.protocol !== "https:") throw new Error(`${name} must use https.`);
+  return parsed.toString();
 }

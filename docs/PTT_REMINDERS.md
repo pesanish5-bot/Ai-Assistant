@@ -55,7 +55,7 @@ not exactly-once. Cancelling a claimed reminder cannot retract sound already
 playing; use STOP/Esc as well. Pending reminders are never silently evicted when
 the 200-item limit is reached. Damaged files fail closed without being overwritten.
 
-## Manual acceptance (pending)
+## Manual acceptance checklist
 
 1. Start Ultron; set Voice On, Quiet Mode Off. Wait for models ready.
 2. From Brave, press/release Alt+Space. Wait for Listening, ask "How are you?"
@@ -88,3 +88,17 @@ Cursor's screen/clipboard, calendar, audio-profile and OpenWakeWord drafts remai
 preserved but are not connected to the running feature set. Review per-use cloud
 sharing consent, network destinations, calendar timezone/recurrence correctness,
 model licensing and real-device AEC before activating that next roadmap stage.
+
+## Live check on 2026-11-20 (partial)
+
+The user confirmed audible conversational replies and an audible completion
+announcement for a 20-second timer. Duplicate count, timing accuracy and the blue
+animation were not independently measured. Quiet Mode blocking and recovery remain
+untested. Alt+Space registration was healthy, but the user also spoke the wake word
+during the shortcut check, so shortcut-only activation is not yet isolated.
+
+The spoken question "What time it is?" produced a cloud-model refusal to read the
+clock. A regression test reproduced the missing local route; the time skill now
+accepts that word order and "What is time now?" without broadly matching unrelated
+event-time questions. The routing regression failed before the fix and passed
+after it; all 150 Node tests and type checking passed. A spoken retest is pending.

@@ -1,5 +1,46 @@
 # ULTRON handoff for Cursor
 
+**Latest implementation — 2026-11-21 (Claude Code, implementer this slice):**
+The user handed implementation to Claude Code; Codex is paused. Only one
+assistant edits at a time.
+- Fixed the capture-thread shutdown ownership finding. `PerUserActivationHost.run`
+  now joins the `UltronClapDetector` thread *before* closing the microphone or
+  resetting the detector; if the join times out it logs
+  `capture_join_timeout=true` and leaves closing to the capture thread's own
+  `finally`. A failing `service.stop()` no longer skips the remaining cleanup.
+  Files: `voice/background_agent.py`, `voice/tests/test_background_runtime.py`
+  (new `test_shutdown_closes_microphone_only_on_capture_thread_after_read`:
+  failed before the fix, passes after).
+- Checks run: `npm test` exit 0 (Node suite, 215 Python voice tests, launcher
+  lifecycle). Typecheck/build not rerun (Python-only change). No live mic,
+  speaker, HUD or host restart in this slice; the running host does not include
+  this change until restarted. Not committed.
+- Still open: reminder STOP semantics (user decision: dismiss vs retry later);
+  live 10-turn voice gate (needs the user); hotkey-thread exception hardening
+  (unverified lead).
+- Next planned: hold-to-talk and a non-focus-stealing mini "drop-down" HUD panel
+  (user-approved direction 2026-11-21), after the live voice gate.
+
+**Latest implementation — 2026-11-21:** Claude Code is open on the canonical F:
+checkout in the session **ULTRON checkout code review**, using Opus 5.5 Medium.
+The user approved workspace trust. Claude completed a read-only review; Codex
+remains the implementation owner. Review details and next task:
+[Claude collaboration checkpoint](docs/CLAUDE_REVIEW_2026-11-21.md).
+Codex reproduced and fixed the status-event/wake microphone-pause race with a
+regression. Baseline: 150 Node / 213 Python, launcher and typecheck passed.
+After the Python-only fix: 214 Python passed. Live hardware and host restart are
+pending; do not claim the running process already includes this change.
+Next: reproduce the capture-thread shutdown/cleanup finding before changing it.
+Only one assistant edits at a time. There is no automatic quota-switching service.
+
+**2026-11-21 continuation:** read [the release plan](tasks/plan.md) and
+[next-session checklist](tasks/todo.md) first. The immediate target is a small
+November Windows preview, not full mobile/holographic production. Reinspect Git
+and run current checks; planning/research has not verified new functionality.
+The [six-video comparison](docs/SIX_VIDEO_COMPARISON.md) is reference, not a request
+to copy competitor code or replace this architecture. Update this top section
+with actual implementation results and the next unfinished task each session.
+
 Latest continuation: see **Current continuation — 2026-11-19** below and
 [the Alt+Space/reminders handoff](docs/PTT_REMINDERS.md). Older status counts below
 are historical, not current verification.
