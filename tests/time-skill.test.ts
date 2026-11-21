@@ -7,6 +7,20 @@ import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
 import { UltronRuntime } from "../core/runtime.ts";
 import { createTimeSkill } from "../core/skills/timeSkill.ts";
+import { SkillRegistry } from "../core/skills/registry.ts";
+import { IntentRouter } from "../core/skills/router.ts";
+
+test("spoken clock word order routes locally without catching unrelated time questions", () => {
+  const registry = new SkillRegistry();
+  registry.register(createTimeSkill());
+  const router = new IntentRouter(registry);
+  for (const message of ["What time it is?", "What time it is now?", "What is time now?"]) {
+    assert.deepEqual(router.route(message)?.target, { type: "skill", id: "time" }, message);
+  }
+  for (const message of ["What time does the match start?", "What is time dilation?"]) {
+    assert.equal(router.route(message), null, message);
+  }
+});
 
 test("time skill uses the configured timezone and an injected clock value", async () => {
   const skill = createTimeSkill();

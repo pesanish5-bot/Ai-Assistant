@@ -17,6 +17,8 @@ export function createTimeSkill(): SkillDefinition<TimeSkillData> {
       {
         phrases: [
           "what time is it",
+          "what time it is",
+          "what is time now",
           "what is the time",
           "what's the time",
           "tell me the time",
