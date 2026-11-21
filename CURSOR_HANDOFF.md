@@ -25,6 +25,19 @@ Files: `app/design/hud/page.tsx` (hidden in production unless
 - Checked at 1536x864, 1100x700 and 375x812 in the browser pane; typecheck
   passes. Waiting for the user's verdict before wiring it to live data
   (AssistantConsole / HudStatusPanels / AssistantOrb) and replacing `/`.
+- More user-level skills installed (outside the repo, `%USERPROFILE%\.claude\skills`,
+  each with SOURCE.txt and pinned commit; Markdown only, read before install):
+  apple-design, improve-animations, review-animations (emilkowalski/skills
+  64eb3de; review-animations runs only via `/review-animations`),
+  vercel-composition-patterns (vercel-labs/agent-skills). Skipped `impeccable`
+  (downloads and runs a binary; Socket/Snyk WARN).
+- User's reference video (`F:\WhatsApp Video 2026-11-21 at 11.05.37 PM.mp4`,
+  MacBook): a dark orb drops out of the top-centre notch and hangs below it
+  while listening, then the notch grows into a black rounded panel flush with
+  the top edge (waveform + time), then tucks back. Wanted for Ultron's
+  drop-down: a black "island" flush with the top of the screen that Ultron's
+  orb drops out of. Plan: browser preview at `/design/island` first, then the
+  transparent overlay (Step 2 above) for the real desktop version.
 
 **Latest implementation — 2026-11-21 (Claude Code, implementer this slice):**
 The user handed implementation to Claude Code; Codex is paused. Only one
