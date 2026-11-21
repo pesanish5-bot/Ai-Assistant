@@ -1,5 +1,31 @@
 # ULTRON handoff for Cursor
 
+**HUD refinement preview (Claude Code, 2026-11-21, late):** the user rejected
+the three redesign directions (Studio / Companion / Mission control) as "AI
+slop" and said they LIKE the current HUD and only want it improved. So: one
+refinement of the current HUD, as a preview page with sample data, at
+`http://localhost:3000/design/hud` (the user's :3000 server is `next dev`, so
+new routes appear without a rebuild; a second `next dev` refuses to start).
+Files: `app/design/hud/page.tsx` (hidden in production unless
+`ULTRON_DESIGN_PREVIEW=1`), `components/design/RefinedHudPreview.tsx`,
+`components/design/RefinedHud.module.css`. Main HUD untouched.
+- Kept: molten orb centre stage, warm black, amber glow, chamfered panels,
+  console left / instruments right, scanlines.
+- Changed: readable type (IBM Plex Mono 12–13.5 px for data/chat, Chakra Petch
+  for wordmark, state word, panel titles; nothing below 11 px vs 8 px now);
+  a state line under the orb (Ready / Listening + live transcript / Thinking +
+  elapsed / Speaking + caption + Esc / Waiting for you / Can't hear you + fix);
+  one bottom dock (voice switch, Quiet, Gestures, zoom); right rail cut to
+  Today (clock, live focus countdown, next reminder), Voice, Brain with
+  colour-coded health (green ok, orange warn, red error); placeholder rows
+  (Teacher/Coach/Outlook/Profile/Location) removed; duplicate ULTRON title
+  removed; chat bubbles distinguish you vs Ultron, copy on hover; approval card
+  in the console; warm ember haze behind the orb (canvas uses screen blend).
+- Preview-only switcher at the top (keys 1–6) shows every state.
+- Checked at 1536x864, 1100x700 and 375x812 in the browser pane; typecheck
+  passes. Waiting for the user's verdict before wiring it to live data
+  (AssistantConsole / HudStatusPanels / AssistantOrb) and replacing `/`.
+
 **Latest implementation — 2026-11-21 (Claude Code, implementer this slice):**
 The user handed implementation to Claude Code; Codex is paused. Only one
 assistant edits at a time.
