@@ -12,9 +12,18 @@ interface MiniMessage {
   text: string;
 }
 
+interface PendingApproval {
+  id: string;
+  message: string;
+  description: string;
+  risk: string;
+  scope: string;
+  expiresAt: string;
+}
+
 interface ConversationSnapshot {
   messages: MiniMessage[];
-  pending: { expiresAt: string } | null;
+  pending: PendingApproval | null;
 }
 
 const LABEL: Partial<Record<FaceState, string>> = {
@@ -32,7 +41,9 @@ export default function MiniPanel() {
   const [face, setFace] = useState<FaceState>("idle");
   const [heard, setHeard] = useState("");
   const [reply, setReply] = useState("");
-  const [needsApproval, setNeedsApproval] = useState(false);
+  const [pending, setPending] = useState<PendingApproval | null>(null);
+  const [deciding, setDeciding] = useState(false);
+  const [notice, setNotice] = useState("");
   const [stopping, setStopping] = useState(false);
 
   useEffect(() => interactionEventBus.on("face.state_changed", ({ payload }) => setFace(payload.state)), []);
@@ -91,7 +102,9 @@ export default function MiniPanel() {
                   const lastAssistant = [...messages].reverse().find((message) => message.role === "assistant");
                   setHeard(lastUser?.text ?? "");
                   setReply(lastAssistant?.text ?? "");
-                  setNeedsApproval(Boolean(snapshot.pending && Date.parse(snapshot.pending.expiresAt) > Date.now()));
+                  const next = snapshot.pending;
+                  setPending(next && typeof next.id === "string" && typeof next.message === "string"
+                    && Date.parse(next.expiresAt) > Date.now() ? next : null);
                 } catch { /* ignore malformed frames */ }
               }
             }
@@ -120,6 +133,55 @@ export default function MiniPanel() {
     finally { setStopping(false); }
   }
 
+  // Same requests and trust level as the full HUD's permission card: the panel
+  // is the same local page origin and gains no extra authority.
+  async function approve(request: PendingApproval, remember: boolean) {
+    setDeciding(true);
+    setNotice("");
+    try {
+      const response = await fetch("/api/ultron", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...deviceAuthHeaders() },
+        body: JSON.stringify({
+          message: request.message,
+          confirmationId: request.id,
+          rememberPermission: remember,
+          sessionId: "local",
+          source: "text",
+          stream: false,
+        }),
+        signal: AbortSignal.timeout(90_000),
+      });
+      const body = await response.json().catch(() => null) as { status?: string } | null;
+      if (body?.status === "confirmation_required") {
+        setNotice(request.risk === "read" ? "Still waiting for approval." : "Confirm the Windows dialog first, then press Continue.");
+      } else if (!response.ok || !body) {
+        setNotice("Ultron could not finish that.");
+      }
+    } catch {
+      setNotice("Ultron could not reach its local runtime.");
+    } finally {
+      setDeciding(false);
+    }
+  }
+
+  async function deny() {
+    setDeciding(true);
+    setNotice("");
+    try {
+      const response = await fetch("/api/conversation", {
+        method: "PATCH",
+        headers: deviceAuthHeaders(),
+        signal: AbortSignal.timeout(2_000),
+      });
+      if (!response.ok) setNotice("Could not cancel that request.");
+    } catch {
+      setNotice("Could not cancel that request.");
+    } finally {
+      setDeciding(false);
+    }
+  }
+
   const busy = face !== "idle" && face !== "error";
   return (
     <main className={`mini-panel mini-${face}`} aria-live="polite">
@@ -134,10 +196,35 @@ export default function MiniPanel() {
             </button>
           )}
         </header>
-        {heard && <p className="mini-heard">“{heard}”</p>}
-        {needsApproval
-          ? <p className="mini-reply mini-approval">Approval needed — open the Ultron HUD to review it.</p>
-          : reply && <p className="mini-reply">{reply}</p>}
+        {pending ? (
+          <div className="mini-approval" role="group" aria-label="Approval needed">
+            <p className="mini-approval-title">Allow this? · {pending.risk === "read" ? "read" : "action"}</p>
+            <p className="mini-approval-text" title={pending.scope}>{pending.description}</p>
+            {pending.risk !== "read" && (
+              <p className="mini-approval-hint">Confirm the Windows dialog, then press Continue.</p>
+            )}
+            <div className="mini-actions">
+              <button type="button" onClick={() => void approve(pending, false)} disabled={deciding}>
+                {pending.risk === "read" ? "ALLOW ONCE" : "CONTINUE"}
+              </button>
+              {pending.risk === "read" && (
+                <button type="button" onClick={() => void approve(pending, true)} disabled={deciding}>
+                  ALWAYS
+                </button>
+              )}
+              <button type="button" className="mini-deny" onClick={() => void deny()} disabled={deciding}>
+                DENY
+              </button>
+            </div>
+            {notice && <p className="mini-approval-hint">{notice}</p>}
+          </div>
+        ) : (
+          <>
+            {heard && <p className="mini-heard">“{heard}”</p>}
+            {reply && <p className="mini-reply">{reply}</p>}
+            {notice && <p className="mini-approval-hint">{notice}</p>}
+          </>
+        )}
       </section>
     </main>
   );

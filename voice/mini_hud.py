@@ -13,16 +13,20 @@ Only supported user32 window APIs are used; no input is synthesised.
 from __future__ import annotations
 
 import ctypes
+import json
 import os
 import threading
 import time
 import urllib.parse
+import urllib.request
 from ctypes import wintypes
+from datetime import datetime, timezone
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Protocol
 
 from .local_endpoint import local_base_url
+from .reminder_poller import NoRedirect
 from .windows_hud import (
     HWND_TOPMOST,
     CtypesWindowApi,
@@ -161,6 +165,11 @@ class EdgeMiniHudController:
     edge_executable: Path | None = None
     launcher: ProcessLauncher = field(default_factory=SubprocessLauncher)
     scheduler: Callable[[float, Callable[[], None]], None] = _schedule
+    # True while something on the panel still needs the user (e.g. an approval).
+    keep_open: Callable[[], bool] = lambda: False
+    clock: Callable[[], float] = time.monotonic
+    recheck_seconds: float = 2.0
+    max_hold_seconds: float = 300.0
     window_attempts: int = 40
     retry_interval_seconds: float = 0.1
     _process: ProcessHandle | None = field(default=None, init=False)
@@ -230,13 +239,23 @@ class EdgeMiniHudController:
             )
 
     def hide_after(self, delay_seconds: float) -> None:
-        """Hide once the turn is over, unless another activation showed it again."""
+        """Hide once the turn is over, unless shown again or an approval is still waiting."""
         generation = self._generation
         hwnd = self._hwnd
         if hwnd is None:
             return
+        deadline = self.clock() + self.max_hold_seconds
 
         def hide_if_current() -> None:
+            if generation != self._generation:
+                return
+            try:
+                hold = bool(self.keep_open())
+            except Exception:
+                hold = False
+            if hold and self.clock() < deadline:
+                self.scheduler(self.recheck_seconds, hide_if_current)
+                return
             with self._lock:
                 if generation == self._generation:
                     self.api.show_window(hwnd, SW_HIDE)
@@ -300,13 +319,42 @@ def hud_mode_from_env(environment: dict[str, str] | None = None) -> str:
     return value
 
 
+def parse_pending_approval(body: object, now: datetime | None = None) -> bool:
+    """True when the local conversation snapshot holds an unexpired confirmation."""
+    if not isinstance(body, dict):
+        return False
+    pending = body.get("pending")
+    if not isinstance(pending, dict) or not isinstance(pending.get("expiresAt"), str):
+        return False
+    try:
+        expires = datetime.fromisoformat(pending["expiresAt"].replace("Z", "+00:00"))
+    except ValueError:
+        return False
+    if expires.tzinfo is None:
+        return False
+    return expires > (now or datetime.now(timezone.utc))
+
+
+def local_approval_pending(timeout: float = 1.0) -> bool:
+    """Ask the loopback core whether the local conversation waits for approval. Fails closed (False)."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    try:
+        with opener.open(local_base_url() + "/api/conversation?sessionId=local", timeout=timeout) as response:
+            raw = response.read(65_537)
+        if len(raw) > 65_536:
+            return False
+        return parse_pending_approval(json.loads(raw))
+    except Exception:
+        return False
+
+
 def build_adaptive_hud(mode: str | None = None) -> AdaptiveHudController:
     if os.name != "nt":
         raise HudLaunchError("Ultron HUD activation requires Windows")
     api = CtypesMiniWindowApi()
     return AdaptiveHudController(
         full=EdgeAppHudController(),
-        mini=EdgeMiniHudController(api=api),
+        mini=EdgeMiniHudController(api=api, keep_open=local_approval_pending),
         api=api,
         mode=mode or hud_mode_from_env(),
     )

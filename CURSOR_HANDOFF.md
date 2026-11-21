@@ -64,8 +64,17 @@ assistant edits at a time.
   `Start-Process powershell.exe` (cmd.exe/node.exe start fine; the same test
   passed earlier today). Unrelated to these changes; recheck on the user's own
   terminal.
-- Known gaps: approvals still need the full HUD (the panel only says so);
-  reminders do not use the panel yet.
+- Approvals in the panel (follow-up commit): read approvals show ALLOW ONCE /
+  ALWAYS / DENY; write approvals show the Windows-dialog hint with CONTINUE /
+  DENY. They use exactly the full HUD's requests (`POST /api/ultron` with
+  `confirmationId`, `PATCH /api/conversation`), so a panel click never gains
+  more authority than a HUD click and writes still need the trusted channel.
+  While `/api/conversation` reports an unexpired pending confirmation the panel
+  is not auto-hidden (rechecks every 2 s, at most 5 min; any error = hide).
+  Approving from the panel yields a text reply, not speech (same as the HUD).
+  Layout verified at 440x168; live confirmation flow not exercised (would need a
+  real cloud model call). Face is now a circular orb.
+- Known gaps: reminders do not use the panel yet.
 - Speed-up (follow-up commit): the panel's hwnd is remembered and re-validated
   by title (`IsWindow` + exact title), and "is the full HUD active?" inspects
   only the foreground window. Live: show time 302 ms -> ~6 ms, same window,

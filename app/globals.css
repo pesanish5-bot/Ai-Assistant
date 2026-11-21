@@ -821,6 +821,9 @@ body {
   flex: 0 0 112px;
   width: 112px;
   height: 112px;
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow: 0 0 0 1px rgba(255, 170, 48, 0.35), 0 0 22px rgba(255, 130, 24, 0.25);
 }
 .mini-face canvas { display: block; }
 .mini-body {
@@ -882,3 +885,27 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .mini-thinking .mini-dot, .mini-transcribing .mini-dot { animation: none; }
 }
+.mini-approval { display: flex; flex-direction: column; gap: 4px; color: #ffd9a3; }
+.mini-approval-title { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #ffd27a; }
+.mini-approval-text {
+  font-size: 13px;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.mini-approval-hint { font-size: 11px; color: rgba(255, 217, 163, 0.7); }
+.mini-actions { display: flex; gap: 6px; margin-top: 2px; }
+.mini-actions button {
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 11px;
+  color: #050302;
+  background: #ffb347;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.mini-actions .mini-deny { color: #ffd9a3; background: transparent; border: 1px solid rgba(255, 170, 48, 0.5); }
+.mini-actions button:disabled { opacity: 0.6; cursor: default; }

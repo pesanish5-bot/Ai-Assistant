@@ -227,6 +227,53 @@ class MiniHudTests(unittest.TestCase):
         self.assertEqual(full.opened, 1)
         self.assertEqual(api.finds, before)
 
+    def test_panel_stays_while_an_approval_waits_then_hides(self):
+        api = FakeApi()
+        scheduler = ManualScheduler()
+        hud, _, _, mini = make(api, scheduler)
+        waiting = {"pending": True}
+        mini.keep_open = lambda: waiting["pending"]
+        hud.open_or_focus()
+        hud.turn_finished()
+        scheduler.run_all()  # first check: still waiting
+        self.assertNotIn(("show", 77, SW_HIDE), api.calls)
+        self.assertEqual(scheduler.pending[0][0], mini.recheck_seconds)
+        waiting["pending"] = False  # user approved or denied in the panel
+        scheduler.run_all()
+        self.assertEqual(api.calls[-1], ("show", 77, SW_HIDE))
+
+    def test_approval_hold_is_bounded_and_fails_closed(self):
+        api = FakeApi()
+        scheduler = ManualScheduler()
+        now = {"t": 0.0}
+        hud, _, _, mini = make(api, scheduler)
+        mini.clock = lambda: now["t"]
+        mini.keep_open = lambda: True
+        hud.open_or_focus()
+        hud.turn_finished()
+        now["t"] = mini.max_hold_seconds + 1
+        scheduler.run_all()
+        self.assertEqual(api.calls[-1], ("show", 77, SW_HIDE))
+
+        def broken():
+            raise OSError("core offline")
+        mini.keep_open = broken
+        hud.open_or_focus()
+        hud.turn_finished()
+        scheduler.run_all()
+        self.assertEqual(api.calls[-1], ("show", 77, SW_HIDE))
+
+    def test_pending_approval_parsing(self):
+        from datetime import datetime, timezone
+        from voice.mini_hud import parse_pending_approval
+        now = datetime(2026, 11, 21, 12, 0, tzinfo=timezone.utc)
+        self.assertTrue(parse_pending_approval({"pending": {"expiresAt": "2026-11-21T12:05:00.000Z"}}, now))
+        self.assertFalse(parse_pending_approval({"pending": {"expiresAt": "2026-11-21T11:59:00Z"}}, now))
+        self.assertFalse(parse_pending_approval({"pending": None}, now))
+        self.assertFalse(parse_pending_approval({"pending": {"expiresAt": "soon"}}, now))
+        self.assertFalse(parse_pending_approval({"pending": {"expiresAt": "2026-11-21T12:05:00"}}, now))
+        self.assertFalse(parse_pending_approval([], now))
+
     def test_layout_and_settings(self):
         self.assertEqual(panel_rect((0, 0, 1366, 728)), ((1366 - 440) // 2, 12, 440, 168))
         self.assertEqual(panel_rect((0, 0, 300, 200))[2], 276)
