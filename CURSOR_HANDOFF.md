@@ -38,6 +38,20 @@ Files: `app/design/hud/page.tsx` (hidden in production unless
   drop-down: a black "island" flush with the top of the screen that Ultron's
   orb drops out of. Plan: browser preview at `/design/island` first, then the
   transparent overlay (Step 2 above) for the real desktop version.
+- Island preview BUILT: `http://localhost:3000/design/island`
+  (`app/design/island/page.tsx`, `components/design/IslandPreview.tsx`,
+  `components/design/Island.module.css`, `lib/spring.ts` + `tests/spring.test.ts`).
+  Black island flush with the top edge with concave "shoulders" like a notch;
+  shape is a clip-path inset driven by interruptible springs (Apple damping/
+  response: grow 0.82/0.42, tuck 1/0.32; orb drop 0.68/0.5, dock 1/0.34).
+  States: hidden, listening (island 212x36 with waveform, real orb 88 px
+  hanging below, bobbing with mic level), thinking (orb docks inside the
+  island), reply (468x132 panel: orb left, name + waveform + time, caption),
+  approval (468x158 with Allow once / Deny). "Play a whole turn" (P) runs the
+  sequence; light/dark desktop toggle. Reduced motion = snap + crossfade.
+  Checked: every state on dark and light desktops (screenshots); springs by
+  unit test. Motion feel not yet seen by the user. Next after approval: the
+  transparent overlay window (Electron, Step 2) to put this on the real desktop.
 
 **Latest implementation — 2026-11-21 (Claude Code, implementer this slice):**
 The user handed implementation to Claude Code; Codex is paused. Only one

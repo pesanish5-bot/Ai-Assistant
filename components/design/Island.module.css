@@ -1,0 +1,423 @@
+/* Ultron island — design preview.
+   A black island flush with the top edge of the screen (Ultron's own "notch").
+   Shape and orb are driven by springs in IslandPreview.tsx; content inside
+   crossfades after the shape leads. */
+
+.desk {
+  --ember: #ff9f3a;
+  --gold: #ffcb7a;
+  --text: #f7e8d0;
+  --muted: #a8917a;
+
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  font-family: var(--font-mono), "IBM Plex Mono", Consolas, monospace;
+  background: #0c1220;
+}
+
+/* ——— Simulated desktop ——— */
+.wallpaper {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 60% 55% at 70% 62%, rgba(64, 118, 255, 0.55), transparent 70%),
+    radial-gradient(ellipse 50% 50% at 30% 40%, rgba(120, 72, 220, 0.42), transparent 70%),
+    linear-gradient(160deg, #0b1530, #070b18 60%, #101a35);
+}
+
+.desk[data-wallpaper="light"] .wallpaper {
+  background:
+    radial-gradient(ellipse 70% 60% at 30% 30%, rgba(255, 255, 255, 0.9), transparent 70%),
+    radial-gradient(ellipse 60% 60% at 75% 70%, rgba(170, 205, 240, 0.9), transparent 70%),
+    linear-gradient(170deg, #e8eef5, #cfdbe8 55%, #e9e2d6);
+}
+
+.fakeWindow {
+  position: absolute;
+  top: 18%;
+  left: 12%;
+  width: min(560px, 60vw);
+  height: 52%;
+  border-radius: 10px;
+  background: rgba(32, 36, 48, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(20px);
+  overflow: hidden;
+}
+
+.desk[data-wallpaper="light"] .fakeWindow {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(0, 0, 0, 0.08);
+  box-shadow: 0 24px 60px rgba(40, 60, 90, 0.18);
+}
+
+.fakeBar {
+  height: 36px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.fakeLines {
+  display: grid;
+  gap: 14px;
+  padding: 26px;
+}
+
+.fakeLines i {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.desk[data-wallpaper="light"] .fakeLines i {
+  background: rgba(0, 0, 0, 0.07);
+}
+
+.fakeLines i:nth-child(2) {
+  width: 78%;
+}
+
+.fakeLines i:nth-child(3) {
+  width: 64%;
+}
+
+.fakeLines i:nth-child(4) {
+  width: 42%;
+}
+
+.taskbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 48px;
+  background: rgba(20, 24, 34, 0.82);
+  backdrop-filter: blur(24px);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.desk[data-wallpaper="light"] .taskbar {
+  background: rgba(240, 243, 247, 0.85);
+  border-top-color: rgba(0, 0, 0, 0.06);
+}
+
+/* ——— Island ——— */
+.anchor {
+  position: absolute;
+  z-index: 10;
+  top: 0;
+  left: 50%;
+  width: 520px;
+  height: 220px;
+  margin-left: -260px;
+  pointer-events: none;
+}
+
+.island {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  clip-path: inset(0px 185px 220px 185px round 0px);
+  pointer-events: auto;
+}
+
+.shoulder {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  transform: scale(0);
+}
+
+.shoulderLeft {
+  margin-left: -10px;
+  transform-origin: 100% 0;
+  background: radial-gradient(circle at 0 100%, transparent 9.5px, #000 10px);
+}
+
+.shoulderRight {
+  transform-origin: 0 0;
+  background: radial-gradient(circle at 100% 100%, transparent 9.5px, #000 10px);
+}
+
+/* Content layers: the shape moves first, content arrives just after it. */
+.layer {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  color: var(--text);
+  opacity: 0;
+  filter: blur(4px);
+  transform: translate(-50%, -4px);
+  transition:
+    opacity 110ms ease-out,
+    filter 110ms ease-out,
+    transform 110ms ease-out;
+}
+
+.layer[data-on="true"] {
+  opacity: 1;
+  filter: blur(0);
+  transform: translate(-50%, 0);
+  transition:
+    opacity 200ms cubic-bezier(0.23, 1, 0.32, 1) 90ms,
+    filter 200ms cubic-bezier(0.23, 1, 0.32, 1) 90ms,
+    transform 240ms cubic-bezier(0.23, 1, 0.32, 1) 90ms;
+}
+
+.layer[data-on="false"] {
+  pointer-events: none;
+}
+
+.layer[data-for="listening"] {
+  gap: 9px;
+  padding: 0 16px;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ember);
+  box-shadow: 0 0 10px rgba(255, 150, 40, 0.9);
+}
+
+.compactLabel {
+  flex: 1;
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+}
+
+.wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 16px;
+}
+
+.wave i {
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--gold);
+  transform: scaleY(0.25);
+  transform-origin: center;
+}
+
+.wave[data-live="true"] i {
+  animation: level 0.6s ease-in-out infinite alternate;
+}
+
+.layer[data-for="thinking"] {
+  justify-content: flex-start;
+  padding: 0 20px 0 58px;
+}
+
+.thinkingText {
+  font-size: 12.5px;
+  letter-spacing: 0.04em;
+  animation: breathe 1.4s ease-in-out infinite;
+}
+
+.layer[data-for="reply"],
+.layer[data-for="approval"] {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 20px 24px 18px 96px;
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.name {
+  color: var(--gold);
+  font: 600 15px/1.2 var(--font-display), sans-serif;
+  letter-spacing: 0.04em;
+}
+
+.time {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.caption {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.actions button {
+  height: 32px;
+  padding: 0 16px;
+  border-radius: 16px;
+  font: 500 12.5px var(--font-mono), monospace;
+  cursor: pointer;
+  transition: transform 100ms ease-out, background 120ms ease-out;
+}
+
+.actions button:active {
+  transform: scale(0.97);
+}
+
+.actions button:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+
+.allow {
+  border: 0;
+  background: var(--gold);
+  color: #2a1203;
+}
+
+.allow:hover {
+  background: #ffdba0;
+}
+
+.deny {
+  border: 1px solid rgba(255, 203, 122, 0.35);
+  background: transparent;
+  color: var(--text);
+}
+
+.deny:hover {
+  background: rgba(255, 203, 122, 0.1);
+}
+
+/* ——— Orb ——— */
+.orb {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 50%;
+  width: 88px;
+  height: 88px;
+  margin: -44px 0 0 -44px;
+  transform-origin: 50% 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.orbClip {
+  width: 88px;
+  height: 88px;
+}
+
+.orbRender {
+  transform-origin: 0 0;
+}
+
+.orbRender canvas {
+  display: block;
+}
+
+/* ——— Preview-only controls ——— */
+.controls {
+  position: absolute;
+  z-index: 20;
+  left: 50%;
+  bottom: 64px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100vw - 32px);
+  padding: 6px;
+  border: 1px dashed rgba(220, 220, 220, 0.35);
+  border-radius: 10px;
+  background: rgba(20, 20, 20, 0.82);
+  color: #d6d6d6;
+  font: 12.5px/1 system-ui, sans-serif;
+}
+
+.controls > span:first-child {
+  padding: 0 6px;
+  color: #9a9a9a;
+}
+
+.controls button {
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.controls button:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.controls button[aria-pressed="true"] {
+  background: #e9e9e9;
+  color: #111;
+}
+
+.controls .play {
+  color: var(--gold);
+}
+
+.sep {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+@keyframes level {
+  from {
+    transform: scaleY(0.2);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wave[data-live="true"] i,
+  .thinkingText {
+    animation: none;
+  }
+
+  .layer,
+  .layer[data-on="true"] {
+    filter: none;
+    transform: translate(-50%, 0);
+  }
+}
