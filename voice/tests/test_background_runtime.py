@@ -89,6 +89,49 @@ class BackgroundRuntimeTests(unittest.TestCase):
         PerUserActivationHost(Observer(), agent, Dispatcher(), on_idle=idle).run(stop)
         self.assertEqual(agent.resumes, 0)
 
+    def test_shutdown_closes_microphone_only_on_capture_thread_after_read(self):
+        stop = threading.Event()
+        reading = threading.Event()
+        state = {"in_read": False, "overlap": False, "close_threads": [], "reset_overlap": False}
+
+        class Observer:
+            def start(self): pass
+            def stop(self): pass
+
+        class Source:
+            def open(self): pass
+            def read(self):
+                state["in_read"] = True
+                reading.set()
+                stop.wait(0.5)  # A blocking PortAudio read still in progress at shutdown.
+                threading.Event().wait(0.05)
+                state["in_read"] = False
+                return MicrophoneFrame([0.0], 16_000, 1.0)
+            def close(self):
+                state["close_threads"].append(threading.current_thread().name)
+                if state["in_read"]:
+                    state["overlap"] = True
+
+        class Detector:
+            def process_samples(self, *args): return None
+            def reset(self):
+                if state["in_read"]:
+                    state["reset_overlap"] = True
+
+        class Dispatcher:
+            event_received = False
+            def activation_enabled(self): return True
+            def dispatch_once(self, timeout): return None
+
+        agent = BackgroundClapAgent(lambda: Source(), Detector(), RecordingSink())
+        def idle():
+            if reading.wait(1):
+                stop.set()
+        PerUserActivationHost(Observer(), agent, Dispatcher(), on_idle=idle).run(stop)
+        self.assertFalse(state["overlap"], "microphone closed during an in-flight read")
+        self.assertFalse(state["reset_overlap"], "detector reset during an in-flight read")
+        self.assertEqual(state["close_threads"], ["UltronClapDetector"])
+
     def test_stage_timing_log_rotates_with_bounded_backups(self) -> None:
         from voice.run_background import stage_logger
         with TemporaryDirectory() as directory:

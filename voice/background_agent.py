@@ -449,13 +449,23 @@ class PerUserActivationHost:
         finally:
             stop_event.set()
             for service in reversed(self.services):
-                service.stop()
-            self.clap_agent.close()
-            detector_reset = getattr(self.clap_agent.detector, "reset", None)
-            if detector_reset is not None:
                 try:
-                    detector_reset()
-                except Exception:
-                    pass
+                    service.stop()
+                except Exception as error:
+                    print(f"ultron.voice.host service_stop_failure={type(error).__name__}", flush=True)
+            # The capture thread owns the microphone: let it finish its in-flight
+            # read and close the source itself before touching shared state.
             audio_thread.join(2.0)
+            if audio_thread.is_alive():
+                # Never close a stream another thread may be reading. The daemon
+                # thread still closes it in its own finally once the read returns.
+                print("ultron.voice.host capture_join_timeout=true", flush=True)
+            else:
+                self.clap_agent.close()
+                detector_reset = getattr(self.clap_agent.detector, "reset", None)
+                if detector_reset is not None:
+                    try:
+                        detector_reset()
+                    except Exception:
+                        pass
             self.session_observer.stop()
