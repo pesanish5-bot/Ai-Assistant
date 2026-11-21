@@ -61,6 +61,7 @@ class MiniWindowApi(Protocol):
     def add_ex_style(self, hwnd: int, bits: int) -> None: ...
     def place_window(self, hwnd: int, insert_after: int, x: int, y: int, width: int, height: int, flags: int) -> bool: ...
     def work_area(self, hwnd: int | None) -> tuple[int, int, int, int]: ...
+    def window_title(self, hwnd: int) -> str | None: ...
 
 
 class _MonitorInfo(ctypes.Structure):
@@ -95,6 +96,16 @@ class CtypesMiniWindowApi(CtypesWindowApi):
         hwnd = self._user32.GetForegroundWindow()
         return int(hwnd) if hwnd else None
 
+    def window_title(self, hwnd: int) -> str | None:
+        """Title of one window, or None if the handle is no longer a window."""
+        handle = wintypes.HWND(hwnd)
+        if not self._user32.IsWindow(handle):
+            return None
+        length = self._user32.GetWindowTextLengthW(handle)
+        buffer = ctypes.create_unicode_buffer(length + 1)
+        self._user32.GetWindowTextW(handle, buffer, len(buffer))
+        return buffer.value
+
     def is_iconic(self, hwnd: int) -> bool:
         return bool(self._user32.IsIconic(wintypes.HWND(hwnd)))
 
@@ -116,6 +127,13 @@ class CtypesMiniWindowApi(CtypesWindowApi):
             rect = info.rcWork
             return int(rect.left), int(rect.top), int(rect.right), int(rect.bottom)
         return 0, 0, 1920, 1080
+
+
+def _title_matches(title: str | None, hint: str) -> bool:
+    if title is None:
+        return False
+    normalized, expected = title.casefold(), hint.casefold()
+    return normalized in {expected, f"{expected} - microsoft edge"}
 
 
 def panel_rect(work: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
@@ -156,6 +174,11 @@ class EdgeMiniHudController:
             raise ValueError("Mini HUD URL must be loopback HTTP")
 
     def _ensure_window(self) -> tuple[int | None, bool]:
+        # Fast path: the remembered panel still exists and still has our title
+        # (a closed window's handle can be reused by another program).
+        if self._hwnd is not None and _title_matches(self.api.window_title(self._hwnd), self.title_hint):
+            return self._hwnd, False
+        self._hwnd = None
         hwnd = self.api.find_window(None, self.title_hint)
         if hwnd is not None:
             return hwnd, False
@@ -237,10 +260,13 @@ class AdaptiveHudController:
             raise ValueError(f"HUD mode must be one of {', '.join(HUD_MODES)}")
 
     def _full_hud_is_active(self) -> bool:
-        hwnd = self.api.find_window(None, self.full.title_hint)
+        # Only the active window matters, so inspect that one window instead of
+        # enumerating every window. A look-alike title merely routes to the full
+        # HUD controller, which still verifies the Edge executable itself.
+        hwnd = self.api.get_foreground_window()
         if hwnd is None or self.api.is_iconic(hwnd):
             return False
-        return self.api.get_foreground_window() == hwnd
+        return _title_matches(self.api.window_title(hwnd), self.full.title_hint)
 
     def open_or_focus(self) -> HudOpenResult:
         self._last_was_mini = False

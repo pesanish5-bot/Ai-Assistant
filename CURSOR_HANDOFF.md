@@ -65,8 +65,11 @@ assistant edits at a time.
   passed earlier today). Unrelated to these changes; recheck on the user's own
   terminal.
 - Known gaps: approvals still need the full HUD (the panel only says so);
-  `find_window` enumeration costs ~0.3 s per show (cache the hwnd next);
   reminders do not use the panel yet.
+- Speed-up (follow-up commit): the panel's hwnd is remembered and re-validated
+  by title (`IsWindow` + exact title), and "is the full HUD active?" inspects
+  only the foreground window. Live: show time 302 ms -> ~6 ms, same window,
+  focus still unchanged. Tests cover stale/reused handles.
 
 **Latest implementation — 2026-11-21:** Claude Code is open on the canonical F:
 checkout in the session **ULTRON checkout code review**, using Opus 5.5 Medium.

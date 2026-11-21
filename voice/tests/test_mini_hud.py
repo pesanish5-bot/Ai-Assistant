@@ -24,9 +24,17 @@ class FakeApi:
         self.foreground = 500  # some other app, e.g. Brave
         self.iconic = set()
         self.calls = []
+        self.finds = 0
 
     def find_window(self, process_id, title_hint):
+        self.finds += 1
         return self.windows.get(title_hint)
+
+    def window_title(self, hwnd):
+        for title, handle in self.windows.items():
+            if handle == hwnd:
+                return title
+        return "Brave" if hwnd == 500 else None
 
     def show_window(self, hwnd, command):
         self.calls.append(("show", hwnd, command))
@@ -58,7 +66,7 @@ class FakeLauncher:
 
     def launch(self, command):
         self.commands.append(command)
-        self.api.windows[MINI_TITLE] = self.hwnd
+        self.api.windows[MINI_TITLE] = self.hwnd + len(self.commands) - 1
 
         class Process:
             pid = 1234
@@ -184,6 +192,40 @@ class MiniHudTests(unittest.TestCase):
         self.assertEqual(api.calls[-1], ("show", 77, SW_HIDE))
         hud.open_or_focus()
         self.assertEqual(len(launcher.commands), 1)
+
+    def test_repeat_activations_reuse_the_remembered_window_without_scanning(self):
+        api = FakeApi()
+        hud, _, launcher, _ = make(api)
+        hud.prewarm()
+        scans = api.finds
+        for _ in range(3):
+            self.assertTrue(hud.open_or_focus().ready)
+        self.assertEqual(api.finds, scans, "no window enumeration after the panel is known")
+        self.assertEqual(len(launcher.commands), 1)
+
+    def test_closed_or_reused_handle_is_not_trusted(self):
+        api = FakeApi()
+        hud, _, launcher, mini = make(api)
+        hud.prewarm()
+        del api.windows[MINI_TITLE]          # the user closed the panel window
+        api.windows["Notepad"] = 77          # Windows reused its handle for another app
+        api.calls.clear()
+        result = hud.open_or_focus()
+        self.assertEqual(len(launcher.commands), 2, "a fresh panel is launched")
+        self.assertTrue(result.ready)
+        self.assertEqual(result.hwnd, 78)
+        touched = {call[1] for call in api.calls if call[0] in {"place", "show", "exstyle"}}
+        self.assertEqual(touched, {78}, "the other app's window is never moved or restyled")
+
+    def test_full_hud_check_inspects_only_the_active_window(self):
+        api = FakeApi()
+        api.windows[FULL_TITLE + " - Microsoft Edge"] = 9
+        api.foreground = 9
+        hud, full, _, _ = make(api)
+        before = api.finds
+        hud.open_or_focus()
+        self.assertEqual(full.opened, 1)
+        self.assertEqual(api.finds, before)
 
     def test_layout_and_settings(self):
         self.assertEqual(panel_rect((0, 0, 1366, 728)), ((1366 - 440) // 2, 12, 440, 168))
