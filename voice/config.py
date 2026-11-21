@@ -84,7 +84,7 @@ class VoiceSettings:
     # Endpointing
     vad_threshold: float = 0.45
     end_silence_ms: int = 1100
-    wake_silence_ms: int = 900
+    wake_silence_ms: int = 600
 
     # Conversation flow
     follow_up_turns: int = 3
@@ -132,7 +132,7 @@ class VoiceSettings:
             stt_hotwords=hotwords or "Ultron",
             vad_threshold=_number(env, "ULTRON_VOICE_VAD_THRESHOLD", 0.45, 0.2, 0.9),
             end_silence_ms=_integer(env, "ULTRON_VOICE_END_SILENCE_MS", 1100, 500, 2000),
-            wake_silence_ms=_integer(env, "ULTRON_VOICE_WAKE_SILENCE_MS", 900, 500, 2000),
+            wake_silence_ms=_integer(env, "ULTRON_VOICE_WAKE_SILENCE_MS", 600, 500, 2000),
             follow_up_turns=_integer(env, "ULTRON_VOICE_FOLLOW_UP_TURNS", 3, 0, 5),
             follow_up_timeout_seconds=_number(env, "ULTRON_VOICE_FOLLOW_UP_TIMEOUT_S", 8.0, 3.0, 20.0),
             tts_gain=_number(env, "ULTRON_VOICE_TTS_GAIN", 1.8, 0.5, 3.0),

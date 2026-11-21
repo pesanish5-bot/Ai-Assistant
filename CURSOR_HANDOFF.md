@@ -75,6 +75,29 @@ assistant edits at a time.
   Layout verified at 440x168; live confirmation flow not exercised (would need a
   real cloud model call). Face is now a circular orb.
 - Known gaps: reminders do not use the panel yet.
+
+**Wake word / clap reliability (Claude Code, 2026-11-21):** user live test:
+Alt+Space instant, but "Hey Ultron" and claps often need 5–6 tries.
+Code-proven causes and changes (not yet live-verified):
+- Wake phrase matcher (`voice/conversation.py`): wake word may follow up to 3
+  greeting/hesitation words ("Hello Ultron", "Uh, hey Ultron"); split
+  recognition ("Hey Al Tron") joins; look-alikes ("Ultra", "Alton", "Elton",
+  "Walton") count only right after a greeting. Still rejected: "Ultra fast
+  cars", "Alton Towers", "I told my friend about Ultron", "Ultron's project".
+  Mid-conversation "Hello Ultron" passes through as a message.
+- `voice/wake_word.py`: quiet clips boosted up to +20 dB (hiss below -50 dBFS
+  untouched); a candidate arriving while another is being transcribed is
+  queued (newest only) instead of dropped; wake VAD threshold 0.5 -> 0.4;
+  default `ULTRON_VOICE_WAKE_SILENCE_MS` 900 -> 600.
+- Diagnostics in `activation.out.log`: one `ultron.voice.wake attempt=...
+  clip_ms peak_dbfs gain_db stt_ms` line per candidate (no words unless
+  `ULTRON_VOICE_WAKE_DEBUG=1`), and `ultron.voice.clap impulse=accepted|rejected
+  failed=<checks> peak rms crest ...` at most once a second for loud impulses.
+- Clap thresholds deliberately unchanged: a measured laptop clap had crest
+  7.18 vs max 7.5 and keyboard 8.0, so tune from the new clap lines, not guesses.
+- Next: user repeats "Hey Ultron" x10 and claps x10, shares those log lines;
+  then tune. Larger option: a dedicated streaming keyword spotter (sherpa-onnx
+  KWS) instead of Whisper-per-clip for ~instant wake.
 - Speed-up (follow-up commit): the panel's hwnd is remembered and re-validated
   by title (`IsWindow` + exact title), and "is the full HUD active?" inspects
   only the foreground window. Live: show time 302 ms -> ~6 ms, same window,

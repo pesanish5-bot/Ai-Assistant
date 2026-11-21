@@ -739,10 +739,30 @@ class ConversationalVoiceTests(unittest.TestCase):
                 self.assertTrue(parser.detected(heard))
                 self.assertIsNotNone(parser.parse(heard, required=True))
         self.assertEqual(parser.parse("Aldron, what's the time today?", required=True), "what's the time today?")
-        for heard in ("Ultra fast cars", "Walton is here", "Alton Towers", "Electron microscope", "Hello Ultron"):
+        for heard in ("Ultra fast cars", "Walton is here", "Alton Towers", "Electron microscope",
+                      "I told my friend about Ultron", "Did you see Ultron yesterday",
+                      "Ultron's project is big", "So ultra fast", "Al Capone"):
             with self.subTest(heard=heard):
                 self.assertFalse(parser.detected(heard))
         self.assertIsNone(parser.parse("Aldron, Altron", required=True))
+
+    def test_wake_word_accepts_natural_openings_and_split_recognition(self) -> None:
+        parser = WakeWordParser()
+        for heard, command in (
+            ("Hello Ultron", None),
+            ("Hey Ultra, what time is it?", "what time is it?"),
+            ("Hey, Ultra.", None),
+            ("Uh, hey Ultron, open notes", "open notes"),
+            ("Okay Altron what's the weather", "what's the weather"),
+            ("Hey Al Tron, play music", "play music"),
+            ("Hey Elton", None),
+        ):
+            with self.subTest(heard=heard):
+                self.assertTrue(parser.detected(heard))
+                self.assertEqual(parser.parse(heard, required=True), command)
+        # Mid-conversation a greeting is a message; a bare wake word is not.
+        self.assertEqual(parser.parse("Hey Ultron", required=False), "Hey Ultron")
+        self.assertIsNone(parser.parse("Ultron", required=False))
 
     def test_unclear_speech_asks_to_repeat_instead_of_ending_session(self) -> None:
         from voice.conversation import UnclearSpeechError

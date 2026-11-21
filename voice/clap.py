@@ -5,7 +5,7 @@ from __future__ import annotations
 import cmath
 import math
 from dataclasses import dataclass, field
-from typing import Sequence
+from typing import Callable, Sequence
 
 from .interaction import EventName, InteractionEvent, TtsPlaybackGate
 
@@ -160,8 +160,12 @@ def _fft(values: list[complex]) -> list[complex]:
 class DoubleClapDetector:
     config: ClapConfig = field(default_factory=ClapConfig)
     tts_gate: TtsPlaybackGate | None = None
+    # Optional numeric diagnostics for loud impulses (no audio is kept).
+    report: Callable[[str], None] | None = None
+    report_interval_seconds: float = 1.0
     _first_clap_at: float | None = field(default=None, init=False)
     _cooldown_until: float = field(default=0.0, init=False)
+    _last_report_at: float = field(default=-1e9, init=False)
 
     def reset(self) -> None:
         self._first_clap_at = None
@@ -195,7 +199,10 @@ class DoubleClapDetector:
         minimum_gap = self.config.minimum_gap_ms / 1000.0
         if self._first_clap_at is not None and timestamp - self._first_clap_at > maximum_window:
             self._first_clap_at = None
-        if not self._is_clap_candidate(features):
+        failed = self.failed_checks(features)
+        if self.report is not None and features.peak >= self.config.minimum_peak:
+            self._report(features, failed, timestamp)
+        if failed:
             return None
 
         if self.config.required_claps == 1:
@@ -228,14 +235,35 @@ class DoubleClapDetector:
         self._first_clap_at = timestamp
         return None
 
-    def _is_clap_candidate(self, features: AudioFrameFeatures) -> bool:
-        return (
-            features.duration_ms <= self.config.maximum_impulse_frame_ms
-            and features.rms >= self.config.minimum_energy
-            and features.peak >= self.config.minimum_peak
-            and features.crest_factor >= self.config.minimum_crest_factor
-            and features.crest_factor <= self.config.maximum_crest_factor
-            and features.spectral_flatness >= self.config.minimum_spectral_flatness
-            and features.high_band_ratio >= self.config.minimum_high_band_ratio
-            and features.spectral_centroid_ratio >= self.config.minimum_centroid_ratio
+    def failed_checks(self, features: AudioFrameFeatures) -> tuple[str, ...]:
+        """Names of the clap checks this frame fails (empty means it is a clap candidate)."""
+        config = self.config
+        checks = (
+            ("too_long", features.duration_ms <= config.maximum_impulse_frame_ms),
+            ("too_quiet", features.rms >= config.minimum_energy),
+            ("low_peak", features.peak >= config.minimum_peak),
+            ("too_smooth", features.crest_factor >= config.minimum_crest_factor),
+            ("too_spiky", features.crest_factor <= config.maximum_crest_factor),
+            ("too_tonal", features.spectral_flatness >= config.minimum_spectral_flatness),
+            ("too_little_treble", features.high_band_ratio >= config.minimum_high_band_ratio),
+            ("too_dull", features.spectral_centroid_ratio >= config.minimum_centroid_ratio),
         )
+        return tuple(name for name, passed in checks if not passed)
+
+    def _is_clap_candidate(self, features: AudioFrameFeatures) -> bool:
+        return not self.failed_checks(features)
+
+    def _report(self, features: AudioFrameFeatures, failed: tuple[str, ...], timestamp: float) -> None:
+        if timestamp - self._last_report_at < self.report_interval_seconds:
+            return
+        self._last_report_at = timestamp
+        try:
+            assert self.report is not None
+            self.report(
+                f"ultron.voice.clap impulse={'accepted' if not failed else 'rejected'}"
+                f" failed={','.join(failed) or 'none'} peak={features.peak:.3f} rms={features.rms:.4f}"
+                f" crest={features.crest_factor:.1f} flatness={features.spectral_flatness:.3f}"
+                f" treble={features.high_band_ratio:.2f} centroid={features.spectral_centroid_ratio:.2f}"
+            )
+        except Exception:
+            pass

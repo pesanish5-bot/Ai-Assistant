@@ -42,6 +42,21 @@ class DoubleClapTests(unittest.TestCase):
         for index, features in enumerate((ordinary_speech, keyboard, narrow_door_noise)):
             self.assertIsNone(detector.process_features(features, 1.0 + index))
 
+    def test_loud_impulses_are_reported_with_the_failed_checks_rate_limited(self) -> None:
+        lines: list[str] = []
+        detector = DoubleClapDetector(ClapConfig(required_claps=2), report=lines.append)
+        keyboard = AudioFrameFeatures(0.018, 0.35, 8.0, 0.40, 0.62, 0.50, 32.0)
+        quiet = AudioFrameFeatures(0.001, 0.01, 4.0, 0.40, 0.62, 0.50, 32.0)
+        detector.process_features(keyboard, 1.0)
+        detector.process_features(keyboard, 1.5)      # within the 1 s limit: not reported
+        detector.process_features(quiet, 3.0)         # not a loud impulse: not reported
+        detector.process_features(clap_features(), 4.0)
+        self.assertEqual(len(lines), 2)
+        self.assertIn("impulse=rejected failed=too_spiky", lines[0])
+        self.assertIn("crest=8.0", lines[0])
+        self.assertIn("impulse=accepted failed=none", lines[1])
+        self.assertEqual(detector.failed_checks(clap_features()), ())
+
     def test_detects_measured_low_gain_laptop_claps(self) -> None:
         detector = DoubleClapDetector(ClapConfig(required_claps=1))
         first = AudioFrameFeatures(0.0127, 0.0909, 7.18, 0.179, 0.566, 0.305, 32.0)

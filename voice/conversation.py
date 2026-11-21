@@ -121,13 +121,17 @@ def _edit_distance(left: str, right: str) -> int:
     return previous[-1]
 
 
-_LEADING_FILLERS = ("hey", "ok", "okay", "hi", "yo")
-# Common Whisper misspellings of the wake word that are still clearly the wake word.
-_WAKE_WORD_DENYLIST = frozenset({"ultra", "alton", "elton", "walton", "ultron's"})
-_WAKE_TOKEN = re.compile(
-    r"^\s*(?:(?:hey|ok|okay|hi|yo)[\s,]+)?([A-Za-z']+)((?:\s*[,.:;!?-]\s*|\s+|$)(.*))$",
-    re.DOTALL | re.IGNORECASE,
-)
+# Greetings that commonly precede the wake word ("Hey Ultron", "Hello Ultron").
+_GREETINGS = frozenset({"hey", "hi", "hello", "ok", "okay", "yo", "hay", "hai", "heya", "hiya"})
+# Hesitations that may come first in a captured clip ("Uh, hey Ultron").
+_LEADING_FILLERS = _GREETINGS | frozenset({"uh", "um", "erm", "so", "oh", "a", "ah", "and"})
+# Real words close to the wake word. Alone they never wake Ultron ("Ultra fast
+# cars", "Alton Towers"); directly after a greeting ("Hey Ultra") they are
+# accepted, because that is how recognizers most often mishear "Hey Ultron".
+_WAKE_LOOKALIKES = frozenset({"ultra", "alton", "elton", "walton", "ultran", "ultrone"})
+_WAKE_WORD_DENYLIST = _WAKE_LOOKALIKES | frozenset({"ultron's"})
+_WORD = re.compile(r"[A-Za-z']+")
+_MAX_LEADING_WORDS = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -161,11 +165,32 @@ class WakeWordParser:
             return False
         return _edit_distance(candidate, target) <= self.max_edits
 
-    def _split(self, transcript: str) -> tuple[str, str] | None:
-        match = _WAKE_TOKEN.match(transcript.strip())
-        if not match or not self.is_wake_token(match.group(1)):
-            return None
-        return match.group(1), match.group(3).strip()
+    def _split(self, transcript: str) -> tuple[str, str, bool] | None:
+        """Find the wake word near the start; return (wake word, following command, greeted)."""
+        text = transcript.strip()
+        words = list(_WORD.finditer(text))
+        for index, word in enumerate(words[: _MAX_LEADING_WORDS + 1]):
+            before = [item.group(0).strip("'").casefold() for item in words[:index]]
+            # Everything before the wake word must be greetings/hesitations, so
+            # "I told my friend about Ultron" never wakes it.
+            if any(token not in _LEADING_FILLERS for token in before):
+                return None
+            token = word.group(0)
+            end = word.end()
+            matched = self.is_wake_token(token)
+            if not matched and before and before[-1] in _GREETINGS:
+                matched = token.strip("'").casefold() in _WAKE_LOOKALIKES
+            if not matched and index + 1 < len(words):
+                # A recognizer may split the word: "Al Tron", "Ul tron".
+                following = words[index + 1]
+                gap = text[end:following.start()]
+                joined = token + following.group(0)
+                if gap.isspace() and len(token) <= 3 and self.is_wake_token(joined) and joined.casefold() not in _WAKE_LOOKALIKES:
+                    matched, token, end = True, joined, following.end()
+            if matched:
+                command = re.sub(r"^[\s,.:;!?-]+", "", text[end:]).strip()
+                return token, command, any(item in _GREETINGS for item in before)
+        return None
 
     def parse(self, transcript: str, *, required: bool) -> str | None:
         text = transcript.strip()
@@ -174,6 +199,9 @@ class WakeWordParser:
         split = self._split(text)
         if split is not None:
             command = split[1]
+            if not command and split[2] and not required:
+                # Mid-conversation "Hello Ultron" is a greeting, not a bare wake word.
+                return text
             if command and all(
                 self.is_wake_token(piece)
                 for piece in re.split(r"[\s,.:;!?-]+", command)

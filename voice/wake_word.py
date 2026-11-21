@@ -6,6 +6,8 @@ Silero endpoints candidate speech and local Whisper recognizes only a leading
 
 from __future__ import annotations
 
+import math
+import os
 import tempfile
 import logging
 import threading
@@ -116,6 +118,29 @@ def write_temporary_pcm16_wave(
         output.writeframes(pcm.tobytes())
 
 
+WAKE_TARGET_PEAK = 0.7
+WAKE_MAX_GAIN = 10.0  # +20 dB at most, so quiet "hey Ultron" is still heard.
+WAKE_NOISE_FLOOR = 0.003
+
+
+def normalize_wake_audio(samples: Sequence[float]) -> tuple[tuple[float, ...], float, float]:
+    """Raise quiet speech to a steady level for recognition.
+
+    Returns (samples, original peak, applied gain). Near-silent clips are left
+    alone so background hiss is not amplified into imaginary words.
+    """
+    values = tuple(float(sample) for sample in samples)
+    peak = max((abs(sample) for sample in values), default=0.0)
+    if peak < WAKE_NOISE_FLOOR or peak >= WAKE_TARGET_PEAK:
+        return values, peak, 1.0
+    gain = min(WAKE_TARGET_PEAK / peak, WAKE_MAX_GAIN)
+    return tuple(max(-1.0, min(1.0, sample * gain)) for sample in values), peak, gain
+
+
+def _dbfs(level: float) -> int:
+    return round(20 * math.log10(level)) if level > 0 else -120
+
+
 class BoundedWakeTranscriber:
     """At most one candidate is transcribed; later candidates are dropped.
 
@@ -129,12 +154,22 @@ class BoundedWakeTranscriber:
         parser: WakeWordParser | None = None,
         *,
         wave_writer: Callable[[Path, Sequence[float], int], None] = write_temporary_pcm16_wave,
+        report: Callable[[str], None] | None = None,
+        debug_transcripts: bool | None = None,
     ) -> None:
         self.stt = stt
         self.parser = parser or WakeWordParser()
         self.wave_writer = wave_writer
+        # Privacy-safe numbers per attempt; words only with ULTRON_VOICE_WAKE_DEBUG=1.
+        self.report = report or (lambda line: print(line, flush=True))
+        self.debug_transcripts = (
+            os.environ.get("ULTRON_VOICE_WAKE_DEBUG", "").strip() == "1"
+            if debug_transcripts is None else debug_transcripts
+        )
         self._lock = threading.Lock()
         self._busy = False
+        # The newest candidate that arrived while busy; checked next instead of dropped.
+        self._queued: tuple[tuple[float, ...], int, float, int] | None = None
         self._results: Queue[_WakeResult] = Queue(maxsize=1)
         self.submitted_count = 0
         self.dropped_count = 0
@@ -153,20 +188,32 @@ class BoundedWakeTranscriber:
         timestamp: float,
         generation: int,
     ) -> bool:
+        candidate = (tuple(float(sample) for sample in samples), sample_rate, timestamp, generation)
         with self._lock:
             if self._busy:
-                self.dropped_count += 1
+                # Keep only the newest attempt: a real "Hey Ultron" spoken while
+                # background noise is being checked is not lost.
+                if self._queued is not None:
+                    self.dropped_count += 1
+                self._queued = candidate
                 return False
             self._busy = True
             self.submitted_count += 1
+        self._start(candidate)
+        return True
+
+    def _start(self, candidate: tuple[tuple[float, ...], int, float, int]) -> None:
         worker = threading.Thread(
             target=self._transcribe,
-            args=(tuple(float(sample) for sample in samples), sample_rate, timestamp, generation),
+            args=candidate,
             name="UltronWakeTranscriber",
             daemon=True,
         )
         worker.start()
-        return True
+
+    def discard_queued(self) -> None:
+        with self._lock:
+            self._queued = None
 
     def poll(self) -> _WakeResult | None:
         try:
@@ -174,7 +221,12 @@ class BoundedWakeTranscriber:
         except Empty:
             return None
         with self._lock:
-            self._busy = False
+            queued, self._queued = self._queued, None
+            self._busy = queued is not None
+            if queued is not None:
+                self.submitted_count += 1
+        if queued is not None:
+            self._start(queued)
         return result
 
     def take_pending_transcript(self, timestamp: float) -> str | None:
@@ -197,12 +249,17 @@ class BoundedWakeTranscriber:
         generation: int,
     ) -> None:
         event: InteractionEvent | None = None
+        boosted, peak, gain = normalize_wake_audio(samples)
+        started = time.perf_counter()
+        outcome = "no_wake"
+        transcript = ""
         try:
             with tempfile.TemporaryDirectory(prefix="ultron-wake-") as temporary:
                 path = Path(temporary) / "candidate.wav"
-                self.wave_writer(path, samples, sample_rate)
+                self.wave_writer(path, boosted, sample_rate)
                 transcript = self.stt.transcribe(path)
             if self.parser.detected(transcript):
+                outcome = "wake"
                 if self.parser.parse(transcript, required=True):
                     with self._lock:
                         self._pending_transcript = (timestamp, time.monotonic(), transcript)
@@ -211,10 +268,25 @@ class BoundedWakeTranscriber:
                     timestamp,
                     "local-wake-word",
                 )
+            elif not transcript.strip():
+                outcome = "empty"
             self.last_error = None
         except Exception as error:
             # Do not copy transcript/audio details into an event or log.
             self.last_error = error
+            outcome = f"error:{type(error).__name__}"
+        try:
+            line = (
+                f"ultron.voice.wake attempt={outcome} clip_ms={round(len(samples) * 1000 / sample_rate)} "
+                f"peak_dbfs={_dbfs(peak)} gain_db={round(20 * math.log10(gain))} "
+                f"stt_ms={round((time.perf_counter() - started) * 1000)}"
+            )
+            if self.debug_transcripts:
+                # Opt-in local troubleshooting only; never sent anywhere.
+                line += f" heard={transcript.strip()[:80]!r}"
+            self.report(line)
+        except Exception:
+            pass
         result = _WakeResult(generation, event)
         try:
             self._results.put_nowait(result)
@@ -231,8 +303,10 @@ class SherpaSileroFrameVad:
         self,
         model_path: Path,
         *,
-        threshold: float = 0.5,
-        silence_seconds: float = 0.9,
+        # 0.4 catches quieter "hey Ultron"; recognition + the wake phrase still
+        # decide, so extra speech candidates cost a check, not a false wake.
+        threshold: float = 0.4,
+        silence_seconds: float = 0.6,
     ) -> None:
         self.model_path = model_path.expanduser().resolve()
         self.threshold = threshold
@@ -415,6 +489,9 @@ class CompositeActivationDetector:
     def _invalidate_wake(self) -> None:
         self._generation += 1
         self._pending_single_clap = None
+        discard = getattr(self.wake_worker, "discard_queued", None)
+        if discard is not None:
+            discard()
         if self._wake_vad_available:
             try:
                 self.wake_vad.reset()

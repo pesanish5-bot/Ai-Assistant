@@ -195,7 +195,12 @@ def build_activation_host(
     hud = BestEffortHudSink(LocalHudEventAdapter(token=hud_token))
     mailbox = ActivationMailbox()
     activation_sink = FanoutEventSink((mailbox, hud))
-    clap = DoubleClapDetector(ClapConfig(required_claps=clap_count), tts_gate=tts_gate)
+    clap = DoubleClapDetector(
+        ClapConfig(required_claps=clap_count),
+        tts_gate=tts_gate,
+        # Numbers only, at most once a second, for tuning claps to this room/mic.
+        report=lambda line: print(line, flush=True),
+    )
     model_root = default_voice_model_root().expanduser().resolve()
     shared_stt = FasterWhisperSmallAdapter(
         model_root=model_root,

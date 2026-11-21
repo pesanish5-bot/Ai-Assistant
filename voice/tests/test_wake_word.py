@@ -325,15 +325,68 @@ class CompositeWakeDetectorTests(unittest.TestCase):
         for index in range(8):
             detector.process_samples([0.1] * 512, 16_000, 1.1 + index / 100.0)
         self.assertEqual(worker.submitted_count, 1)
-        self.assertGreaterEqual(worker.dropped_count, 8)
+        # Only the newest waiting candidate is kept; older ones are replaced.
+        self.assertGreaterEqual(worker.dropped_count, 7)
         vad.every_frame = False
         release.set()
-        deadline = time.monotonic() + 1.0
+        deadline = time.monotonic() + 2.0
         while worker.busy and time.monotonic() < deadline:
             detector.process_samples([0.0] * 512, 16_000, time.time())
             time.sleep(0.005)
         self.assertFalse(worker.busy)
+        self.assertEqual(worker.submitted_count, 2)
         self.assertFalse(stt.paths[0].exists())
+
+    def test_wake_spoken_while_noise_is_checked_is_not_lost(self) -> None:
+        release = threading.Event()
+        lines: list[str] = []
+
+        class SlowThenWake(QueueWakeStt):
+            def transcribe(self, audio_path: Path) -> str:
+                self.paths.append(audio_path)
+                if len(self.paths) == 1:
+                    release.wait(1.0)
+                    return "television noise"
+                return "Hey Ultron"
+
+        stt = SlowThenWake()
+        vad = FakeFrameVad()
+        gate = TtsPlaybackGate(post_playback_ms=0)
+        worker = BoundedWakeTranscriber(stt, report=lines.append)
+        detector = CompositeActivationDetector(clap=FakeFrameClap(gate), wake_vad=vad, wake_worker=worker, tts_gate=gate)
+        detector.process_samples([1.0] + [0.0] * 511, 16_000, 1.0)   # noise segment starts checking
+        detector.process_samples([1.0] + [0.0] * 511, 16_000, 1.5)   # "Hey Ultron" arrives while busy
+        release.set()
+        wake = pump_for_event(detector)
+        self.assertIsNotNone(wake)
+        assert wake is not None
+        self.assertEqual(wake.name, EventName.VOICE_WAKE_DETECTED)
+        self.assertEqual([line.split()[1] for line in lines], ["attempt=no_wake", "attempt=wake"])
+        self.assertTrue(all("heard=" not in line and "Ultron" not in line for line in lines))
+
+    def test_quiet_speech_is_boosted_but_hiss_is_not(self) -> None:
+        from voice.wake_word import normalize_wake_audio
+        quiet, peak, gain = normalize_wake_audio([0.02, -0.035, 0.01])
+        self.assertAlmostEqual(peak, 0.035)
+        self.assertAlmostEqual(gain, 10.0)
+        self.assertAlmostEqual(max(abs(value) for value in quiet), 0.35)
+        normal, _, gain = normalize_wake_audio([0.2, -0.35])
+        self.assertAlmostEqual(gain, 2.0)
+        self.assertAlmostEqual(max(abs(value) for value in normal), 0.7)
+        hiss, _, gain = normalize_wake_audio([0.001, -0.002])
+        self.assertEqual((gain, hiss), (1.0, (0.001, -0.002)))
+        loud, _, gain = normalize_wake_audio([0.9, -0.5])
+        self.assertEqual(gain, 1.0)
+
+    def test_debug_switch_adds_heard_text_only_when_enabled(self) -> None:
+        lines: list[str] = []
+        worker = BoundedWakeTranscriber(QueueWakeStt("hello there"), report=lines.append, debug_transcripts=True)
+        worker.submit([0.1] * 1600, 16_000, 1.0, 0)
+        deadline = time.monotonic() + 1.0
+        while worker.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.005)
+        self.assertIn("heard='hello there'", lines[0])
+        self.assertIn("clip_ms=100", lines[0])
 
     def test_background_host_uses_lazy_composite_detector_by_default(self) -> None:
         host = build_activation_host(hud_token="x" * 32)
