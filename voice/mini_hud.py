@@ -395,12 +395,18 @@ class EdgeMiniHudController:
         self.scheduler(max(0.0, delay_seconds), hide_if_current)
 
 
+class IslandPanel(Protocol):
+    def prewarm(self) -> bool: ...
+    def show(self) -> HudOpenResult: ...
+    def hide_after(self, delay_seconds: float) -> None: ...
+
+
 @dataclass(slots=True)
 class AdaptiveHudController:
     """Use the full HUD only when it is already the active window; otherwise drop down the mini panel."""
 
     full: EdgeAppHudController
-    mini: EdgeMiniHudController
+    mini: EdgeMiniHudController | IslandPanel
     api: MiniWindowApi
     mode: str = "adaptive"
     linger_seconds: float = 4.0
@@ -442,6 +448,14 @@ class AdaptiveHudController:
 
     def prewarm(self) -> bool:
         return self.mode == "full" or self.mini.prewarm()
+
+    def start(self) -> None:
+        pass  # Warmup remains behind the existing models-ready / voice-on gate.
+
+    def stop(self) -> None:
+        close = getattr(self.mini, "close", None)
+        if close is not None:
+            close()
 
 
 def hud_mode_from_env(environment: dict[str, str] | None = None) -> str:
@@ -485,9 +499,18 @@ def build_adaptive_hud(mode: str | None = None) -> AdaptiveHudController:
         raise HudLaunchError("Ultron HUD activation requires Windows")
     enable_per_monitor_dpi()
     api = CtypesMiniWindowApi()
+    from .desktop_overlay import ElectronOverlayClient, IslandMiniHudController
+    def foreground_point():
+        left, top, right, bottom = api.work_area(api.get_foreground_window())
+        return ((left + right) // 2, (top + bottom) // 2)
+    fallback = EdgeMiniHudController(api=api, keep_open=local_approval_pending)
+    mini = IslandMiniHudController(
+        ElectronOverlayClient(local_base_url(), Path(os.environ.get("ULTRON_DATA_DIR") or Path(__file__).resolve().parents[2] / "data").resolve()),
+        fallback, foreground_point, keep_open=local_approval_pending,
+    )
     return AdaptiveHudController(
         full=EdgeAppHudController(),
-        mini=EdgeMiniHudController(api=api, keep_open=local_approval_pending),
+        mini=mini,
         api=api,
         mode=mode or hud_mode_from_env(),
     )

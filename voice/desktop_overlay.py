@@ -1,0 +1,209 @@
+"""Private pipe to the sandboxed island. No cloud/native-event credentials cross it."""
+from __future__ import annotations
+
+import json
+import os
+import queue
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+from .windows_hud import HudOpenResult
+
+
+def overlay_environment(base_url: str, data_dir: str) -> dict[str, str]:
+    allowed = {"SYSTEMROOT", "WINDIR", "TEMP", "TMP", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "PATH"}
+    env = {key: value for key, value in os.environ.items() if key.upper() in allowed}
+    env.update(ULTRON_LOCAL_BASE_URL=base_url, ULTRON_DATA_DIR=data_dir)
+    return env
+
+
+class ElectronOverlayClient:
+    """One warm child, bounded acknowledgments; EOF also shuts it down if the host dies."""
+
+    def __init__(self, base_url: str, data_dir: Path, *, root: Path | None = None,
+                 popen=subprocess.Popen, startup_timeout: float = 35.0):
+        self.root = root or Path(__file__).resolve().parents[1]
+        self.base_url, self.data_dir = base_url, data_dir
+        self.popen, self.startup_timeout = popen, startup_timeout
+        self.process = None
+        self._ready = threading.Event()
+        self._replies = queue.Queue(maxsize=32)
+        self._lock = threading.RLock()
+        self._sequence = 0
+
+    def _read(self, process) -> None:
+        replies = self._replies
+        try:
+            for line in iter(lambda: process.stdout.readline(8193), ""):
+                if len(line) > 8192:
+                    break
+                try:
+                    message = json.loads(line)
+                    if not isinstance(message, dict): continue
+                    if message.get("event") == "ready" and self.process is process: self._ready.set()
+                    elif message.get("event") in {"shown", "hidden"}:
+                        try: replies.put_nowait(message)
+                        except queue.Full: pass
+                except (ValueError, TypeError):
+                    pass  # Never copy Chromium output or page contents into voice logs.
+        except (OSError, ValueError):
+            pass
+
+    def _spawn(self, executable: Path, script: Path, timeout: float):
+        # Windows reputation/policy checks may block inside CreateProcess itself.
+        # Bound that call as well as the renderer startup; never stall a voice turn.
+        condition = threading.Condition()
+        result = {"done": False, "abandoned": False, "process": None}
+        def launch():
+            process = None
+            try:
+                process = self.popen([str(executable), str(script)], cwd=str(self.root),
+                    env=overlay_environment(self.base_url, str(self.data_dir)),
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    text=True, encoding="utf-8", bufsize=1, close_fds=True,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            except (OSError, ValueError):
+                pass
+            with condition:
+                abandoned = result["abandoned"]
+                result.update(done=True, process=None if abandoned else process)
+                condition.notify_all()
+            if abandoned and process is not None:
+                self._dispose(process)
+        threading.Thread(target=launch, daemon=True, name="UltronIslandLaunch").start()
+        with condition:
+            if not condition.wait_for(lambda: result["done"], timeout):
+                result["abandoned"] = True
+                return None
+            return result["process"]
+
+    def prewarm(self) -> bool:
+        with self._lock:
+            if self.process is not None and self.process.poll() is None and self._ready.is_set():
+                return True
+            self.close()
+            executable = self.root / "node_modules/electron/dist/electron.exe"
+            script = self.root / "electron/overlay.cjs"
+            if not executable.is_file() or not script.is_file(): return False
+            self._ready.clear()
+            self._replies = queue.Queue(maxsize=32)
+            try:
+                deadline = time.monotonic() + self.startup_timeout
+                self.process = self._spawn(executable, script, self.startup_timeout)
+                if self.process is None: return False
+                threading.Thread(target=self._read, args=(self.process,), daemon=True, name="UltronIslandPipe").start()
+                while self.process.poll() is None and time.monotonic() < deadline:
+                    if self._ready.wait(0.1): return True
+            except (OSError, ValueError):
+                pass
+            self.close()
+            return False
+
+    def request(self, command: str, point: tuple[int, int] | None = None) -> bool:
+        if command not in {"show", "hide"}: return False
+        with self._lock:
+            if command == "hide":
+                if self.process is None or self.process.poll() is not None or not self._ready.is_set(): return False
+            elif not self.prewarm(): return False
+            self._sequence += 1
+            payload = {"command": command, "id": self._sequence}
+            if point is not None: payload["point"] = {"x": point[0], "y": point[1]}
+            try:
+                self.process.stdin.write(json.dumps(payload) + "\n")
+                self.process.stdin.flush()
+                deadline = time.monotonic() + 3.0
+                while time.monotonic() < deadline:
+                    reply = self._replies.get(timeout=max(0.01, deadline - time.monotonic()))
+                    if reply.get("id") == self._sequence:
+                        return reply.get("event") == ("shown" if command == "show" else "hidden")
+            except (OSError, ValueError, queue.Empty):
+                pass
+            self.close()
+            return False
+
+    def close(self) -> None:
+        with self._lock:
+            process, self.process = self.process, None
+            if process is None: return
+            self._dispose(process)
+            self._ready.clear()
+
+    @staticmethod
+    def _dispose(process) -> None:
+        try:
+            if process.stdin: process.stdin.close()  # EOF is the lifecycle signal.
+            process.wait(timeout=2)
+        except (OSError, subprocess.TimeoutExpired):
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=2)
+        finally:
+            if process.stdout: process.stdout.close()
+
+
+def _schedule(delay, callback):
+    timer = threading.Timer(delay, callback)
+    timer.daemon = True
+    timer.start()
+
+
+class IslandMiniHudController:
+    """Prefer Electron, retain the existing Edge fallback and approval linger."""
+
+    def __init__(self, client, fallback, foreground_point, *, keep_open=lambda: False,
+                 scheduler=_schedule, clock=time.monotonic):
+        self.client, self.fallback, self.foreground_point = client, fallback, foreground_point
+        self.keep_open, self.scheduler, self.clock = keep_open, scheduler, clock
+        self._fallback = False
+        self._closed = False
+        self._generation = 0
+        self._lock = threading.RLock()
+
+    def prewarm(self) -> bool:
+        with self._lock:
+            if self._closed: return False
+            if not self._fallback and self.client.prewarm(): return True
+            self.client.close()
+            self._fallback = True
+            return self.fallback.prewarm()
+
+    def show(self) -> HudOpenResult:
+        with self._lock:
+            if self._closed: return HudOpenResult(False, False, False, False, False, error="Island stopped")
+            self._generation += 1
+            if not self._fallback:
+                try:
+                    if self.client.request("show", self.foreground_point()):
+                        return HudOpenResult(True, False, True, False, False)
+                except Exception:
+                    pass
+                self.client.close()
+                self._fallback = True
+                print("ultron.voice.hud island_unavailable=true fallback=edge", flush=True)
+            return self.fallback.show()
+
+    def hide_after(self, delay_seconds: float) -> None:
+        if self._fallback:
+            self.fallback.hide_after(delay_seconds)
+            return
+        generation = self._generation
+        deadline = self.clock() + 300
+
+        def hide():
+            with self._lock:
+                if generation != self._generation: return
+                try: hold = self.keep_open()
+                except Exception: hold = False
+                if hold and self.clock() < deadline:
+                    self.scheduler(2, hide)
+                else:
+                    self.client.request("hide")
+        self.scheduler(max(0, delay_seconds), hide)
+
+    def close(self):
+        with self._lock:
+            self._closed = True
+            self._generation += 1
+            self.client.close()

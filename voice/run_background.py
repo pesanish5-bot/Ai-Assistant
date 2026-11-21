@@ -348,7 +348,7 @@ def build_activation_host(
     )
     return PerUserActivationHost(
         session_observer, clap_agent, dispatcher, warmup=warmup_models,
-        warmup_enabled=warmup_enabled, services=(hotkey,), on_idle=reminders.tick,
+        warmup_enabled=warmup_enabled, services=(hotkey, hud_window), on_idle=reminders.tick,
     )
 
 
