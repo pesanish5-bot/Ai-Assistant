@@ -1,26 +1,49 @@
 # ULTRON handoff for Cursor
 
-**NEXT TASK (handed to Codex, 2026-11-22): put the island on the real desktop.**
-User chose "Island on my desktop". Build the transparent overlay (Step 2/3
-under "Step 2 TODO" below) showing `/design/island`'s island instead of the
-old orb + bubble:
-1. Ask the user before installing: Electron 45.2.3 (released 2026-11-04,
-   pinned, devDependency; its postinstall downloads ~110 MB from Electron's
-   GitHub releases with checksum). The user had not answered yet.
-2. `electron/overlay.cjs`: transparent, frameless, focusable:false,
-   skipTaskbar, alwaysOnTop 'screen-saver', hasShadow:false, sandbox +
-   contextIsolation; 520x220 at top-centre of the active monitor (DPI aware),
-   flush with the top edge; click-through via setIgnoreMouseEvents(true,
-   {forward:true}) except over Allow/Deny. stdin JSON lines from the host.
-3. Turn the island preview into a live page (e.g. `/island?overlay=1`):
-   reuse `IslandPreview` shape/springs (`lib/spring.ts`), drop the fake desktop
-   and preview bar, transparent page background, drive state from the real
-   events MiniPanel already uses (listening/thinking/speaking/approval,
-   `/api/voice/interrupt`, approvals via the same requests as the HUD).
-4. `voice/mini_hud.py`: use the overlay when available, fall back to the
-   shaped Edge window; keep never-steal-focus behaviour; add tests.
-5. Never rebuild `.next` while the user's Ultron runs on :3000 (it is
-   `next dev`; new routes hot-load). Commit locally, do not push.
+**NEXT TASK — unblock and verify the real desktop island (Codex, 2026-11-22).**
+
+Implementation is checkpointed locally on `production-pass`, but **not yet
+desktop-verified**. User approved Electron 45.2.3 ("yes"); installed pinned
+with scripts disabled, then ran only its inspected checksum-verified installer.
+Download cache is on F:. No startup persistence, push, server restart, voice
+switch change, or `.next` rebuild was performed.
+
+- `electron/{overlay,preload,policy}.cjs`: transparent 520x220 top-centre
+  window, physical-to-DIP monitor selection, showInactive/non-focusable,
+  sandbox/context isolation, no Node renderer access, no exposed preload API,
+  local-origin-only network, no navigation/downloads/permissions. Only bounded
+  action button areas catch the mouse; stdin commands have validation/size limits.
+- `/island?overlay=1`: approved `IslandPreview` shape/springs with real
+  MiniPanel voice/conversation/approval data, Stop, no sample desktop/controls.
+  Main HUD and `/design/island` preserved. Client-mounted renderer+bridge fixes
+  the old-SSR/new-client hydration mismatch observed in the running dev server.
+- `voice/desktop_overlay.py`, `mini_hud.py`, `run_background.py`: warm child,
+  minimal environment (no cloud/native-event credentials), acknowledged pipe,
+  bounded Windows process creation/readiness, host-stop/EOF cleanup, no late
+  timer resurrection, approval linger, Edge fallback retained.
+- Checks actually run: `npm test` passed (171 Node at that point, 248 Python,
+  launcher lifecycle); subsequent `npm run test:node` **172/172 passed** after
+  adding the Electron lifecycle regression. Typecheck passed. `npm audit`
+  and `npm audit --omit=dev`: **0 findings**. New tests were first run failing.
+- Browser verified: transparent body, real canvas, no fake controls, inert
+  inactive layers, clean fresh-tab console; approved preview states preserved.
+- **BLOCKER:** both Electron app launch and `--version` returned Windows
+  "Access is denied". Exact cause not confirmed. No protection was disabled.
+  User has been asked to try the executable manually and report the OS message.
+  The old :3000 Next dev process is still serving; the old running voice host
+  has NOT been restarted to load the new controller.
+- **Still pending:** actual Electron alpha, focus/click-through, active-monitor
+  DPI, mouse approvals/Stop, real voice colour/mic motion, hide/re-wake and
+  cleanup. Automated mocks/browser previews are NOT proof of these.
+- Opt-in `npm run test:island` harness added (real page, isolated fixture SSE,
+  actions intercepted, no live mic/state changes); syntax checked, **runtime
+  blocked/unverified**, not part of `npm test`. See `docs/DESKTOP_ISLAND.md`
+  for exact acceptance checklist and trust boundaries.
+- Local checkpoints: `ea55897` window/security; `ce5ff00` live page; `8ee840e`
+  voice integration/fallback; `ead1588` initialization/hydration regression.
+  Do not repeat the installation or rewrite these. Do not rebuild `.next`
+  while :3000 runs; never push. Resolve the launch refusal first, then run the
+  opt-in smoke test, then restart voice only and do the real desktop check.
 
 **HUD refinement preview (Claude Code, 2026-11-21, late):** the user rejected
 the three redesign directions (Studio / Companion / Mission control) as "AI
