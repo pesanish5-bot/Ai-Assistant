@@ -10,6 +10,8 @@
     "start": "next start --hostname localhost",
     "ultron:start": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-ultron.ps1",
     "ultron:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop-ultron.ps1",
+    "ultron:backup": "node scripts/ultron-backup.mjs",
+    "ultron:restore": "node scripts/ultron-backup.mjs --restore",
     "voice:doctor": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/voice-tool.ps1 voice.doctor --devices",
     "voice:benchmark": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/voice-tool.ps1 voice.benchmark",
     "voice:barge-in-check": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/voice-tool.ps1 voice.barge_in_check",
