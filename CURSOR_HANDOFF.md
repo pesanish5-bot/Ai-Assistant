@@ -122,6 +122,24 @@ Code-proven causes and changes (not yet live-verified):
   an earlier note claiming it worked was a misread of the invisible border.
   `MoltenSeam.tsx` removed. Live capture: orb floats on the desktop with no
   box, focus unchanged. Not yet seen during a real voice turn.
+- User still sees "a box" (dark circle + dark bubble). Edge windows cannot be
+  per-pixel transparent, so the agreed direction is a truly transparent overlay.
+  Step 1 DONE: `/mini?overlay=1` renders with no background: `createOrbScene(
+  ..., { transparentBackground: true })` adds a final pass where alpha follows
+  brightness (smoothstep 0.06–0.5, premultiplied), page/body backgrounds are
+  cleared from code, the caption has no bubble and a dark-edged glow. Verified
+  in the browser pane over light and dark backdrops (no square/halo).
+  Step 2 TODO: tiny Electron overlay (`electron/overlay.cjs`, pinned version
+  >= 2 weeks old): BrowserWindow { transparent, frame:false, focusable:false,
+  skipTaskbar, alwaysOnTop 'screen-saver', hasShadow:false, show:false,
+  sandbox + contextIsolation }, loadURL(local_base_url + '/mini?overlay=1'),
+  showInactive() top-centre of the cursor's display, click-through via
+  setIgnoreMouseEvents(true,{forward:true}) toggled by a preload API when the
+  pointer is over bubble buttons. Control from the Python host over stdin JSON
+  lines ({"cmd":"show"}/{"cmd":"hide"}), spawned once at prewarm.
+  Step 3 TODO: `voice/mini_hud.py` uses the overlay when available, falling
+  back to the shaped Edge window. Note: never rebuild `.next` while the user's
+  Ultron server runs on :3000 (it 404s their assets); test on another port.
 - Next: user repeats "Hey Ultron" x10 and claps x10, shares those log lines;
   then tune. Larger option: a dedicated streaming keyword spotter (sherpa-onnx
   KWS) instead of Whisper-per-clip for ~instant wake.

@@ -49,6 +49,7 @@ export default function MiniPanel() {
   const [notice, setNotice] = useState("");
   const [stopping, setStopping] = useState(false);
   const [talking, setTalking] = useState(false);
+  const [overlay, setOverlay] = useState(false);
   const dropRef = useRef<HTMLElement>(null);
 
   useEffect(() => interactionEventBus.on("face.state_changed", ({ payload }) => {
@@ -79,10 +80,19 @@ export default function MiniPanel() {
     if (!container) return;
     let scene: OrbSceneApi | null = null;
     let unbind: (() => void) | null = null;
+    // ?overlay=1: shown by the transparent desktop overlay, so nothing but the
+    // orb's own light should be drawn.
+    const isOverlay = new URLSearchParams(window.location.search).get("overlay") === "1";
+    if (isOverlay) {
+      // The global stylesheet paints the page black; the overlay must not.
+      document.documentElement.style.background = "transparent";
+      document.body.style.background = "transparent";
+    }
+    setOverlay(isOverlay);
     try {
       // The container renders at HUD size and is shrunk with CSS, so the glow
       // keeps the HUD's proportions and the rings and cross stay visible.
-      scene = createOrbScene(container, { voiceDrivenMotion: true });
+      scene = createOrbScene(container, { voiceDrivenMotion: true, transparentBackground: isOverlay });
       unbind = bindFaceRenderer(scene);
     } catch {
       // The text panel still works without the 3D face.
@@ -220,7 +230,7 @@ export default function MiniPanel() {
   } else caption = LABEL[face] ?? "Ready";
 
   return (
-    <main ref={dropRef} className={`${styles.drop} ${styles.arrive}`} aria-live="polite">
+    <main ref={dropRef} className={`${styles.drop} ${styles.arrive} ${overlay ? styles.overlay : ""}`} aria-live="polite">
       <div className={styles.orb} aria-hidden="true">
         <div className={styles.orbRender} ref={faceRef} />
       </div>

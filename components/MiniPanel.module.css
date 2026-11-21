@@ -164,3 +164,29 @@
     animation: none;
   }
 }
+
+/* ---- Transparent desktop overlay (?overlay=1) ----
+   No background anywhere: the orb's light and the text float on the desktop. */
+.overlay {
+  background: transparent;
+}
+
+.overlay .orb {
+  border-radius: 0;
+  overflow: visible;
+}
+
+.overlay .bubble {
+  background: none;
+  box-shadow: none;
+}
+
+.overlay .caption,
+.overlay .request {
+  color: #ffe6bd;
+  /* A soft dark edge keeps the text readable on light wallpapers too. */
+  text-shadow:
+    0 0 2px rgba(20, 8, 0, 0.95),
+    0 0 6px rgba(20, 8, 0, 0.7),
+    0 0 14px rgba(255, 140, 30, 0.85);
+}

@@ -60,10 +60,13 @@ function reportRendererStatus(
 export interface OrbSceneOptions {
   /** Hold still when idle or silent; rotate with the microphone level while listening. */
   voiceDrivenMotion?: boolean;
+  /** Render with a see-through background (opacity follows brightness) for desktop overlays. */
+  transparentBackground?: boolean;
 }
 
 export function createOrbScene(container: HTMLElement, options: OrbSceneOptions = {}): OrbSceneApi {
   const voiceDrivenMotion = options.voiceDrivenMotion === true;
+  const transparentBackground = options.transparentBackground === true;
   let voiceMotion = 0;
   const width = container.clientWidth;
   const height = container.clientHeight;
@@ -76,11 +79,12 @@ export function createOrbScene(container: HTMLElement, options: OrbSceneOptions 
 
   let renderer: THREE.WebGLRenderer;
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: transparentBackground });
   } catch (error) {
     reportRendererStatus("error", error);
     throw error;
   }
+  if (transparentBackground) renderer.setClearColor(0x000000, 0);
   renderer.setSize(width, height);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -139,6 +143,34 @@ export function createOrbScene(container: HTMLElement, options: OrbSceneOptions 
   };
   const chromaticPass = new ShaderPass(chromaticShader);
   composer.addPass(chromaticPass);
+
+  if (transparentBackground) {
+    // Overlay mode: opacity follows brightness, so black space disappears and
+    // the glow fades straight into whatever is behind the window. Output is
+    // premultiplied (rgb <= alpha), which is how the browser composites it.
+    composer.addPass(new ShaderPass({
+      uniforms: { tDiffuse: { value: null } },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D tDiffuse;
+        varying vec2 vUv;
+        void main() {
+          vec3 color = clamp(texture2D(tDiffuse, vUv).rgb, 0.0, 1.0);
+          float peak = max(color.r, max(color.g, color.b));
+          // Below ~6% brightness is background haze: fully clear. Real glow
+          // ramps up quickly so the rings stay vivid over light wallpapers.
+          float alpha = smoothstep(0.06, 0.5, peak);
+          gl_FragColor = vec4(min(color, vec3(alpha)), alpha);
+        }
+      `,
+    }));
+  }
 
   // Controls
   const controls = new OrbitControls(camera, renderer.domElement);
