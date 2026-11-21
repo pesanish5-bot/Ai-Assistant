@@ -1,0 +1,286 @@
+"""Siri-style drop-down panel that never steals keyboard focus.
+
+When you are working in another app (or the full HUD is minimised / not the
+active window), an activation shows a small always-on-top "Ultron Mini" Edge
+app window at the top of the screen you are using. It is shown without
+activation (SW_SHOWNOACTIVATE, WS_EX_NOACTIVATE), so typing continues in the
+current app. It hides itself shortly after the voice turn ends. When the full
+HUD is already the active window, it is used as before.
+
+Only supported user32 window APIs are used; no input is synthesised.
+"""
+
+from __future__ import annotations
+
+import ctypes
+import os
+import threading
+import time
+import urllib.parse
+from ctypes import wintypes
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable, Protocol
+
+from .local_endpoint import local_base_url
+from .windows_hud import (
+    HWND_TOPMOST,
+    CtypesWindowApi,
+    EdgeAppHudController,
+    HudLaunchError,
+    HudOpenResult,
+    ProcessHandle,
+    ProcessLauncher,
+    SubprocessLauncher,
+    discover_edge_executable,
+)
+
+SW_HIDE = 0
+SW_SHOWNOACTIVATE = 4
+SWP_NOACTIVATE = 0x0010
+SWP_SHOWWINDOW = 0x0040
+GWL_EXSTYLE = -20
+WS_EX_TOPMOST = 0x00000008
+WS_EX_TOOLWINDOW = 0x00000080
+WS_EX_NOACTIVATE = 0x08000000
+MONITOR_DEFAULTTONEAREST = 2
+
+MINI_TITLE = "Ultron Mini [Local]"
+PANEL_WIDTH = 440
+PANEL_HEIGHT = 168
+TOP_MARGIN = 12
+
+HUD_MODES = ("adaptive", "full")
+
+
+class MiniWindowApi(Protocol):
+    def find_window(self, process_id: int | None, title_hint: str) -> int | None: ...
+    def show_window(self, hwnd: int, command: int) -> None: ...
+    def get_foreground_window(self) -> int | None: ...
+    def is_iconic(self, hwnd: int) -> bool: ...
+    def add_ex_style(self, hwnd: int, bits: int) -> None: ...
+    def place_window(self, hwnd: int, insert_after: int, x: int, y: int, width: int, height: int, flags: int) -> bool: ...
+    def work_area(self, hwnd: int | None) -> tuple[int, int, int, int]: ...
+
+
+class _MonitorInfo(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", wintypes.DWORD),
+        ("rcMonitor", wintypes.RECT),
+        ("rcWork", wintypes.RECT),
+        ("dwFlags", wintypes.DWORD),
+    ]
+
+
+class CtypesMiniWindowApi(CtypesWindowApi):
+    """Adds the few extra user32 calls the non-activating panel needs."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        user32 = self._user32
+        user32.GetForegroundWindow.restype = wintypes.HWND
+        user32.IsIconic.argtypes = [wintypes.HWND]
+        user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+        user32.GetWindowLongW.restype = ctypes.c_long
+        user32.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_long]
+        user32.SetWindowLongW.restype = ctypes.c_long
+        user32.SetWindowPos.argtypes = [
+            wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.UINT,
+        ]
+        user32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+        user32.MonitorFromWindow.restype = wintypes.HANDLE
+        user32.GetMonitorInfoW.argtypes = [wintypes.HANDLE, ctypes.POINTER(_MonitorInfo)]
+
+    def get_foreground_window(self) -> int | None:
+        hwnd = self._user32.GetForegroundWindow()
+        return int(hwnd) if hwnd else None
+
+    def is_iconic(self, hwnd: int) -> bool:
+        return bool(self._user32.IsIconic(wintypes.HWND(hwnd)))
+
+    def add_ex_style(self, hwnd: int, bits: int) -> None:
+        current = self._user32.GetWindowLongW(wintypes.HWND(hwnd), GWL_EXSTYLE)
+        if (current & bits) != bits:
+            self._user32.SetWindowLongW(wintypes.HWND(hwnd), GWL_EXSTYLE, ctypes.c_long(current | bits).value)
+
+    def place_window(self, hwnd: int, insert_after: int, x: int, y: int, width: int, height: int, flags: int) -> bool:
+        return bool(self._user32.SetWindowPos(
+            wintypes.HWND(hwnd), wintypes.HWND(ctypes.c_void_p(insert_after).value), x, y, width, height, flags,
+        ))
+
+    def work_area(self, hwnd: int | None) -> tuple[int, int, int, int]:
+        monitor = self._user32.MonitorFromWindow(wintypes.HWND(hwnd or 0), MONITOR_DEFAULTTONEAREST)
+        info = _MonitorInfo()
+        info.cbSize = ctypes.sizeof(_MonitorInfo)
+        if monitor and self._user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
+            rect = info.rcWork
+            return int(rect.left), int(rect.top), int(rect.right), int(rect.bottom)
+        return 0, 0, 1920, 1080
+
+
+def panel_rect(work: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+    """Top-centre of the work area, clamped for small screens."""
+    left, top, right, bottom = work
+    width = min(PANEL_WIDTH, max(200, right - left - 2 * TOP_MARGIN))
+    height = min(PANEL_HEIGHT, max(100, bottom - top - 2 * TOP_MARGIN))
+    x = left + (right - left - width) // 2
+    return x, top + TOP_MARGIN, width, height
+
+
+def _schedule(delay: float, callback: Callable[[], None]) -> None:
+    timer = threading.Timer(delay, callback)
+    timer.daemon = True
+    timer.start()
+
+
+@dataclass(slots=True)
+class EdgeMiniHudController:
+    """A warm, hidden Edge app window shown on demand without activation."""
+
+    api: MiniWindowApi
+    hud_url: str = field(default_factory=lambda: local_base_url() + "/mini")
+    title_hint: str = MINI_TITLE
+    edge_executable: Path | None = None
+    launcher: ProcessLauncher = field(default_factory=SubprocessLauncher)
+    scheduler: Callable[[float, Callable[[], None]], None] = _schedule
+    window_attempts: int = 40
+    retry_interval_seconds: float = 0.1
+    _process: ProcessHandle | None = field(default=None, init=False)
+    _hwnd: int | None = field(default=None, init=False)
+    _generation: int = field(default=0, init=False)
+    _lock: threading.Lock = field(default_factory=threading.Lock, init=False)
+
+    def __post_init__(self) -> None:
+        parsed = urllib.parse.urlparse(self.hud_url)
+        if parsed.scheme != "http" or parsed.hostname not in {"localhost", "127.0.0.1", "::1"}:
+            raise ValueError("Mini HUD URL must be loopback HTTP")
+
+    def _ensure_window(self) -> tuple[int | None, bool]:
+        hwnd = self.api.find_window(None, self.title_hint)
+        if hwnd is not None:
+            return hwnd, False
+        edge = self.edge_executable or discover_edge_executable()
+        self._process = self.launcher.launch([
+            str(edge), f"--app={self.hud_url}", "--new-window", "--no-first-run",
+            f"--window-size={PANEL_WIDTH},{PANEL_HEIGHT}", "--window-position=-32000,-32000",
+        ])
+        for attempt in range(self.window_attempts):
+            hwnd = self.api.find_window(None, self.title_hint)
+            if hwnd is not None:
+                return hwnd, True
+            if attempt + 1 < self.window_attempts and self.retry_interval_seconds:
+                time.sleep(self.retry_interval_seconds)
+        return None, True
+
+    def prewarm(self) -> bool:
+        """Load the panel once in the background so later activations are instant."""
+        with self._lock:
+            try:
+                hwnd, _ = self._ensure_window()
+            except Exception:
+                return False
+            if hwnd is None:
+                return False
+            self._hwnd = hwnd
+            self.api.add_ex_style(hwnd, WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST)
+            if self._generation == 0:
+                self.api.show_window(hwnd, SW_HIDE)
+            return True
+
+    def show(self) -> HudOpenResult:
+        with self._lock:
+            self._generation += 1
+            try:
+                hwnd, launched = self._ensure_window()
+            except Exception as error:
+                return HudOpenResult(False, False, False, False, False, error=str(error))
+            if hwnd is None:
+                return HudOpenResult(False, True, False, False, False, error="Ultron mini panel was not found")
+            self._hwnd = hwnd
+            self.api.add_ex_style(hwnd, WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST)
+            x, y, width, height = panel_rect(self.api.work_area(self.api.get_foreground_window()))
+            self.api.place_window(hwnd, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW)
+            self.api.show_window(hwnd, SW_SHOWNOACTIVATE)
+            return HudOpenResult(
+                ready=True, launched=launched, reused=not launched,
+                foreground_acquired=False, fallback_used=False, hwnd=hwnd,
+            )
+
+    def hide_after(self, delay_seconds: float) -> None:
+        """Hide once the turn is over, unless another activation showed it again."""
+        generation = self._generation
+        hwnd = self._hwnd
+        if hwnd is None:
+            return
+
+        def hide_if_current() -> None:
+            with self._lock:
+                if generation == self._generation:
+                    self.api.show_window(hwnd, SW_HIDE)
+
+        self.scheduler(max(0.0, delay_seconds), hide_if_current)
+
+
+@dataclass(slots=True)
+class AdaptiveHudController:
+    """Use the full HUD only when it is already the active window; otherwise drop down the mini panel."""
+
+    full: EdgeAppHudController
+    mini: EdgeMiniHudController
+    api: MiniWindowApi
+    mode: str = "adaptive"
+    linger_seconds: float = 4.0
+    _last_was_mini: bool = field(default=False, init=False)
+
+    def __post_init__(self) -> None:
+        if self.mode not in HUD_MODES:
+            raise ValueError(f"HUD mode must be one of {', '.join(HUD_MODES)}")
+
+    def _full_hud_is_active(self) -> bool:
+        hwnd = self.api.find_window(None, self.full.title_hint)
+        if hwnd is None or self.api.is_iconic(hwnd):
+            return False
+        return self.api.get_foreground_window() == hwnd
+
+    def open_or_focus(self) -> HudOpenResult:
+        self._last_was_mini = False
+        if self.mode == "full":
+            return self.full.open_or_focus()
+        try:
+            if self._full_hud_is_active():
+                return self.full.open_or_focus()
+        except Exception:
+            pass
+        result = self.mini.show()
+        if result.ready:
+            self._last_was_mini = True
+            return result
+        print("ultron.voice.hud mini_unavailable=true fallback=full", flush=True)
+        return self.full.open_or_focus()
+
+    def turn_finished(self) -> None:
+        """Called after each routed activation completes."""
+        if self._last_was_mini:
+            self.mini.hide_after(self.linger_seconds)
+
+    def prewarm(self) -> bool:
+        return self.mode == "full" or self.mini.prewarm()
+
+
+def hud_mode_from_env(environment: dict[str, str] | None = None) -> str:
+    value = (environment if environment is not None else os.environ).get("ULTRON_HUD_MODE", "adaptive").strip().lower()
+    if value not in HUD_MODES:
+        raise ValueError(f"ULTRON_HUD_MODE must be one of {', '.join(HUD_MODES)}")
+    return value
+
+
+def build_adaptive_hud(mode: str | None = None) -> AdaptiveHudController:
+    if os.name != "nt":
+        raise HudLaunchError("Ultron HUD activation requires Windows")
+    api = CtypesMiniWindowApi()
+    return AdaptiveHudController(
+        full=EdgeAppHudController(),
+        mini=EdgeMiniHudController(api=api),
+        api=api,
+        mode=mode or hud_mode_from_env(),
+    )

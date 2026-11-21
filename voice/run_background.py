@@ -51,7 +51,7 @@ from .windows_activation import (
     DeferredListeningController,
     WindowsActivationController,
 )
-from .windows_hud import EdgeAppHudController
+from .mini_hud import build_adaptive_hud
 from .windows_session import WindowsSessionObserver
 
 
@@ -290,6 +290,11 @@ def build_activation_host(
         models_ready.set()
         state_machine.to(resting_state(), "models_ready")
         print("ultron.voice.stage stage=models_ready", flush=True)
+        try:
+            # Load the hidden drop-down panel now so the first activation is instant.
+            print(f"ultron.voice.hud mini_prewarmed={hud_window.prewarm()}", flush=True)
+        except Exception as error:
+            print(f"ultron.voice.hud mini_prewarm_failure={type(error).__name__}", flush=True)
         return True
 
     def create_authentication_workflow():
@@ -303,9 +308,12 @@ def build_activation_host(
             session_guard=lambda: session_observer.current_state() is SessionState.LOCKED,
         )
 
+    # Adaptive: drop down the non-focus-stealing mini panel unless the full HUD
+    # is already the active window. ULTRON_HUD_MODE=full restores the old behaviour.
+    hud_window = build_adaptive_hud()
     controller = WindowsActivationController(
         session_observer,
-        EdgeAppHudController(),
+        hud_window,
         DeferredListeningController(create_listening_session),
         DeferredAuthenticationStarter(create_authentication_workflow),
     )
@@ -313,7 +321,7 @@ def build_activation_host(
     dispatcher = ActivationDispatcher(
         mailbox,
         controller,
-        on_outcome=lambda outcome: publish_outcome(outcome, hud),
+        on_outcome=lambda outcome: (publish_outcome(outcome, hud), hud_window.turn_finished()),
         activation_enabled=listen_enabled,
     )
     hotkey = PushToTalkHotkey(

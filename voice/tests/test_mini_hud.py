@@ -1,0 +1,200 @@
+import unittest
+from pathlib import Path
+
+from voice.mini_hud import (
+    MINI_TITLE,
+    SW_HIDE,
+    SW_SHOWNOACTIVATE,
+    SWP_NOACTIVATE,
+    WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW,
+    AdaptiveHudController,
+    EdgeMiniHudController,
+    hud_mode_from_env,
+    panel_rect,
+)
+from voice.windows_hud import HWND_TOPMOST, HudOpenResult
+
+FULL_TITLE = "Ultron HUD [Local]"
+
+
+class FakeApi:
+    def __init__(self):
+        self.windows = {}  # title -> hwnd
+        self.foreground = 500  # some other app, e.g. Brave
+        self.iconic = set()
+        self.calls = []
+
+    def find_window(self, process_id, title_hint):
+        return self.windows.get(title_hint)
+
+    def show_window(self, hwnd, command):
+        self.calls.append(("show", hwnd, command))
+
+    def get_foreground_window(self):
+        return self.foreground
+
+    def is_iconic(self, hwnd):
+        return hwnd in self.iconic
+
+    def add_ex_style(self, hwnd, bits):
+        self.calls.append(("exstyle", hwnd, bits))
+
+    def place_window(self, hwnd, insert_after, x, y, width, height, flags):
+        self.calls.append(("place", hwnd, insert_after, x, y, width, height, flags))
+        return True
+
+    def work_area(self, hwnd):
+        self.calls.append(("work_area", hwnd))
+        return (1920, 0, 3840, 1040) if hwnd == 500 else (0, 0, 1920, 1040)
+
+    def set_foreground_window(self, hwnd):  # must never be called for the mini panel
+        raise AssertionError("mini panel stole focus")
+
+
+class FakeLauncher:
+    def __init__(self, api, hwnd=77):
+        self.api, self.hwnd, self.commands = api, hwnd, []
+
+    def launch(self, command):
+        self.commands.append(command)
+        self.api.windows[MINI_TITLE] = self.hwnd
+
+        class Process:
+            pid = 1234
+            def poll(self): return None
+        return Process()
+
+
+class FakeFull:
+    title_hint = FULL_TITLE
+
+    def __init__(self):
+        self.opened = 0
+
+    def open_or_focus(self):
+        self.opened += 1
+        return HudOpenResult(True, False, True, True, False, hwnd=9)
+
+
+class ManualScheduler:
+    def __init__(self):
+        self.pending = []
+
+    def __call__(self, delay, callback):
+        self.pending.append((delay, callback))
+
+    def run_all(self):
+        pending, self.pending = self.pending, []
+        for _, callback in pending:
+            callback()
+
+
+def make(api, scheduler=None, mode="adaptive"):
+    launcher = FakeLauncher(api)
+    mini = EdgeMiniHudController(
+        api=api, hud_url="http://localhost:3000/mini", edge_executable=Path("C:/edge/msedge.exe"),
+        launcher=launcher, scheduler=scheduler or ManualScheduler(), retry_interval_seconds=0,
+    )
+    full = FakeFull()
+    return AdaptiveHudController(full=full, mini=mini, api=api, mode=mode), full, launcher, mini
+
+
+class MiniHudTests(unittest.TestCase):
+    def test_activation_while_in_another_app_drops_down_without_focus(self):
+        api = FakeApi()
+        hud, full, launcher, _ = make(api)
+        result = hud.open_or_focus()
+        self.assertTrue(result.ready)
+        self.assertFalse(result.foreground_acquired)
+        self.assertEqual(full.opened, 0)
+        self.assertIn("--app=http://localhost:3000/mini", launcher.commands[0])
+        self.assertIn(("exstyle", 77, WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | 0x8), api.calls)
+        place = next(call for call in api.calls if call[0] == "place")
+        _, hwnd, insert_after, x, y, width, height, flags = place
+        self.assertEqual((hwnd, insert_after), (77, HWND_TOPMOST))
+        self.assertTrue(flags & SWP_NOACTIVATE)
+        # Top-centre of the monitor the user is working on (the foreground app's).
+        self.assertEqual((x, y, width, height), (1920 + (1920 - 440) // 2, 12, 440, 168))
+        self.assertIn(("show", 77, SW_SHOWNOACTIVATE), api.calls)
+
+    def test_active_full_hud_is_used_as_before(self):
+        api = FakeApi()
+        api.windows[FULL_TITLE] = 9
+        api.foreground = 9
+        hud, full, launcher, _ = make(api)
+        hud.open_or_focus()
+        self.assertEqual(full.opened, 1)
+        self.assertEqual(launcher.commands, [])
+
+    def test_minimised_or_background_full_hud_still_gets_the_mini_panel(self):
+        for minimised in (True, False):
+            api = FakeApi()
+            api.windows[FULL_TITLE] = 9
+            if minimised:
+                api.iconic.add(9)
+                api.foreground = 9
+            hud, full, _, _ = make(api)
+            hud.open_or_focus()
+            self.assertEqual(full.opened, 0, f"minimised={minimised}")
+
+    def test_mini_failure_falls_back_to_the_full_hud(self):
+        api = FakeApi()
+        hud, full, launcher, mini = make(api)
+        launcher.launch = lambda command: (_ for _ in ()).throw(OSError("edge missing"))
+        self.assertTrue(hud.open_or_focus().ready)
+        self.assertEqual(full.opened, 1)
+
+    def test_full_mode_never_uses_the_mini_panel(self):
+        api = FakeApi()
+        hud, full, launcher, _ = make(api, mode="full")
+        hud.open_or_focus()
+        self.assertEqual((full.opened, launcher.commands), (1, []))
+        with self.assertRaises(ValueError):
+            make(api, mode="sideways")
+
+    def test_panel_hides_after_the_turn_unless_shown_again(self):
+        api = FakeApi()
+        scheduler = ManualScheduler()
+        hud, _, _, _ = make(api, scheduler)
+        hud.open_or_focus()
+        hud.turn_finished()
+        self.assertEqual(scheduler.pending[0][0], 4.0)
+        hud.open_or_focus()  # a new wake before the old hide fires
+        scheduler.run_all()
+        self.assertNotIn(("show", 77, SW_HIDE), api.calls)
+        hud.turn_finished()
+        scheduler.run_all()
+        self.assertEqual(api.calls[-1], ("show", 77, SW_HIDE))
+
+    def test_full_hud_turn_does_not_schedule_a_hide(self):
+        api = FakeApi()
+        api.windows[FULL_TITLE] = 9
+        api.foreground = 9
+        scheduler = ManualScheduler()
+        hud, _, _, _ = make(api, scheduler)
+        hud.open_or_focus()
+        hud.turn_finished()
+        self.assertEqual(scheduler.pending, [])
+
+    def test_prewarm_loads_hidden_and_reuses_the_window(self):
+        api = FakeApi()
+        hud, _, launcher, _ = make(api)
+        self.assertTrue(hud.prewarm())
+        self.assertEqual(api.calls[-1], ("show", 77, SW_HIDE))
+        hud.open_or_focus()
+        self.assertEqual(len(launcher.commands), 1)
+
+    def test_layout_and_settings(self):
+        self.assertEqual(panel_rect((0, 0, 1366, 728)), ((1366 - 440) // 2, 12, 440, 168))
+        self.assertEqual(panel_rect((0, 0, 300, 200))[2], 276)
+        self.assertEqual(hud_mode_from_env({}), "adaptive")
+        self.assertEqual(hud_mode_from_env({"ULTRON_HUD_MODE": " FULL "}), "full")
+        with self.assertRaises(ValueError):
+            hud_mode_from_env({"ULTRON_HUD_MODE": "tiny"})
+        with self.assertRaises(ValueError):
+            EdgeMiniHudController(api=FakeApi(), hud_url="https://evil.example/mini")
+
+
+if __name__ == "__main__":
+    unittest.main()

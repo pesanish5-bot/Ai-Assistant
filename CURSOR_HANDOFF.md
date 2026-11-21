@@ -43,6 +43,31 @@ assistant edits at a time.
 - Next for an implementer: speed up browser reads (reuse one contained session
   per conversation), then the non-focus-stealing mini panel and hold-to-talk.
 
+**Siri-style drop-down panel (Claude Code, 2026-11-21):**
+- `voice/mini_hud.py`: `AdaptiveHudController` uses the full HUD only when it is
+  already the active, non-minimised window; otherwise it shows a small
+  always-on-top Edge app window (`/mini`, title `Ultron Mini [Local]`) at the
+  top-centre of the monitor you are working on, with `SW_SHOWNOACTIVATE`,
+  `SWP_NOACTIVATE` and `WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW` — it never takes
+  keyboard focus. It hides 4 s after the turn unless re-activated, is prewarmed
+  hidden after `models_ready`, and falls back to the full HUD if Edge/the panel
+  fails. `ULTRON_HUD_MODE=full` restores the old behaviour.
+- Web: `app/mini/page.tsx`, `components/MiniPanel.tsx` (small orb face, status,
+  last heard text, reply, STOP via `/api/voice/interrupt`, "approval needed"
+  notice), styles appended to `app/globals.css`.
+- Live check on the user's desktop (server started temporarily, then stopped):
+  foreground window unchanged, panel visible at [548,12,440,168], no-activate,
+  tool-window and topmost flags set, shown in ~0.3 s after a 1.9 s prewarm,
+  hidden after the turn. Not yet tried with a real voice turn.
+- Checks: 160 Node + 225 Python tests pass; typecheck and production build pass.
+  `npm run test:launcher` now fails in this environment because Windows denies
+  `Start-Process powershell.exe` (cmd.exe/node.exe start fine; the same test
+  passed earlier today). Unrelated to these changes; recheck on the user's own
+  terminal.
+- Known gaps: approvals still need the full HUD (the panel only says so);
+  `find_window` enumeration costs ~0.3 s per show (cache the hwnd next);
+  reminders do not use the panel yet.
+
 **Latest implementation — 2026-11-21:** Claude Code is open on the canonical F:
 checkout in the session **ULTRON checkout code review**, using Opus 5.5 Medium.
 The user approved workspace trust. Claude completed a read-only review; Codex

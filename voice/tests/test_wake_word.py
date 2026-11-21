@@ -349,16 +349,20 @@ class CompositeWakeDetectorTests(unittest.TestCase):
                 patch("voice.run_background.quiet_mode_enabled", return_value=False) as quiet, \
                 patch("voice.run_background.VoiceStatusFile"), \
                 patch("voice.run_background.FasterWhisperSmallAdapter.prewarm", side_effect=RuntimeError), \
-                patch("voice.local_conversation_audio.KokoroMichaelAdapter.prewarm") as tts:
+                patch("voice.local_conversation_audio.KokoroMichaelAdapter.prewarm") as tts, \
+                patch("voice.run_background.build_adaptive_hud") as adaptive_hud:
             host = build_activation_host(hud_token="x" * 32)
             self.assertTrue(host.warmup_enabled())
             self.assertFalse(host.dispatcher.activation_enabled())
             self.assertFalse(host.warmup())
             self.assertFalse(host.dispatcher.activation_enabled())
             tts.assert_not_called()
+            adaptive_hud.return_value.prewarm.assert_not_called()
             with patch("voice.run_background.FasterWhisperSmallAdapter.prewarm"):
                 self.assertTrue(host.warmup())
             self.assertTrue(host.dispatcher.activation_enabled())
+            # The hidden drop-down panel is loaded only once models are ready.
+            adaptive_hud.return_value.prewarm.assert_called_once_with()
             quiet.return_value = True
             self.assertFalse(host.warmup_enabled())
             self.assertFalse(host.dispatcher.activation_enabled())
