@@ -13,6 +13,11 @@ body {
   height: 100%;
 }
 
+html {
+  /* Native scrollbars and form controls draw dark to match the HUD. */
+  color-scheme: dark;
+}
+
 body {
   background: #000;
   overflow: hidden;

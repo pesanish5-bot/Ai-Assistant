@@ -494,11 +494,12 @@ export default function AssistantConsole() {
               <span>Ultron</span>
             </p>
             <p className={s.body}>
-              <span className={s.typing} aria-label="Ultron is thinking">
+              <span className={s.typing} aria-hidden="true">
                 <i />
                 <i />
                 <i />
               </span>
+              <span className={s.srOnly}>Ultron is thinking…</span>
             </p>
           </li>
         )}
@@ -590,7 +591,7 @@ export default function AssistantConsole() {
           id="ultron-command"
           value={input}
           onChange={(event) => setInput(event.target.value)}
-          placeholder="Ask, draft, translate or dictate"
+          placeholder="Ask, draft, translate or dictate…"
           maxLength={4000}
           disabled={working}
           autoComplete="off"

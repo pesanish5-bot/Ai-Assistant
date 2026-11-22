@@ -37,6 +37,17 @@ function LevelMeter() {
 
 type StageState = "idle" | "listening" | "transcribing" | "thinking" | "speaking" | "approval" | "error" | "micError";
 
+const STAGE_ANNOUNCEMENT: Record<StageState, string> = {
+  idle: "Ultron is ready",
+  listening: "Ultron is listening",
+  transcribing: "Ultron is thinking",
+  thinking: "Ultron is thinking. Press Escape to stop.",
+  speaking: "Ultron is speaking. Press Escape to stop.",
+  approval: "Ultron needs your approval in the console",
+  error: "Something went wrong",
+  micError: "Ultron can't hear you. No working microphone.",
+};
+
 export default function AssistantOrb() {
   const containerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -329,7 +340,7 @@ export default function AssistantOrb() {
 
   const idleDetail =
     autoWake === null ? (
-      <>Checking the microphone</>
+      <>Checking the microphone…</>
     ) : !autoWake ? (
       <>
         Voice is off. Press <Key>Alt</Key>+<Key>Space</Key> to talk, or type in the console
@@ -352,7 +363,9 @@ export default function AssistantOrb() {
       <div className={s.scanlines} aria-hidden="true" />
 
       {/* ——— Stage: what Ultron is doing right now ——— */}
-      <section className={s.stage} aria-live="polite" aria-label="Ultron status">
+      <section className={s.stage} aria-label="Ultron status">
+        {/* Screen readers hear only state changes, not the ticking timer or hints. */}
+        <p className={s.srOnly} aria-live="polite">{STAGE_ANNOUNCEMENT[stage]}</p>
         <div className={s.stateBlock} data-state={stage === "micError" ? "error" : stage === "transcribing" ? "thinking" : stage}>
           {stage === "idle" && (
             <>
@@ -494,7 +507,7 @@ export default function AssistantOrb() {
         </p>
       </section>
 
-      <div className={s.cameraPanel} data-visible={cameraOn}>
+      <div className={s.cameraPanel} data-visible={cameraOn} aria-hidden={!cameraOn}>
         {/* Mirrored preview so it behaves like a mirror */}
         <video ref={videoRef} muted playsInline className={s.cameraVideo} />
         <canvas ref={overlayRef} width={208} height={156} className={s.cameraOverlay} />
