@@ -9,6 +9,8 @@ import {
   readStoredDeviceToken,
   storeDeviceToken,
 } from "@/lib/deviceToken";
+import { APPROVAL_EVENT } from "@/lib/hudEvents";
+import s from "./hud/Hud.module.css";
 
 interface ConsoleMessage {
   id: string | number;
@@ -77,7 +79,7 @@ export default function AssistantConsole() {
   const [deviceTokenDraft, setDeviceTokenDraft] = useState("");
   const nextId = useRef(1);
   const errorTimer = useRef<number | null>(null);
-  const messagesEnd = useRef<HTMLDivElement | null>(null);
+  const messagesEnd = useRef<HTMLLIElement | null>(null);
   const working = busy || remoteBusy;
 
   const applySnapshot = useCallback((snapshot: ConversationSnapshot) => {
@@ -180,6 +182,12 @@ export default function AssistantConsole() {
       if (errorTimer.current !== null) window.clearTimeout(errorTimer.current);
     };
   }, [applySnapshot, refresh, remoteGate]);
+
+  // Tell the stage under the orb when an approval is waiting.
+  const hasPending = pending !== null;
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent(APPROVAL_EVENT, { detail: { pending: hasPending } }));
+  }, [hasPending]);
 
   const lastId = messages[messages.length - 1]?.id;
   useEffect(() => { messagesEnd.current?.scrollIntoView({ block: "nearest" }); }, [lastId]);
@@ -369,8 +377,8 @@ export default function AssistantConsole() {
     const next = !grantsOpen;
     setGrantsOpen(next);
     if (!next) return;
-    try { await loadGrants(AbortSignal.timeout(2_000)); }
-    catch { setNotice("Could not load remembered permissions."); }
+    try { await loadGrants(AbortSignal.timeout(5_000)); setNotice(""); }
+    catch { setNotice("Could not load remembered permissions. Try Access again."); }
   }
 
   async function revokeGrant(scope: string) {
@@ -392,23 +400,24 @@ export default function AssistantConsole() {
 
   if (remoteGate) {
     return (
-      <section className="assistant-console remote-gate" aria-label="Ultron remote unlock">
-        <header className="console-header">
-          <span className="console-brand">
-            <strong>ULTRON</strong>
-            <small>REMOTE HUD</small>
-          </span>
+      <aside className={s.console} aria-label="Ultron remote unlock">
+        <header className={s.consoleHead}>
+          <h1 className={s.wordmark}>Ultron</h1>
+          <span className={s.wordmarkSmall}>Remote HUD</span>
         </header>
-        <p className="console-notice" role="status">
-          Tailscale access needs the one-time device token minted on the PC. Paste it once; it stays in this browser session only.
-        </p>
+        <div className={s.messages}>
+          <p className={s.body}>
+            Tailscale access needs the one-time device token made on the PC. Paste it once; it stays in this browser session only.
+          </p>
+        </div>
+        {notice && <p className={s.notice} role="status">{notice}</p>}
         <form
-          className="console-compose"
+          className={s.remoteForm}
           onSubmit={(event) => {
             event.preventDefault();
             const token = deviceTokenDraft.trim();
             if (token.length < 32) {
-              setNotice("Device token looks too short.");
+              setNotice("That device token looks too short. Copy the whole token from the PC.");
               return;
             }
             storeDeviceToken(token);
@@ -420,129 +429,168 @@ export default function AssistantConsole() {
             value={deviceTokenDraft}
             onChange={(event) => setDeviceTokenDraft(event.target.value)}
             placeholder="Paste device token"
+            aria-label="Device token"
             autoComplete="off"
             spellCheck={false}
           />
-          <button type="submit">UNLOCK</button>
+          <button type="submit">Unlock</button>
         </form>
-        {notice && <p className="console-notice" role="status">{notice}</p>}
-      </section>
+      </aside>
     );
   }
 
+  const statusTone = pending ? "warn" : working ? "live" : configured ? "ok" : "warn";
+  const statusWord = pending ? "Needs approval" : working ? "Working" : configured ? "Ready" : "Local only";
+
   return (
-    <section className="assistant-console" aria-label="Ultron console">
-      <header className="console-header">
-        <span className="console-brand">
-          <strong>ULTRON</strong>
-          <small>PERSONAL AI OS</small>
+    <aside className={s.console} aria-label="Ultron console">
+      <header className={s.consoleHead}>
+        <h1 className={s.wordmark}>Ultron</h1>
+        <span className={s.status} data-tone={statusTone}>
+          <span className={s.dot} />
+          {statusWord}
         </span>
-        <span className={`console-status${working ? " busy" : ""}`}>{working ? "WORKING" : configured ? "READY" : "LOCAL"}</span>
-        <span className="console-actions">
-          <button type="button" className="console-clear" onClick={() => void toggleVault()} title="List saved Vault pages">VAULT</button>
-          <button type="button" className="console-clear" onClick={() => void toggleGrants()} title="Show and revoke remembered permissions">ACCESS</button>
-          <button type="button" className="console-clear" onClick={() => void clearConversation()} disabled={working} title="Clear temporary conversation; saved Vault notes stay available">CLEAR CHAT</button>
-        </span>
+        <nav className={s.consoleTools} aria-label="Console tools">
+          <button type="button" onClick={() => void toggleVault()} aria-pressed={vaultOpen} title="List saved Vault pages">
+            Vault
+          </button>
+          <button type="button" onClick={() => void toggleGrants()} aria-pressed={grantsOpen} title="Show and revoke remembered permissions">
+            Access
+          </button>
+          <button
+            type="button"
+            onClick={() => void clearConversation()}
+            disabled={working}
+            title="Clear this conversation; saved Vault notes stay"
+          >
+            Clear
+          </button>
+        </nav>
       </header>
 
-      <div className="console-messages" aria-live="polite">
+      <ol className={s.messages} aria-live="polite">
         {messages.map((message) => (
-          <article key={message.id} className={`console-message ${message.role}`}>
-            <span>{message.role === "user" ? message.source === "voice" ? "YOU // VOICE" : "YOU" : "ULTRON"}</span>
-            <p>{message.text}</p>
-            {message.role === "assistant" && message.id !== 0 && <button type="button" className="console-copy" onClick={() => void copyMessage(message)}>{copied === message.id ? "COPIED" : "COPY"}</button>}
-          </article>
+          <li key={message.id} className={s.message} data-role={message.role === "user" ? "user" : "ultron"}>
+            <p className={s.meta}>
+              <span>{message.role === "user" ? "You" : "Ultron"}</span>
+              {message.role === "user" && message.source === "voice" && (
+                <svg className={s.micIcon} viewBox="0 0 16 16" aria-label="by voice" role="img">
+                  <rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5" />
+                  <path d="M3 8a5 5 0 0 0 10 0M8 13v2" />
+                </svg>
+              )}
+            </p>
+            <p className={s.body}>{message.text}</p>
+            {message.role === "assistant" && message.id !== 0 && (
+              <button type="button" className={s.copy} onClick={() => void copyMessage(message)}>
+                {copied === message.id ? "Copied" : "Copy"}
+              </button>
+            )}
+          </li>
         ))}
-        <div ref={messagesEnd} />
+        {busy && messages[messages.length - 1]?.role === "user" && (
+          <li className={s.message} data-role="ultron">
+            <p className={s.meta}>
+              <span>Ultron</span>
+            </p>
+            <p className={s.body}>
+              <span className={s.typing} aria-label="Ultron is thinking">
+                <i />
+                <i />
+                <i />
+              </span>
+            </p>
+          </li>
+        )}
+        <li ref={messagesEnd} aria-hidden="true" />
+      </ol>
+
+      <div>
+        {notice && <p className={s.notice} role="status">{notice}</p>}
+
+        {vaultOpen && (
+          <section className={s.card} aria-label="Vault">
+            <h2>Vault</h2>
+            {vaultEntries.length === 0 ? <p>No saved pages yet.</p> : (
+              <ul className={s.list}>
+                {vaultEntries.map((entry) => (
+                  <li key={entry.id}>
+                    <span>{entry.kind}: {entry.title}</span>
+                    <button type="button" className={s.smallBtn} onClick={() => void openVaultEntry(entry.id)}>Open</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {vaultDetail && <p>{vaultDetail}</p>}
+          </section>
+        )}
+
+        {grantsOpen && (
+          <section className={s.card} aria-label="Remembered permissions">
+            <h2>Remembered permissions</h2>
+            {grants.length === 0 ? <p>None. One-time approvals are never stored.</p> : (
+              <ul className={s.list}>
+                {grants.map((grant) => (
+                  <li key={grant.scope}>
+                    <span>{grant.scope}</span>
+                    <button type="button" className={s.smallBtn} onClick={() => void revokeGrant(grant.scope)}>Revoke</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+
+        {pending && (
+          <section className={s.approval} aria-label="Approval needed">
+            <h2>{pending.risk === "read" ? "Allow Ultron to read this?" : "Approve this change?"}</h2>
+            <p>{pending.description}</p>
+            {pending.risk === "read" ? (
+              <>
+                <div className={s.approvalActions}>
+                  <button type="button" className={s.primary} onClick={() => void run(pending.message, pending.id)} disabled={working}>
+                    Allow once
+                  </button>
+                  <button type="button" onClick={() => void run(pending.message, pending.id, true)} disabled={working}>
+                    Always allow
+                  </button>
+                  <button type="button" onClick={() => void clearConversation(true)} disabled={working}>
+                    Deny
+                  </button>
+                </div>
+                <p className={s.fine}>Scope: {pending.scope}. &ldquo;Always allow&rdquo; can be undone under Access.</p>
+              </>
+            ) : (
+              <>
+                <p className={s.fine}>
+                  Scope: {pending.scope}. Changes need the trusted confirmation, not a click here.
+                  {pending.risk === "reversible_write"
+                    ? " Confirm the Windows dialog, or say \"yes, do it\" after voice check, then continue."
+                    : " Confirm the Windows approval dialog, then continue. A spoken yes can't approve this."}
+                </p>
+                <div className={s.approvalActions}>
+                  <button type="button" className={s.primary} onClick={() => void run(pending.message, pending.id)} disabled={working}>
+                    Continue after approving
+                  </button>
+                  <button type="button" onClick={() => void clearConversation(true)} disabled={working}>
+                    Deny
+                  </button>
+                </div>
+              </>
+            )}
+          </section>
+        )}
       </div>
 
-      {notice && <p className="console-notice" role="status">{notice}</p>}
-
-      {vaultOpen && (
-        <div className="permission-card">
-          <strong>VAULT</strong>
-          {vaultEntries.length === 0 ? <p>No saved pages yet.</p> : (
-            <ul className="grant-list">
-              {vaultEntries.map((entry) => (
-                <li key={entry.id}>
-                  <span>{entry.kind}: {entry.title}</span>
-                  <button type="button" onClick={() => void openVaultEntry(entry.id)}>OPEN</button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {vaultDetail && <p>{vaultDetail}</p>}
-        </div>
-      )}
-
-      {grantsOpen && (
-        <div className="permission-card">
-          <strong>REMEMBERED PERMISSIONS</strong>
-          {grants.length === 0 ? <p>No remembered permissions. One-time approvals are not stored.</p> : (
-            <ul className="grant-list">
-              {grants.map((grant) => (
-                <li key={grant.scope}>
-                  <span>{grant.scope}</span>
-                  <button type="button" onClick={() => void revokeGrant(grant.scope)}>REVOKE</button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-
-      {pending && (
-        <div className="permission-card">
-          <strong>PERMISSION REQUIRED // {pending.risk.toUpperCase()}</strong>
-          <p>{pending.description}</p>
-          {pending.risk === "read" ? (
-            <>
-              <p>Scope: {pending.scope}. ALWAYS ALLOW stores this scope until you revoke it under ACCESS.</p>
-              <div>
-                <button type="button" onClick={() => void run(pending.message, pending.id)} disabled={working}>
-                  ALLOW ONCE
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void run(pending.message, pending.id, true)}
-                  disabled={working}
-                >
-                  ALWAYS ALLOW THIS
-                </button>
-                <button type="button" onClick={() => void clearConversation(true)} disabled={working}>
-                  DENY
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <p>
-                Scope: {pending.scope}. Write actions need the trusted confirmation channel — not a bare
-                loopback click.
-                {pending.risk === "reversible_write"
-                  ? ' Confirm the Windows dialog, or say "yes, do it" after speaker verification, then continue.'
-                  : " Confirm the Windows approval dialog, then continue. Voice yes cannot approve consequential writes."}
-              </p>
-              <div>
-                <button type="button" onClick={() => void run(pending.message, pending.id)} disabled={working}>
-                  CONTINUE AFTER APPROVAL
-                </button>
-                <button type="button" onClick={() => void clearConversation(true)} disabled={working}>
-                  DENY
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-      )}
-
-      <form className="console-input" onSubmit={submit}>
-        <label htmlFor="ultron-command">COMMAND</label>
+      <form className={s.composer} onSubmit={submit}>
+        <label htmlFor="ultron-command" className={s.srOnly}>
+          Message Ultron
+        </label>
         <textarea
           id="ultron-command"
           value={input}
           onChange={(event) => setInput(event.target.value)}
-          placeholder="Talk, draft, translate, or dictate..."
+          placeholder="Ask, draft, translate or dictate"
           maxLength={4000}
           disabled={working}
           autoComplete="off"
@@ -554,10 +602,15 @@ export default function AssistantConsole() {
             }
           }}
         />
-        <button type="submit" disabled={working || !input.trim()}>
-          SEND
+        <button type="submit" className={s.send} disabled={working || !input.trim()} aria-label="Send">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M2 8h11M9 4l4 4-4 4" />
+          </svg>
         </button>
+        <p className={s.composerHint}>
+          <kbd className={s.key}>Enter</kbd> send <kbd className={s.key}>Shift</kbd>+<kbd className={s.key}>Enter</kbd> new line
+        </p>
       </form>
-    </section>
+    </aside>
   );
 }

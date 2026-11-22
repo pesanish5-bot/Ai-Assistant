@@ -1,5 +1,33 @@
 # ULTRON handoff for Cursor
 
+**Main HUD is now "Ember" (Claude Code, 2026-11-22 ~10:45).** User chose look
+A. `/` uses `components/hud/Hud.module.css` (Ember tokens from the design
+preview, preview bar and Iron/Midnight removed, plus live-only pieces: cards,
+notices, camera panel, hints, Stop). Fonts via next/font in `app/page.tsx`
+(`<main className={s.shell}>`).
+- `AssistantOrb.tsx`: see-through orb (`transparentBackground`), haze/vignette/
+  scanlines, state line under the orb (Ready with voice-on/off/quiet hint,
+  Listening + meter, Thinking + elapsed, Speaking + Esc/Stop, Waiting for you,
+  Can't hear you on `activation.rejected` mic errors, renderer error), one dock
+  (voice switch, Quiet, Gestures, zoom/reset), key hints, camera panel. Quiet
+  toggle, Stop and the Esc handler MOVED here from HudStatusPanels.
+- `HudStatusPanels.tsx`: right rail Today (clock, date, last wake), Voice (Mic
+  incl. "Paused, voice is off", Hearing, Speaking, Interrupt), Brain (Model,
+  First word, Last tools, Connection, setup warnings). Sentence-case values,
+  colour-coded tones. Removed placeholder Schedule/Context rows.
+- `AssistantConsole.tsx`: same logic; new markup (header status dot, Vault/
+  Access/Clear, bubbles, copy on hover, typing dots, cards, approval card for
+  read vs write, composer). Sends `ultron:approval` window event
+  (`lib/hudEvents.ts`) so the stage shows "Waiting for you". Grants load
+  timeout 2 s -> 5 s (first dev compile exceeded 2 s).
+- Not available live, so NOT shown: focus countdown and next reminder (no
+  listing API yet) — follow-up. Old `.hud-*`/`.assistant-console` rules in
+  `app/globals.css` are now unused (safe to delete later).
+- Checked live on :3000 at 1536x864, 1100x700, 375x812 (no horizontal
+  scroll); approval line via the window event; Access card; voice-off label.
+  Not exercised: a real voice turn, real approval, gestures/camera.
+  Node 173/173, typecheck ok.
+
 **HUD preview now has three looks (Claude Code, 2026-11-22 ~10:30).** User
 asked to see the refined HUD again plus two alternatives. `/design/hud` has a
 "Look" switcher in the preview bar: **A Ember** (refined current HUD),
