@@ -22,6 +22,14 @@ const STATES: Array<{ id: PreviewState; label: string; face: FaceState }> = [
   { id: "error", label: "Mic error", face: "error" },
 ];
 
+type Look = "ember" | "iron" | "midnight";
+
+const LOOKS: Array<{ id: Look; label: string; hint: string }> = [
+  { id: "ember", label: "A Ember", hint: "The refined current HUD: amber on warm black" },
+  { id: "iron", label: "B Iron", hint: "Ultron's own colours: gunmetal, chrome and a red core" },
+  { id: "midnight", label: "C Midnight", hint: "Night-blue sky, orb takes the stage, conversation floats below" },
+];
+
 interface Message {
   id: number;
   role: "user" | "ultron";
@@ -161,6 +169,7 @@ export default function RefinedHudPreview() {
   const orbRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<OrbSceneApi | null>(null);
   const [state, setState] = useState<PreviewState>("idle");
+  const [variant, setVariant] = useState<Look>("ember");
   const [voiceOn, setVoiceOn] = useState(true);
   const [quiet, setQuiet] = useState(false);
   const [gestures, setGestures] = useState(false);
@@ -173,7 +182,7 @@ export default function RefinedHudPreview() {
     const el = orbRef.current;
     if (!el) return;
     try {
-      const scene = createOrbScene(el);
+      const scene = createOrbScene(el, { transparentBackground: true });
       sceneRef.current = scene;
       return () => {
         scene.dispose();
@@ -183,6 +192,12 @@ export default function RefinedHudPreview() {
       return;
     }
   }, []);
+
+  // A look can resize the orb's stage; let the renderer re-fit its canvas.
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
+    return () => window.cancelAnimationFrame(id);
+  }, [variant]);
 
   useEffect(() => {
     const face = STATES.find((item) => item.id === state)?.face ?? "idle";
@@ -233,7 +248,7 @@ export default function RefinedHudPreview() {
   const micTone = state === "error" ? "bad" : state === "listening" ? "live" : !voiceOn || quiet ? "warn" : undefined;
 
   return (
-    <div className={s.shell} data-state={state}>
+    <div className={s.shell} data-state={state} data-variant={variant}>
       <div className={s.atmosphere} aria-hidden="true" />
       <div ref={orbRef} className={s.orb} aria-hidden="true" />
       <div className={s.vignette} aria-hidden="true" />
@@ -437,6 +452,19 @@ export default function RefinedHudPreview() {
             title={`Press ${index + 1}`}
           >
             {item.label}
+          </button>
+        ))}
+        <span className={s.previewSep} />
+        <span>Look</span>
+        {LOOKS.map((look) => (
+          <button
+            key={look.id}
+            type="button"
+            aria-pressed={variant === look.id}
+            onClick={() => setVariant(look.id)}
+            title={look.hint}
+          >
+            {look.label}
           </button>
         ))}
       </nav>

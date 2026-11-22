@@ -1,5 +1,20 @@
 # ULTRON handoff for Cursor
 
+**HUD preview now has three looks (Claude Code, 2026-11-22 ~10:30).** User
+asked to see the refined HUD again plus two alternatives. `/design/hud` has a
+"Look" switcher in the preview bar: **A Ember** (refined current HUD),
+**B Iron** (Ultron's comic colours: gunmetal/brushed-chrome panels, silver
+type, red core; orb recoloured with CSS `hue-rotate(-30deg) saturate(1.3)`),
+**C Midnight** (night-blue sky, amber orb takes the full stage, conversation
+as a floating card at the bottom, controls and compact Today/Voice chips in a
+top strip; Brain panel hidden there). Colours are now tokens
+(`--accent-rgb`, `--glow-rgb`, `--haze-*`, `--bg-*`, `--orb-filter`, ...) in
+`components/design/RefinedHud.module.css`; the preview orb uses
+`transparentBackground: true` (no blend trick), so it floats on any sky.
+Checked all three at 1536x864. No user verdict yet; main HUD unchanged.
+Earlier today: Ultron restarted with the island code (voice switch still OFF
+by the user's choice, so the island has not prewarmed or been voice-tested).
+
 **Desktop island UNBLOCKED (Claude Code, 2026-11-22 ~02:30, commit 224d27f).**
 Codex's "Access is denied" was Codex's sandbox plus an intermittent Windows
 refusal of the first launch of the 250 MB electron.exe (a retry works; likely

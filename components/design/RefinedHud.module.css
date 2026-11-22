@@ -8,12 +8,25 @@
   --gold: #ffcb7a;
   --text: #f7e8d0;
   --muted: #a8917a;
-  --line: rgba(255, 159, 58, 0.26);
-  --line-strong: rgba(255, 180, 90, 0.55);
+  --line: rgba(var(--accent-rgb), 0.26);
+  --line-strong: rgba(var(--glow-rgb), 0.55);
   --panel: rgba(17, 10, 5, 0.66);
   --signal: #ff5a42;
   --warn: #ff8a3d;
   --ice: #8ad8ff;
+  --accent-rgb: 255, 159, 58;
+  --glow-rgb: 255, 160, 50;
+  --text-strong: #fff4e2;
+  --text-soft: #d9c4a8;
+  --on-accent: #2a1203;
+  --gold-hover: #ffdba0;
+  --haze-1: rgba(150, 58, 8, 0.34);
+  --haze-2: rgba(70, 22, 4, 0.16);
+  --floor: rgba(120, 44, 6, 0.22);
+  --bg-top: #070403;
+  --bg-mid: #050302;
+  --bg-bottom: #0a0503;
+  --orb-filter: none;
   --console-w: clamp(320px, 27vw, 420px);
   --rail-w: 268px;
   --gutter: 24px;
@@ -36,12 +49,12 @@
   background:
     radial-gradient(
       ellipse 42% 48% at calc(var(--console-w) + (100vw - var(--console-w) - var(--rail-w)) / 2) 44%,
-      rgba(150, 58, 8, 0.34),
-      rgba(70, 22, 4, 0.16) 55%,
+      var(--haze-1),
+      var(--haze-2) 55%,
       transparent 80%
     ),
-    radial-gradient(ellipse 70% 30% at 50% 108%, rgba(120, 44, 6, 0.22), transparent 70%),
-    linear-gradient(180deg, #070403 0%, #050302 60%, #0a0503 100%);
+    radial-gradient(ellipse 70% 30% at 50% 108%, var(--floor), transparent 70%),
+    linear-gradient(180deg, var(--bg-top) 0%, var(--bg-mid) 60%, var(--bg-bottom) 100%);
 }
 
 .orb {
@@ -51,9 +64,9 @@
   left: calc(var(--console-w) + var(--gutter) * 2);
   right: calc(var(--rail-w) + var(--gutter) * 2);
   cursor: grab;
-  mix-blend-mode: screen;
-  -webkit-mask-image: radial-gradient(ellipse 62% 64% at 50% 50%, #000 62%, transparent 100%);
-  mask-image: radial-gradient(ellipse 62% 64% at 50% 50%, #000 62%, transparent 100%);
+
+  -webkit-mask-image: radial-gradient(closest-side, #000 82%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 82%, transparent 100%);
 }
 
 .orb:active {
@@ -62,6 +75,7 @@
 
 .orb canvas {
   display: block;
+  filter: var(--orb-filter);
 }
 
 .vignette {
@@ -84,12 +98,12 @@
 .panel,
 .dock {
   background: var(--panel);
-  border: 1px solid rgba(255, 159, 58, 0.12);
+  border: 1px solid rgba(var(--accent-rgb), 0.12);
   border-top-color: var(--line-strong);
   backdrop-filter: blur(14px) saturate(1.1);
   box-shadow:
     0 18px 48px rgba(0, 0, 0, 0.45),
-    inset 0 1px 0 rgba(255, 200, 120, 0.06);
+    inset 0 1px 0 rgba(var(--glow-rgb), 0.06);
 }
 
 .console,
@@ -121,7 +135,7 @@
   border: 1px solid var(--line);
   border-bottom-width: 2px;
   border-radius: 4px;
-  background: rgba(255, 159, 58, 0.06);
+  background: rgba(var(--accent-rgb), 0.06);
   color: var(--gold);
   font: 500 11px/1.5 var(--font-mono), monospace;
   text-align: center;
@@ -155,7 +169,7 @@
   align-items: center;
   gap: 8px 14px;
   padding: 16px 18px 14px;
-  border-bottom: 1px solid rgba(255, 159, 58, 0.14);
+  border-bottom: 1px solid rgba(var(--accent-rgb), 0.14);
 }
 
 .wordmark {
@@ -164,7 +178,7 @@
   font: 600 17px/1 var(--font-display), sans-serif;
   letter-spacing: 0.34em;
   text-transform: uppercase;
-  text-shadow: 0 0 14px rgba(255, 150, 40, 0.55);
+  text-shadow: 0 0 14px rgba(var(--glow-rgb), 0.55);
 }
 
 .status {
@@ -212,7 +226,7 @@
 
 .consoleTools button:hover:not(:disabled) {
   color: var(--gold);
-  background: rgba(255, 159, 58, 0.08);
+  background: rgba(var(--accent-rgb), 0.08);
 }
 
 .messages {
@@ -222,7 +236,7 @@
   overflow-y: auto;
   list-style: none;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 159, 58, 0.3) transparent;
+  scrollbar-color: rgba(var(--accent-rgb), 0.3) transparent;
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22px);
   mask-image: linear-gradient(to bottom, transparent 0, #000 22px);
 }
@@ -269,7 +283,7 @@
 
 .message[data-role="ultron"] .body {
   padding-left: 12px;
-  border-left: 2px solid rgba(255, 159, 58, 0.55);
+  border-left: 2px solid rgba(var(--accent-rgb), 0.55);
 }
 
 .message[data-role="user"] {
@@ -285,10 +299,10 @@
 .message[data-role="user"] .body {
   max-width: 88%;
   padding: 9px 13px;
-  border: 1px solid rgba(255, 159, 58, 0.2);
+  border: 1px solid rgba(var(--accent-rgb), 0.2);
   border-radius: 12px 12px 3px 12px;
-  background: rgba(255, 159, 58, 0.07);
-  color: #fff4e2;
+  background: rgba(var(--accent-rgb), 0.07);
+  color: var(--text-strong);
 }
 
 .copy {
@@ -342,12 +356,12 @@
   border: 1px solid rgba(255, 138, 61, 0.6);
   border-radius: 10px;
   background: linear-gradient(160deg, rgba(110, 40, 6, 0.55), rgba(40, 14, 2, 0.6));
-  box-shadow: 0 0 28px rgba(255, 120, 30, 0.18);
+  box-shadow: 0 0 28px rgba(var(--glow-rgb), 0.18);
 }
 
 .approval h2 {
   margin: 0 0 6px;
-  color: #ffd9a8;
+  color: var(--gold);
   font: 600 16px/1.3 var(--font-display), sans-serif;
   letter-spacing: 0.02em;
 }
@@ -374,18 +388,18 @@
 }
 
 .approvalActions button:hover {
-  background: rgba(255, 159, 58, 0.14);
+  background: rgba(var(--accent-rgb), 0.14);
 }
 
 .approvalActions .primary {
   border-color: var(--gold);
   background: var(--gold);
-  color: #2a1203;
+  color: var(--on-accent);
   font-weight: 500;
 }
 
 .approvalActions .primary:hover {
-  background: #ffdba0;
+  background: var(--gold-hover);
 }
 
 .fine {
@@ -398,14 +412,14 @@
   grid-template-columns: 1fr auto;
   gap: 8px 10px;
   padding: 12px 14px 14px;
-  border-top: 1px solid rgba(255, 159, 58, 0.14);
+  border-top: 1px solid rgba(var(--accent-rgb), 0.14);
 }
 
 .composer textarea {
   min-height: 46px;
   max-height: 160px;
   padding: 11px 13px;
-  border: 1px solid rgba(255, 159, 58, 0.24);
+  border: 1px solid rgba(var(--accent-rgb), 0.24);
   border-radius: 10px;
   outline: none;
   background: rgba(0, 0, 0, 0.42);
@@ -419,8 +433,8 @@
 }
 
 .composer textarea:focus {
-  border-color: rgba(255, 190, 110, 0.75);
-  box-shadow: 0 0 0 3px rgba(255, 159, 58, 0.12);
+  border-color: rgba(var(--glow-rgb), 0.75);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12);
 }
 
 .send {
@@ -428,7 +442,7 @@
   width: 46px;
   border: 1px solid var(--line-strong);
   border-radius: 10px;
-  background: rgba(255, 159, 58, 0.14);
+  background: rgba(var(--accent-rgb), 0.14);
   color: var(--gold);
 }
 
@@ -444,7 +458,7 @@
 }
 
 .send:hover:not(:disabled) {
-  background: rgba(255, 159, 58, 0.26);
+  background: rgba(var(--accent-rgb), 0.26);
 }
 
 .composerHint {
@@ -499,7 +513,7 @@
   font: 600 26px/1.1 var(--font-display), sans-serif;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  text-shadow: 0 0 22px rgba(255, 150, 40, 0.55);
+  text-shadow: 0 0 22px rgba(var(--glow-rgb), 0.55);
 }
 
 .stateBlock[data-state="speaking"] .stateWord {
@@ -523,7 +537,7 @@
   align-items: center;
   gap: 6px;
   margin: 0;
-  color: #d9c4a8;
+  color: var(--text-soft);
   font-size: 13.5px;
   line-height: 1.55;
 }
@@ -535,7 +549,7 @@
 
 .transcript {
   margin: 0;
-  color: #fff4e2;
+  color: var(--text-strong);
   font-size: 16px;
   line-height: 1.5;
 }
@@ -583,7 +597,7 @@
   height: 100%;
   border-radius: 2px;
   background: var(--gold);
-  box-shadow: 0 0 8px rgba(255, 170, 60, 0.7);
+  box-shadow: 0 0 8px rgba(var(--glow-rgb), 0.7);
   transform-origin: center;
   animation: level 0.62s ease-in-out infinite alternate;
 }
@@ -605,9 +619,9 @@
   align-items: center;
   gap: 11px;
   padding: 7px 14px 7px 10px;
-  border: 1px solid rgba(255, 159, 58, 0.16);
+  border: 1px solid rgba(var(--accent-rgb), 0.16);
   border-radius: 10px;
-  background: rgba(255, 159, 58, 0.05);
+  background: rgba(var(--accent-rgb), 0.05);
   text-align: left;
 }
 
@@ -631,18 +645,18 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #d8c8b4;
+  background: var(--text-soft);
   transition: transform 160ms ease, background 160ms ease;
 }
 
 .voiceToggle[aria-pressed="true"] .toggleTrack {
-  background: rgba(255, 159, 58, 0.45);
+  background: rgba(var(--accent-rgb), 0.45);
 }
 
 .voiceToggle[aria-pressed="true"] .toggleTrack span {
   transform: translateX(16px);
   background: var(--gold);
-  box-shadow: 0 0 10px rgba(255, 180, 80, 0.8);
+  box-shadow: 0 0 10px rgba(var(--glow-rgb), 0.8);
 }
 
 .toggleText {
@@ -665,10 +679,10 @@
 .chip {
   height: 42px;
   padding: 0 15px;
-  border: 1px solid rgba(255, 159, 58, 0.16);
+  border: 1px solid rgba(var(--accent-rgb), 0.16);
   border-radius: 10px;
   background: transparent;
-  color: #d9c4a8;
+  color: var(--text-soft);
   font-size: 13px;
 }
 
@@ -679,7 +693,7 @@
 
 .chip[aria-pressed="true"] {
   border-color: var(--gold);
-  background: rgba(255, 159, 58, 0.16);
+  background: rgba(var(--accent-rgb), 0.16);
   color: var(--gold);
 }
 
@@ -687,7 +701,7 @@
   width: 1px;
   height: 26px;
   margin: 0 4px;
-  background: rgba(255, 159, 58, 0.2);
+  background: rgba(var(--accent-rgb), 0.2);
 }
 
 .iconBtn {
@@ -703,7 +717,7 @@
 
 .iconBtn:hover {
   color: var(--gold);
-  background: rgba(255, 159, 58, 0.1);
+  background: rgba(var(--accent-rgb), 0.1);
 }
 
 /* ——— Instrument rail ——— */
@@ -744,7 +758,7 @@
   align-items: baseline;
   gap: 12px;
   padding: 5px 0;
-  border-top: 1px solid rgba(255, 159, 58, 0.07);
+  border-top: 1px solid rgba(var(--accent-rgb), 0.07);
 }
 
 .row:first-child {
@@ -789,7 +803,7 @@
   font: 500 44px/1 var(--font-display), sans-serif;
   letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
-  text-shadow: 0 0 18px rgba(255, 150, 40, 0.35);
+  text-shadow: 0 0 18px rgba(var(--glow-rgb), 0.35);
 }
 
 .clock span {
@@ -808,7 +822,7 @@
   margin-bottom: 8px;
   padding: 10px 12px;
   border-radius: 8px;
-  background: rgba(255, 159, 58, 0.07);
+  background: rgba(var(--accent-rgb), 0.07);
 }
 
 .focus p {
@@ -833,7 +847,7 @@
   height: 3px;
   margin: 9px 0 7px;
   border-radius: 2px;
-  background: rgba(255, 159, 58, 0.16);
+  background: rgba(var(--accent-rgb), 0.16);
   overflow: hidden;
 }
 
@@ -841,7 +855,7 @@
   display: block;
   height: 100%;
   background: linear-gradient(90deg, var(--ember), var(--gold));
-  box-shadow: 0 0 8px rgba(255, 170, 60, 0.7);
+  box-shadow: 0 0 8px rgba(var(--glow-rgb), 0.7);
 }
 
 .focusTask {
@@ -1009,5 +1023,259 @@
 
   .dockGap {
     display: none;
+  }
+}
+
+.previewSep {
+  width: 1px;
+  height: 18px;
+  margin: 0 4px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/* ================================================================
+   Look B: Iron — Ultron's own colours. Gunmetal and brushed chrome,
+   silver type, a red core. Same layout as Ember.
+   ================================================================ */
+.shell[data-variant="iron"] {
+  --void: #0a0b0e;
+  --ember: #ff3b30;
+  --gold: #eef1f5;
+  --text: #dfe3e8;
+  --muted: #8c949f;
+  --line: rgba(200, 210, 225, 0.2);
+  --line-strong: rgba(225, 232, 242, 0.5);
+  --panel: rgba(20, 23, 28, 0.74);
+  --signal: #ff4d6d;
+  --warn: #ffb020;
+  --accent-rgb: 255, 70, 58;
+  --glow-rgb: 255, 55, 42;
+  --text-strong: #ffffff;
+  --text-soft: #b9c0c9;
+  --on-accent: #ffffff;
+  --gold-hover: #ffffff;
+  --haze-1: rgba(170, 22, 14, 0.3);
+  --haze-2: rgba(60, 12, 10, 0.16);
+  --floor: rgba(120, 18, 12, 0.18);
+  --bg-top: #0e1014;
+  --bg-mid: #0a0b0e;
+  --bg-bottom: #121419;
+  --orb-filter: hue-rotate(-30deg) saturate(1.3);
+}
+
+/* Brushed-metal panels: a cool sheen and a bright chrome top edge. */
+.shell[data-variant="iron"] .console,
+.shell[data-variant="iron"] .panel,
+.shell[data-variant="iron"] .dock {
+  background:
+    linear-gradient(180deg, rgba(58, 64, 74, 0.55), rgba(18, 20, 24, 0.78) 38%),
+    var(--panel);
+  border-color: rgba(200, 210, 225, 0.1);
+  border-top-color: rgba(235, 240, 248, 0.55);
+}
+
+.shell[data-variant="iron"] .approvalActions .primary,
+.shell[data-variant="iron"] .send {
+  border-color: #ff3b30;
+  background: #e0261c;
+  color: #ffffff;
+}
+
+.shell[data-variant="iron"] .approvalActions .primary:hover {
+  background: #ff3b30;
+}
+
+.shell[data-variant="iron"] .approval {
+  border-color: rgba(255, 70, 58, 0.6);
+  background: linear-gradient(160deg, rgba(90, 14, 10, 0.6), rgba(24, 8, 8, 0.7));
+}
+
+.shell[data-variant="iron"] .message[data-role="user"] .body {
+  background: rgba(220, 228, 240, 0.06);
+  border-color: rgba(220, 228, 240, 0.16);
+}
+
+.shell[data-variant="iron"] .message[data-role="ultron"] .body {
+  border-left-color: rgba(255, 70, 58, 0.7);
+}
+
+.shell[data-variant="iron"] .meta span {
+  color: #ff6a5c;
+}
+
+.shell[data-variant="iron"] .message[data-role="user"] .meta span {
+  color: var(--text);
+}
+
+.shell[data-variant="iron"] .focus strong,
+.shell[data-variant="iron"] .key {
+  color: #ff6a5c;
+}
+
+/* ================================================================
+   Look C: Midnight — night-blue sky instead of black, the amber orb
+   glowing against it. The orb takes the stage; the conversation
+   floats underneath; status becomes a slim strip along the top.
+   ================================================================ */
+.shell[data-variant="midnight"] {
+  --void: #070a14;
+  --ember: #ffa040;
+  --gold: #ffc978;
+  --text: #e9edf7;
+  --muted: #8d97b3;
+  --line: rgba(150, 170, 235, 0.18);
+  --line-strong: rgba(180, 196, 255, 0.42);
+  --panel: rgba(15, 20, 38, 0.7);
+  --accent-rgb: 255, 168, 72;
+  --glow-rgb: 255, 160, 60;
+  --text-strong: #ffffff;
+  --text-soft: #c3cbe0;
+  --on-accent: #2a1203;
+  --gold-hover: #ffdba0;
+  --haze-1: rgba(255, 140, 40, 0.2);
+  --haze-2: rgba(70, 90, 180, 0.16);
+  --floor: rgba(70, 92, 190, 0.22);
+  --bg-top: #0b1122;
+  --bg-mid: #070b17;
+  --bg-bottom: #0d1430;
+}
+
+.shell[data-variant="midnight"] .console,
+.shell[data-variant="midnight"] .panel,
+.shell[data-variant="midnight"] .dock {
+  border-color: rgba(150, 170, 235, 0.12);
+  border-top-color: rgba(180, 196, 255, 0.4);
+}
+
+.shell[data-variant="midnight"] .message[data-role="user"] .body {
+  background: rgba(150, 170, 235, 0.08);
+  border-color: rgba(150, 170, 235, 0.2);
+}
+
+@media (min-width: 981px) {
+  .shell[data-variant="midnight"] {
+    --strip-h: 76px;
+    --card-h: 300px;
+  }
+
+  .shell[data-variant="midnight"] .orb {
+    top: calc(var(--strip-h) + 8px);
+    bottom: calc(var(--card-h) + 120px);
+    left: 0;
+    right: 0;
+  }
+
+  .shell[data-variant="midnight"] .console {
+    top: auto;
+    bottom: var(--gutter);
+    left: 50%;
+    width: min(780px, calc(100% - 48px));
+    height: var(--card-h);
+    transform: translateX(-50%);
+    clip-path: none;
+    border-radius: 18px;
+  }
+
+  .shell[data-variant="midnight"] .stage {
+    left: 0;
+    right: 0;
+    bottom: calc(var(--card-h) + var(--gutter) + 14px);
+  }
+
+  .shell[data-variant="midnight"] .stateBlock {
+    min-height: 0;
+  }
+
+  /* Controls move to the top-left of the strip. */
+  .shell[data-variant="midnight"] .dock {
+    position: fixed;
+    top: 14px;
+    left: var(--gutter);
+  }
+
+  /* Instruments become compact chips along the top-right. */
+  .shell[data-variant="midnight"] .instruments {
+    top: 14px;
+    right: var(--gutter);
+    width: auto;
+    max-width: calc(100% - 560px);
+    flex-direction: row;
+    gap: 8px;
+    overflow: visible;
+  }
+
+  .shell[data-variant="midnight"] .panel {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 9px 14px;
+    border-radius: 12px;
+    clip-path: none;
+  }
+
+  .shell[data-variant="midnight"] .panel h2 {
+    margin: 0;
+    font-size: 11px;
+  }
+
+  .shell[data-variant="midnight"] .panel dl {
+    display: flex;
+    gap: 14px;
+  }
+
+  .shell[data-variant="midnight"] .row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    padding: 0;
+    border: 0;
+  }
+
+  .shell[data-variant="midnight"] .row dt {
+    font-size: 11px;
+  }
+
+  .shell[data-variant="midnight"] .row dd {
+    text-align: left;
+  }
+
+  /* Keep only the most useful facts in the strip; the console header already
+     shows whether Ultron is ready, so the Brain panel steps aside here. */
+  .shell[data-variant="midnight"] .panel:nth-child(2) .row:nth-child(n + 3),
+  .shell[data-variant="midnight"] .panel:nth-child(3) {
+    display: none;
+  }
+
+  .shell[data-variant="midnight"] .clock {
+    font-size: 24px;
+  }
+
+  .shell[data-variant="midnight"] .clock span {
+    font-size: 12px;
+  }
+
+  .shell[data-variant="midnight"] .date,
+  .shell[data-variant="midnight"] .focusTask,
+  .shell[data-variant="midnight"] .bar {
+    display: none;
+  }
+
+  .shell[data-variant="midnight"] .focus {
+    margin: 0;
+    padding: 6px 10px;
+  }
+
+  .shell[data-variant="midnight"] .focus strong {
+    margin-left: 8px;
+    font-size: 16px;
+  }
+
+  .shell[data-variant="midnight"] .previewBar {
+    top: auto;
+    bottom: var(--gutter);
+    left: auto;
+    right: var(--gutter);
+    max-width: calc((100% - min(780px, 100% - 48px)) / 2 - 40px);
+    margin: 0;
   }
 }
