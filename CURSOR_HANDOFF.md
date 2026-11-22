@@ -1,5 +1,29 @@
 # ULTRON handoff for Cursor
 
+**Unattended polish while the user is away (Claude Code, 2026-11-22 ~14:30).**
+The F: drive dropped out mid-session; it came back intact and Ultron was
+restarted via `scripts/start-ultron.ps1` (voice switch left OFF). Commits, all
+local, none pushed:
+- `533f7ed` Today panel shows a running timer (counts down each second) and
+  the next reminder/alarm ("18:30, call home" / "Tomorrow 07:05, ..."). New
+  read-only `GET /api/reminders` (normal HUD auth; returns only id, kind,
+  text, fireAt for the next 5; no delivery leases). Formatting in
+  `lib/reminderFormat.ts` with tests.
+- `e94dab1` `app/globals.css` cut from 803 to ~25 lines (reset + body only);
+  nothing used the old classes. All pages still 200.
+- `b42a3dd` a11y: one hidden live line announces state changes instead of
+  the whole stage (the thinking timer was re-announcing every 0.2 s); typing
+  dots aria-hidden with sr-only text; hidden camera panel aria-hidden;
+  `color-scheme: dark`.
+- Node 176/176, typecheck ok. Not seen in a rendering browser: the in-app
+  browser pane was hidden and reloaded the page every ~5 s (every route, not
+  this code; stopped when the pane closed). Re-check visually when the pane is
+  visible.
+- **Electron now fails with "Access is denied" on every launch** (earlier it
+  was intermittent). The desktop island uses Electron, so the live island
+  test may fail until this clears — likely endpoint protection after the
+  drive reconnect. Do not work around it; ask the user.
+
 **Main HUD is now "Ember" (Claude Code, 2026-11-22 ~10:45).** User chose look
 A. `/` uses `components/hud/Hud.module.css` (Ember tokens from the design
 preview, preview bar and Iron/Midnight removed, plus live-only pieces: cards,
