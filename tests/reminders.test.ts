@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createFileReminderStore, parseRelativeDelay, parseAbsoluteReminder } from '../core/reminders.ts';
 import { POST } from '../app/api/reminders/delivery/route.ts';
+import { GET as listUpcoming } from '../app/api/reminders/route.ts';
 import { UltronRuntime } from '../core/runtime.ts';
 import { MemoryLogger } from '../core/observability.ts';
 
@@ -114,4 +115,29 @@ test('timer chat routes locally, persists, lists and cancels without an LLM', as
     await runtime.execute({ message: 'cancel timer', sessionId: 'test' });
     assert.equal((await createFileReminderStore(dir).list()).length, 0);
   } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test('HUD reminder list is same-origin only, sorted, and hides delivery leases', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'ultron-upcoming-'));
+  const oldDir = process.env.ULTRON_DATA_DIR;
+  process.env.ULTRON_DATA_DIR = dir;
+  const get = (origin?: string) => listUpcoming(new Request('http://localhost:3000/api/reminders', {
+    headers: origin ? { Origin: origin } : {},
+  }));
+  try {
+    assert.equal((await get('https://untrusted.example')).status, 403);
+    const empty = await (await get()).json();
+    assert.deepEqual(empty, { upcoming: [], total: 0 });
+    const store = createFileReminderStore(dir);
+    const later = await store.create({ kind: 'reminder', text: 'call home', fireAt: new Date(Date.now() + 60 * 60_000) });
+    const soon = await store.create({ kind: 'timer', text: 'Timer finished', fireAt: new Date(Date.now() + 5 * 60_000) });
+    await store.cancel((await store.create({ kind: 'alarm', text: 'gone', fireAt: new Date(Date.now() + 1000 * 60) })).id);
+    const body = await (await get('http://localhost:3000')).json();
+    assert.equal(body.total, 2);
+    assert.deepEqual(body.upcoming.map((r: { id: string }) => r.id), [soon.id, later.id]);
+    assert.deepEqual(Object.keys(body.upcoming[0]).sort(), ['fireAt', 'id', 'kind', 'text']);
+  } finally {
+    if (oldDir === undefined) delete process.env.ULTRON_DATA_DIR; else process.env.ULTRON_DATA_DIR = oldDir;
+    await rm(dir, { recursive: true, force: true });
+  }
 });

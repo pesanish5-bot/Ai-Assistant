@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { interactionEventBus } from "@/interaction/events";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
+import { countdown, when } from "@/lib/reminderFormat";
 import s from "./hud/Hud.module.css";
 
 type CoreState = "checking" | "online" | "offline";
@@ -73,6 +74,14 @@ function two(n: number) {
   return n.toString().padStart(2, "0");
 }
 
+interface Upcoming {
+  id: string;
+  kind: "timer" | "reminder" | "alarm";
+  text: string;
+  fireAt: string;
+}
+
+
 export default function HudStatusPanels() {
   const [now, setNow] = useState<Date | null>(null);
   const [core, setCore] = useState<CoreState>("checking");
@@ -80,6 +89,7 @@ export default function HudStatusPanels() {
   const [lastWake, setLastWake] = useState<string>("—");
   const [diagnostics, setDiagnostics] = useState<DiagnosticsSnapshot | null>(null);
   const [voiceSwitch, setVoiceSwitch] = useState<boolean | null>(null);
+  const [upcoming, setUpcoming] = useState<Upcoming[] | null>(null);
 
   useEffect(() => {
     setNow(new Date());
@@ -96,6 +106,16 @@ export default function HudStatusPanels() {
     };
     loadDiagnostics();
     const diagnosticsTimer = window.setInterval(loadDiagnostics, 2_500);
+
+    const loadReminders = () => {
+      void fetch("/api/reminders", { cache: "no-store", headers: deviceAuthHeaders() })
+        .then(async (response) => {
+          if (response.ok) setUpcoming(((await response.json()) as { upcoming: Upcoming[] }).upcoming);
+        })
+        .catch(() => undefined);
+    };
+    loadReminders();
+    const remindersTimer = window.setInterval(loadReminders, 5_000);
 
     void fetch("/api/activation", { cache: "no-store", headers: deviceAuthHeaders() })
       .then(async (response) => {
@@ -125,6 +145,7 @@ export default function HudStatusPanels() {
     return () => {
       window.clearInterval(clock);
       window.clearInterval(diagnosticsTimer);
+      window.clearInterval(remindersTimer);
       for (const unsubscribe of off) unsubscribe();
     };
   }, []);
@@ -138,6 +159,10 @@ export default function HudStatusPanels() {
   const latency = latest?.firstTokenMs ?? latest?.totalMs ?? diagnostics?.metrics.medianFirstTokenMs;
   const tools = toolTrace(latest);
   const warnings = diagnostics?.warnings?.length ?? 0;
+
+  const timer = upcoming?.find((item) => item.kind === "timer") ?? null;
+  const next = upcoming?.find((item) => item.kind !== "timer") ?? null;
+  const timerLeft = timer && now ? Date.parse(timer.fireAt) - now.getTime() : null;
 
   let mic: { text: string; tone: Tone };
   if (voice === "error") mic = { text: "Not available", tone: "bad" };
@@ -162,6 +187,21 @@ export default function HudStatusPanels() {
           {now ? new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long" }).format(now) : ""}
         </p>
         <dl>
+          {timer && timerLeft !== null && (
+            <Row
+              label="Timer"
+              value={timerLeft > 0 ? `${countdown(timerLeft)} left` : "Done"}
+              tone={timerLeft > 0 ? "live" : "warn"}
+            />
+          )}
+          <Row
+            label="Next"
+            value={
+              upcoming === null ? "—"
+                : next && now ? `${when(new Date(next.fireAt), now)}, ${next.text}`
+                : "Nothing set"
+            }
+          />
           <Row label="Last wake" value={lastWake} />
         </dl>
       </section>
