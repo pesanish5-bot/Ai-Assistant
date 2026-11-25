@@ -16,6 +16,7 @@ from voice.background_agent import (
 )
 from voice.interaction import EventName, InteractionEvent, SessionState
 from voice.windows_activation import (
+    ConversationStoppedError,
     DeferredListeningController,
     ListeningPipelineError,
     MicrophoneUnavailableError,
@@ -258,6 +259,22 @@ class ActivationRoutingTests(unittest.TestCase):
         outcome = controller.handle(clap_event())
         self.assertEqual(outcome.failure_reason, "voice_pipeline_unavailable")
         self.assertEqual(outcome.emitted_events[-1].payload["reason"], "voice_pipeline_unavailable")
+
+    def test_voice_switched_off_mid_conversation_ends_without_a_rejection(self) -> None:
+        class StoppedPipeline:
+            def start(self, timestamp: float):
+                raise ConversationStoppedError("voice switched off")
+
+        controller = WindowsActivationController(
+            FixedSessionState(SessionState.UNLOCKED),
+            FakeHud(),
+            DeferredListeningController(lambda: StoppedPipeline()),
+            FakeAuthentication(),
+        )
+        outcome = controller.handle(clap_event())
+        self.assertIsNone(outcome.failure_reason)
+        self.assertTrue(outcome.listening_started)
+        self.assertNotIn(EventName.ACTIVATION_REJECTED, [event.name for event in outcome.emitted_events])
 
 
 @dataclass

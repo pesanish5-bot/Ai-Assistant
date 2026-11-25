@@ -24,6 +24,12 @@ class ListeningPipelineError(RuntimeError):
     """Raised when local STT, the core, or local TTS cannot complete a turn."""
 
 
+class ConversationStoppedError(ListeningPipelineError):
+    """The conversation may no longer continue: voice switched off, Quiet Mode
+    on, or the Windows session locked. An ordinary end, not a fault, so it is
+    never reported as an unavailable microphone or pipeline."""
+
+
 class HudController(Protocol):
     def open_or_focus(self) -> HudOpenResult: ...
 
@@ -155,6 +161,14 @@ class WindowsActivationController:
                     )
                 try:
                     listening_event = self.listener.start_listening(event.timestamp)
+                except ConversationStoppedError:
+                    # The user turned voice off (or Quiet on / locked) mid-session.
+                    return ActivationOutcome(
+                        routed,
+                        tuple(events),
+                        hud=hud_result,
+                        listening_started=True,
+                    )
                 except MicrophoneUnavailableError:
                     rejected = InteractionEvent(
                         EventName.ACTIVATION_REJECTED,

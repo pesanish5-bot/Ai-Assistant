@@ -14,6 +14,7 @@ from typing import Callable, Iterator
 from .conversation import (
     UnclearSpeechError,
     UtteranceTimeoutError,
+    VoiceConversationStoppedError,
     VoiceMicrophoneError,
     VoicePipelineError,
     VoicePipelineStage,
@@ -228,7 +229,8 @@ class SileroVadMicrophoneCapture:
         except Exception as error:
             raise VoiceMicrophoneError("microphone authorization could not be verified") from error
         if not allowed:
-            raise VoiceMicrophoneError("microphone capture stopped because the Windows session changed")
+            # Voice off, Quiet Mode or a locked session: an ordinary stop, not a mic fault.
+            raise VoiceConversationStoppedError("microphone capture stopped because conversation is no longer allowed")
 
     @staticmethod
     def _validate_speech(numpy_module: object, samples: object) -> None:

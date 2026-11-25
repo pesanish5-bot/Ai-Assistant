@@ -32,7 +32,7 @@ from .speech_text import for_speech, iter_speakable_units
 from .state import VoiceState, VoiceStateMachine
 from .turn_control import TurnControl, TurnLatencySession, voice_interrupt_path
 from .windows_activation import MicrophoneUnavailableError
-from .windows_activation import ListeningPipelineError
+from .windows_activation import ConversationStoppedError, ListeningPipelineError
 from .write_approval import (
     LocalWriteConfirmAdapter,
     PendingWriteApproval,
@@ -74,6 +74,13 @@ class VoicePipelineError(ListeningPipelineError):
     def __init__(self, stage: VoicePipelineStage, message: str) -> None:
         super().__init__(message)
         self.stage = stage
+
+
+class VoiceConversationStoppedError(VoicePipelineError, ConversationStoppedError):
+    """Voice was switched off, Quiet Mode turned on or Windows locked mid-turn."""
+
+    def __init__(self, message: str = "conversation is no longer allowed") -> None:
+        super().__init__(VoicePipelineStage.CAPTURE, message)
 
 
 class VoiceMicrophoneError(MicrophoneUnavailableError):
@@ -308,6 +315,8 @@ class LocalConversationalVoicePipeline:
             return self._execute_transcript(mode, transcript)
         except UtteranceTimeoutError:
             raise  # Silence is an ordinary end of a follow-up window, not a fault.
+        except ConversationStoppedError:
+            raise  # Voice off / Quiet / lock: the session ends without an error state.
         except (VoicePipelineError, MicrophoneUnavailableError) as error:
             self._set_state(VoiceState.ERROR, type(error).__name__)
             raise
@@ -329,6 +338,8 @@ class LocalConversationalVoicePipeline:
             self._after_barge_in = False
             self._discard_handoff()
             return self._execute_transcript(ConversationMode.WAKE_WORD, transcript)
+        except ConversationStoppedError:
+            raise
         except (VoicePipelineError, MicrophoneUnavailableError) as error:
             self._set_state(VoiceState.ERROR, type(error).__name__)
             raise
@@ -724,9 +735,8 @@ class LocalConversationalVoicePipeline:
                 "Windows session authorization could not be verified",
             ) from error
         if not allowed:
-            raise VoicePipelineError(
-                VoicePipelineStage.CAPTURE,
-                "Windows session is no longer available for conversation",
+            raise VoiceConversationStoppedError(
+                "voice was switched off, Quiet Mode is on, or Windows is no longer unlocked",
             )
 
     def _raise_if_cancelled(self, *, spoken: str = "") -> None:

@@ -13,11 +13,13 @@ from voice.conversation import (
     DoubleClapListeningSession,
     LocalConversationalVoicePipeline,
     UtteranceTimeoutError,
+    VoiceConversationStoppedError,
     VoiceMicrophoneError,
     VoicePipelineError,
     VoicePipelineStage,
     WakeWordParser,
 )
+from voice.windows_activation import ConversationStoppedError
 from voice.interaction import EventName, InteractionEvent, TtsPlaybackGate
 from voice.local_conversation_audio import FasterWhisperSmallAdapter, KokoroMichaelAdapter, MICHAEL_SPEAKER_ID
 
@@ -611,6 +613,52 @@ class ConversationalVoiceTests(unittest.TestCase):
         self.assertEqual(len(capture.paths), 1)
         self.assertEqual(core.messages, [])
         self.assertEqual(tts.messages, [])
+
+    def test_voice_switched_off_mid_turn_ends_as_stopped_not_as_a_fault(self) -> None:
+        # Live gate 2026-11-25: turning Voice off while Ultron was thinking was
+        # reported as voice_pipeline_unavailable ("Can't hear you" in the HUD).
+        checks = iter([True, False])
+        core = FakeCore()
+        pipeline, sink, tts, _gate = make_pipeline(
+            capture=FakeCapture(), stt=QueueStt("what time is it"), core=core,
+            conversation_allowed=checks.__next__,
+        )
+        with self.assertRaises(ConversationStoppedError):
+            pipeline.run_once()
+        self.assertEqual(core.messages, [])
+        self.assertEqual(tts.messages, [])
+        self.assertNotIn(EventName.ACTIVATION_REJECTED, [event.name for event in sink.events])
+
+    def test_capture_stopped_by_voice_off_is_not_a_microphone_failure(self) -> None:
+        # Live gate 2026-11-25: switching off during a follow-up was reported as
+        # microphone_unavailable even though the microphone was fine.
+        pipeline, sink, tts, _gate = make_pipeline(
+            capture=FakeCapture(error=VoiceConversationStoppedError("voice switched off")),
+            stt=QueueStt(), core=FakeCore(),
+        )
+        with self.assertRaises(ConversationStoppedError):
+            pipeline.run_once(ConversationMode.DIRECT)
+        self.assertEqual(tts.messages, [])
+        self.assertFalse(any(
+            event.payload.get("reason") == "microphone_unavailable" for event in sink.events
+        ))
+
+    def test_follow_up_session_propagates_a_stop_instead_of_swallowing_it(self) -> None:
+        allowed = {"value": True}
+        core = FakeCore("It is noon.")
+        pipeline, _sink, tts, _gate = make_pipeline(
+            capture=FakeCapture(), stt=QueueStt("what time is it", "and the date"), core=core,
+            conversation_allowed=lambda: allowed["value"],
+        )
+
+        def switch_off_after_first_answer(_seconds: float) -> None:
+            allowed["value"] = False
+
+        session = DoubleClapListeningSession(pipeline, max_follow_ups=2, sleeper=switch_off_after_first_answer)
+        with self.assertRaises(ConversationStoppedError):
+            session.start(1.0)
+        self.assertEqual(core.messages, ["what time is it"])
+        self.assertEqual(tts.messages, ["It is noon."])
 
     def test_full_flow_is_local_until_normal_text_reaches_core(self) -> None:
         capture = FakeCapture()
