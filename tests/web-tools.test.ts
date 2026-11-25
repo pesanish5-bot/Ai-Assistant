@@ -29,6 +29,21 @@ test("hostname resolution rejects private DNS answers", async () => {
   assert.equal(await assertResolvesToPublicAddress("ok.example", async () => "8.8.8.8"), "8.8.8.8");
 });
 
+test("reserved and embedded private addresses cannot bypass the public-address policy", () => {
+  for (const address of ["0.2.3.4", "192.0.0.8", "192.0.2.1", "198.18.0.1", "198.19.255.255", "198.51.100.1", "203.0.113.1", "240.0.0.1", "255.255.255.255",
+    "::ffff:7f00:1", "0:0:0:0:0:ffff:192.168.1.1", "::127.0.0.1", "::a00:1", "64:ff9b::a00:1", "64:ff9b:1::a00:1", "2002:c0a8:0101::", "2001::1234", "2001:db8::1", "100::abcd", "fec0::1", "febf::1", "ff00::1"]) {
+    assert.equal(isBlockedIpAddress(address), true, address);
+  }
+  for (const address of ["1.1.1.1", "2606:4700:4700::1111", "::ffff:808:808", "64:ff9b::808:808", "2002:0808:0808::1"]) {
+    assert.equal(isBlockedIpAddress(address), false, address);
+  }
+});
+
+test("DNS rejects every mixed answer set, even when its first answer is public", async () => {
+  await assert.rejects(() => assertResolvesToPublicAddress("mixed.example", async () => ["93.184.216.34", "127.0.0.1"]), /private|local/i);
+  await assert.rejects(() => assertResolvesToPublicAddress("empty.example", async () => []), /resolved/i);
+});
+
 test("web.search requires approval, drops unsafe result URLs, and marks output untrusted", async () => {
   const tools = new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger());
   tools.register(createWebSearchTool("brave-test-key", (async (url, init) => {
