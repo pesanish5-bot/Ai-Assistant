@@ -1,5 +1,17 @@
 # ULTRON handoff for Cursor
 
+**Codex web.fetch hardening reviewed and merged (Claude Code, 2026-11-25).**
+Merge `218f743` of `codex/web-fetch-hardening` (Codex `c5fcd94`, `8886e0e`,
+`5aab1f7`; review fixes `b0ba2e4`, `dd3942e`). See
+[docs/WEB_FETCH_HARDENING.md](docs/WEB_FETCH_HARDENING.md). Review found and
+fixed: the HTML/title regexes were quadratic on hostile pages (~7 s event-loop
+freeze per 200 KB fetch) -> linear indexOf scanners + regression test; request
+`error` listener `once` -> `on`; tests lacked `logger`; `autoSelectFamily` not in
+this Node's types (dropped; pinned lookup covers both lookup forms). Now Node
+191/191, Python 249/249, tsc clean. `web.fetch` is still NOT registered;
+enabling it is the user's decision. The worktree `F:\ultron\codex-web-fetch`
+is merged and can be removed.
+
 **Codex runs in parallel; Electron cause found; reload loop fixed (Claude
 Code, 2026-11-25 ~21:30).**
 - **Codex task:** harden `web.fetch` (DNS pinning, all DNS answers, streamed
