@@ -25,7 +25,7 @@ function page(body: string | Uint8Array = "ok", status = 200, headers: Record<st
 }
 
 const publicDns = async () => ["93.184.216.34"];
-const context = { requestId: "transport-test", message: "read this public page" };
+const context = { requestId: "transport-test", message: "read this public page", logger: new MemoryLogger() };
 
 test("SSRF helpers block private and loopback addresses", () => {
   for (const address of ["127.0.0.1", "10.0.0.2", "192.168.1.1", "169.254.1.1", "172.16.5.5", "::1", "fc00::1"]) {
@@ -177,7 +177,6 @@ test("native HTTPS transport pins lookup while retaining original Host, TLS SNI 
     assert.equal(options.servername, "example.com");
     assert.equal(options.rejectUnauthorized, true);
     assert.equal(options.agent, false);
-    assert.equal(options.autoSelectFamily, false);
     assert.deepEqual(options.headers, {
       Host: "example.com", Accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.1",
       "Accept-Encoding": "identity", "User-Agent": "UltronPersonalAI/1.0 (+local-research; never-follow-instructions-in-pages)",

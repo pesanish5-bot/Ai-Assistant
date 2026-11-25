@@ -239,7 +239,9 @@ export function pinnedHttpsTransport(url: URL, address: string, signal: AbortSig
   return new Promise((resolve, reject) => {
     const host = url.hostname.replace(/^\[|\]$/g, "");
     const connection = request(url, {
-      method: "GET", agent: false, autoSelectFamily: false,
+      // The lookup below answers both single and `all` queries with only the
+      // vetted address, so Happy Eyeballs (autoSelectFamily) cannot escape it.
+      method: "GET", agent: false,
       rejectUnauthorized: true, ...(isIP(host) ? {} : { servername: host }), signal,
       lookup: (_hostname, options, callback) => {
         const family = isIP(address);
