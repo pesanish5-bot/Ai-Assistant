@@ -1,3 +1,36 @@
+# Live voice gate attempt — November 25, 2026 (22:10–22:55)
+
+Recorded from the HUD event stream (event types only, no transcripts) and
+`voice-timings.log`. The user's own per-turn notes (heard correctly? audible?)
+were not yet supplied when this was written, so correctness is NOT rated here.
+
+## What happened
+
+| Session | Activation | Turns answered | How it ended |
+| --- | --- | --- | --- |
+| 22:17–22:18 | wake word | 1 + follow-up captured | Voice switched off while thinking (first token took 12.5 s) → reported `voice_pipeline_unavailable` |
+| 22:25–22:29 | (6 on/off toggles) then **two claps** | 1 | Voice switched off during the follow-up listen → reported `microphone_unavailable` |
+| 22:48 | wake word | 2 (first stopped with **Stop/Esc**, `user_stop`) | Voice switched off while speaking → reported `voice_pipeline_unavailable` |
+
+- 4 answers started; 1 deliberate Stop ended speech within the same second.
+- **Bug found and fixed (`87268a5`)**: every session ended by turning Voice
+  off, and each was reported as a microphone/pipeline failure (HUD: "Can't hear
+  you"). Now an ordinary stop. Needs a live re-check after the host restarts.
+- Speech end → first audio: **4,697 ms and 4,669 ms** (n=2; target median
+  ≤ 3 s not met). Breakdown: end-of-speech + STT ~1.6–1.7 s; model first token
+  1.4–1.9 s (one outlier 12.5 s); TTS first audio 1.0–2.3 s.
+- Wake detection: 2 wake-word activations, 3 speech clips judged `no_wake`
+  (0.5 s, 2.5 s, 6.4 s); one wake attempt's STT took 12.2 s. Whether the user
+  said "Hey Ultron" in the `no_wake` clips needs their notes.
+- Claps: 1 accepted double clap; ~30 single impulses rejected
+  (`too_smooth`/`too_tonal`), mostly speech/room sounds, as intended.
+- Not reached: date, maths follow-up, timer, Quiet Mode test, memory question.
+
+## Gate status
+
+Not passed: fewer than 10 turns, no user ratings yet. Repeat after restarting
+the voice host with `87268a5`.
+
 # Dell / Echo Dot acceptance checkpoint — November 14–15, 2026
 
 Branch: production-pass; base: b0aff64. Changes after that base are local.
