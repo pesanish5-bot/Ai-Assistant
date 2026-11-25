@@ -1,5 +1,26 @@
 # ULTRON handoff for Cursor
 
+**Codex runs in parallel; Electron cause found; reload loop fixed (Claude
+Code, 2026-11-25 ~21:30).**
+- **Codex task:** harden `web.fetch` (DNS pinning, all DNS answers, streamed
+  size cap, full IPv4/IPv6 blocklist, 443 only, overall deadline, charset,
+  entities). Brief: `tasks/codex-web-fetch-hardening.md`. Codex works ONLY in
+  worktree `F:\ultron\codex-web-fetch`, branch `codex/web-fetch-hardening`,
+  touching `core/integrations/web.ts`, `tests/web-tools.test.ts`,
+  `docs/WEB_FETCH_HARDENING.md`. Do not edit those files in the main checkout
+  until Claude has reviewed and merged that branch. The worktree has no
+  node_modules (F: is exFAT, so no junctions); the reviewer runs typecheck
+  after merging. `web.fetch` stays unregistered either way.
+- **Electron "Access is denied":** not Defender (off), not Code Integrity, the
+  binary is intact. Active AV is **360 Total Security** (McAfee also
+  installed); it is the likely blocker of the unsigned `electron.exe`. The user
+  decides whether to trust it in 360. Do not work around it.
+- **HUD reload loop** (page reloaded every ~4 s on every route) came from a
+  stale Turbopack cache after the drive dropped out. Fixed by stopping Ultron
+  and moving `.next/dev` to `.next/dev.stale-20261125` (safe to delete). The
+  Today panel timer/next reminder was then checked visually with a faked
+  `/api/reminders` response in the browser only (no real timer created).
+
 **Unattended polish while the user is away (Claude Code, 2026-11-22 ~14:30).**
 The F: drive dropped out mid-session; it came back intact and Ultron was
 restarted via `scripts/start-ultron.ps1` (voice switch left OFF). Commits, all
