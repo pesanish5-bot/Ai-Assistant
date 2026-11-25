@@ -317,6 +317,29 @@ test("charset decoding and numeric entities produce plain text without hidden HT
   assert.equal(malformed.text, "�a");
 });
 
+test("hostile markup without closing brackets is stripped in linear time", async () => {
+  const tool = createWebFetchTool(async () => page(""), publicDns);
+  for (const hostile of [
+    "<a".repeat(100_000),
+    "<script".repeat(28_000),
+    "<title".repeat(33_000),
+    "<!--".repeat(50_000),
+    "<title>".repeat(28_000),
+  ]) {
+    const started = performance.now();
+    await createWebFetchTool(async () => page(hostile), publicDns).execute({ url: "https://example.com/" }, context);
+    assert.ok(performance.now() - started < 500, `took too long on ${hostile.slice(0, 8)}…`);
+  }
+  // Same results as the old regexes on ordinary markup.
+  const normal = await tool.execute({ url: "https://example.com/" }, context);
+  assert.equal(normal.text, "");
+  const mixed = await createWebFetchTool(async () => page(
+    '<TITLE id="t">Hi &amp; bye</TITLE><SCRIPT type="x">bad()</SCRIPT ><p>a < b <i>c</i> <> d</p><scripts>keep</scripts><style>x</style',
+  ), publicDns).execute({ url: "https://example.com/" }, context);
+  assert.equal(mixed.title, "Hi & bye");
+  assert.equal(mixed.text, "Hi & bye a c <> d keep");
+});
+
 test("redirect limit, failed HTTP, non-text bodies and http downgrade always close responses", async () => {
   for (const mode of ["loop", "http", "error", "binary", "missing-location"]) {
     let requests = 0, closed = 0;

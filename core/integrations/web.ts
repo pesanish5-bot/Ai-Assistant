@@ -125,12 +125,71 @@ export async function assertResolvesToPublicAddress(
   return addresses[0];
 }
 
+const HIDDEN_ELEMENTS = ["script", "style", "noscript", "template", "svg", "iframe"];
+
+function isNameChar(char: string | undefined): boolean {
+  return char !== undefined && /[a-z0-9_]/i.test(char);
+}
+
+/**
+ * Single pass, linear time. Regexes like /<[^>]+>/ rescan to the end for every
+ * "<" when no ">" follows, so a hostile 200 KB page froze the server for seconds.
+ */
+function removeHiddenContent(html: string): string {
+  const lower = html.toLowerCase();
+  let out = "";
+  let i = 0;
+  while (i < html.length) {
+    const lt = html.indexOf("<", i);
+    if (lt === -1) { out += html.slice(i); break; }
+    out += html.slice(i, lt);
+    if (lower.startsWith("<!--", lt)) {
+      const end = lower.indexOf("-->", lt + 4);
+      out += " ";
+      if (end === -1) return out; // Unclosed comment hides the rest.
+      i = end + 3;
+      continue;
+    }
+    const name = HIDDEN_ELEMENTS.find(tag => lower.startsWith(tag, lt + 1) && !isNameChar(lower[lt + 1 + tag.length]));
+    if (!name) { out += "<"; i = lt + 1; continue; }
+    const openEnd = lower.indexOf(">", lt);
+    if (openEnd === -1) { out += html.slice(lt); break; } // Not a tag; keep as text.
+    let search = openEnd + 1;
+    let resume = -1;
+    while (resume === -1) {
+      const close = lower.indexOf(`</${name}`, search);
+      if (close === -1) break;
+      let j = close + 2 + name.length;
+      while (j < lower.length && /\s/.test(lower[j])) j++;
+      if (lower[j] === ">") resume = j + 1;
+      else search = close + 2;
+    }
+    out += " ";
+    if (resume === -1) return out; // Unclosed hidden element hides the rest.
+    i = resume;
+  }
+  return out;
+}
+
+/** Linear replacement for value.replace(/<[^>]+>/g, " "). */
+function removeTags(value: string): string {
+  let out = "";
+  let i = 0;
+  while (i < value.length) {
+    const lt = value.indexOf("<", i);
+    if (lt === -1) { out += value.slice(i); break; }
+    const gt = value.indexOf(">", lt + 1);
+    if (gt === -1) { out += value.slice(i); break; } // No later tag can close.
+    out += value.slice(i, lt);
+    if (gt === lt + 1) { out += "<>"; } else { out += " "; }
+    i = gt + 1;
+  }
+  return out;
+}
+
 function stripHtml(html: string): { title: string; text: string } {
-  const withoutScripts = html
-    .replace(/<!--[\s\S]*?(?:-->|$)/g, " ")
-    .replace(/<(script|style|noscript|template|svg|iframe)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, " ");
-  const clean = (value: string) => value
-    .replace(/<[^>]+>/g, " ")
+  const withoutScripts = removeHiddenContent(html);
+  const clean = (value: string) => removeTags(value)
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")
     .replace(/&lt;/gi, "<")
@@ -145,8 +204,19 @@ function stripHtml(html: string): { title: string; text: string } {
     })
     .replace(/\s+/g, " ")
     .trim();
-  const titleMatch = withoutScripts.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
-  return { title: clean(titleMatch?.[1] ?? "").slice(0, 200), text: clean(withoutScripts) };
+  return { title: clean(findTitle(withoutScripts)).slice(0, 200), text: clean(withoutScripts) };
+}
+
+/** First <title>…</title> body, found with indexOf (linear) instead of a regex. */
+function findTitle(html: string): string {
+  const lower = html.toLowerCase();
+  let at = lower.indexOf("<title");
+  while (at !== -1 && isNameChar(lower[at + 6])) at = lower.indexOf("<title", at + 6);
+  if (at === -1) return "";
+  const open = lower.indexOf(">", at);
+  if (open === -1) return "";
+  const close = lower.indexOf("</title>", open + 1);
+  return close === -1 ? "" : html.slice(open + 1, close);
 }
 
 type Fetcher = typeof fetch;
@@ -190,7 +260,8 @@ export function pinnedHttpsTransport(url: URL, address: string, signal: AbortSig
       resolve({ status: response.statusCode ?? 0, headers, body: response,
         close() { response.destroy(); connection.destroy(); } });
     });
-    connection.once("error", () => reject(new Error("Web fetch failed.")));
+    // `on`, not `once`: a second socket error after the first must not go unhandled.
+    connection.on("error", () => reject(new Error("Web fetch failed.")));
     connection.end();
   });
 }
