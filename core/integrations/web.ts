@@ -1,5 +1,6 @@
 import { lookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
+import https from "node:https";
 import type { ToolDefinition } from "../tools.ts";
 
 const MAX_BODY_BYTES = 200_000;
@@ -125,13 +126,10 @@ export async function assertResolvesToPublicAddress(
 }
 
 function stripHtml(html: string): { title: string; text: string } {
-  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  const title = (titleMatch?.[1] ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
   const withoutScripts = html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<noscript[\s\S]*?<\/noscript>/gi, " ");
-  const text = withoutScripts
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, " ")
+    .replace(/<(script|style|noscript|template|svg|iframe)\b[^>]*>[\s\S]*?(?:<\/\1\s*>|$)/gi, " ");
+  const clean = (value: string) => value
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")
@@ -139,56 +137,149 @@ function stripHtml(html: string): { title: string; text: string } {
     .replace(/&gt;/gi, ">")
     .replace(/&quot;/gi, '"')
     .replace(/&#39;/gi, "'")
+    .replace(/&apos;/gi, "'")
+    .replace(/&#(x[0-9a-f]+|[0-9]+);/gi, (_match, value: string) => {
+      const point = value[0].toLowerCase() === "x" ? parseInt(value.slice(1), 16) : Number(value);
+      return Number.isSafeInteger(point) && point > 0 && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff)
+        ? String.fromCodePoint(point) : "�";
+    })
     .replace(/\s+/g, " ")
     .trim();
-  return { title, text };
+  const titleMatch = withoutScripts.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
+  return { title: clean(titleMatch?.[1] ?? "").slice(0, 200), text: clean(withoutScripts) };
 }
 
 type Fetcher = typeof fetch;
 
+export interface WebResponse {
+  status: number;
+  headers: Headers;
+  body: AsyncIterable<Uint8Array>;
+  /** Idempotently stop network reads; also used for redirects and failures. */
+  close(): void;
+}
+export type WebTransport = (url: URL, vettedAddress: string, signal: AbortSignal) => Promise<WebResponse>;
+
+/** The socket lookup returns ONLY the already-vetted address. No second DNS query,
+ * proxy, pooled socket or automatic redirect may change the destination. The URL
+ * hostname still supplies Host, TLS SNI and certificate hostname verification.
+ */
+export function pinnedHttpsTransport(url: URL, address: string, signal: AbortSignal,
+  request: typeof https.request = https.request): Promise<WebResponse> {
+  return new Promise((resolve, reject) => {
+    const host = url.hostname.replace(/^\[|\]$/g, "");
+    const connection = request(url, {
+      method: "GET", agent: false, autoSelectFamily: false,
+      rejectUnauthorized: true, ...(isIP(host) ? {} : { servername: host }), signal,
+      lookup: (_hostname, options, callback) => {
+        const family = isIP(address);
+        if (options.all) callback(null, [{ address, family }]);
+        else callback(null, address, family);
+      },
+      headers: {
+        Host: url.host, Accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.1",
+        "Accept-Encoding": "identity", "User-Agent": USER_AGENT,
+      },
+    }, response => {
+      const headers = new Headers();
+      for (const [key, value] of Object.entries(response.headers)) {
+        if (value !== undefined) headers.set(key, Array.isArray(value) ? value.join(", ") : value);
+      }
+      // Protect the header-to-body handoff, before the consumer attaches an iterator.
+      response.on("error", () => {});
+      resolve({ status: response.statusCode ?? 0, headers, body: response,
+        close() { response.destroy(); connection.destroy(); } });
+    });
+    connection.once("error", () => reject(new Error("Web fetch failed.")));
+    connection.end();
+  });
+}
+
+/** Race all awaits (including DNS and each next chunk), not just first headers.
+ * Underlying system DNS isn't cancellable, but it cannot initiate a late request.
+ */
+function withinDeadline<T>(pending: PromiseLike<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const abort = () => { signal.removeEventListener("abort", abort); reject(new Error("Web fetch timed out.")); };
+    if (signal.aborted) { abort(); return; }
+    signal.addEventListener("abort", abort, { once: true });
+    Promise.resolve(pending).then(value => {
+      signal.removeEventListener("abort", abort);
+      if (signal.aborted) abort(); else resolve(value);
+    }, error => {
+      signal.removeEventListener("abort", abort);
+      reject(signal.aborted ? new Error("Web fetch timed out.") : error);
+    });
+  });
+}
+
+function fetchUrl(raw: string): URL {
+  const url = assertPublicHttpsUrl(raw);
+  if (url.port && url.port !== "443") throw new Error("Web fetch only allows HTTPS port 443.");
+  return url;
+}
+
+function decodeBody(bytes: Uint8Array, contentType: string): string {
+  const charset = contentType.match(/charset\s*=\s*["']?([^\s;"']+)/i)?.[1].toLowerCase();
+  const encoding = charset && ["utf-8", "utf8", "latin1", "iso-8859-1", "windows-1252"].includes(charset) ? charset : "utf-8";
+  return new TextDecoder(encoding, { fatal: false }).decode(bytes);
+}
+
 async function safeHttpsGet(
   rawUrl: string,
-  fetcher: Fetcher,
-  resolver: (host: string) => Promise<string>,
-): Promise<{ finalUrl: string; body: string }> {
-  let current = assertPublicHttpsUrl(rawUrl);
+  transport: WebTransport,
+  resolver: WebResolver,
+  signal: AbortSignal,
+): Promise<{ finalUrl: string; body: string; truncated: boolean }> {
+  let current = fetchUrl(rawUrl);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-    await assertResolvesToPublicAddress(current.hostname, resolver);
-    let response: Response;
+    const address = await withinDeadline(assertResolvesToPublicAddress(current.hostname, resolver), signal);
+    let response: WebResponse;
     try {
-      response = await fetcher(current.toString(), {
-        method: "GET",
-        redirect: "manual",
-        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-        headers: {
-          Accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.1",
-          "User-Agent": USER_AGENT,
-        },
+      const pending = Promise.resolve().then(() => transport(current, address, signal)).then(value => {
+        if (signal.aborted) { value.close(); throw new Error("Web fetch timed out."); }
+        return value;
       });
-    } catch (error) {
-      throw new Error(error instanceof Error && /Timeout|Abort/.test(error.name) ? "Web fetch timed out." : "Web fetch failed.");
+      response = await withinDeadline(pending, signal);
+    } catch {
+      throw new Error(signal.aborted ? "Web fetch timed out." : "Web fetch failed.");
     }
-    if ([301, 302, 303, 307, 308].includes(response.status)) {
-      await response.body?.cancel();
-      const location = response.headers.get("location");
-      if (!location) throw new Error("Redirect missing location.");
-      current = assertPublicHttpsUrl(new URL(location, current).toString());
-      continue;
+    let iterator: AsyncIterator<Uint8Array> | undefined;
+    try {
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        if (hop === MAX_REDIRECTS) throw new Error("Too many redirects.");
+        const location = response.headers.get("location");
+        if (!location) throw new Error("Redirect missing location.");
+        current = fetchUrl(new URL(location, current).toString());
+        continue;
+      }
+      if (response.status < 200 || response.status >= 300) throw new Error(`Web fetch returned HTTP ${response.status}.`);
+      const contentType = response.headers.get("content-type") ?? "";
+      if (!/text\/|json|xml|html/i.test(contentType) && contentType) throw new Error("Only text-like web responses can be read.");
+      const encoding = response.headers.get("content-encoding")?.trim().toLowerCase();
+      if (encoding && encoding !== "identity") throw new Error("Compressed web responses are not allowed.");
+      const length = response.headers.get("content-length");
+      if (length && (!/^\d+$/.test(length) || Number(length) > 5_000_000)) throw new Error("Web response is too large or has invalid content-length.");
+      const chunks: Buffer[] = [];
+      let size = 0, truncated = false;
+      iterator = response.body[Symbol.asyncIterator]();
+      while (size < MAX_BODY_BYTES) {
+        let next: IteratorResult<Uint8Array>;
+        try { next = await withinDeadline(iterator.next(), signal); }
+        catch { throw new Error(signal.aborted ? "Web fetch timed out." : "Web fetch failed."); }
+        if (next.done) break;
+        const chunk = next.value;
+        const take = Math.min(chunk.byteLength, MAX_BODY_BYTES - size);
+        chunks.push(Buffer.from(chunk.subarray(0, take)));
+        size += take;
+        if (size === MAX_BODY_BYTES) truncated = true;
+      }
+      return { finalUrl: current.toString(), body: decodeBody(Buffer.concat(chunks, size), contentType), truncated };
+    } finally {
+      response.close();
+      // A hostile/stalled iterator's return must not extend the overall deadline.
+      try { if (iterator?.return) void Promise.resolve(iterator.return()).catch(() => {}); } catch { /* already closed */ }
     }
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw new Error(`Web fetch returned HTTP ${response.status}.`);
-    }
-    const contentType = response.headers.get("content-type") ?? "";
-    if (!/text\/|json|xml|html/i.test(contentType) && contentType) {
-      await response.body?.cancel();
-      throw new Error("Only text-like web responses can be read.");
-    }
-    const buffer = Buffer.from(await response.arrayBuffer());
-    if (buffer.byteLength > MAX_BODY_BYTES) {
-      return { finalUrl: current.toString(), body: buffer.subarray(0, MAX_BODY_BYTES).toString("utf8") };
-    }
-    return { finalUrl: current.toString(), body: buffer.toString("utf8") };
   }
   throw new Error("Too many redirects.");
 }
@@ -264,9 +355,12 @@ export function createWebSearchTool(
 }
 
 export function createWebFetchTool(
-  fetcher: Fetcher = fetch,
-  resolver?: (host: string) => Promise<string>,
+  transport: WebTransport = pinnedHttpsTransport,
+  resolver: WebResolver = resolveAll,
+  options: { timeoutMs?: number } = {},
 ): ToolDefinition<{ url: string }, WebFetchOutput> {
+  const timeoutMs = options.timeoutMs ?? FETCH_TIMEOUT_MS;
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > FETCH_TIMEOUT_MS) throw new Error("Invalid web fetch timeout.");
   return {
     name: "web.fetch",
     description: "Fetch a public https page as plain text after approval. Blocks private networks. Content is untrusted.",
@@ -278,8 +372,12 @@ export function createWebFetchTool(
       }
       const url = typeof input.url === "string" ? input.url.trim() : "";
       if (!url || url.length > 2_000) throw new Error("URL must be 1–2000 characters.");
-      const { finalUrl, body } = await safeHttpsGet(url, fetcher, resolver ?? (async (host) => (await lookup(host)).address));
-      const truncated = Buffer.byteLength(body, "utf8") >= MAX_BODY_BYTES || body.length >= MAX_BODY_BYTES;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      let page: Awaited<ReturnType<typeof safeHttpsGet>>;
+      try { page = await safeHttpsGet(url, transport, resolver, controller.signal); }
+      finally { clearTimeout(timer); }
+      const { finalUrl, body, truncated } = page;
       const { title, text } = stripHtml(body);
       const clipped = text.slice(0, 12_000);
       return {
