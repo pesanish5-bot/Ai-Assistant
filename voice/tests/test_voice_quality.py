@@ -51,6 +51,27 @@ class VoiceQualityTests(unittest.TestCase):
         self.assertLess(len(units[0]), len(chunk))
         self.assertEqual(" ".join(units), chunk)
 
+    def test_first_unit_is_released_at_an_early_clause_for_faster_first_audio(self) -> None:
+        # Live gate 2026-11-25: first audio waited for a whole first sentence.
+        units = list(iter_speakable_units(iter([
+            "Rainbows form when sunlight enters raindrops, ",
+            "bends, reflects inside them, and splits into colours. Then it exits.",
+        ])))
+        self.assertEqual(units[0], "Rainbows form when sunlight enters raindrops,")
+        # Only the first unit is shortened; later text keeps sentence units.
+        self.assertEqual(units[1], "bends, reflects inside them, and splits into colours.")
+        self.assertEqual(units[2], "Then it exits.")
+
+    def test_first_unit_does_not_split_off_a_tiny_fragment(self) -> None:
+        units = list(iter_speakable_units(iter(["Yes, it is twelve o'clock now."])))
+        self.assertEqual(units, ["Yes, it is twelve o'clock now."])
+        units = list(iter_speakable_units(iter(["First, ", "open the settings, then pick Sound."])))
+        self.assertEqual(units[0], "First, open the settings,")
+
+    def test_short_first_sentence_still_wins_over_a_later_clause(self) -> None:
+        units = list(iter_speakable_units(iter(["It is noon. Also, the timer, which you set, is running."])))
+        self.assertEqual(units[0], "It is noon.")
+
     def test_speech_formatting_omits_code_and_urls(self) -> None:
         self.assertEqual(for_speech('## Result\n```js\nsecret()\n```\nSee https://example.com'),
                          'Result Code is shown on screen. See a link shown on screen')

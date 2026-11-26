@@ -7,28 +7,56 @@ from typing import Iterator
 
 
 _SENTENCE_BOUNDARY = re.compile(r"(?<=[.!?…])(?:[\"')\]]+)?(?:\s+|$)")
+_CLAUSE_BREAKS = (", ", "; ", ": ", " — ")
 
 
-def iter_speakable_units(chunks: Iterator[str], *, soft_limit: int = 72) -> Iterator[str]:
+def _early_clause_end(buffer: str, minimum: int) -> int:
+    """Index just after the first clause break at or beyond ``minimum`` characters, or -1."""
+    best = -1
+    end = -1
+    for delim in _CLAUSE_BREAKS:
+        at = buffer.find(delim, minimum)
+        if at != -1 and (best == -1 or at < best):
+            best = at
+            end = at + len(delim.rstrip())  # keep the punctuation, drop the space
+    return end
+
+
+def iter_speakable_units(
+    chunks: Iterator[str], *, soft_limit: int = 72, first_clause_min: int = 12,
+) -> Iterator[str]:
     """Yield complete sentences as streamed text arrives; flush a long clause if needed.
 
     The soft limit is intentionally below a long spoken breath so first audio is
     not held waiting for a full multi-clause sentence when the model streams slowly.
+    The very first unit is released earlier, at its first clause break after
+    ``first_clause_min`` characters: local TTS synthesises a whole unit before
+    the first sound, so a shorter opening phrase is heard sooner.
     """
 
     if soft_limit < 40:
         raise ValueError("soft_limit is too small")
     buffer = ""
+    first = True
     for chunk in chunks:
         if not chunk:
             continue
         buffer += chunk
         while True:
             match = _SENTENCE_BOUNDARY.search(buffer)
-            if match:
+            clause_end = _early_clause_end(buffer, first_clause_min) if first else -1
+            if match and (clause_end == -1 or match.end() <= clause_end):
                 unit = buffer[: match.end()].strip()
                 buffer = buffer[match.end() :]
                 if unit:
+                    first = False
+                    yield unit
+                continue
+            if clause_end != -1:
+                unit = buffer[:clause_end].strip()
+                buffer = buffer[clause_end:].lstrip()
+                if unit:
+                    first = False
                     yield unit
                 continue
             if len(buffer) >= soft_limit:
@@ -44,6 +72,7 @@ def iter_speakable_units(chunks: Iterator[str], *, soft_limit: int = 72) -> Iter
                 unit = buffer[:split_at].strip()
                 buffer = buffer[split_at + delim_len :].lstrip()
                 if unit:
+                    first = False
                     yield unit
                 continue
             break
