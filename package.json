@@ -1,6 +1,6 @@
 {
   "name": "ai-assistant",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "description": "A modular personal AI operating system with focused skills, tools, permissions, and a private local Vault.",
   "type": "module",
   "private": true,
@@ -10,6 +10,9 @@
     "start": "next start --hostname localhost",
     "ultron:start": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start-ultron.ps1",
     "ultron:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop-ultron.ps1",
+    "ultron:open": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/open-ultron.ps1",
+    "ultron:update": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/update-ultron.ps1",
+    "ultron:shortcut": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-shortcut.ps1",
     "ultron:backup": "node scripts/ultron-backup.mjs",
     "ultron:restore": "node scripts/ultron-backup.mjs --restore",
     "voice:doctor": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/voice-tool.ps1 voice.doctor --devices",
@@ -18,7 +21,7 @@
     "typecheck": "tsc --noEmit",
     "test:node": "node --test tests/*.test.ts",
     "test:voice": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-voice.ps1",
-    "test:launcher": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/launcher-scripts.test.ps1",
+    "test:launcher": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/launcher-scripts.test.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -File tests/release-scripts.test.ps1",
     "test:island": "node scripts/test-island-overlay.mjs",
     "test": "npm run test:node && npm run test:voice && npm run test:launcher",
     "verify:windows": "npm run typecheck && npm test && npm run build"
