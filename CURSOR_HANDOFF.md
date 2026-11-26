@@ -1,5 +1,33 @@
 # ULTRON handoff for Cursor
 
+**App mode, versions, faster first audio (Claude Code, 2026-11-26).**
+- **Two folders now.** `F:\ultron\Ai-Assistant` = development (`next dev`).
+  `F:\ultron\Ultron-Release` = stable daily copy, a detached worktree at a
+  version tag, production build. Only `npm run ultron:update [-- -Version vX]`
+  changes it (copies matching node_modules, copies `.env.local`, builds,
+  restarts from it). Never edit the release folder. See
+  [docs/RELEASES.md](docs/RELEASES.md), [CHANGELOG.md](CHANGELOG.md).
+- Ultron is now RUNNING FROM THE RELEASE COPY (processes.json project_root).
+  To stop it use `F:\ultron\Ultron-Release\scripts\stop-ultron.ps1`. For UI
+  work in development, run `next dev` on another port (e.g. 3100) from the
+  dev checkout; only one voice host may run.
+- Desktop shortcut "Ultron" -> release `scripts/open-ultron.ps1` (starts if
+  needed, opens an Edge `--app` window). New icon `public/ultron.ico`,
+  `app/icon.png`. Tags: `v0.1.0` (62da519).
+- `87268a5` voice off / Quiet / lock mid-conversation = quiet stop
+  (ConversationStoppedError), no more "microphone unavailable".
+- `465ff4f` first reply phrase released at its first clause: measured first
+  audio 1698->1100, 1436->1241, 1256->612 ms on this PC (real Kokoro).
+- Codex is working in worktree `F:\ultron\codex-setup` (branch
+  `codex/setup-doctor`, brief `tasks/codex-setup-doctor.md`): new files only
+  (`scripts/ultron-doctor.ps1`, `scripts/setup-ultron.ps1`,
+  `tests/setup-scripts.test.ps1`, `docs/SETUP.md`). Review before merging.
+- Still pending from the user: the 10-turn live voice gate (script in
+  docs/LIVE_ACCEPTANCE.md history; recorder script in Claude's scratchpad).
+- Latency left to try (needs the live gate to judge): end-of-speech wait
+  1.1 s (`ULTRON_VOICE_END_SILENCE_MS`, 800-900 may cut slow speakers off);
+  gap between sentences (next unit synthesised only after the previous one).
+
 **Codex web.fetch hardening reviewed and merged (Claude Code, 2026-11-25).**
 Merge `218f743` of `codex/web-fetch-hardening` (Codex `c5fcd94`, `8886e0e`,
 `5aab1f7`; review fixes `b0ba2e4`, `dd3942e`). See

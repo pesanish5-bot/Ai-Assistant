@@ -2,6 +2,11 @@
 
 Versions are git tags (`v0.1.0`). See [docs/RELEASES.md](docs/RELEASES.md).
 
+## v0.1.1 — faster first words (2026-11-26)
+
+- Ultron starts speaking at the first comma of a long opening sentence
+  instead of after the whole sentence: 0.2–0.65 s sooner on this PC.
+
 ## v0.1.0 — first stable daily copy (2026-11-26)
 
 - Ember HUD with live status rail: clock, running timer and next reminder,
