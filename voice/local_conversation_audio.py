@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import os
 import logging
+import queue
 import sys
 import threading
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Callable, Iterator
+from typing import Callable, Iterable, Iterator
 
 from .conversation import (
     UnclearSpeechError,
@@ -546,6 +547,150 @@ class KokoroMichaelAdapter:
             except Exception:
                 pass
 
+    def _generation_config(self, sherpa_onnx: object) -> object:
+        generation = sherpa_onnx.GenerationConfig()  # type: ignore[attr-defined]
+        generation.sid = MICHAEL_SPEAKER_ID
+        generation.speed = self.speed
+        generation.silence_scale = 0.2
+        return generation
+
+    def speak_units(
+        self,
+        texts: Iterable[str],
+        on_unit_start: Callable[[int], None] | None = None,
+    ) -> None:
+        """Speak several units back to back without a gap between them.
+
+        A worker synthesises unit N+1 while unit N plays, so the listener no
+        longer hears a pause while each next sentence is generated. Pulling
+        ``texts`` (often a live model stream) also happens on the worker; its
+        errors are re-raised here after the audio before them has played.
+        ``on_unit_start(index)`` runs on this thread just before a unit's first
+        sound and may raise to stop (cancel, voice off); queued audio is then
+        dropped while the shared speaker stays open.
+        """
+
+        started = time.perf_counter()
+        try:
+            import sherpa_onnx
+            import sounddevice as sd
+
+            with self._load_lock:
+                tts = self._load_tts(sherpa_onnx)
+            self._play_units_with_lookahead(sd, tts, texts, self._generation_config(sherpa_onnx), started, on_unit_start)
+        except VoicePipelineError:
+            raise
+        except Exception as error:
+            raise VoicePipelineError(
+                VoicePipelineStage.TTS,
+                "local Kokoro Michael generation or playback failed",
+            ) from error
+
+    def _play_units_with_lookahead(
+        self,
+        sounddevice: object,
+        tts: object,
+        texts: Iterable[str],
+        generation: object,
+        started: float,
+        on_unit_start: Callable[[int], None] | None,
+    ) -> None:
+        import numpy as np
+
+        self._require_playback_allowed()
+        sample_rate = int(tts.sample_rate)  # type: ignore[attr-defined]
+        block_size = max(1, round(sample_rate * 0.05))
+        items: queue.Queue[tuple[str, object]] = queue.Queue()
+        stop = threading.Event()
+
+        def synthesise() -> None:
+            try:
+                for index, text in enumerate(texts):
+                    if stop.is_set():
+                        return
+                    items.put(("unit", index))
+                    produced = False
+
+                    def callback(samples: object, _progress: float) -> int:
+                        nonlocal produced
+                        if stop.is_set():
+                            return 0  # sherpa-onnx stops this unit promptly
+                        produced = True
+                        items.put(("audio", np.array(samples, dtype=np.float32, copy=True)))
+                        return 1
+
+                    audio = tts.generate(text, generation, callback)  # type: ignore[attr-defined]
+                    if not produced and not stop.is_set():
+                        # Keep playback working if a sherpa version omits callbacks.
+                        items.put(("audio", np.array(audio.samples, dtype=np.float32, copy=True)))
+            except BaseException as error:  # forwarded and re-raised on the playing thread
+                items.put(("error", error))
+            finally:
+                items.put(("done", None))
+
+        worker = threading.Thread(target=synthesise, name="ultron-tts-lookahead", daemon=True)
+        first_write = True
+        played_any = False
+        stopped = False
+        interrupted = False  # a stop requested by on_unit_start (cancel, voice off)
+        deferred: BaseException | None = None
+        with self._reused_output(sounddevice, sample_rate) as stream:
+            worker.start()
+            try:
+                while True:
+                    kind, value = items.get()
+                    if kind == "done":
+                        break
+                    if kind == "error":
+                        deferred = value  # type: ignore[assignment]
+                        break
+                    if kind == "unit":
+                        if on_unit_start is not None:
+                            try:
+                                on_unit_start(int(value))  # type: ignore[arg-type]
+                            except BaseException as error:
+                                deferred = error
+                                interrupted = True
+                                break
+                        continue
+                    data = value  # type: ignore[assignment]
+                    if len(data) == 0:  # type: ignore[arg-type]
+                        continue
+                    peak = float(np.max(np.abs(data)))
+                    if peak > 0:
+                        data = data * min(self.gain, 0.9 / peak)
+                    for offset in range(0, len(data), block_size):  # type: ignore[arg-type]
+                        try:
+                            self._require_playback_allowed()
+                        except VoicePipelineError:
+                            stopped = True
+                            break
+                        block = data[offset : offset + block_size]  # type: ignore[index]
+                        self._report_playback_level(np, block)
+                        stream.write(block.reshape(-1, 1))  # type: ignore[attr-defined]
+                        played_any = True
+                        if first_write:
+                            first_write = False
+                            self._report_timing("tts_first_audio", started)
+                    if stopped:
+                        break
+            finally:
+                stop.set()
+            if stopped or interrupted:
+                self._drop_buffered_audio(stream)
+        # The worker stops at its next callback; it never touches the speaker.
+        worker.join(timeout=0.5)
+        self._report_timing("tts_stream_total", started)
+        if deferred is not None:
+            raise deferred
+        if stopped:
+            raise VoicePipelineError(
+                VoicePipelineStage.TTS,
+                "local playback stopped because the Windows session changed",
+            )
+        if not played_any:
+            raise RuntimeError("Kokoro generated no audio")
+
     def speak(self, text: str) -> None:
         started = time.perf_counter()
         try:
@@ -554,10 +699,7 @@ class KokoroMichaelAdapter:
 
             with self._load_lock:
                 tts = self._load_tts(sherpa_onnx)
-            generation = sherpa_onnx.GenerationConfig()
-            generation.sid = MICHAEL_SPEAKER_ID
-            generation.speed = self.speed
-            generation.silence_scale = 0.2
+            generation = self._generation_config(sherpa_onnx)
             self._stream_generated_audio(sd, tts, text, generation, started)
         except VoicePipelineError:
             raise

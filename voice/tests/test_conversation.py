@@ -550,6 +550,185 @@ class ConversationalVoiceTests(unittest.TestCase):
         self.assertEqual(events[-1], "closed")
         self.assertEqual(timings, ["tts_first_audio", "tts_stream_total"])
 
+    @staticmethod
+    def _lookahead_fakes(events: list[str], *, write_delay: float = 0.0):
+        import numpy as np
+        import types
+
+        class Stream:
+            closed = False
+            aborted = 0
+
+            def start(self):
+                pass
+
+            def stop(self):
+                pass
+
+            def abort(self):
+                Stream.aborted += 1
+
+            def close(self):
+                Stream.closed = True
+
+            def write(self, _block):
+                if write_delay:
+                    time.sleep(write_delay)
+                events.append("write")
+
+        class Tts:
+            sample_rate = 1000
+
+            def generate(self, text, _config, callback):
+                events.append(f"gen:{text}")
+                callback(np.full(100, 0.2, dtype=np.float32), 1.0)  # two 50-sample blocks
+                return types.SimpleNamespace(samples=np.full(100, 0.2, dtype=np.float32))
+
+        stream = Stream()
+        sound = types.SimpleNamespace(
+            default=types.SimpleNamespace(device=(0, 1)),
+            query_devices=lambda: [{"max_output_channels": 0}, {"max_output_channels": 2}],
+            check_output_settings=lambda **kwargs: None,
+            OutputStream=lambda **kwargs: stream,
+        )
+        return sound, Tts(), stream
+
+    def test_kokoro_units_synthesise_the_next_unit_while_the_current_one_plays(self) -> None:
+        events: list[str] = []
+        sound, tts, stream = self._lookahead_fakes(events, write_delay=0.02)
+        timings: list[str] = []
+        started_units: list[int] = []
+        adapter = KokoroMichaelAdapter(
+            model_directory=Path("."), timing_reporter=lambda stage, _ms: timings.append(stage),
+        )
+        adapter._play_units_with_lookahead(
+            sound, tts, iter(["One.", "Two.", "Three."]), object(), 0.0, started_units.append,
+        )
+        writes = [i for i, event in enumerate(events) if event == "write"]
+        self.assertEqual(len(writes), 6)
+        # "Two." is generated before "One." has finished playing: no gap between them.
+        self.assertLess(events.index("gen:Two."), writes[1])
+        self.assertEqual(started_units, [0, 1, 2])
+        self.assertFalse(stream.closed)  # the speaker stays open for the next reply
+        self.assertEqual(stream.aborted, 0)
+        self.assertEqual(timings, ["tts_first_audio", "tts_stream_total"])
+
+    def test_kokoro_units_stop_at_a_unit_boundary_and_drop_queued_audio(self) -> None:
+        events: list[str] = []
+        sound, tts, stream = self._lookahead_fakes(events)
+        adapter = KokoroMichaelAdapter(model_directory=Path("."))
+
+        def stop_at_second(index: int) -> None:
+            if index == 1:
+                raise VoiceConversationStoppedError("voice switched off")
+
+        with self.assertRaises(ConversationStoppedError):
+            adapter._play_units_with_lookahead(sound, tts, iter(["One.", "Two.", "Three."]), object(), 0.0, stop_at_second)
+        self.assertEqual(events.count("write"), 2)  # only the first unit was heard
+        self.assertEqual(stream.aborted, 1)
+        self.assertFalse(stream.closed)
+
+    def test_kokoro_units_raise_a_model_error_after_the_audio_before_it(self) -> None:
+        events: list[str] = []
+        sound, tts, stream = self._lookahead_fakes(events)
+        adapter = KokoroMichaelAdapter(model_directory=Path("."))
+
+        def texts():
+            yield "One."
+            raise VoicePipelineError(VoicePipelineStage.CORE, "model stream failed")
+
+        with self.assertRaises(VoicePipelineError) as raised:
+            adapter._play_units_with_lookahead(sound, tts, texts(), object(), 0.0, None)
+        self.assertEqual(raised.exception.stage, VoicePipelineStage.CORE)
+        self.assertEqual(events.count("write"), 2)
+        self.assertEqual(stream.aborted, 0)  # what was already said is not cut off
+
+    def test_kokoro_units_stop_mid_unit_when_playback_is_no_longer_allowed(self) -> None:
+        events: list[str] = []
+        sound, tts, stream = self._lookahead_fakes(events)
+        allowed = iter([True, True, False])
+        adapter = KokoroMichaelAdapter(model_directory=Path("."), playback_allowed=lambda: next(allowed, False))
+        with self.assertRaises(VoicePipelineError):
+            adapter._play_units_with_lookahead(sound, tts, iter(["One.", "Two."]), object(), 0.0, None)
+        self.assertEqual(events.count("write"), 1)
+        self.assertEqual(stream.aborted, 1)
+
+    def test_streamed_reply_uses_gapless_units_when_the_voice_supports_them(self) -> None:
+        class StreamingCore:
+            def execute_stream(self, message: str):
+                def gen():
+                    yield "First sentence. "
+                    yield "Second **one**."
+                    return "First sentence. Second **one**."
+                return gen()
+
+        class UnitTts:
+            def __init__(self) -> None:
+                self.units: list[str] = []
+
+            def speak(self, text: str) -> None:  # pragma: no cover - must not be used
+                raise AssertionError("speak_units should be preferred")
+
+            def speak_units(self, texts, on_unit_start) -> None:
+                for index, text in enumerate(texts):
+                    on_unit_start(index)
+                    self.units.append(text)
+
+        tts = UnitTts()
+        pipeline = LocalConversationalVoicePipeline(
+            capture=FakeCapture(), stt=QueueStt("Hello there"), core=StreamingCore(), tts=tts,
+            events=RecordingSink(), tts_gate=TtsPlaybackGate(post_playback_ms=0), clock=StepClock(),
+        )
+        result = pipeline.run_once()
+        self.assertEqual(tts.units, ["First sentence.", "Second one."])
+        self.assertEqual(result.response, "First sentence. Second **one**.")
+
+    def test_cancel_during_gapless_units_keeps_only_finished_units(self) -> None:
+        from voice.turn_control import TurnControl
+
+        class StreamingCore:
+            def execute_stream(self, message: str):
+                def gen():
+                    yield "First sentence. "
+                    yield "Second sentence stays unsaid."
+                    return "First sentence. Second sentence stays unsaid."
+                return gen()
+
+        control = TurnControl()
+
+        class CancellingUnitTts:
+            def speak_units(self, texts, on_unit_start) -> None:
+                for index, _text in enumerate(texts):
+                    if index == 1:
+                        control.request_cancel()
+                    on_unit_start(index)
+
+        pipeline = LocalConversationalVoicePipeline(
+            capture=FakeCapture(), stt=QueueStt("Hello there"), core=StreamingCore(), tts=CancellingUnitTts(),
+            events=RecordingSink(), tts_gate=TtsPlaybackGate(post_playback_ms=0), turn_control=control,
+            clock=StepClock(),
+        )
+        result = pipeline.run_once()
+        self.assertTrue(result.cancelled)
+        self.assertEqual(result.response, "First sentence.")
+
+    def test_voice_switched_off_while_speaking_is_a_stop_not_a_fault(self) -> None:
+        # Live gate 2026-11-25 22:48: Voice off during speech -> voice_pipeline_unavailable.
+        allowed = {"value": True}
+
+        class SwitchedOffTts:
+            def speak(self, text: str) -> None:
+                allowed["value"] = False
+                raise VoicePipelineError(VoicePipelineStage.TTS, "local playback stopped")
+
+        pipeline = LocalConversationalVoicePipeline(
+            capture=FakeCapture(), stt=QueueStt("what time is it"), core=FakeCore("It is noon."),
+            tts=SwitchedOffTts(), events=RecordingSink(), tts_gate=TtsPlaybackGate(post_playback_ms=0),
+            conversation_allowed=lambda: allowed["value"], clock=StepClock(),
+        )
+        with self.assertRaises(ConversationStoppedError):
+            pipeline.run_once()
+
     def test_kokoro_stream_failure_closes_output_and_does_not_replay(self) -> None:
         import numpy as np
         import types

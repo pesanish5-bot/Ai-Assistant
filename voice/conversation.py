@@ -7,6 +7,7 @@ loopback Ultron HTTP API, and speaks the returned human response locally.
 
 from __future__ import annotations
 
+import itertools
 import os
 import re
 import tempfile
@@ -611,6 +612,7 @@ class LocalConversationalVoicePipeline:
             except VoicePipelineError as error:
                 if self.turn_control.is_cancelled():
                     raise VoiceCancelledError(spoken=response) from None
+                self._raise_if_stopped(error)
                 raise error
             except Exception as error:
                 if self.turn_control.is_cancelled():
@@ -622,6 +624,17 @@ class LocalConversationalVoicePipeline:
             finally:
                 self._report_timing("tts_and_playback", speech_started)
         return response
+
+    def _raise_if_stopped(self, error: VoicePipelineError) -> None:
+        """Playback halted because voice was switched off (or Quiet/lock): a stop, not a fault."""
+        if isinstance(error, ConversationStoppedError) or self.conversation_allowed is None:
+            return
+        try:
+            allowed = self.conversation_allowed()
+        except Exception:
+            return  # cannot verify: keep the original error and fail closed
+        if not allowed:
+            raise VoiceConversationStoppedError("playback stopped because voice was switched off") from error
 
     def _speak_streamed_reply(self, command: str) -> str:
         """Speak sentence units as model deltas arrive so first audio is not gated on full text."""
@@ -689,21 +702,42 @@ class LocalConversationalVoicePipeline:
                     return response
                 if self._latency is not None:
                     self._latency.mark("first_speakable_phrase")
-                self._speaking_text = first
-                self.tts.speak(for_speech(first))
-                spoken.append(first)
-                for unit in units:
-                    self._require_conversation_allowed()
-                    self._raise_if_cancelled(spoken=" ".join(spoken))
-                    self._speaking_text = " ".join([*spoken, unit])
-                    self.tts.speak(for_speech(unit))
-                    spoken.append(unit)
+                speak_units = getattr(self.tts, "speak_units", None)
+                if callable(speak_units):
+                    # Gapless: the adapter synthesises the next unit while this one plays.
+                    raw: list[str] = []
+
+                    def speech_forms() -> Iterator[str]:
+                        for unit in itertools.chain([first], units):
+                            raw.append(unit)
+                            yield for_speech(unit)
+
+                    def on_unit_start(index: int) -> None:
+                        if index > 0:
+                            spoken.append(raw[index - 1])  # the previous unit finished playing
+                            self._require_conversation_allowed()
+                            self._raise_if_cancelled(spoken=" ".join(spoken))
+                        self._speaking_text = " ".join([*spoken, raw[index]])
+
+                    speak_units(speech_forms(), on_unit_start)
+                    spoken.append(raw[-1])
+                else:
+                    self._speaking_text = first
+                    self.tts.speak(for_speech(first))
+                    spoken.append(first)
+                    for unit in units:
+                        self._require_conversation_allowed()
+                        self._raise_if_cancelled(spoken=" ".join(spoken))
+                        self._speaking_text = " ".join([*spoken, unit])
+                        self.tts.speak(for_speech(unit))
+                        spoken.append(unit)
             except VoiceCancelledError as error:
                 already = error.spoken.strip() or " ".join(spoken)
                 raise VoiceCancelledError(spoken=already) from None
             except VoicePipelineError as error:
                 if self.turn_control.is_cancelled():
                     raise VoiceCancelledError(spoken=" ".join(spoken)) from None
+                self._raise_if_stopped(error)
                 raise error
             except Exception as error:
                 if self.turn_control.is_cancelled():

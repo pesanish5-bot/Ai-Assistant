@@ -2,6 +2,16 @@
 
 Versions are git tags (`v0.1.0`). See [docs/RELEASES.md](docs/RELEASES.md).
 
+## v0.1.2 — no pauses between sentences (2026-11-26)
+
+- The next sentence is prepared while the current one plays: silence between
+  sentences in a 4-sentence answer went from ~4.0 s to ~0.14 s (real voice
+  model, silent test speaker). Listen for crackles on a busy PC; if any, go
+  back with `npm run ultron:update -- -Version v0.1.1`.
+- Switching Voice off while Ultron is talking is now a quiet stop too (it was
+  still reported as a voice pipeline failure).
+- New `npm run ultron:doctor` / `ultron:setup` for installing on another PC.
+
 ## v0.1.1 — faster first words (2026-11-26)
 
 - Ultron starts speaking at the first comma of a long opening sentence

@@ -1,5 +1,26 @@
 # ULTRON handoff for Cursor
 
+**v0.1.2: gapless speech, setup/doctor merged, Codex on the tester kit
+(Claude Code, 2026-11-26 evening).**
+- `KokoroMichaelAdapter.speak_units()` / `_play_units_with_lookahead`: a worker
+  synthesises unit N+1 (and pulls the model stream) while unit N plays; the
+  calling thread plays, runs `on_unit_start(index)` (conversation re-checks
+  allowed/cancel there), drops queued audio on stop, keeps the speaker open.
+  Conversation prefers it when the TTS has `speak_units`, else the old loop.
+  Measured (real Kokoro, realtime silent fake speaker, 4 sentences): silence
+  between sentences 4.0 s -> 0.14 s. NOT yet heard live: check for crackles.
+- Voice off while SPEAKING is now ConversationStoppedError too
+  (`_raise_if_stopped`), closing the gap left by `87268a5`.
+- Merged `codex/setup-doctor` (`bf5f96b`) with review fix `5549338` (doctor
+  port check accepts the release copy; instant comparison). `npm run
+  ultron:doctor` -> 0 FAIL on this PC. Setup tests in `test:launcher`.
+- Codex now works on `codex/tester-kit` in `F:\ultron\codex-tester-kit`
+  (brief `tasks/codex-tester-kit.md`): portable Python discovery in
+  start-ultron/voice-tool, `scripts/ultron-report.ps1` redacted problem zip,
+  `docs/TESTING.md`. Do not edit those files in the main checkout until merged.
+- Merged worktrees `F:\ultron\codex-web-fetch` and `F:\ultron\codex-setup`
+  can be removed (branches stay).
+
 **App mode, versions, faster first audio (Claude Code, 2026-11-26).**
 - **Two folders now.** `F:\ultron\Ai-Assistant` = development (`next dev`).
   `F:\ultron\Ultron-Release` = stable daily copy, a detached worktree at a
