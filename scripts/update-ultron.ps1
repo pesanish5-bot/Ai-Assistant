@@ -124,12 +124,13 @@ function Update-Ultron {
     else { $steps += "Create the release copy at $ReleaseRoot on $tag ($($commit.Substring(0, 7)))" }
     $steps += 'Copy dependencies from this checkout if the release needs them (no downloads)'
     $steps += 'Copy .env.local into the release copy if it is missing or different'
-    if ($runningRoot -and $runningRoot.Equals($ReleaseRoot, [System.StringComparison]::OrdinalIgnoreCase) -and -not $NoRestart) {
+    $releaseRunning = $runningRoot -and $runningRoot.Equals($ReleaseRoot, [System.StringComparison]::OrdinalIgnoreCase)
+    if ($releaseRunning -and -not $NoRestart) {
         $steps += 'Stop the running release (Ultron is offline during the build, a few minutes)'
     }
     $steps += 'Build the release in production mode'
     if (-not $NoRestart) {
-        if ($runningRoot) { $steps += "Stop Ultron running from $runningRoot" }
+        if ($runningRoot -and -not $releaseRunning) { $steps += "Stop Ultron running from $runningRoot" }
         $steps += 'Start Ultron from the release copy (-Production)'
     }
 
