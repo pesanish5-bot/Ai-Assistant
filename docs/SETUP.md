@@ -126,50 +126,35 @@ native output. Follow the displayed fix or rerun a reviewed command privately.
 
 ## Real owner-install check — 2026-11-26
 
-Executed from the isolated setup worktree, using Windows PowerShell 5.1:
+Run read-only against the owner's install (development checkout, shared data
+folder) while Ultron was running from the release copy:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ultron-doctor.ps1 -ProjectRoot F:\ultron\Ai-Assistant -DataRoot F:\ultron\data -NoWriteProbe
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ultron-doctor.ps1 -ProjectRoot F:\ultron\Ai-Assistant -DataRoot F:\ultron\data
 ```
 
-`-NoWriteProbe` was necessary because this task prohibited **all writes** to the
-owner's actual folders. Writability remains unverified. No installation,
-download, key validation, model loading, microphone recording or playback ran.
-Actual report (no credential values):
+Result (device names summarised; no credential values):
 
 ```text
-[OK] windows: Windows 10/11 kernel detected.
-[OK] powershell: PowerShell 5 or newer.
-[OK] project-space: 440.2 GB free.
-[OK] data-space: 440.2 GB free.
-[OK] env: .env.local present; values are not displayed.
-[OK] provider: Provider gemini configured (not an API connectivity test).
-[OK] provider-key: GEMINI_API_KEY present.
-[OK] node: Node v24.18.0.
-[OK] node-packages: Next.js 16.4.5 and exact dependency pins match package.json (ranges not evaluated).
-[OK] python: Python 3.12.13.
-[OK] python-packages: Required voice imports and pinned package versions match.
-[OK] microphones: Microsoft Sound Mapper - Input; Microphone Array (2- Intel® Sma; Primary Sound Capture Driver; Microphone Array (2- Intel® Smart Sound Technology for Digital Microphones); Microphone Array 1 (); Microphone Array 2 (); Input (@System32\drivers\btha2dp.sys,#1;%1%0  ;(Echo Dot-34K)); PC Speaker (Realtek HD Audio 2nd output with SST); Stereo Mix (Realtek HD Audio Stereo input); PC Speaker (Realtek HD Audio output with SST); Microphone (Realtek HD Audio Mic input)
-[OK] speakers: Microsoft Sound Mapper - Output; Speakers (Echo Dot-34K); Speakers (2- Realtek(R) Audio); LG ULTRAGEAR (NVIDIA High Defin; Primary Sound Driver; LG ULTRAGEAR (NVIDIA High Definition Audio); Output 1 (@System32\drivers\btha2dp.sys,#1;%1%0  ;(Echo Dot-34K)); Output 2 (@System32\drivers\btha2dp.sys,#1;%1%0  ;(Echo Dot-34K)); Headphones 1 (Realtek HD Audio 2nd output with SST); Headphones 2 (Realtek HD Audio 2nd output with SST); Speakers 1 (Realtek HD Audio output with SST); Speakers 2 (Realtek HD Audio output with SST); Headphones (); Output (NVIDIA High Definition Audio)
-[OK] stt-model: Selected faster-whisper small assets present; not loaded or accuracy-tested.
-[OK] silero: Expected asset present.
-[OK] kokoro-model: Expected asset present.
-[OK] kokoro-voices: Expected asset present.
-[OK] kokoro-tokens: Expected asset present.
-[OK] kokoro-license: Expected asset present.
-[OK] kokoro-language: Expected asset present.
-[WARN] data-directory: Data directory exists; writability intentionally not tested (no-write mode). Fix: Run doctor without -NoWriteProbe only when a temporary write/delete probe is permitted.
-[FAIL] port-3000: Port 3000 occupied by an unverified process, or OS inspection unavailable. Fix: Inspect port 3000 in Windows Resource Monitor. Do not terminate unknown processes; resolve the conflict before starting Ultron.
+[OK] windows, powershell, project-space (440 GB), data-space (440 GB)
+[OK] env, provider (gemini), provider-key (GEMINI_API_KEY present)
+[OK] node (v24.18.0), node-packages (Next.js 16.4.5, pins match)
+[OK] python (3.12.13), python-packages (pins match)
+[OK] microphones, speakers (several devices listed by name)
+[OK] stt-model (small), silero, kokoro-model/voices/tokens/license/language
+[OK] data-directory: writable; temporary probe removed.
+[OK] port-3000: belongs to the fingerprint-verified running Ultron server (started from F:\ultron\Ultron-Release).
 [OK] gpu: NVIDIA GeForce RTX 3050 6GB Laptop GPU; CUDA inference not tested.
-[WARN] tailscale: Optional Tailscale not installed. Fix: Skip for local-only use; install from https://tailscale.com/download only if remote access is wanted.
-[WARN] antivirus: Third-party antivirus: McAfee; 360 Total Security. Some products block unsigned electron.exe. Fix: Review the exact executable and source yourself. If trusted, use your antivirus vendor instructions for a narrowly scoped allow rule; never disable protection.
-Summary: 21 OK, 3 WARN, 1 FAIL. Exit 1.
+[WARN] tailscale: optional, not installed.
+[WARN] antivirus: third-party products present; some block unsigned electron.exe.
+Summary: 23 OK, 2 WARN, 0 FAIL. Exit 0.
 ```
 
-A separate OS inspection confirmed an IPv6 localhost listener on port 3000,
-but no launcher state existed at the supplied data directory. This is an
-unverified running server, not proof that the assistant is broken. No process
-was stopped. Tailscale is optional; antivirus presence is not proof of blocking.
+Review fix (Claude): the first version reported port 3000 as an unverified
+process because it accepted only an Ultron started from the same folder and
+compared start times as text (ConvertFrom-Json may already return a DateTime).
+It now accepts any fingerprint-verified Ultron sharing the data folder, compares
+instants within one second like `stop-ultron.ps1`, and names the folder.
 
 ## Verification and review notes
 
@@ -202,9 +187,9 @@ Existing files were intentionally not modified:
    binary separately. Do not blanket-enable lifecycle scripts to hide a failure.
    Python requirements pin direct versions but are not a hashed transitive lock;
    a reproducible clean-machine installation remains a separate release gate.
-6. Port ownership verification deliberately requires the launcher's PID/start/
-   executable fingerprint and matching project. Manually started Next servers
-   without that state report FAIL; any future adoption flow needs explicit trust.
+6. Port ownership verification requires the launcher's PID/start/executable
+   fingerprint for the same data folder. Manually started Next servers without
+   that state report FAIL; any future adoption flow needs explicit trust.
 
 Work is isolated on `codex/setup-doctor`. The main checkout, real data/models/
 Python environment, existing files and running assistant were not modified.

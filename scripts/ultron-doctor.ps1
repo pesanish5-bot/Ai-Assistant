@@ -127,7 +127,7 @@ function Get-UltronMachineReport {
     $rootLiteral = $Context.Root.Replace("'", "''")
     $probe = @'
 $ErrorActionPreference = 'Stop'
-$result = @{ Port = 'unknown'; PortKnown = $false; Antivirus = @(); AntivirusKnown = $false }
+$result = @{ Port = 'unknown'; PortKnown = $false; UltronRoot = ''; Antivirus = @(); AntivirusKnown = $false }
 try {
     $connections = @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -eq 3000)
     $result.PortKnown = $true
@@ -137,9 +137,15 @@ try {
         $statePath = Join-Path '__DATA__' 'runtime\processes.json'
         if (Test-Path -LiteralPath $statePath) {
             $state = Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json
-            if ($state.project_root -eq '__ROOT__') {
-                $server = Get-Process -Id $state.server_pid -ErrorAction Stop
-                if ($server.Id -eq $state.server.pid -and $server.Path -eq $state.server.executable_path -and $server.StartTime.ToUniversalTime().ToString('o') -eq $state.server.started_at_utc) {
+            # Any Ultron sharing this data folder counts (e.g. the release copy), as long
+            # as its server fingerprint verifies. ConvertFrom-Json may already have parsed
+            # the timestamp as DateTime, so compare instants, not strings (see stop-ultron).
+            if ($state.project_root -and $state.server -and $state.server.pid) {
+                $server = Get-Process -Id ([int]$state.server.pid) -ErrorAction Stop
+                if ($state.server.started_at_utc -is [DateTime]) { $expectedStart = $state.server.started_at_utc.ToUniversalTime() }
+                else { $expectedStart = [DateTimeOffset]::Parse([string]$state.server.started_at_utc, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).UtcDateTime }
+                $sameStart = [Math]::Abs(($server.StartTime.ToUniversalTime() - $expectedStart).TotalSeconds) -le 1
+                if ($server.Path -and ($server.Path -ieq [string]$state.server.executable_path) -and $sameStart) {
                     $allMatch = $true
                     foreach ($connection in $connections) {
                         $current = [int]$connection.OwningProcess
@@ -150,7 +156,7 @@ try {
                         }
                         if (-not $matched) { $allMatch = $false }
                     }
-                    if ($allMatch) { $result.Port = 'ultron' }
+                    if ($allMatch) { $result.Port = 'ultron'; $result.UltronRoot = [string]$state.project_root }
                 }
             }
         }
@@ -326,7 +332,11 @@ print(json.dumps(r))
     }
     $machine = Get-UltronMachineReport $context $Hooks
     if ($machine.PortKnown -and $machine.Port -eq 'free') { Add-DoctorCheck port-3000 OK 'Port 3000 is free.' }
-    elseif ($machine.PortKnown -and $machine.Port -eq 'ultron') { Add-DoctorCheck port-3000 OK 'Port 3000 belongs to the fingerprint-verified running Ultron server.' }
+    elseif ($machine.PortKnown -and $machine.Port -eq 'ultron') {
+        $where = ''
+        if ($machine.UltronRoot) { $where = ' (started from ' + $machine.UltronRoot + ')' }
+        Add-DoctorCheck port-3000 OK ('Port 3000 belongs to the fingerprint-verified running Ultron server' + $where + '.')
+    }
     else { Add-DoctorCheck port-3000 FAIL 'Port 3000 occupied by an unverified process, or OS inspection unavailable.' 'Inspect port 3000 in Windows Resource Monitor. Do not terminate unknown processes; resolve the conflict before starting Ultron.' }
     $gpu = Find-UltronSetupCommand 'nvidia-smi.exe' $Hooks
     $gpuResult = $null
