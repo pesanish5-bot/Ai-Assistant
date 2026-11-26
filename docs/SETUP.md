@@ -1,0 +1,197 @@
+# Set up Ultron on another Windows PC
+
+Use a reviewed copy of this repository. These tools do not change the assistant,
+register startup tasks, alter Windows security, or install Node/Python for you.
+Do not run setup as Administrator. Stop Ultron normally before using `-Apply`.
+
+## Install first
+
+- Windows 10/11; use an OS that still receives security updates.
+- [Node.js 24](https://nodejs.org/en/download) and
+  [Python 3.12 with the Windows launcher](https://www.python.org/downloads/windows/).
+- A microphone and speaker, with microphone access allowed in Windows Settings.
+- A local drive with **about 20 GB free recommended** for dependencies, caches
+  and the small voice model. Larger models need more. This is planning headroom,
+  not a measured installation size. The doctor warns below 10 GB per drive.
+
+Open a normal PowerShell window in your Ultron checkout. Replace the example
+paths below with your own. Keep private data/models/Python outside the source
+checkout. Never copy someone else's `.env.local`, Vault or biometric data.
+
+## Commands, in order
+
+1. Inspect the machine and preview setup. Neither command below writes files.
+   Initial FAILs are expected on a fresh PC.
+
+   ```powershell
+   .\scripts\ultron-doctor.ps1 -NoWriteProbe
+   .\scripts\setup-ultron.ps1 -DataRoot C:\UltronData\data -PythonEnv C:\UltronData\python-env
+   ```
+
+2. Read the plan. To authorize dependency installation and folder creation:
+
+   ```powershell
+   .\scripts\setup-ultron.ps1 -DataRoot C:\UltronData\data -PythonEnv C:\UltronData\python-env -Apply
+   ```
+
+   No voice models are downloaded yet. Existing `.env.local` is never edited or
+   overwritten. An existing non-venv folder is never replaced. If setup stops,
+   earlier completed steps remain; it does not roll back or delete your files.
+
+3. Open `.env.local` in your editor privately. Set these lines to your paths:
+
+   ```dotenv
+   ULTRON_DATA_DIR=C:\UltronData\data
+   ULTRON_VAULT_DIR=C:\UltronData\data\vault
+   ULTRON_VOICE_PYTHON=C:\UltronData\python-env\Scripts\python.exe
+   ULTRON_VOICE_MODEL_DIR=C:\UltronData\models
+   ULTRON_VOICE_STT_MODEL=small
+   ULTRON_LLM_PROVIDER=gemini
+   GEMINI_API_KEY=
+   ```
+
+   Fill the last line with your own key **in that local file only**. Never send
+   it to chat or commit it. Keep `ULTRON_LOCAL_EVENT_TOKEN` blank: the launcher
+   creates its own temporary token. Other supported providers and settings are
+   documented in `.env.example`. A key-presence check does not prove the key is
+   valid, rotated, or has quota. This doctor never contacts a provider.
+
+4. Preview again, then explicitly authorize model downloads if needed:
+
+   ```powershell
+   .\scripts\setup-ultron.ps1 -DataRoot C:\UltronData\data -PythonEnv C:\UltronData\python-env
+   .\scripts\setup-ultron.ps1 -DataRoot C:\UltronData\data -PythonEnv C:\UltronData\python-env -Apply -DownloadModels
+   .\scripts\ultron-doctor.ps1
+   ```
+
+   Downloads use the repository's existing faster-whisper and Silero/Kokoro
+   downloaders (Hugging Face/GitHub). Dependencies use the configured npm/Python
+   registries. `-DownloadModels` without `-Apply` does nothing. A final FAIL may
+   require correcting settings or connecting hardware, not reinstalling.
+
+5. When required checks pass, start the existing launcher:
+
+   ```powershell
+   .\scripts\start-ultron.ps1
+   ```
+
+   Open the HUD, turn Voice On, and wait for model readiness. Check one spoken
+   question, a follow-up, and stopping speech. Device names being visible does
+   **not** prove permission, capture quality, audible playback, wake accuracy,
+   CUDA inference, or conversational latency.
+
+### Optional desktop island / Electron
+
+Setup uses `npm ci --ignore-scripts --no-audit --no-fund` (or `npm install` if
+there is no lockfile). Dependency lifecycle scripts stay disabled, including
+Electron's executable download. Node packages can therefore pass while the
+optional desktop island still lacks its binary. This is intentional.
+
+Before downloading Electron 45.2.3, ask the owner, review its source/version and
+the repository's desktop instructions, and obtain separate approval for that
+postinstall step. These scripts never run it or change antivirus exclusions.
+The browser HUD/voice host do not require enabling arbitrary dependency scripts.
+
+## Reading the result
+
+Each check has `name`, `status`, `message`, `fix`. `[FAIL]` needs attention;
+`[WARN]` is optional or an explicitly unverified check. Exit code is 1 for any
+FAIL, otherwise 0. For structured output:
+
+```powershell
+.\scripts\ultron-doctor.ps1 -Json -NoWriteProbe
+```
+
+| Check | What to do when it fails |
+| --- | --- |
+| Windows / PowerShell / drive | Use a supported Windows PC, PowerShell 5.1+, and reconnect the selected local drive. UNC/mapped network paths are not supported. |
+| Node | Install Node 24+, reopen PowerShell, retry. Setup never installs it. |
+| Node packages | Stop Ultron, then use setup `-Apply`. Exact pins are checked; semver ranges, transitive integrity and binary postinstalls are not. |
+| Python / packages | Install Python 3.12 and create a new venv using setup. Correct `ULTRON_VOICE_PYTHON`; pinned versions/imports must match. Never overwrite an existing unrelated environment. |
+| Provider / key | Fill `.env.local` privately. Only presence is checked; never post the key. |
+| STT / Silero / Kokoro assets | Correct the model path, then explicitly use `-Apply -DownloadModels`. Assets are inspected, not loaded; presence alone is not an integrity/quality guarantee. |
+| Data | Connect the drive or create the folder via setup. Without `-NoWriteProbe`, doctor creates/deletes only its uniquely named `.ultron-doctor-*.tmp` probe. |
+| Microphone / speakers | Check Windows Sound settings and microphone privacy permissions; select/test devices in Ultron separately. |
+| Port 3000 | An unknown listener is not assumed to be Ultron. Check Resource Monitor; stop only an application you recognize. Doctor/setup never kill it. |
+
+The doctor makes no API/network calls, opens no audio streams, and strips
+KEY/TOKEN/SECRET/PASSWORD-named variables from its probe children. It suppresses
+raw native errors and redacts known secret values from returned text and JSON.
+Device and antivirus names are shown locally: review them before sharing reports.
+
+Every external command has a wait limit. If one times out, it **may continue
+running**: no process is killed. Check Task Manager before retrying, particularly
+an installation. Setup reports nonzero exits without printing potentially private
+native output. Follow the displayed fix or rerun a reviewed command privately.
+
+## Real owner-install check — 2026-11-26
+
+Run read-only against the owner's install (development checkout, shared data
+folder) while Ultron was running from the release copy:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ultron-doctor.ps1 -ProjectRoot F:\ultron\Ai-Assistant -DataRoot F:\ultron\data
+```
+
+Result (device names summarised; no credential values):
+
+```text
+[OK] windows, powershell, project-space (440 GB), data-space (440 GB)
+[OK] env, provider (gemini), provider-key (GEMINI_API_KEY present)
+[OK] node (v24.18.0), node-packages (Next.js 16.4.5, pins match)
+[OK] python (3.12.13), python-packages (pins match)
+[OK] microphones, speakers (several devices listed by name)
+[OK] stt-model (small), silero, kokoro-model/voices/tokens/license/language
+[OK] data-directory: writable; temporary probe removed.
+[OK] port-3000: belongs to the fingerprint-verified running Ultron server (started from F:\ultron\Ultron-Release).
+[OK] gpu: NVIDIA GeForce RTX 3050 6GB Laptop GPU; CUDA inference not tested.
+[WARN] tailscale: optional, not installed.
+[WARN] antivirus: third-party products present; some block unsigned electron.exe.
+Summary: 23 OK, 2 WARN, 0 FAIL. Exit 0.
+```
+
+Review fix (Claude): the first version reported port 3000 as an unverified
+process because it accepted only an Ultron started from the same folder and
+compared start times as text (ConvertFrom-Json may already return a DateTime).
+It now accepts any fingerprint-verified Ultron sharing the data folder, compares
+instants within one second like `stop-ultron.ps1`, and names the folder.
+
+## Verification and review notes
+
+- `powershell -NoProfile -ExecutionPolicy Bypass -File tests/setup-scripts.test.ps1`:
+  **150 assertions passed**. Installs/downloads were stubbed; harmless real child
+  commands tested quoting, credential stripping and timeout handling.
+- `powershell -NoProfile -ExecutionPolicy Bypass -File tests/launcher-scripts.test.ps1`:
+  **Launcher lifecycle tests passed**.
+- Source parsing ran in Windows PowerShell 5.1. No Node/Python application code
+  changed. No application build was performed; no `.next` files were rebuilt.
+- Fresh-PC dependency installation/model downloads and the complete live voice
+  loop remain **unverified**. Have a tester exercise them after branch review.
+
+## Suggested follow-ups
+
+Existing files were intentionally not modified:
+
+1. `scripts/start-ultron.ps1` still has an owner-specific
+   `F:\ultron\python-env\python.exe` fallback; `scripts/voice-tool.ps1` also does
+   not discover setup's default venv automatically. Unify discovery in a later
+   reviewed change. For now set `ULTRON_VOICE_PYTHON` explicitly.
+2. `.gitignore` does not exclude the setup default `python-env/` if the default
+   data folder is inside the checkout. **Prefer the external paths above.**
+   Add that ignore rule before anyone stages a default in-repo venv.
+3. `.env.example` defaults the Vault separately from a custom data folder. Set
+   both paths manually as above; setup must not silently rewrite preferences.
+4. Add these PowerShell checks to the existing CI/package scripts after review.
+   No package manifest or pipeline was changed in this task.
+5. Check dependency version ranges/transitive integrity and the optional Electron
+   binary separately. Do not blanket-enable lifecycle scripts to hide a failure.
+   Python requirements pin direct versions but are not a hashed transitive lock;
+   a reproducible clean-machine installation remains a separate release gate.
+6. Port ownership verification requires the launcher's PID/start/executable
+   fingerprint for the same data folder. Manually started Next servers without
+   that state report FAIL; any future adoption flow needs explicit trust.
+
+Work is isolated on `codex/setup-doctor`. The main checkout, real data/models/
+Python environment, existing files and running assistant were not modified.
+No changes were pushed. Claude should review before merging or trying setup on
+a fresh machine.

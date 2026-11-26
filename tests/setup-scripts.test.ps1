@@ -1,0 +1,220 @@
+$ErrorActionPreference = 'Stop'
+$repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
+$doctorScript = Join-Path $repoRoot 'scripts\ultron-doctor.ps1'
+$setupScript = Join-Path $repoRoot 'scripts\setup-ultron.ps1'
+$script:passed = 0
+function Assert-SetupTest {
+    param([bool]$Condition, [string]$Message)
+    if (-not $Condition) { throw $Message }
+    $script:passed++
+}
+foreach ($file in @($doctorScript, $setupScript)) {
+    Assert-SetupTest (Test-Path -LiteralPath $file) "Missing setup component: $file"
+    $errorsFound = @()
+    [Management.Automation.Language.Parser]::ParseFile($file, [ref]$null, [ref]$errorsFound) | Out-Null
+    Assert-SetupTest ($errorsFound.Count -eq 0) "Syntax errors in $file"
+}
+. $doctorScript
+. $setupScript
+$fixture = Join-Path ([IO.Path]::GetTempPath()) ('ultron-setup-test-' + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $fixture | Out-Null
+try {
+    $project = Join-Path $fixture 'project with spaces'
+    $data = Join-Path $fixture 'private data'
+    $python = Join-Path $fixture 'python-env\Scripts\python.exe'
+    New-Item -ItemType Directory -Path $project,$data,(Split-Path $python), (Join-Path $project 'node_modules\next'),(Join-Path $project 'voice') -Force | Out-Null
+    [IO.File]::WriteAllText($python, '')
+    [IO.File]::WriteAllText((Join-Path $project 'package.json'), '{"dependencies":{"next":"16.4.5"}}')
+    [IO.File]::WriteAllText((Join-Path $project 'node_modules\next\package.json'), '{"version":"16.4.5"}')
+    [IO.File]::WriteAllText((Join-Path $project 'voice\requirements-stage3.txt'), "-r requirements-stage2.txt`nsherpa-onnx==1.13.5`n")
+    [IO.File]::WriteAllText((Join-Path $project 'voice\requirements-stage2.txt'), "faster-whisper==1.2.1`nnumpy==2.5.2`nsounddevice==0.5.5`nsoundfile==0.14.0`n")
+    $envPath = Join-Path $project '.env.local'
+    $envText = "ULTRON_DATA_DIR='$data'`nULTRON_VOICE_PYTHON='$python'`nULTRON_VOICE_MODEL_DIR=models`nULTRON_LLM_PROVIDER=gemini`nGEMINI_API_KEY=test-secret-value-123`n"
+    [IO.File]::WriteAllText($envPath, $envText)
+    [IO.File]::WriteAllText((Join-Path $project '.env.example'), "ULTRON_LLM_PROVIDER=gemini`nGEMINI_API_KEY=`n")
+    $hooks = @{
+        Environment = @{}
+        Platform = { @{ Windows = $true; Version = '10.0.22631'; PowerShell = 5 } }
+        Disk = { param($path) 100 }
+        FindCommand = { param($name) 'C:\fake\tool.exe' }
+        Machine = { @{ Port = 'free'; Antivirus = @('Fake antivirus'); PortKnown = $true } }
+        Model = { param($path,$kind,$minimum) $true }
+        Run = {
+            param($file,$arguments,$timeout,$working)
+            if ($arguments -contains '--version') { return @{ ExitCode = 0; Output = 'v24.18.0' } }
+            if ($arguments -contains '-c') {
+                return @{ ExitCode = 0; Output = '{"python":"3.12.10","packages":{"faster-whisper":"1.2.1","numpy":"2.5.2","sounddevice":"0.5.5","soundfile":"0.14.0","sherpa-onnx":"1.13.5"},"imports_ok":true,"microphones":["Test mic"],"speakers":["Test speaker"],"devices_ok":true}' }
+            }
+            return @{ ExitCode = 0; Output = 'Test GPU' }
+        }
+        Elevated = { $false }
+    }
+    $healthy = Get-UltronDoctorReport -ProjectRoot $project -DataRoot $data -Hooks $hooks
+    Assert-SetupTest ($healthy.exitCode -eq 0) 'Healthy fixture must exit 0.'
+    Assert-SetupTest (@($healthy.checks | Where-Object status -eq 'FAIL').Count -eq 0) 'Healthy fixture has a FAIL.'
+    Assert-SetupTest (@(Get-ChildItem -LiteralPath $data -Force).Count -eq 0) 'Doctor did not remove its own temp probe.'
+    $json = Write-UltronDoctorReport -Report $healthy -Json
+    $parsed = $json | ConvertFrom-Json
+    Assert-SetupTest ($parsed.checks.Count -gt 10) 'JSON checks missing.'
+    foreach ($check in $parsed.checks) {
+        foreach ($field in @('name','status','message','fix')) { Assert-SetupTest ($null -ne $check.$field) "Missing JSON field $field" }
+    }
+    $text = (Write-UltronDoctorReport -Report $healthy | Out-String)
+    Assert-SetupTest (($json + $text) -notmatch 'test-secret-value-123') 'Doctor exposed a key.'
+    foreach ($case in @('env','key','node','python','model')) {
+        $brokenHooks = $hooks.Clone()
+        if ($case -eq 'env') { Move-Item -LiteralPath $envPath -Destination ($envPath + '.saved') }
+        if ($case -eq 'key') { [IO.File]::WriteAllText($envPath, ($envText -replace 'test-secret-value-123','')) }
+        if ($case -eq 'node') { $brokenHooks.Run = { param($file,$arguments,$timeout,$working) @{ ExitCode = 0; Output = 'v22.0.0' } } }
+        if ($case -eq 'python') { [IO.File]::Move($python, $python + '.saved') }
+        if ($case -eq 'model') { $brokenHooks.Model = { param($path,$kind,$minimum) $false } }
+        try {
+            $report = Get-UltronDoctorReport -ProjectRoot $project -DataRoot $data -Hooks $brokenHooks
+            $failures = @($report.checks | Where-Object status -eq 'FAIL')
+            Assert-SetupTest ($report.exitCode -eq 1 -and $failures.Count -gt 0) "$case must fail."
+            Assert-SetupTest (@($failures | Where-Object { -not $_.fix }).Count -eq 0) "$case needs a fix."
+        } finally {
+            if ($case -eq 'env') { Move-Item -LiteralPath ($envPath + '.saved') -Destination $envPath }
+            if ($case -eq 'key') { [IO.File]::WriteAllText($envPath, $envText) }
+            if ($case -eq 'python') { [IO.File]::Move($python + '.saved', $python) }
+        }
+    }
+    $before = @(Get-ChildItem -LiteralPath $fixture -Recurse -Force | ForEach-Object { $_.FullName + ':' + $_.Length }) -join "`n"
+    $savedEnv = [IO.File]::ReadAllText($envPath)
+    $plan = Invoke-UltronSetup -ProjectRoot $project -DataRoot $data -Hooks $hooks | Out-String
+    $after = @(Get-ChildItem -LiteralPath $fixture -Recurse -Force | ForEach-Object { $_.FullName + ':' + $_.Length }) -join "`n"
+    Assert-SetupTest ($before -eq $after) 'Plan-only setup changed files.'
+    Assert-SetupTest ([IO.File]::ReadAllText($envPath) -eq $savedEnv) 'Setup overwrote .env.local.'
+    Assert-SetupTest ($plan -notmatch 'test-secret-value-123') 'Setup printed a secret.'
+    foreach ($fault in @('timeout','device','port','pins')) {
+        $faultHooks = $hooks.Clone()
+        if ($fault -eq 'timeout') { $faultHooks.Run = { @{ ExitCode=-1; Output='test-secret-value-123'; TimedOut=$true } } }
+        if ($fault -eq 'device') { $faultHooks.Run = { param($f,$a) if ($a -contains '--version') { @{ExitCode=0;Output='v24.18.0'} } else { @{ExitCode=0;Output='{"python":"3.12.1","imports_ok":false,"devices_ok":false}'} } } }
+        if ($fault -eq 'port') { $faultHooks.Machine = { @{ Port='other'; PortKnown=$true; Antivirus=@() } } }
+        if ($fault -eq 'pins') { [IO.File]::WriteAllText((Join-Path $project 'voice\requirements-stage2.txt'), 'numpy==0.0.1') }
+        try {
+            $faultReport = Get-UltronDoctorReport $project $data -Hooks $faultHooks
+            Assert-SetupTest ($faultReport.exitCode -eq 1) "$fault was incorrectly marked healthy."
+            Assert-SetupTest ((Write-UltronDoctorReport $faultReport -Json) -notmatch 'test-secret-value-123') "$fault leaked native output."
+        } finally {
+            if ($fault -eq 'pins') { [IO.File]::WriteAllText((Join-Path $project 'voice\requirements-stage2.txt'), "faster-whisper==1.2.1`nnumpy==2.5.2`nsounddevice==0.5.5`nsoundfile==0.14.0`n") }
+        }
+    }
+    # Even malicious device metadata and values inherited from the parent must be redacted.
+    $privateHooks = $hooks.Clone()
+    $privateHooks.Environment = @{ EXTRA_PASSWORD='private-inherited-value' }
+    $privateHooks.Machine = { @{ Port='free'; PortKnown=$true; Antivirus=@('test-secret-value-123 private-inherited-value') } }
+    $privateJson = Write-UltronDoctorReport (Get-UltronDoctorReport $project $data -Hooks $privateHooks) -Json
+    Assert-SetupTest ($privateJson -notmatch 'test-secret-value-123|private-inherited-value') 'Metadata redaction failed.'
+    # All actual install processes are stubbed; only temporary fixture files can change.
+    $script:setupCalls = [Collections.Generic.List[object]]::new()
+    $script:baseSetupRun = $hooks.Run
+    $applyHooks = $hooks.Clone()
+    $applyHooks.Run = {
+        param($file,$arguments,$timeout,$working)
+        $script:setupCalls.Add(@{file=$file; arguments=$arguments})
+        if ($arguments -contains '-c' -and $arguments[-1] -like 'import sys;*') { return @{ExitCode=0;Output='3.12.10'} }
+        return & $script:baseSetupRun $file $arguments $timeout $working
+    }
+    Invoke-UltronSetup $project $data -PythonEnv (Split-Path (Split-Path $python)) -Apply -Hooks $applyHooks | Out-Null
+    Assert-SetupTest (@($script:setupCalls | Where-Object { $_.arguments -contains '-m' }).Count -eq 0) 'Healthy Apply unexpectedly installed or downloaded.'
+    Assert-SetupTest ([IO.File]::ReadAllText($envPath) -eq $savedEnv) 'Apply modified existing environment settings.'
+    $applyHooks.Model = { $false }
+    $script:setupCalls.Clear()
+    Invoke-UltronSetup $project $data -PythonEnv (Split-Path (Split-Path $python)) -Apply -Hooks $applyHooks | Out-Null
+    Assert-SetupTest (@($script:setupCalls | Where-Object { $_.arguments -contains '-m' }).Count -eq 0) 'Models downloaded without -DownloadModels.'
+    $script:setupCalls.Clear()
+    Invoke-UltronSetup $project $data -PythonEnv (Split-Path (Split-Path $python)) -Apply -DownloadModels -Hooks $applyHooks | Out-Null
+    Assert-SetupTest (@($script:setupCalls | Where-Object { $_.arguments -contains 'voice.stage2_stt_check' }).Count -eq 1) 'Explicit STT downloader not called exactly once.'
+    Assert-SetupTest (@($script:setupCalls | Where-Object { $_.arguments -contains 'voice.download_stage3_models' }).Count -eq 1) 'Explicit VAD/TTS downloader not called exactly once.'
+    # Setup must not replace dependencies while an application is using them.
+    $busyHooks = $applyHooks.Clone(); $busyHooks.Machine = { @{Port='ultron';PortKnown=$true;Antivirus=@()} }
+    $blocked = $false
+    try { Invoke-UltronSetup $project $data -Apply -Hooks $busyHooks | Out-Null } catch { $blocked = $_.Exception.Message -match 'Stop Ultron|port 3000' }
+    Assert-SetupTest $blocked 'Apply must refuse a busy/unknown port.'
+    # Real process boundary, harmless commands only: quote paths and strip inherited secrets.
+    $stubFolder = Join-Path $fixture 'command with spaces'
+    [void][IO.Directory]::CreateDirectory($stubFolder)
+    $stubCommand = Join-Path $stubFolder 'npm.cmd'
+    [IO.File]::WriteAllText($stubCommand, "@echo off`r`nif defined ULTRON_SETUP_TEST_SECRET (echo leaked) else (echo isolated)`r`necho argument:%1`r`n")
+    $previousSecret = [Environment]::GetEnvironmentVariable('ULTRON_SETUP_TEST_SECRET')
+    try {
+        [Environment]::SetEnvironmentVariable('ULTRON_SETUP_TEST_SECRET','test-secret-value-123')
+        $cmdFile = Join-Path $env:SystemRoot 'System32\cmd.exe'
+        $boundary = Invoke-UltronSetupProcess $cmdFile @('/d','/s','/c',('""' + $stubCommand + '" ci"')) 5 $fixture
+        Assert-SetupTest ($boundary.ExitCode -eq 0 -and $boundary.Output -match 'isolated' -and $boundary.Output -match 'argument:ci') 'npm.cmd process quoting or child credential isolation failed.'
+    } finally { [Environment]::SetEnvironmentVariable('ULTRON_SETUP_TEST_SECRET',$previousSecret) }
+    $powershellExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $quoteProbe = 'param([string]$Value) Write-Output $Value'
+    $quotePath = Join-Path $stubFolder 'arguments.ps1'
+    [IO.File]::WriteAllText($quotePath, $quoteProbe)
+    $argumentValue = 'value with spaces and trailing backslash\'
+    $quoted = Invoke-UltronSetupProcess $powershellExe @('-NoProfile','-File',$quotePath,$argumentValue) 5 $fixture
+    Assert-SetupTest ($quoted.ExitCode -eq 0 -and $quoted.Output.Trim() -eq $argumentValue) 'Native argv quoting damaged a path with spaces or trailing backslashes.'
+    $timed = Invoke-UltronSetupProcess $powershellExe @('-NoProfile','-Command','Start-Sleep -Seconds 2') 1 $fixture
+    Assert-SetupTest ($timed.TimedOut -and $timed.ExitCode -eq -1) 'External probe timeout was not enforced.'
+    Start-Sleep -Seconds 2 # Own harmless timed-out probe exits naturally; never kill it.
+    $copiedEnvHooks = $applyHooks.Clone(); $copiedEnvHooks.Model = $hooks.Model
+    Move-Item -LiteralPath $envPath -Destination ($envPath + '.saved')
+    try {
+        Invoke-UltronSetup $project $data -PythonEnv (Split-Path (Split-Path $python)) -Apply -Hooks $copiedEnvHooks | Out-Null
+        Assert-SetupTest ([IO.File]::ReadAllText($envPath) -eq [IO.File]::ReadAllText((Join-Path $project '.env.example'))) 'Missing env template was not copied exactly.'
+    } finally { [IO.File]::Delete($envPath); Move-Item -LiteralPath ($envPath + '.saved') -Destination $envPath }
+    # A broken Node install chooses ci with a lockfile, install without it;
+    # neither path may enable dependency scripts or receive arbitrary arguments.
+    $nextPath = Join-Path $project 'node_modules\next\package.json'
+    $lockPath = Join-Path $project 'package-lock.json'
+    foreach ($hasLock in @($true,$false)) {
+        [IO.File]::WriteAllText($nextPath, '{"version":"0.0.1"}')
+        if ($hasLock) { [IO.File]::WriteAllText($lockPath, '{}') }
+        $script:setupCalls.Clear()
+        Invoke-UltronSetup $project $data -PythonEnv (Split-Path (Split-Path $python)) -Apply -Hooks $copiedEnvHooks | Out-Null
+        $npmCalls = @($script:setupCalls | Where-Object { $_.arguments -contains '/c' })
+        Assert-SetupTest ($npmCalls.Count -eq 1) 'Incorrect number of npm install actions.'
+        $expectedVerb = ' install '
+        if ($hasLock) { $expectedVerb = ' ci ' }
+        Assert-SetupTest ($npmCalls[0].arguments[-1].Contains($expectedVerb) -and $npmCalls[0].arguments[-1].Contains('--ignore-scripts')) 'Incorrect npm install policy.'
+        if ($hasLock) { [IO.File]::Delete($lockPath) }
+    }
+    [IO.File]::WriteAllText($nextPath, '{"version":"16.4.5"}')
+    # New venv and pip are stubbed; a pre-existing unrelated folder must be refused.
+    $newEnvironment = Join-Path $fixture 'new-python-env'
+    $newHooks = $copiedEnvHooks.Clone()
+    $newHooks.Run = {
+        param($file,$arguments,$timeout,$working)
+        $script:setupCalls.Add(@{file=$file;arguments=$arguments})
+        if ($arguments -contains 'venv') {
+            $scripts = Join-Path $arguments[-1] 'Scripts'
+            [void][IO.Directory]::CreateDirectory($scripts)
+            [IO.File]::WriteAllText((Join-Path $scripts 'python.exe'), '')
+            [IO.File]::WriteAllText((Join-Path $arguments[-1] 'pyvenv.cfg'), 'version = 3.12.10')
+            return @{ExitCode=0;Output=''}
+        }
+        if ($arguments -contains 'pip') { return @{ExitCode=0;Output=''} }
+        if ($arguments -contains '-c' -and $arguments[-1] -like 'import sys;*') { return @{ExitCode=0;Output='3.12.10'} }
+        return & $script:baseSetupRun $file $arguments $timeout $working
+    }
+    $script:setupCalls.Clear()
+    Invoke-UltronSetup $project $data -PythonEnv $newEnvironment -Apply -Hooks $newHooks | Out-Null
+    Assert-SetupTest (Test-Path -LiteralPath (Join-Path $newEnvironment 'Scripts\python.exe')) 'New venv action was not completed.'
+    Assert-SetupTest (@($script:setupCalls | Where-Object { $_.arguments -contains 'pip' }).Count -eq 1) 'Pinned requirements not installed in newly created venv.'
+    $unrelatedEnvironment = Join-Path $fixture 'unrelated-folder'
+    [void][IO.Directory]::CreateDirectory($unrelatedEnvironment)
+    $refusedFolder = $false
+    try { Invoke-UltronSetup $project $data -PythonEnv $unrelatedEnvironment -Apply -Hooks $newHooks | Out-Null }
+    catch { $refusedFolder = $_.Exception.Message -match 'nothing will be replaced' }
+    Assert-SetupTest $refusedFolder 'An existing unrelated Python folder must not be overwritten.'
+    Assert-SetupTest ([IO.File]::ReadAllText($envPath) -eq $savedEnv) 'New venv setup rewrote existing configuration.'
+    $elevated = $hooks.Clone(); $elevated.Elevated = { $true }
+    $refused = $false
+    try { Invoke-UltronSetup -ProjectRoot $project -DataRoot $data -Apply -Hooks $elevated | Out-Null }
+    catch { $refused = $_.Exception.Message -match 'administrator|elevated' }
+    Assert-SetupTest $refused 'Setup must refuse administrator execution.'
+    Write-Host "Setup scripts: $script:passed assertions passed. No installs or downloads performed."
+} finally {
+    $resolved = [IO.Path]::GetFullPath($fixture)
+    $temporary = [IO.Path]::GetFullPath([IO.Path]::GetTempPath())
+    if ($resolved.StartsWith($temporary, [StringComparison]::OrdinalIgnoreCase) -and (Split-Path $resolved -Leaf) -match '^ultron-setup-test-[a-f0-9]{32}$') {
+        Remove-Item -LiteralPath $resolved -Recurse -Force
+    }
+}
