@@ -160,6 +160,51 @@ try {
         Invoke-UltronSetup $project $data -PythonEnv (Split-Path (Split-Path $python)) -Apply -Hooks $copiedEnvHooks | Out-Null
         Assert-SetupTest ([IO.File]::ReadAllText($envPath) -eq [IO.File]::ReadAllText((Join-Path $project '.env.example'))) 'Missing env template was not copied exactly.'
     } finally { [IO.File]::Delete($envPath); Move-Item -LiteralPath ($envPath + '.saved') -Destination $envPath }
+    # A broken Node install chooses ci with a lockfile, install without it;
+    # neither path may enable dependency scripts or receive arbitrary arguments.
+    $nextPath = Join-Path $project 'node_modules\next\package.json'
+    $lockPath = Join-Path $project 'package-lock.json'
+    foreach ($hasLock in @($true,$false)) {
+        [IO.File]::WriteAllText($nextPath, '{"version":"0.0.1"}')
+        if ($hasLock) { [IO.File]::WriteAllText($lockPath, '{}') }
+        $script:setupCalls.Clear()
+        Invoke-UltronSetup $project $data -PythonEnv (Split-Path (Split-Path $python)) -Apply -Hooks $copiedEnvHooks | Out-Null
+        $npmCalls = @($script:setupCalls | Where-Object { $_.arguments -contains '/c' })
+        Assert-SetupTest ($npmCalls.Count -eq 1) 'Incorrect number of npm install actions.'
+        $expectedVerb = ' install '
+        if ($hasLock) { $expectedVerb = ' ci ' }
+        Assert-SetupTest ($npmCalls[0].arguments[-1].Contains($expectedVerb) -and $npmCalls[0].arguments[-1].Contains('--ignore-scripts')) 'Incorrect npm install policy.'
+        if ($hasLock) { [IO.File]::Delete($lockPath) }
+    }
+    [IO.File]::WriteAllText($nextPath, '{"version":"16.4.5"}')
+    # New venv and pip are stubbed; a pre-existing unrelated folder must be refused.
+    $newEnvironment = Join-Path $fixture 'new-python-env'
+    $newHooks = $copiedEnvHooks.Clone()
+    $newHooks.Run = {
+        param($file,$arguments,$timeout,$working)
+        $script:setupCalls.Add(@{file=$file;arguments=$arguments})
+        if ($arguments -contains 'venv') {
+            $scripts = Join-Path $arguments[-1] 'Scripts'
+            [void][IO.Directory]::CreateDirectory($scripts)
+            [IO.File]::WriteAllText((Join-Path $scripts 'python.exe'), '')
+            [IO.File]::WriteAllText((Join-Path $arguments[-1] 'pyvenv.cfg'), 'version = 3.12.10')
+            return @{ExitCode=0;Output=''}
+        }
+        if ($arguments -contains 'pip') { return @{ExitCode=0;Output=''} }
+        if ($arguments -contains '-c' -and $arguments[-1] -like 'import sys;*') { return @{ExitCode=0;Output='3.12.10'} }
+        return & $script:baseSetupRun $file $arguments $timeout $working
+    }
+    $script:setupCalls.Clear()
+    Invoke-UltronSetup $project $data -PythonEnv $newEnvironment -Apply -Hooks $newHooks | Out-Null
+    Assert-SetupTest (Test-Path -LiteralPath (Join-Path $newEnvironment 'Scripts\python.exe')) 'New venv action was not completed.'
+    Assert-SetupTest (@($script:setupCalls | Where-Object { $_.arguments -contains 'pip' }).Count -eq 1) 'Pinned requirements not installed in newly created venv.'
+    $unrelatedEnvironment = Join-Path $fixture 'unrelated-folder'
+    [void][IO.Directory]::CreateDirectory($unrelatedEnvironment)
+    $refusedFolder = $false
+    try { Invoke-UltronSetup $project $data -PythonEnv $unrelatedEnvironment -Apply -Hooks $newHooks | Out-Null }
+    catch { $refusedFolder = $_.Exception.Message -match 'nothing will be replaced' }
+    Assert-SetupTest $refusedFolder 'An existing unrelated Python folder must not be overwritten.'
+    Assert-SetupTest ([IO.File]::ReadAllText($envPath) -eq $savedEnv) 'New venv setup rewrote existing configuration.'
     $elevated = $hooks.Clone(); $elevated.Elevated = { $true }
     $refused = $false
     try { Invoke-UltronSetup -ProjectRoot $project -DataRoot $data -Apply -Hooks $elevated | Out-Null }
