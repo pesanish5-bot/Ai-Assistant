@@ -1,5 +1,21 @@
 # ULTRON handoff for Cursor
 
+**v0.1.10 RUNNING (Claude Code, 2026-11-28 ~02:10): fixes from the owner's
+first screen test.** `b71f1be`: screenshot hides Ultron's own Edge windows
+(HUD/Island/Mini) and captures the foreground window's monitor (the approved
+shot had shown the HUD); `windows_hud.py` activate uses SW_RESTORE only when
+minimized (was un-maximizing the HUD on Alt+Space/wake); native dialog owned
+by a topmost form, No default; HUD auto-continues on
+`permission.write_resolved` (WRITE_RESOLVED_EVENT) / cancels on No; missing
+approval -> "approval_missing" message; HUD reloads itself when
+`/api/diagnostics` `version` changes (core/version.ts). Owner must press
+Ctrl+R once (the open page predates the reload code). actions.log showed 2x
+"rejected" (Continue before dialog Yes) and 1x approved.
+- NOT yet re-checked live: screenshot of their work, dialog on top + auto
+  continue, maximized HUD stays maximized, Voice ‹ › by ear.
+- Voice Studio: not running at test time; page file still automatic (24 GB),
+  so OmniVoice would hit os error 1455 again. Not integrated.
+
 **v0.1.9 RUNNING (Claude Code, 2026-11-28 ~02:00): screen look with approval,
 voice choice, reply time.** `f470a97` merged `codex/screen-preview` (HUD
 ScreenPreview; review fix `ba0ba37`: `screenPreview.ts` -> `screenPreviewCheck.ts`,
