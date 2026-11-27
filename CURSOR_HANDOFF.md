@@ -1,5 +1,24 @@
 # ULTRON handoff for Cursor
 
+**v0.1.11: computer use step 2, read an allowlisted app window (Claude Code,
+2026-11-28 ~02:40).** `d8e5fa3`, built by Claude because Codex is out of
+tokens (brief tasks/codex-window-text.md unused; worktree
+F:\ultron\codex-window-text has no commits and can be removed, ask first).
+`computer.window.read` (consequential, `computer:window:read:<app>`),
+`read_app_window` binding (allowlisted app ids), WindowTextPermissionPreview +
+HUD WindowTextPreview (plain <pre>), shorter spoken approval prompt. Live:
+Notepad test file read in 2.0 s. v0.1.10 live retest by the owner: one
+screenshot approved via the dialog (authenticated_ui); normal voice turns
+2.6-3.0 s; a screenshot voice turn took 9.7 s (6.4 s core: tool call +
+~2.5 s capture, then 2.4 s TTS of the old long prompt). Owner did not report
+the outcome or test Deny / Voice ‹ › (voice-tuning.json never got ttsVoice).
+- Incident: during the live Notepad check Claude force-closed Notepad, which
+  had restored the owner's tabs (one "Modified"). Asked the owner to check it.
+  Never force-close the owner's apps.
+- Next: computer use step 3 (one approved click/type in an allowlisted app,
+  bound to the exact UI element), faster screenshot capture (~2.5 s, mostly
+  Add-Type compile), beta checks.
+
 **v0.1.10 RUNNING (Claude Code, 2026-11-28 ~02:10): fixes from the owner's
 first screen test.** `b71f1be`: screenshot hides Ultron's own Edge windows
 (HUD/Island/Mini) and captures the foreground window's monitor (the approved
