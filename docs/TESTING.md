@@ -1,0 +1,173 @@
+# Ultron: first tester session
+
+This Windows preview is for 2–3 invited testers, not a finished public product.
+It combines voice/text conversation, local time, timers, memory and narrowly
+approved computer actions. Expect rough edges; report what actually happened.
+
+## Before starting
+
+Follow [SETUP.md](SETUP.md) in a reviewed checkout. Use your own provider key,
+privately in `.env.local`, and your own local data/model/Python folders. Do not
+copy the owner's keys, Vault or personal data. Run the doctor first, then:
+
+```powershell
+.\scripts\start-ultron.ps1
+```
+
+Use a quiet room and the intended microphone/speaker. Turn **Voice On** in the
+HUD and wait for readiness before speaking. If startup fails, don't disable
+Windows security or blindly allow an executable—ask the owner for help.
+
+### What happens to your data
+
+- Wake detection, STT, Silero VAD and Michael TTS run locally. Voice capture
+  uses temporary local audio; normal conversation does not permanently archive
+  recordings or send audio to the conversational model. Camera frames, if
+  gestures are explicitly enabled, are processed locally.
+- General conversation text and recent eligible context go to your selected AI
+  provider. Fixed tone/coaching choices and approved tool/Vault context may also
+  be shared. `start lesson` sends the selected topic title. Do not speak secrets.
+  Provider retention is governed by that provider, not this local application.
+- Conversation history persists locally in the configured data folder. Sessions
+  become ineligible after 24 hours idle and are cleaned on later loading/saving;
+  this is **not** automatic secure deletion while Ultron is stopped. Clear Chat
+  clears the current session, not saved Vault notes or all stored data.
+- Cloud sharing of protected read-tool context requires its scope-specific
+  approval. Use Access to review/revoke saved grants. Reject unexpected actions.
+  There is no always-on screen monitoring; screenshot/clipboard drafts are not
+  registered in this checkout. Web lookup, if used, shares a query/URL with the
+  configured service/site. It is not an offline-only product.
+- The report command below does not send or upload anything. You decide whether
+  to share its ZIP after inspecting it.
+
+## Ten-minute first session
+
+1. Say **“Hey Ultron, what time is it?”** Check that the HUD shows the words,
+   the time matches your PC, and you hear the complete response.
+2. Ask **“What can you help me with?”**, then ask **“Can you make that shorter?”**
+   when it returns to listening. Note any lost follow-up or unrelated answer.
+3. Ask **“Set a timer for twenty seconds.”** Wait silently. It should confirm
+   and announce completion once. Record missing or repeated announcements.
+4. While a longer answer plays, press **Esc** or click **Stop**. Speech should
+   stop and recover normally. Try spoken interruption separately; do not assume
+   barge-in works with every speaker/Bluetooth setup.
+5. Turn **Quiet Mode On**. Say the wake word and clap twice: neither should
+   activate Ultron. Type a simple question; text should still work. Turn Quiet
+   Mode Off using its HUD button or type `quiet mode off`, then test wake again.
+6. From another application try **Alt+Space**, then speak a short question.
+   Record shortcut conflicts or a HUD that fails to come forward.
+7. Turn Voice Off and type a question. Text must still work. Leave Voice Off
+   when finished unless you deliberately want continuous local listening.
+
+For failures, note the step, approximate time, what you expected, what the HUD
+actually showed and whether you heard audio. Don't include passwords/private
+messages in your examples. A passed session is useful evidence, not a promise
+of production reliability.
+
+## Make a problem report
+
+Run in the same checkout you tested (or use `-ProjectRoot` for that checkout):
+
+```powershell
+.\scripts\ultron-report.ps1 -Preview
+.\scripts\ultron-report.ps1
+```
+
+Preview lists the exact fixed source list without creating directories, running
+the doctor, capturing audio or writing a report. Export prints the archive path
+and size. The default is `<data folder>\reports\ultron-report-YYYYMMDD-HHMMSS.zip`;
+a short suffix avoids overwriting an existing report. To choose another folder:
+
+```powershell
+.\scripts\ultron-report.ps1 -OutputDirectory "$env:USERPROFILE\Desktop\UltronReports"
+```
+
+The ZIP contains only doctor JSON; app/git/release/OS/PowerShell/Node/Python
+version metadata; voice status, benchmark and activation-control JSON; Quiet
+Mode state; and the last 400 lines of five specified runtime logs. Reads are
+bounded to 2 MB per file. Missing/unreadable files are noted, and malformed JSON
+is replaced with an omission note. `README.txt` lists included/excluded sections.
+
+It excludes `.env.local`, conversation files, journal, grants, reminders, Vault,
+models, audio, `processes.json` and every non-allowlisted file. Known credential
+and speaker-name values, Bearer tokens, profile paths, Windows user/computer
+names and emails are filtered **before** archive contents are written. No raw
+logs are staged in another folder. A diagnostic timeout may leave its child
+probe running; inspect Task Manager before retrying.
+
+**Inspect every file before sharing.** Filtering is not guaranteed anonymity:
+test phrases, application paths, other names or error details can remain. Send
+only to the project owner using your agreed channel; the script never sends it.
+Do not commit reports. Delete them when no longer needed. Keep reports in a
+private, ordinary local folder, not a shared or linked directory.
+
+## Five feedback answers
+
+1. Did it hear you correctly most of the time? (yes / sometimes / no)
+2. Was it fast enough? (yes / a bit slow / too slow)
+3. What broke or confused you?
+4. What would you use it for every day?
+5. Would you keep it installed? Why or why not?
+
+## Known limits
+
+See [CHANGELOG.md](../CHANGELOG.md). Its ~4.7-second speech-end-to-audio figure
+is an earlier owner-machine observation, **not** a measurement on your PC. The
+ten-turn live gate and a clean second-PC setup still need evidence. Wake/STT,
+Bluetooth playback and interruption depend on hardware/noise. Michael is
+English-oriented. The desktop island requires a separately approved Electron
+download and can be blocked by antivirus; the browser HUD is separate. General
+email/WhatsApp sending, arbitrary computer control and arbitrary web fetching
+are not supported promises.
+
+## Maintainer verification — 2026-11-27
+
+From the isolated tester-kit worktree, only a preview was run against the real
+owner installation; **no real report ZIP or log content was copied**:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ultron-report.ps1 -ProjectRoot F:\ultron\Ai-Assistant -Preview
+```
+
+```text
+Preview only: no files written, no diagnostic processes started.
+doctor.json: generated on export (read-only, no audio)
+metadata.json: generated on export (versions and git identity)
+README.txt: generated on export
+.ultron-release.json: not present (omitted)
+runtime/voice-status.json: present
+runtime/voice-benchmark.json: present
+runtime/activation-control.json: present
+runtime/activation.out.log: present; last 400 lines, bounded to 2 MB
+runtime/activation.err.log: present; last 400 lines, bounded to 2 MB
+runtime/server.out.log: present; last 400 lines, bounded to 2 MB
+runtime/server.err.log: present; last 400 lines, bounded to 2 MB
+runtime/voice-timings.log: present; last 400 lines, bounded to 2 MB
+state/quiet-mode.json: present
+Excluded: environment files, conversations, journal, permissions, reminders, Vault, models, audio, processes.json and all files outside the fixed list.
+```
+
+Automated checks use temporary fake data. Report tests: 80 assertions; setup
+tests: 150 assertions; launcher/portable-discovery and release tests passed in
+Windows PowerShell 5.1. No installs/downloads, voice recordings, model loading,
+or application build ran in this task. Real friend-PC setup, voice and report
+review remain pending after Claude's branch review.
+
+## Suggested follow-ups
+
+- Claude can wire report tests/the report command into `package.json`; it was
+  intentionally not changed here. The doctor has its own discovery logic: keep
+  `ULTRON_VOICE_PYTHON` explicit until a later scoped unification.
+- Update stale README/CHANGELOG claims: setup is now implemented but clean-PC
+  success remains unverified; README's “barge-in/streaming not implemented”
+  sentence predates the newer implementation. Code existence is not live proof.
+- Shared Python discovery is defined in `start-ultron.ps1` and dot-sourced by
+  `voice-tool.ps1` without launching anything. An invalid explicit Python path
+  fails closed, rather than silently choosing another interpreter. Discovery
+  checks existence only; the doctor checks Python/package versions.
+- Redaction is a bounded best-effort export, not a DLP service. Review reports
+  manually. Symlinks/junctions are refused, but checks do not defend against a
+  malicious local process swapping filesystem paths mid-export.
+- A separate patch can improve git metadata on a worktree whose common repo is
+  untrusted by Git. This tool reports it unavailable instead of changing global
+  safe-directory settings. No files outside this task's allowlist were changed.
