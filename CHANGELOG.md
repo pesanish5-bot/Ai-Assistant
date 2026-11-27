@@ -2,6 +2,18 @@
 
 Versions are git tags (`v0.1.0`). See [docs/RELEASES.md](docs/RELEASES.md).
 
+## v0.1.4 — answers start sooner after you stop talking (2026-11-27)
+
+- Ultron now decides you have finished after 0.8 s of silence instead of
+  1.1 s, saving ~0.3 s on every turn (live median was 3.6 s; target 3 s). If it
+  cuts you off mid-sentence, set `ULTRON_VOICE_END_SILENCE_MS=1000` in
+  `.env.local` and run `npm run ultron:update`.
+- Measured and ruled out: Gemini "thinking" settings (default is already
+  fastest; `thinkingBudget=0` is rejected by this model), connection warm-up
+  (~0.1 s), per-turn profile loading (2–11 ms).
+- New `npm run ultron:report`: redacted problem report for testers
+  (`docs/TESTING.md`); launcher finds Python without the F: drive path.
+
 ## v0.1.3 — Alt+Space works in Quiet Mode (2026-11-27)
 
 - Quiet Mode now pauses only the wake word, claps and spoken reminders.

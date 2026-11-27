@@ -25,7 +25,7 @@ class VoiceSettingsTests(unittest.TestCase):
         self.assertEqual(settings.stt_beam_size, 5)
         self.assertEqual(settings.stt_hotwords, "Ultron")
         self.assertEqual(settings.vad_threshold, 0.45)
-        self.assertEqual(settings.end_silence_ms, 1100)
+        self.assertEqual(settings.end_silence_ms, 800)
         self.assertEqual(settings.wake_silence_ms, 600)
         self.assertEqual(settings.follow_up_turns, 3)
         self.assertEqual(settings.tts_gain, 1.8)
