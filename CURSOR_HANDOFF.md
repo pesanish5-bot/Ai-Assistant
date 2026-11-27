@@ -1,5 +1,19 @@
 # ULTRON handoff for Cursor
 
+**v0.1.5–v0.1.6 (Claude Code, 2026-11-27 evening).** Running: v0.1.6 release.
+- `ccd7e9b` v0.1.5: live voice tuning. HUD Voice panel Wait/Speed steppers ->
+  POST /api/voice/tuning (core/voiceTuning.ts, quiet-mode trust rule) ->
+  `state/voice-tuning.json` -> voice/tuning.py `VoiceTuningFile` (mtime cache)
+  read per capture (Silero min_silence) and per unit (Kokoro speed).
+- `601dd61`: no_wake log lines carry `nearest_edits=N words=K` (numbers only;
+  `WakeWordParser.nearest_edits`). Matcher NOT loosened (no miss data yet).
+- `cefbd4e` v0.1.6: reminders/timers ring in Quiet Mode (poller gated by
+  `voice_enabled()`, not `listen_enabled()`).
+- Codex: `codex/patch-workflow` has `5c4797d` (patch tools) and is still
+  writing docs/CODING_WORKFLOW.md. Review when the user says it is done.
+- Pending from the user: pause test of the 0.8 s end-of-speech wait (can now
+  be tuned in the HUD).
+
 **Voice gate PASSED; v0.1.3 Quiet fix; v0.1.4 faster turn end; tester kit
 merged; Codex on patch workflow (Claude Code, 2026-11-27).**
 - Live gate 11-27 (docs/LIVE_ACCEPTANCE.md): all 10 steps OK on user report,
