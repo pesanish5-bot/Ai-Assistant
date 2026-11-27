@@ -79,7 +79,8 @@ test("patch tools are opt-in, intent-gated, and project ids are enums", async ()
 });
 
 test("unoffered calls fail closed even if a provider ignores its declarations", async () => {
-  for (const [selected, message] of [[{ ...catalog, patchToolsEnabled: false }, invocation.message], [catalog, "How are you?"], [{ ...catalog, projects: [] }, invocation.message]] as const) {
+  const cases: Array<[BrainToolCatalog, string]> = [[{ ...catalog, patchToolsEnabled: false }, invocation.message], [catalog, "How are you?"], [{ ...catalog, projects: [] }, invocation.message]];
+  for (const [selected, message] of cases) {
     const h = await harness([call("propose_code_change", change)], selected);
     await assert.rejects(h.brain.reply("a", messages, { ...invocation, message }), /unavailable/i);
     assert.deepEqual(h.executed, []);
@@ -191,7 +192,7 @@ test("real runtime + Git proposal -> confirmation_required preview -> trusted ap
     await mkdir(data);
     const file = path.join(root, change.file);
     await writeFile(file, "const value = 1;\n");
-    const git = (...args: string[]) => exec("git", ["-c", "safe.directory=" + root.replaceAll("\\", "/"), "-c", "commit.gpgsign=false", "-C", root, ...args], { windowsHide: true, timeout: 10_000 });
+    const git = (...args: string[]) => exec("git", ["-c", "safe.directory=" + root.replaceAll("\\", "/"), "-c", "commit.gpgsign=false", "-C", root, ...args], { windowsHide: true, timeout: 60_000 }); // fixture setup only; AV can slow git init
     await git("init", "--quiet"); await git("add", ".");
     await git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "--quiet", "-m", "fixture");
     await mkdir(path.join(data, "config"));

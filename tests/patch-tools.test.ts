@@ -28,7 +28,7 @@ async function fixture(eol = "\n", bom = false) {
   await mkdir(dataDir);
   const original = Buffer.from((bom ? "\uFEFF" : "") + ["// line 1", "// line 2", "// line 3", "// line 4", "const value = 1;", "// line 6", "// line 7", "// line 8", "// line 9", ""].join(eol));
   await writeFile(path.join(root, input.file), original);
-  const git = (...args: string[]) => exec("git", ["-c", "safe.directory=" + root.replaceAll("\\", "/"), "-c", "commit.gpgsign=false", "-C", root, ...args], { windowsHide: true, timeout: 10_000 });
+  const git = (...args: string[]) => exec("git", ["-c", "safe.directory=" + root.replaceAll("\\", "/"), "-c", "commit.gpgsign=false", "-C", root, ...args], { windowsHide: true, timeout: 60_000 }); // fixture setup only; AV can slow git init
   await git("init", "--quiet");
   await git("add", ".");
   await git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "--quiet", "-m", "fixture");
