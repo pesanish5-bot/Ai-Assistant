@@ -1,3 +1,23 @@
+# Live voice gate — November 27, 2026 (17:01–17:09), v0.1.2
+
+User ran the 10-turn script on the release copy and reported: everything worked
+(heard correctly, answered, timer, Stop/Esc, claps, follow-ups) **except Quiet
+Mode**, where Alt+Space did nothing. Recorder (event types + timings only):
+
+- 6 activations (5 wake word, 1 double clap), 17 listening windows incl.
+  follow-ups, 12 spoken answers, 3 user Stops (`user_stop`), **0
+  `activation.rejected`** (no false "can't hear you").
+- Speech end → first audio (n=8): 2148, 2811, 2863, 3538, 3720, 3779, 4030,
+  4188 ms — **median ≈ 3.6 s** (was 4.7 s, n=2, on 11-25). Target ≤ 3 s not yet met.
+- Parts: end-of-speech + STT 0.5–1.8 s; transcription 0.39–0.61 s; model first
+  token 1.0–1.6 s; TTS first audio 0.64–1.9 s.
+- Quiet Mode (17:07:24–17:07:56, 17:08:41–17:08:56): no activity at all —
+  Alt+Space blocked. **Fixed in v0.1.3 (`f93b1d3`)**; re-check step 9 live.
+- No crackle report on the new gapless speech (user said everything else fine).
+
+**Gate status:** passed for steps 1–8 and 10 on user report; step 9 (Quiet)
+pending a re-check on v0.1.3.
+
 # Live voice gate attempt — November 25, 2026 (22:10–22:55)
 
 Recorded from the HUD event stream (event types only, no transcripts) and
