@@ -1,0 +1,30 @@
+.preview {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--void);
+}
+
+.image {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 240px;
+  object-fit: contain;
+}
+
+.caption {
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+  color: var(--text-soft);
+  overflow-wrap: anywhere;
+  font: 400 12px/1.6 var(--font-mono), Consolas, monospace;
+}
+
+@media (forced-colors: active) {
+  .preview, .caption { border-color: CanvasText; }
+  .caption { color: CanvasText; }
+}
