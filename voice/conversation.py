@@ -174,6 +174,21 @@ class WakeWordParser:
             return False
         return _edit_distance(candidate, target) <= self.max_edits
 
+    def nearest_edits(self, transcript: str) -> int | None:
+        """Smallest edit distance from the wake word among the first few words.
+
+        A privacy-safe number for logs: it tells a near miss ("Ultrin" = 1)
+        apart from unrelated speech without recording what was said.
+        """
+        target = self.wake_word.casefold()
+        words = [match.group(0).strip("'").casefold() for match in _WORD.finditer(transcript)]
+        candidates = [word for word in words[: _MAX_LEADING_WORDS + 1] if word]
+        # Also try adjacent pairs, as recognizers split the word ("al tron").
+        candidates += [a + b for a, b in zip(candidates, candidates[1:])]
+        if not candidates:
+            return None
+        return min(_edit_distance(word, target) for word in candidates)
+
     def _split(self, transcript: str) -> tuple[str, str, bool] | None:
         """Find the wake word near the start; return (wake word, following command, greeted)."""
         text = transcript.strip()

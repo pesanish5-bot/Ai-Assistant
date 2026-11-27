@@ -378,6 +378,33 @@ class CompositeWakeDetectorTests(unittest.TestCase):
         loud, _, gain = normalize_wake_audio([0.9, -0.5])
         self.assertEqual(gain, 1.0)
 
+    def test_missed_wake_logs_how_close_it_was_as_numbers_only(self) -> None:
+        cases = [("Hey Ultrun, what time is it", "nearest_edits=1"),  # near miss: 1 letter off
+                 ("pass the salt please", "nearest_edits=")]
+        for heard, expected in cases:
+            lines: list[str] = []
+            worker = BoundedWakeTranscriber(QueueWakeStt(heard), report=lines.append)
+            worker.submit([0.1] * 1600, 16_000, 1.0, 0)
+            deadline = time.monotonic() + 1.0
+            while worker.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.005)
+            line = lines[0]
+            if "attempt=no_wake" not in line:
+                continue  # accepted as a wake word: nothing to diagnose
+            self.assertIn(expected, line)
+            self.assertIn(f"words={len(heard.split())}", line)
+            for word in heard.replace(",", "").split():
+                self.assertNotIn(word.casefold(), line.casefold().replace("no_wake", "").replace("nearest_edits", "").replace("words", ""))
+
+    def test_nearest_edits_is_none_for_silence_and_small_for_lookalikes(self) -> None:
+        parser = WakeWordParser()
+        self.assertIsNone(parser.nearest_edits(""))
+        self.assertEqual(parser.nearest_edits("Ultron"), 0)
+        self.assertEqual(parser.nearest_edits("okay Altron"), 1)
+        # A split word is joined: "al" and "dron" alone are further away than "aldron".
+        self.assertEqual(parser.nearest_edits("al dron please"), 2)
+        self.assertGreaterEqual(parser.nearest_edits("the weather is lovely"), 3)
+
     def test_debug_switch_adds_heard_text_only_when_enabled(self) -> None:
         lines: list[str] = []
         worker = BoundedWakeTranscriber(QueueWakeStt("hello there"), report=lines.append, debug_transcripts=True)

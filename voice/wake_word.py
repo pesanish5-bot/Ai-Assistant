@@ -281,6 +281,11 @@ class BoundedWakeTranscriber:
                 f"peak_dbfs={_dbfs(peak)} gain_db={round(20 * math.log10(gain))} "
                 f"stt_ms={round((time.perf_counter() - started) * 1000)}"
             )
+            if outcome == "no_wake":
+                # Numbers only: how close the opening words came to the wake word.
+                nearest = self.parser.nearest_edits(transcript)
+                words = len(transcript.split())
+                line += f" nearest_edits={'none' if nearest is None else nearest} words={words}"
             if self.debug_transcripts:
                 # Opt-in local troubleshooting only; never sent anywhere.
                 line += f" heard={transcript.strip()[:80]!r}"
