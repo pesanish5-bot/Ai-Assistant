@@ -32,6 +32,7 @@ import {
 import { createWebSearchTool } from "./integrations/web.ts";
 import { createBrowserReadTool, loadBrowserAllowlist } from "./integrations/browser.ts";
 import { captureScreenJpeg, createScreenShare, geminiScreenDescriber } from "./integrations/vision.ts";
+import { ultronVersion } from "./version.ts";
 import { createReminderSkill } from "./skills/reminderSkill.ts";
 import { ConsoleLogger, type Logger } from "./observability.ts";
 import { AppendOnlyActionLog } from "./actionLog.ts";
@@ -39,6 +40,7 @@ import { getInteractionStateProjector } from "./interactionState.ts";
 import { promptNativeWriteApproval } from "./nativeWritePrompt.ts";
 import {
   JsonFilePermissionGrantStore,
+  PermissionConfirmationError,
   PermissionRequiredError,
   PermissionService,
   type PermissionChallenge,
@@ -366,6 +368,7 @@ export class UltronRuntime {
   /** Operational snapshot for the HUD and the doctor command. Contains no message text or keys. */
   async diagnostics() {
     return {
+      version: ultronVersion(),
       brain: this.brainStatus(),
       metrics: this.metrics.summary(),
       recentTurns: this.metrics.recent(10),
@@ -600,7 +603,7 @@ export class UltronRuntime {
           yield { type: "done", response };
           return;
         }
-        const code = error instanceof ModelProviderError ? error.code : "conversation_failed";
+        const code = error instanceof ModelProviderError ? error.code : error instanceof PermissionConfirmationError ? "approval_missing" : "conversation_failed";
         this.logger.log("error", "brain.failed", { requestId, code });
         const response: RuntimeResponse = { status: "error", requestId, human: this.brainFailureMessage(code) };
         await this.finalizeStreamSession(sessionId, request, response, source, { startedAt, firstTextAt, streamed: true });
@@ -717,6 +720,7 @@ export class UltronRuntime {
     if (code === "unavailable") return local
       ? "The local model server is not reachable. Start it, then try again. Local skill and dictation commands are still available."
       : "The model provider is not reachable right now. Check the internet connection. Local skill and dictation commands are still available.";
+    if (code === "approval_missing") return "Nothing was sent or changed: that approval was not confirmed with Yes in the Windows dialog, or it expired. Ask again and click Yes in the dialog.";
     return "The conversational brain could not complete this request. Nothing was sent or changed in your external applications.";
   }
 
@@ -751,7 +755,7 @@ export class UltronRuntime {
       };
     } catch (error) {
       if (error instanceof PermissionRequiredError) return { status: "confirmation_required", requestId, route, confirmation: error.challenge };
-      const code = error instanceof ModelProviderError ? error.code : "conversation_failed";
+      const code = error instanceof ModelProviderError ? error.code : error instanceof PermissionConfirmationError ? "approval_missing" : "conversation_failed";
       this.logger.log("error", "brain.failed", { requestId, code });
       return { status: "error", requestId, human: this.brainFailureMessage(code) };
     }

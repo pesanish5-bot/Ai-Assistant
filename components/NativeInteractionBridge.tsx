@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { faceController } from "@/interaction/face/faceController";
 import { interactionEventBus } from "@/interaction/events";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
+import { WRITE_RESOLVED_EVENT } from "@/lib/hudEvents";
 
 interface BridgeSnapshot {
   generation: string;
@@ -134,6 +135,13 @@ function projectNativeEvent(event: NonNullable<BridgeSnapshot["event"]>) {
         timestamp,
         payload: { enabled: event.payload.enabled === true },
       });
+      return;
+    case "permission.write_resolved":
+      if (typeof event.payload.challenge_id === "string") {
+        window.dispatchEvent(new CustomEvent(WRITE_RESOLVED_EVENT, {
+          detail: { challengeId: event.payload.challenge_id, approved: event.payload.approved === true },
+        }));
+      }
   }
 }
 

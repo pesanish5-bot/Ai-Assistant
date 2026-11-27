@@ -9,7 +9,7 @@ import {
   readStoredDeviceToken,
   storeDeviceToken,
 } from "@/lib/deviceToken";
-import { APPROVAL_EVENT } from "@/lib/hudEvents";
+import { APPROVAL_EVENT, WRITE_RESOLVED_EVENT } from "@/lib/hudEvents";
 import s from "./hud/Hud.module.css";
 import DiffView from "./hud/DiffView";
 import ScreenPreview from "./hud/ScreenPreview";
@@ -197,6 +197,28 @@ export default function AssistantConsole() {
   const lastId = messages[messages.length - 1]?.id;
   useEffect(() => { messagesEnd.current?.scrollIntoView({ block: "nearest" }); }, [lastId]);
 
+  // After Yes/No in the Windows dialog, continue or cancel this approval without
+  // a second click. The server still requires its own trusted stamp.
+  const pendingRef = useRef(pending);
+  pendingRef.current = pending;
+  const runRef = useRef<(message: string, confirmationId?: string) => Promise<void>>(async () => undefined);
+  const clearRef = useRef<(cancelOnly?: boolean) => Promise<void>>(async () => undefined);
+  const handledApprovals = useRef(new Set<string>());
+  useEffect(() => {
+    const onResolved = (event: Event) => {
+      const detail = (event as CustomEvent<{ challengeId?: unknown; approved?: unknown }>).detail;
+      if (!detail || typeof detail.challengeId !== "string") return;
+      const current = pendingRef.current;
+      if (!current || current.id !== detail.challengeId || current.risk === "read") return;
+      if (handledApprovals.current.has(detail.challengeId)) return;
+      handledApprovals.current.add(detail.challengeId);
+      if (detail.approved) void runRef.current(current.message, current.id);
+      else void clearRef.current(true);
+    };
+    window.addEventListener(WRITE_RESOLVED_EVENT, onResolved);
+    return () => window.removeEventListener(WRITE_RESOLVED_EVENT, onResolved);
+  }, []);
+
   function append(role: ConsoleMessage["role"], text: string) {
     setMessages((current) => [...current, { id: nextId.current++, role, text }]);
   }
@@ -349,6 +371,8 @@ export default function AssistantConsole() {
     setCopied(null);
     try { await refresh(AbortSignal.timeout(2_000)); } catch { setNotice("The local runtime is unavailable."); }
   }
+  runRef.current = run;
+  clearRef.current = clearConversation;
 
   async function loadVault() {
     const response = await fetch("/api/vault", {
@@ -551,7 +575,10 @@ export default function AssistantConsole() {
 
         {pending && (
           <section className={s.approval} aria-label="Approval needed">
-            <h2>{pending.risk === "read" ? "Allow Ultron to read this?" : "Approve this change?"}</h2>
+            <h2>
+              {pending.risk === "read" ? "Allow Ultron to read this?"
+                : pending.scope === "computer:screen:share" ? "Share this screenshot?" : "Approve this change?"}
+            </h2>
             <p>{pending.description}</p>
             {pending.preview && "diff" in pending.preview && pending.scope === "dev:patch:apply" && pending.risk === "consequential_write" && (
               <>
@@ -582,8 +609,8 @@ export default function AssistantConsole() {
                 <p className={s.fine}>
                   Scope: {pending.scope}. Changes need the trusted confirmation, not a click here.
                   {pending.risk === "reversible_write"
-                    ? " Confirm the Windows dialog, or say \"yes, do it\" after voice check, then continue."
-                    : " Confirm the Windows approval dialog, then continue. A spoken yes can't approve this."}
+                    ? " Click Yes in the Windows dialog, or say \"yes, do it\" after voice check; Ultron continues by itself."
+                    : " Click Yes in the Windows dialog (it opens on top); Ultron continues by itself. A spoken yes can't approve this."}
                 </p>
                 <div className={s.approvalActions}>
                   <button type="button" className={s.primary} onClick={() => void run(pending.message, pending.id)} disabled={working}>

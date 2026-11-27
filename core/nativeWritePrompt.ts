@@ -21,24 +21,33 @@ export function formatNativeWriteApproval(challenge: PermissionChallenge): strin
 }
 
 /**
+ * A Yes/No MessageBox owned by an invisible topmost form, so it opens above the
+ * Ultron window instead of behind it; No is the default button.
+ */
+export function nativeApprovalScript(body: string, title: string): string {
+  const quote = (value: string) => `'${value.replace(/'/g, "''")}'`;
+  return [
+    "Add-Type -AssemblyName System.Windows.Forms;",
+    "$owner = New-Object System.Windows.Forms.Form;",
+    "$owner.TopMost = $true; $owner.ShowInTaskbar = $false; $owner.Opacity = 0;",
+    "$owner.StartPosition = 'CenterScreen'; $owner.Show(); $owner.Activate();",
+    `$result = [System.Windows.Forms.MessageBox]::Show($owner, ${quote(body)}, ${quote(title)}, 'YesNo', 'Warning', 'Button2');`,
+    "$owner.Close();",
+    "if ($result -eq 'Yes') { exit 0 } else { exit 1 }",
+  ].join(" ");
+}
+
+/**
  * Shows a Windows MessageBox owned by the Next process (which holds the launcher
  * event token). Browser loopback clicks are not a trusted write channel.
  */
 export async function promptNativeWriteApproval(challenge: PermissionChallenge): Promise<boolean> {
   if (process.platform !== "win32") return false;
 
-  const title = "Ultron write approval";
+  const title = "Ultron approval";
   const body = formatNativeWriteApproval(challenge);
   if (!body) return false;
-
-  // Escape for a single-quoted PowerShell string.
-  const psTitle = title.replace(/'/g, "''");
-  const psBody = body.replace(/'/g, "''");
-  const script = [
-    "Add-Type -AssemblyName PresentationFramework;",
-    `$result = [System.Windows.MessageBox]::Show('${psBody}', '${psTitle}', 'YesNo', 'Warning');`,
-    "if ($result -eq 'Yes') { exit 0 } else { exit 1 }",
-  ].join(" ");
+  const script = nativeApprovalScript(body, title);
 
   try {
     await execFileAsync(

@@ -23,6 +23,8 @@ from voice.windows_activation import (
     WindowsActivationController,
 )
 from voice.windows_hud import (
+    SW_RESTORE,
+    SW_SHOW,
     EdgeAppHudController,
     HudOpenResult,
     Win32WindowController,
@@ -389,6 +391,36 @@ class HudControllerTests(unittest.TestCase):
         self.assertEqual(len(launcher.calls), 1)
         self.assertEqual(searches, 3)
         self.assertEqual(windows.activations, 2)
+
+    def test_activation_keeps_a_maximized_hud_maximized(self) -> None:
+        # Live 2026-11-28: Alt+Space / wake word turned a full-screen HUD into a
+        # half-size window because activation always sent SW_RESTORE.
+        class Api:
+            def __init__(self, minimized: bool) -> None:
+                self.minimized = minimized
+                self.commands: list[int] = []
+
+            def find_window(self, process_id, title_hint):
+                return 88
+
+            def is_minimized(self, hwnd):
+                return self.minimized
+
+            def show_window(self, hwnd, command):
+                self.commands.append(command)
+
+            def set_window_position(self, hwnd, insert_after, flags):
+                return True
+
+            def set_foreground_window(self, hwnd):
+                return True
+
+        shown = Api(minimized=False)
+        Win32WindowController(shown).activate(88)
+        self.assertEqual(shown.commands, [SW_SHOW], "a visible (maybe maximized) HUD keeps its size")
+        minimized = Api(minimized=True)
+        Win32WindowController(minimized).activate(88)
+        self.assertEqual(minimized.commands, [SW_RESTORE], "a minimized HUD comes back to its previous size")
 
     def test_foreground_denial_uses_non_input_topmost_fallback(self) -> None:
         class Api:

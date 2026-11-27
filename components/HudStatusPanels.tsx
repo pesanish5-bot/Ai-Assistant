@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { interactionEventBus } from "@/interaction/events";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
 import { countdown, when } from "@/lib/reminderFormat";
@@ -12,6 +12,7 @@ type VoiceState = "standby" | "listening" | "transcribing" | "thinking" | "speak
 type Tone = "ok" | "warn" | "bad" | "live" | undefined;
 
 interface DiagnosticsSnapshot {
+  version?: string | null;
   brain: {
     configured: boolean;
     provider: string;
@@ -84,6 +85,14 @@ interface Tuning {
   };
 }
 
+/** Reload for a new Ultron version, but never over a waiting approval or a typed message. */
+function reloadWhenIdle() {
+  if (document.querySelector('[aria-label="Approval needed"]')) return;
+  const composer = document.querySelector<HTMLTextAreaElement>("#ultron-command");
+  if (composer && composer.value.trim()) return;
+  window.location.reload();
+}
+
 /** A label with − / + (or ‹ / ›) buttons; the voice host picks the value up on the next turn. */
 function Stepper({ label, short, value, hint, onDown, onUp, canDown, canUp, busy, glyphs = ["−", "+"], directions = ["less", "more"] }: {
   label: string; short: string; value: string; hint: string;
@@ -123,6 +132,7 @@ export default function HudStatusPanels() {
   const [tuning, setTuning] = useState<Tuning | null>(null);
   const [tuningBusy, setTuningBusy] = useState(false);
   const [replyTiming, setReplyTiming] = useState<VoiceLatencySummary | "unavailable" | null>(null);
+  const firstVersion = useRef<string | null>(null);
 
   const changeTuning = (patch: { endSilenceMs?: number; ttsSpeed?: number; ttsVoice?: string }) => {
     setTuningBusy(true);
@@ -162,7 +172,13 @@ export default function HudStatusPanels() {
         .then(async (response) => {
           setCore(response.ok ? "online" : "offline");
           if (!response.ok) return;
-          setDiagnostics((await response.json()) as DiagnosticsSnapshot);
+          const body = (await response.json()) as DiagnosticsSnapshot;
+          setDiagnostics(body);
+          // `ultron:update` replaced the server: load the new page once nothing is in progress.
+          if (typeof body.version === "string") {
+            if (firstVersion.current !== null && body.version !== firstVersion.current) reloadWhenIdle();
+            else firstVersion.current ??= body.version;
+          }
         })
         .catch(() => setCore("offline"));
     };

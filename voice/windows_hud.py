@@ -16,6 +16,7 @@ from typing import Callable, Mapping, Protocol, Sequence
 from .local_endpoint import local_base_url
 
 
+SW_SHOW = 5
 SW_RESTORE = 9
 SWP_NOSIZE = 0x0001
 SWP_NOMOVE = 0x0002
@@ -41,6 +42,9 @@ class ProcessLauncher(Protocol):
 
 class WindowApi(Protocol):
     def find_window(self, process_id: int | None, title_hint: str) -> int | None: ...
+
+    # Optional: adapters without it are treated as minimized (always restored).
+    # def is_minimized(self, hwnd: int) -> bool: ...
 
     def show_window(self, hwnd: int, command: int) -> None: ...
 
@@ -128,6 +132,9 @@ class CtypesWindowApi:
         matches.sort(key=lambda item: item[1], reverse=True)
         return matches[0][0]
 
+    def is_minimized(self, hwnd: int) -> bool:
+        return bool(self._user32.IsIconic(wintypes.HWND(hwnd)))
+
     def show_window(self, hwnd: int, command: int) -> None:
         self._user32.ShowWindow(wintypes.HWND(hwnd), command)
 
@@ -180,7 +187,11 @@ class Win32WindowController:
     def activate(self, hwnd: int) -> WindowActivationResult:
         self._activation_generation += 1
         generation = self._activation_generation
-        self.api.show_window(hwnd, SW_RESTORE)
+        # SW_RESTORE on a maximized window shrinks it to its normal size; only
+        # a minimized HUD needs restoring (Windows remembers it was maximized).
+        is_minimized = getattr(self.api, "is_minimized", None)
+        minimized = True if is_minimized is None else bool(is_minimized(hwnd))
+        self.api.show_window(hwnd, SW_RESTORE if minimized else SW_SHOW)
         self.api.set_window_position(
             hwnd,
             HWND_TOP,

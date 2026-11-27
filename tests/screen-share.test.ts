@@ -12,7 +12,7 @@ import {
   type PermissionChallenge,
 } from "../core/permissions.ts";
 import { ToolRegistry } from "../core/tools.ts";
-import { createScreenShare, type ScreenCapture } from "../core/integrations/vision.ts";
+import { createScreenShare, screenCaptureScript, type ScreenCapture } from "../core/integrations/vision.ts";
 
 const JPEG = (label: string) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(label), Buffer.from([0xff, 0xd9])]);
 const capture: ScreenCapture = { jpeg: JPEG("full-screen"), thumbnail: JPEG("thumb"), width: 1600, height: 900 };
@@ -210,6 +210,19 @@ test("captures expire, are single use, bounded and validated", async () => {
     const h = screenShare({ result: bad });
     await assert.rejects(h.share.prepare("a"), /screenshot/i);
   }
+});
+
+test("the capture hides only Ultron's own windows and always restores them", () => {
+  // Live 2026-11-28: the approved screenshot showed Ultron's HUD, which was in front.
+  const script = screenCaptureScript("C:\\t\\send.jpg", "C:\\t\\thumb.jpg");
+  assert.match(script, /msedge/i, "only Edge-owned windows");
+  for (const title of ["Ultron HUD [Local]", "Ultron Island [Local]", "Ultron Mini [Local]"]) assert.ok(script.includes(title), title);
+  assert.match(script, /ShowWindow\(\$hwnd, 6\)/, "minimizes them");
+  assert.match(script, /finally\s*\{[\s\S]*ShowWindow\(\$hwnd, 9\)/, "restores them even when capture fails");
+  assert.match(script, /Screen\]::FromHandle\(\[UltronScreen\.Native\]::GetForegroundWindow\(\)\)/, "captures the monitor the user is working on");
+  assert.ok(script.indexOf("ShowWindow($hwnd, 6)") < script.indexOf("CopyFromScreen"), "hide before capture");
+  assert.doesNotMatch(script, /SendKeys|mouse_event|SetCursorPos|keybd_event|Invoke-Expression/i, "no input is synthesised");
+  assert.ok(script.includes("'C:\\t\\send.jpg'") && script.includes("'C:\\t\\thumb.jpg'"));
 });
 
 test("screen sharing is on by default and ULTRON_ENABLE_SCREEN_SHARE=0 turns it off", () => {

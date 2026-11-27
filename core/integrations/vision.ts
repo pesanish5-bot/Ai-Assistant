@@ -98,40 +98,86 @@ function validCapture(capture: ScreenCapture): ScreenCapture {
   return capture;
 }
 
+/** Ultron's own Edge app windows (HUD, island, mini); hidden during a capture. */
+const ULTRON_WINDOW_TITLES = ["Ultron HUD [Local]", "Ultron Island [Local]", "Ultron Mini [Local]"];
+
+const WINDOW_HELPER = `
+using System; using System.Collections.Generic; using System.Diagnostics; using System.Runtime.InteropServices; using System.Text;
+namespace UltronScreen {
+  public static class Win {
+    delegate bool EnumProc(IntPtr hwnd, IntPtr lparam);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr lparam);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int max);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    public static List<IntPtr> Visible(string[] titles) {
+      var found = new List<IntPtr>();
+      EnumWindows((hwnd, lparam) => {
+        if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) return true;
+        var text = new StringBuilder(256); GetWindowText(hwnd, text, 256);
+        var title = text.ToString(); var known = false;
+        foreach (var t in titles) if (title == t || title == t + " - Microsoft Edge") known = true;
+        if (!known) return true;
+        uint pid; GetWindowThreadProcessId(hwnd, out pid);
+        try { if (Process.GetProcessById((int)pid).ProcessName.Equals("msedge", StringComparison.OrdinalIgnoreCase)) found.Add(hwnd); } catch { }
+        return true;
+      }, IntPtr.Zero);
+      return found;
+    }
+  }
+}`;
+
 /**
- * Primary display, scaled so the longest side is at most 1600 px (sent image)
- * and 480 px (HUD thumbnail), both JPEG. The process is made DPI aware so a
- * scaled display is captured whole. Temporary files are deleted at once.
+ * PowerShell that hides Ultron's own visible windows (minimize, so the capture
+ * shows the user's work rather than the HUD), captures the monitor holding the
+ * then-foreground window, and always restores the hidden windows to their
+ * previous size. Scaled JPEGs: longest side <= 1600 px (sent) and 480 px
+ * (thumbnail). DPI aware so a scaled display is captured whole.
  */
+export function screenCaptureScript(sendPath: string, thumbPath: string): string {
+  const titles = ULTRON_WINDOW_TITLES.map(powershellSingleQuoted).join(", ");
+  return [
+    "$ErrorActionPreference = 'Stop'",
+    "Add-Type -AssemblyName System.Windows.Forms,System.Drawing",
+    "Add-Type -Namespace UltronScreen -Name Native -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware(); [DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr hwnd, int command); [DllImport(\"user32.dll\")] public static extern IntPtr GetForegroundWindow();'",
+    `Add-Type -TypeDefinition ${powershellSingleQuoted(WINDOW_HELPER)}`,
+    "[void][UltronScreen.Native]::SetProcessDPIAware()",
+    `$hidden = [UltronScreen.Win]::Visible(@(${titles}))`,
+    "try {",
+    "  foreach ($hwnd in $hidden) { [void][UltronScreen.Native]::ShowWindow($hwnd, 6) }",
+    "  if ($hidden.Count) { Start-Sleep -Milliseconds 400 }",
+    "  $screen = [System.Windows.Forms.Screen]::FromHandle([UltronScreen.Native]::GetForegroundWindow())",
+    "  $bounds = $screen.Bounds",
+    "  $source = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height",
+    "  $graphics = [System.Drawing.Graphics]::FromImage($source)",
+    "  $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)",
+    "  $graphics.Dispose()",
+    "} finally {",
+    "  foreach ($hwnd in $hidden) { [void][UltronScreen.Native]::ShowWindow($hwnd, 9) }",
+    "}",
+    "$codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }",
+    "function Save-Scaled($max, $file, $quality) {"
+      + " $scale = [Math]::Min(1.0, $max / [Math]::Max($source.Width, $source.Height));"
+      + " $w = [int][Math]::Max(1, [Math]::Round($source.Width * $scale)); $h = [int][Math]::Max(1, [Math]::Round($source.Height * $scale));"
+      + " $bitmap = New-Object System.Drawing.Bitmap $w, $h; $g = [System.Drawing.Graphics]::FromImage($bitmap);"
+      + " $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic; $g.DrawImage($source, 0, 0, $w, $h); $g.Dispose();"
+      + " $params = New-Object System.Drawing.Imaging.EncoderParameters 1;"
+      + " $params.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality, [long]$quality);"
+      + " $bitmap.Save($file, $codec, $params); $bitmap.Dispose(); \"$w,$h\" }",
+    `$size = Save-Scaled ${SEND_MAX_SIDE} ${powershellSingleQuoted(sendPath)} 80`,
+    `[void](Save-Scaled ${THUMBNAIL_MAX_SIDE} ${powershellSingleQuoted(thumbPath)} 70)`,
+    "$source.Dispose()",
+    "Write-Output $size",
+  ].join("\n");
+}
+
 export async function captureScreenJpeg(): Promise<ScreenCapture> {
   const directory = await mkdtemp(path.join(tmpdir(), "ultron-screen-"));
   try {
     const sendPath = path.join(directory, "send.jpg");
     const thumbPath = path.join(directory, "thumb.jpg");
-    const script = [
-      "$ErrorActionPreference = 'Stop'",
-      "Add-Type -AssemblyName System.Windows.Forms,System.Drawing",
-      "Add-Type -Namespace UltronScreen -Name Dpi -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware();'",
-      "[void][UltronScreen.Dpi]::SetProcessDPIAware()",
-      "$bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds",
-      "$source = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height",
-      "$graphics = [System.Drawing.Graphics]::FromImage($source)",
-      "$graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)",
-      "$graphics.Dispose()",
-      "$codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }",
-      "function Save-Scaled($max, $file, $quality) {"
-        + " $scale = [Math]::Min(1.0, $max / [Math]::Max($source.Width, $source.Height));"
-        + " $w = [int][Math]::Max(1, [Math]::Round($source.Width * $scale)); $h = [int][Math]::Max(1, [Math]::Round($source.Height * $scale));"
-        + " $bitmap = New-Object System.Drawing.Bitmap $w, $h; $g = [System.Drawing.Graphics]::FromImage($bitmap);"
-        + " $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic; $g.DrawImage($source, 0, 0, $w, $h); $g.Dispose();"
-        + " $params = New-Object System.Drawing.Imaging.EncoderParameters 1;"
-        + " $params.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality, [long]$quality);"
-        + " $bitmap.Save($file, $codec, $params); $bitmap.Dispose(); \"$w,$h\" }",
-      `$size = Save-Scaled ${SEND_MAX_SIDE} ${powershellSingleQuoted(sendPath)} 80`,
-      `[void](Save-Scaled ${THUMBNAIL_MAX_SIDE} ${powershellSingleQuoted(thumbPath)} 70)`,
-      "$source.Dispose()",
-      "Write-Output $size",
-    ].join("\n");
+    const script = screenCaptureScript(sendPath, thumbPath);
     const output = (await runPowerShell(script)).trim().split(/\r?\n/).at(-1) ?? "";
     const size = /^(\d{1,5}),(\d{1,5})$/.exec(output.trim());
     if (!size) throw new Error("The screenshot could not be taken.");
