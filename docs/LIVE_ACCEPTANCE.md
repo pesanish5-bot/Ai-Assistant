@@ -15,8 +15,9 @@ Mode**, where Alt+Space did nothing. Recorder (event types + timings only):
   Alt+Space blocked. **Fixed in v0.1.3 (`f93b1d3`)**; re-check step 9 live.
 - No crackle report on the new gapless speech (user said everything else fine).
 
-**Gate status:** passed for steps 1–8 and 10 on user report; step 9 (Quiet)
-pending a re-check on v0.1.3.
+**Gate status: PASSED.** Steps 1–8 and 10 on v0.1.2 (user report); step 9
+re-checked on v0.1.3: in Quiet Mode "Hey Ultron" stays silent and Alt+Space
+works (user confirmed 2026-11-27).
 
 # Live voice gate attempt — November 25, 2026 (22:10–22:55)
 
