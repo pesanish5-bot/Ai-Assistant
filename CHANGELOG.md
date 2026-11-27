@@ -2,6 +2,17 @@
 
 Versions are git tags (`v0.1.0`). See [docs/RELEASES.md](docs/RELEASES.md).
 
+## v0.1.11 — Ultron can read an app's window text (with your OK) (2026-11-28)
+
+- Ask "read the error in my VS Code window" or "what does Notepad say?" (apps in
+  your allowlist). Ultron reads the text of that window on your PC (buttons,
+  labels, editor text; never password fields), shows you the exact text, and
+  only after you click Yes in the Windows dialog does it get that text to
+  answer. Faster and more exact than a screenshot. It cannot click or type.
+  Turn it off with `ULTRON_ENABLE_WINDOW_READ=0`.
+- The spoken approval prompt is shorter: "Check it on screen, then click Yes
+  in the Windows dialog."
+
 ## v0.1.10 — fixes from your first screen test (2026-11-28)
 
 - "What's on my screen?" now hides Ultron's own window for a moment, so the
