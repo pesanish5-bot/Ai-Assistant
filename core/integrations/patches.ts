@@ -78,10 +78,10 @@ async function boundedRead(target: string, limit = MAX_BYTES): Promise<{ bytes: 
 }
 
 async function git(root: string, args: string[]): Promise<string> {
-  const env: NodeJS.ProcessEnv = { GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: process.platform === "win32" ? "NUL" : "/dev/null" };
+  const env: Record<string, string | undefined> = { GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: process.platform === "win32" ? "NUL" : "/dev/null" };
   for (const name of ["PATH", "SystemRoot", "WINDIR", "TEMP", "TMP", "LANG"]) if (process.env[name] !== undefined) env[name] = process.env[name];
   try {
-    const result = await exec("git", ["--no-optional-locks", "--literal-pathspecs", "-c", "safe.directory=" + root.replaceAll("\\", "/"), "-c", "core.fsmonitor=false", "-C", root, ...args], { env, windowsHide: true, timeout: 10_000, maxBuffer: 1024 * 1024, encoding: "utf8" });
+    const result = await exec("git", ["--no-optional-locks", "--literal-pathspecs", "-c", "safe.directory=" + root.replaceAll("\\", "/"), "-c", "core.fsmonitor=false", "-C", root, ...args], { env: env as NodeJS.ProcessEnv, windowsHide: true, timeout: 10_000, maxBuffer: 1024 * 1024, encoding: "utf8" });
     return result.stdout;
   } catch { return refuse("Git could not verify this approved project and tracked file. Review its ownership/configuration locally."); }
 }
