@@ -10,6 +10,7 @@ import { selectModelTier } from "./modelRouter.ts";
 import { FileJournal, MemoryJournal, type Journal } from "./journal.ts";
 import { createActivityRecallTool } from "./integrations/memory.ts";
 import { createProjectCommandTool, createProjectStatusTool } from "./integrations/developer.ts";
+import { createPatchTools } from "./integrations/patches.ts";
 import { loadComputerAllowlist } from "./integrations/allowlist.ts";
 import { TurnMetrics, type TurnMetric } from "./metrics.ts";
 import { readVoiceStatus } from "./voiceStatus.ts";
@@ -164,6 +165,12 @@ export class UltronRuntime {
     this.tools.register(createActivityRecallTool(this.journal));
     this.tools.register(createProjectStatusTool(this.config.dataDir));
     this.tools.register(createProjectCommandTool(this.config.dataDir));
+    if (this.config.patchToolsEnabled === true) {
+      const patches = createPatchTools(this.config.dataDir);
+      this.tools.register(patches.propose);
+      this.tools.register(patches.apply);
+      this.tools.register(patches.undo);
+    }
     this.tools.register(createGitHubMetricsTool(this.config));
     this.tools.register(createGitHubActivityTool(this.config));
     this.tools.register(createBrainVaultTool(this.vault));
