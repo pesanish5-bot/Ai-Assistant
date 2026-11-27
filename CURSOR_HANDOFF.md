@@ -1,5 +1,18 @@
 # ULTRON handoff for Cursor
 
+**Voice choice in the HUD (Claude Code, 2026-11-28, not released).** `1212c92`:
+Voice row ‹ Michael › cycles Michael / Adam / George / Lewis (Kokoro sids
+6/5/9/10; `TTS_VOICES` in core/voiceTuning.ts = `KOKORO_VOICES` in
+voice/tuning.py), stored as `ttsVoice`, read per unit by `speaker_provider`.
+Ships in v0.1.9 with the screenshot step after Codex's preview merge.
+Voice Studio (user's install, D:\VoiceStudio, AGPL app, port 3900): has an
+OpenAI-compatible `POST /v1/audio/speech` (streams PCM, `require_consumer`
+auth). OmniVoice weights are downloaded but CC-BY-NC (non-commercial) and the
+licence is not accepted in the app yet, so its engine does not load; 2.1 GB
+free RAM, RTX 3050 6 GB (4 GB free). Not integrated; measure first-audio
+latency through that endpoint before any "Voice Studio" engine in Ultron.
+`.claude/launch.json` (dev HUD on 3100) is local and untracked.
+
 **Computer use step 1 (one approved screenshot) built, NOT released;
 hud-latency merged (Claude Code, 2026-11-28).**
 - `e19ffef` merged `codex/hud-latency` (Reply time row; fixes: docs conflict,
