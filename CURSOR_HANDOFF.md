@@ -1,5 +1,16 @@
 # ULTRON handoff for Cursor
 
+**Patch workflow merged (Claude Code, 2026-11-27 night).** `829ce1f` merges
+`codex/patch-workflow` (core/integrations/patches.ts, tests, docs/CODING_WORKFLOW.md);
+`838555f` fixes Next ProcessEnv typing. Tools register only with
+`ULTRON_ENABLE_PATCH_TOOLS=1` and are NOT yet bound for the model. Node 204/0/1
+skipped (junction test needs admin); one unexplained single failure seen once
+under load, not reproduced in 3 more runs. Codex next: `codex/patch-binding`
+in `F:\ultron\codex-patch-binding` (brief `tasks/codex-patch-binding.md`):
+brain bindings + HUD DiffView. Do not edit core/brain.ts,
+components/AssistantConsole.tsx, app/api/ultron|conversation routes,
+core/permissions.ts in the main checkout until that is merged.
+
 **v0.1.5–v0.1.6 (Claude Code, 2026-11-27 evening).** Running: v0.1.6 release.
 - `ccd7e9b` v0.1.5: live voice tuning. HUD Voice panel Wait/Speed steppers ->
   POST /api/voice/tuning (core/voiceTuning.ts, quiet-mode trust rule) ->
