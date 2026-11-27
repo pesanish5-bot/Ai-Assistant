@@ -1,5 +1,20 @@
 # ULTRON handoff for Cursor
 
+**v0.1.8: shorter first spoken phrase (Claude Code, 2026-11-28 ~00:10).**
+Running from the release copy (tag `v0.1.8`, `21c1e45`). `46d7af3`
+`iter_speakable_units` (`voice/speech_text.py`): first unit <= 32 chars
+(sentence, else first clause >= 12 chars, else a word cut preferring a space
+before `_BREAK_BEFORE` words, never between `_is_number` words, never before an
+incomplete word); later units <= max(32, 2 x previous) until 72, then whole
+sentences; cuts only once the buffer is past the limit (streamed == one chunk).
+Measured Kokoro on CPU: ~0.6 s fixed + ~16 ms/char, 8 threads fastest (12/16
+slower). Old vs new splitter, real Kokoro, 8 answers, same run: median first
+audio 1530 -> 905 ms (1576 -> 1212 ms at 60% CPU), gaps 1554 -> 579 ms. Python
+293/293. NOT yet heard live: listen for choppy first phrases; rollback
+`npm run ultron:update -- -Version v0.1.7`. Voice switch is OFF (user turned it
+off at 23:44 after the live check; untouched). Next ideas: Kokoro int8 or GPU
+(needs a download/install: ask first), Context slice, beta checks.
+
 **Live check of v0.1.7 PASSED (2026-11-27 23:41–23:44).** See
 docs/LIVE_ACCEPTANCE.md: user reports no cut-offs (also closes the 0.8 s pause
 test); 7/7 `stt_early_hit`, transcript wait 0 ms; speech end -> first audio
