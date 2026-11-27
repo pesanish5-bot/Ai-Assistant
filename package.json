@@ -12,7 +12,8 @@
     "ultron:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop-ultron.ps1",
     "ultron:doctor": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ultron-doctor.ps1",
     "ultron:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-ultron.ps1",
-    "ultron:open":"powershell -NoProfile -ExecutionPolicy Bypass -File scripts/open-ultron.ps1",
+    "ultron:report": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ultron-report.ps1",
+    "ultron:open": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/open-ultron.ps1",
     "ultron:update": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/update-ultron.ps1",
     "ultron:shortcut": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-shortcut.ps1",
     "ultron:backup": "node scripts/ultron-backup.mjs",
@@ -23,7 +24,7 @@
     "typecheck": "tsc --noEmit",
     "test:node": "node --test tests/*.test.ts",
     "test:voice": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-voice.ps1",
-    "test:launcher": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/launcher-scripts.test.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -File tests/release-scripts.test.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -File tests/setup-scripts.test.ps1",
+    "test:launcher": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/launcher-scripts.test.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -File tests/release-scripts.test.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -File tests/setup-scripts.test.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -File tests/report-scripts.test.ps1",
     "test:island": "node scripts/test-island-overlay.mjs",
     "test": "npm run test:node && npm run test:voice && npm run test:launcher",
     "verify:windows": "npm run typecheck && npm test && npm run build"
