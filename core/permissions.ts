@@ -16,10 +16,19 @@ export interface PermissionRequest {
   approvalSummary?: string;
 }
 
+/** Display-only source preview. Never accepted as authorization or written to audit logs. */
+export interface PatchPermissionPreview {
+  readonly project: string;
+  readonly file: string;
+  readonly changedLineCount: number;
+  readonly diff: string;
+}
+
 export interface PermissionChallenge extends PermissionRequest {
   id: string;
   createdAt: string;
   expiresAt: string;
+  readonly preview?: PatchPermissionPreview;
 }
 
 export interface PermissionConfirmation {
