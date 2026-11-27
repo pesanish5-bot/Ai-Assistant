@@ -51,6 +51,7 @@ Scope: this checkout as of the companion brief (responsive daily companion). Sta
 | `web.search` | Blocked without Brave key | |
 | `web.fetch`, `computer.media.analyze`, focused typing | Disabled | Pending network/target hardening |
 | HUD SSE + listening/thinking/speaking states | Verified (code) | STOP + CANCELLED states added |
+| Screenshot-sharing approval preview | HUD implemented / not live-verified | Shows only a bounded inline JPEG thumbnail with capture time, outgoing dimensions and a Gemini privacy warning. Only the screen-share consequential approval can show it; patch diffs retain their separate gate. The preview is never persisted or sent back by the HUD, and is dropped after resolution/cancellation. Sharing still requires trusted Windows/authenticated approval, never a voice yes or a browser-only Continue click; capture/upload are core responsibilities. |
 | Tailscale remote + device tokens | Not live-verified | Docs in `docs/TAILSCALE_REMOTE.md` |
 | ADB battery / allowlisted open / media keys | Not live-verified | Unlocked + authorized device only |
 | Smart glasses / holography | Missing | Separate hardware milestones |

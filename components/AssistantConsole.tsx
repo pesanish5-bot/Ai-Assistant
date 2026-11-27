@@ -12,7 +12,9 @@ import {
 import { APPROVAL_EVENT } from "@/lib/hudEvents";
 import s from "./hud/Hud.module.css";
 import DiffView from "./hud/DiffView";
-import type { PatchPermissionPreview } from "../core/permissions";
+import ScreenPreview from "./hud/ScreenPreview";
+import { isSafeScreenPreview } from "./hud/screenPreview";
+import type { PermissionPreview } from "../core/permissions";
 
 interface ConsoleMessage {
   id: string | number;
@@ -27,7 +29,7 @@ interface PendingConfirmation {
   description: string;
   risk: string;
   scope: string;
-  preview?: Readonly<PatchPermissionPreview>;
+  preview?: Readonly<PermissionPreview>;
 }
 
 interface StoredGrant {
@@ -49,7 +51,7 @@ type ApiResponse =
   | { status: "error"; human: string }
   | {
       status: "confirmation_required";
-      confirmation: { id: string; description: string; risk: string; scope: string; preview?: Readonly<PatchPermissionPreview> };
+      confirmation: { id: string; description: string; risk: string; scope: string; preview?: Readonly<PermissionPreview> };
     };
 
 const STARTER =
@@ -342,6 +344,7 @@ export default function AssistantConsole() {
       headers: deviceAuthHeaders(),
     }).catch(() => null);
     if (!response?.ok) { setNotice("Could not update the conversation. Finish the current request and try again."); return; }
+    setPending(null);
     setNotice("");
     setCopied(null);
     try { await refresh(AbortSignal.timeout(2_000)); } catch { setNotice("The local runtime is unavailable."); }
@@ -550,11 +553,14 @@ export default function AssistantConsole() {
           <section className={s.approval} aria-label="Approval needed">
             <h2>{pending.risk === "read" ? "Allow Ultron to read this?" : "Approve this change?"}</h2>
             <p>{pending.description}</p>
-            {pending.preview && pending.scope === "dev:patch:apply" && pending.risk === "consequential_write" && (
+            {pending.preview && "diff" in pending.preview && pending.scope === "dev:patch:apply" && pending.risk === "consequential_write" && (
               <>
                 <DiffView preview={pending.preview} />
                 <p>Approve in the Windows dialog after checking this diff</p>
               </>
+            )}
+            {pending.scope === "computer:screen:share" && pending.risk === "consequential_write" && isSafeScreenPreview(pending.preview) && (
+              <ScreenPreview preview={pending.preview} />
             )}
             {pending.risk === "read" ? (
               <>

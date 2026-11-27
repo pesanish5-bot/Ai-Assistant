@@ -1,0 +1,27 @@
+import { isSafeScreenPreview } from "./screenPreview";
+import s from "./ScreenPreview.module.css";
+
+/** Local display only. Approval and image sharing remain the server's responsibility. */
+export default function ScreenPreview({ preview }: { preview: unknown }) {
+  if (!isSafeScreenPreview(preview)) return null;
+  const time = new Date(preview.capturedAt).toLocaleTimeString("en-GB", {
+    hour: "2-digit", minute: "2-digit", second: "2-digit",
+  });
+  return (
+    <figure className={s.preview}>
+      <img
+        className={s.image}
+        src={preview.imageDataUrl}
+        alt="Screenshot that will be sent"
+        width={preview.width}
+        height={preview.height}
+        draggable={false}
+        referrerPolicy="no-referrer"
+      />
+      <figcaption className={s.caption}>
+        This exact image ({preview.width}×{preview.height}, taken {time}) goes to Google Gemini only
+        if you approve in the Windows dialog. Check it shows nothing private.
+      </figcaption>
+    </figure>
+  );
+}
