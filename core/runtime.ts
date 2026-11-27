@@ -343,6 +343,7 @@ export class UltronRuntime {
       projectApps: allowlist.apps.filter((app) => app.acceptsProjectPath).map((app) => app.id),
       projects: allowlist.projects.map((project) => ({ id: project.id, commands: Object.keys(project.commands).sort() })),
       webSearch: Boolean(this.config.web?.braveSearchApiKey),
+      patchToolsEnabled: this.config.patchToolsEnabled === true,
     };
   }
 

@@ -11,6 +11,8 @@ import {
 } from "@/lib/deviceToken";
 import { APPROVAL_EVENT } from "@/lib/hudEvents";
 import s from "./hud/Hud.module.css";
+import DiffView from "./hud/DiffView";
+import type { PatchPermissionPreview } from "../core/permissions";
 
 interface ConsoleMessage {
   id: string | number;
@@ -25,6 +27,7 @@ interface PendingConfirmation {
   description: string;
   risk: string;
   scope: string;
+  preview?: Readonly<PatchPermissionPreview>;
 }
 
 interface StoredGrant {
@@ -46,7 +49,7 @@ type ApiResponse =
   | { status: "error"; human: string }
   | {
       status: "confirmation_required";
-      confirmation: { id: string; description: string; risk: string; scope: string };
+      confirmation: { id: string; description: string; risk: string; scope: string; preview?: Readonly<PatchPermissionPreview> };
     };
 
 const STARTER =
@@ -225,6 +228,7 @@ export default function AssistantConsole() {
           description: body.confirmation.description,
           risk: body.confirmation.risk,
           scope: body.confirmation.scope,
+          preview: body.confirmation.preview,
         });
         return;
       }
@@ -546,6 +550,12 @@ export default function AssistantConsole() {
           <section className={s.approval} aria-label="Approval needed">
             <h2>{pending.risk === "read" ? "Allow Ultron to read this?" : "Approve this change?"}</h2>
             <p>{pending.description}</p>
+            {pending.preview && pending.scope === "dev:patch:apply" && pending.risk === "consequential_write" && (
+              <>
+                <DiffView preview={pending.preview} />
+                <p>Approve in the Windows dialog after checking this diff</p>
+              </>
+            )}
             {pending.risk === "read" ? (
               <>
                 <div className={s.approvalActions}>
