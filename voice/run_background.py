@@ -351,7 +351,9 @@ def build_activation_host(
     reminders = ReminderPoller(
         client=LocalReminderClient(hud_token), speak=pipeline.speak_notification,
         enabled=lambda: (
-            listen_enabled() and not clap_agent.activation_pending
+            # Timers and reminders the owner set still ring in Quiet Mode (like alarms in
+            # Do Not Disturb); only the Voice switch, a lock or ongoing speech holds them.
+            voice_enabled() and not clap_agent.activation_pending
             and not tts_gate.is_suppressed(time.time())
             and session_observer.current_state() is SessionState.UNLOCKED
         ),

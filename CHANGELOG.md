@@ -2,6 +2,14 @@
 
 Versions are git tags (`v0.1.0`). See [docs/RELEASES.md](docs/RELEASES.md).
 
+## v0.1.6 — timers ring in Quiet Mode (2026-11-27)
+
+- Timers and reminders you set now ring on time in Quiet Mode, like alarms in
+  Do Not Disturb. Before, Quiet held them back until it was switched off, so
+  they rang late. Voice off still keeps Ultron silent.
+- Missed wake words now log how close the first words were to "Ultron", as a
+  number only (never the words), so future misses can be diagnosed.
+
 ## v0.1.5 — tune the voice from the HUD (2026-11-27)
 
 - Voice panel: **Wait** (how long Ultron waits in silence before answering,

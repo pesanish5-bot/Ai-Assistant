@@ -378,6 +378,24 @@ class CompositeWakeDetectorTests(unittest.TestCase):
         loud, _, gain = normalize_wake_audio([0.9, -0.5])
         self.assertEqual(gain, 1.0)
 
+    def test_timers_still_ring_in_quiet_mode_but_not_with_voice_off(self) -> None:
+        voice_on = {"value": True}
+        with patch("voice.run_background.activation_enabled", side_effect=lambda: voice_on["value"]), \
+                patch("voice.run_background.quiet_mode_enabled", return_value=True), \
+                patch("voice.run_background.VoiceStatusFile"), \
+                patch("voice.run_background.FasterWhisperSmallAdapter.prewarm"), \
+                patch("voice.local_conversation_audio.KokoroMichaelAdapter.prewarm"), \
+                patch("voice.run_background.build_adaptive_hud"), \
+                patch("voice.run_background.WindowsSessionObserver") as observer:
+            observer.return_value.current_state.return_value = SessionState.UNLOCKED
+            host = build_activation_host(hud_token="x" * 32)
+            self.assertTrue(host.warmup())
+            reminders = host.on_idle.__self__
+            self.assertFalse(host.dispatcher.activation_enabled())  # wake word paused by Quiet
+            self.assertTrue(reminders.enabled())                    # but the timer may speak
+            voice_on["value"] = False
+            self.assertFalse(reminders.enabled())
+
     def test_missed_wake_logs_how_close_it_was_as_numbers_only(self) -> None:
         cases = [("Hey Ultrun, what time is it", "nearest_edits=1"),  # near miss: 1 letter off
                  ("pass the salt please", "nearest_edits=")]
