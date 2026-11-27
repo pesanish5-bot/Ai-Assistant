@@ -38,7 +38,16 @@ export interface ScreenPermissionPreview {
   readonly capturedAt: string;
 }
 
-export type PermissionPreview = PatchPermissionPreview | ScreenPermissionPreview;
+/** Display-only: the exact window text that approval would send (computer use step 2). */
+export interface WindowTextPermissionPreview {
+  readonly kind: "window_text";
+  readonly app: string;
+  /** At most 14 000 characters (8 000 of window text plus labels), exactly what the model would receive. */
+  readonly text: string;
+  readonly capturedAt: string;
+}
+
+export type PermissionPreview = PatchPermissionPreview | ScreenPermissionPreview | WindowTextPermissionPreview;
 
 export interface PermissionChallenge extends PermissionRequest {
   id: string;

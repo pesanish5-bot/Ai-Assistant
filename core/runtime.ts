@@ -33,6 +33,7 @@ import { createWebSearchTool } from "./integrations/web.ts";
 import { createBrowserReadTool, loadBrowserAllowlist } from "./integrations/browser.ts";
 import { captureScreenJpeg, createScreenShare, geminiScreenDescriber } from "./integrations/vision.ts";
 import { ultronVersion } from "./version.ts";
+import { createWindowTextShare } from "./integrations/windowText.ts";
 import { createReminderSkill } from "./skills/reminderSkill.ts";
 import { ConsoleLogger, type Logger } from "./observability.ts";
 import { AppendOnlyActionLog } from "./actionLog.ts";
@@ -197,6 +198,11 @@ export class UltronRuntime {
         })
       : undefined;
     if (screenShare) this.tools.register(screenShare.tool);
+    // Step 2: read an allowlisted app window's text, approved each time.
+    const windowText = this.config.windowReadEnabled
+      ? createWindowTextShare({ loadAllowlist: () => loadComputerAllowlist(this.config.dataDir) })
+      : undefined;
+    if (windowText) this.tools.register(windowText.tool);
     // An injected provider (tests) bypasses the configured stack entirely.
     this.providerStack = dependencies.provider
       ? undefined
@@ -218,6 +224,7 @@ export class UltronRuntime {
         } : {}),
         catalog: () => this.toolCatalog(),
         ...(screenShare ? { screen: screenShare } : {}),
+        ...(windowText ? { windowText } : {}),
       });
     }
 
@@ -357,6 +364,7 @@ export class UltronRuntime {
       webSearch: Boolean(this.config.web?.braveSearchApiKey),
       patchToolsEnabled: this.config.patchToolsEnabled === true,
       screenShare: Boolean(this.config.screenShare),
+      windowRead: this.config.windowReadEnabled === true,
     };
   }
 

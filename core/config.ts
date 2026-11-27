@@ -30,6 +30,8 @@ export interface UltronConfig {
    * set and ULTRON_ENABLE_SCREEN_SHARE is not "0"; every use needs trusted approval.
    */
   screenShare?: { apiKey: string; model: string };
+  /** Computer use step 2: read allowlisted app windows, approved each time. ULTRON_ENABLE_WINDOW_READ=0 turns it off. */
+  windowReadEnabled?: boolean;
   brain?: {
     provider: BrainProviderId | "disabled";
     model: string;
@@ -299,6 +301,7 @@ export function loadConfig(
   return {
     dataDir,
     patchToolsEnabled: environment.ULTRON_ENABLE_PATCH_TOOLS === "1",
+    windowReadEnabled: requestedProvider !== "disabled" && environment.ULTRON_ENABLE_WINDOW_READ?.trim() !== "0",
     ...(geminiKey && environment.ULTRON_ENABLE_SCREEN_SHARE?.trim() !== "0"
       ? { screenShare: { apiKey: geminiKey, model: requestedProvider === "gemini" && model ? model : DEFAULT_MODELS.gemini! } }
       : {}),

@@ -52,6 +52,24 @@ image is never stored in conversation history, logs or the action log (which
 records the approval decision). It cannot click, type or scroll; those are the
 next computer-use steps.
 
+## Window text (computer use, step 2)
+
+| Tool | Risk | What it does |
+| --- | --- | --- |
+| `computer.window.read` | consequential_write | Hands the approved visible text of one allowlisted app window to the model |
+
+Offered when your own message asks about an app window ("read the error in my
+VS Code window", "what does Notepad say?") and the app is in
+`computer-allowlist.json`. `core/integrations/windowText.ts` walks that
+window with Windows UI Automation (read-only: no clicks, focus or typing; at
+most 400 elements, depth 12, 8 000 characters; offscreen elements and
+**password fields are skipped**; the foreground window wins if the app has
+several). The text is held in memory and shown in the approval card; only
+after Yes in the Windows dialog does the model receive exactly that text,
+marked untrusted. Same rules as the screenshot: every time, never by voice,
+never remembered, 5 minutes, single use. `ULTRON_ENABLE_WINDOW_READ=0` turns it
+off. Measured: Notepad read in ~2.0 s.
+
 ## Limits
 
 - `ULTRON_MAX_AGENT_STEPS` (default 4) — model↔tool round trips per turn

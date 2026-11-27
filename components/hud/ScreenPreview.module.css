@@ -8,6 +8,16 @@
   background: var(--void);
 }
 
+.text {
+  margin: 0;
+  max-height: 240px;
+  overflow: auto;
+  padding: 10px 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 400 12px/1.55 var(--font-mono), Consolas, monospace;
+}
+
 .image {
   display: block;
   width: 100%;

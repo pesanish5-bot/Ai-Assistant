@@ -14,6 +14,8 @@ import s from "./hud/Hud.module.css";
 import DiffView from "./hud/DiffView";
 import ScreenPreview from "./hud/ScreenPreview";
 import { isSafeScreenPreview } from "./hud/screenPreviewCheck";
+import WindowTextPreview from "./hud/WindowTextPreview";
+import { isSafeWindowTextPreview } from "./hud/windowTextPreviewCheck";
 import type { PermissionPreview } from "../core/permissions";
 
 interface ConsoleMessage {
@@ -577,7 +579,8 @@ export default function AssistantConsole() {
           <section className={s.approval} aria-label="Approval needed">
             <h2>
               {pending.risk === "read" ? "Allow Ultron to read this?"
-                : pending.scope === "computer:screen:share" ? "Share this screenshot?" : "Approve this change?"}
+                : pending.scope === "computer:screen:share" ? "Share this screenshot?"
+                  : pending.scope.startsWith("computer:window:read:") ? "Share this window text?" : "Approve this change?"}
             </h2>
             <p>{pending.description}</p>
             {pending.preview && "diff" in pending.preview && pending.scope === "dev:patch:apply" && pending.risk === "consequential_write" && (
@@ -588,6 +591,9 @@ export default function AssistantConsole() {
             )}
             {pending.scope === "computer:screen:share" && pending.risk === "consequential_write" && isSafeScreenPreview(pending.preview) && (
               <ScreenPreview preview={pending.preview} />
+            )}
+            {pending.scope.startsWith("computer:window:read:") && pending.risk === "consequential_write" && isSafeWindowTextPreview(pending.preview) && (
+              <WindowTextPreview preview={pending.preview} />
             )}
             {pending.risk === "read" ? (
               <>

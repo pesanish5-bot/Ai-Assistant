@@ -161,8 +161,7 @@ class LocalUltronHttpAdapter:
                     )
                 else:
                     spoken = (
-                        "I need the Windows approval dialog for this consequential action. "
-                        "Voice yes cannot approve it."
+                        "Check it on screen, then click Yes in the Windows dialog."
                     )
                 return CoreExecutionResult(spoken, pending)
             return CoreExecutionResult(
