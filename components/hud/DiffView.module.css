@@ -1,0 +1,52 @@
+.preview {
+  min-width: 0;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--void);
+}
+
+.heading {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--gold);
+  overflow-wrap: anywhere;
+  font: 500 11px/1.5 var(--font-mono), Consolas, monospace;
+}
+
+.heading span {
+  color: var(--text-soft);
+  font-weight: 400;
+}
+
+.diff {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 24em;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  white-space: pre;
+  tab-size: 4;
+  font: 400 12px/1.5 var(--font-mono), Consolas, monospace;
+}
+
+.diff:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
+
+.diff code { font: inherit; }
+.header { color: var(--gold); }
+.hunk { color: var(--muted); }
+.add { color: var(--ice); }
+.remove { color: var(--warn); }
+.context { color: var(--text); }
+
+@media (forced-colors: active) {
+  .preview { border-color: CanvasText; }
+  .diff:focus-visible { outline-color: Highlight; }
+  .header, .hunk, .add, .remove, .context { color: CanvasText; }
+}
