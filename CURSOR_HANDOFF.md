@@ -1,5 +1,28 @@
 # ULTRON handoff for Cursor
 
+**v0.1.9 RUNNING (Claude Code, 2026-11-28 ~02:00): screen look with approval,
+voice choice, reply time.** `f470a97` merged `codex/screen-preview` (HUD
+ScreenPreview; review fix `ba0ba37`: `screenPreview.ts` -> `screenPreviewCheck.ts`,
+case clash with `ScreenPreview.tsx` on Windows, TS1149). Release `ff14ea8`,
+tag `v0.1.9`, `ultron:update` done; tuning API lists the 4 voices; Voice
+switch still OFF (user's). tsc clean, Node 243 pass / 1 skipped, Python
+295/295, launcher tests pass.
+- NOT yet live-checked: "what's on my screen?" (preview, Windows-dialog
+  approve, and once deny), the Voice ‹ › row by ear.
+- OmniVoice (Voice Studio) verdict: not for live voice. User's own runs: clip
+  synthesis 2.5 / 6.0 / 7.6 s, then a failure "paging file too small" (os
+  error 1455, 24 GB page file) loading the model; Kokoro first audio ~0.9 s.
+  Voice Studio was closed at test time; not started by Claude.
+- Codex now: `tasks/codex-window-text.md`, worktree
+  `F:\ultron\codex-window-text`, branch `codex/window-text`: new
+  `core/integrations/windowText.ts` (UI Automation reader, password fields
+  skipped, 400 elements / 8000 chars) + tests + docs/WINDOW_TEXT.md. Claude
+  wires it after merge: `computer.window.read` consequential, text preview in
+  the approval card, Windows-dialog approval, like the screenshot.
+- Merged worktrees removable (ask first): codex-patch-binding,
+  codex-patch-workflow, codex-setup, codex-tester-kit, codex-web-fetch,
+  codex-hud-latency, codex-screen-preview.
+
 **Voice choice in the HUD (Claude Code, 2026-11-28, not released).** `1212c92`:
 Voice row ‹ Michael › cycles Michael / Adam / George / Lewis (Kokoro sids
 6/5/9/10; `TTS_VOICES` in core/voiceTuning.ts = `KOKORO_VOICES` in
