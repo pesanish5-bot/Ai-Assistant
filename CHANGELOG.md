@@ -2,6 +2,19 @@
 
 Versions are git tags (`v0.1.0`). See [docs/RELEASES.md](docs/RELEASES.md).
 
+## v0.1.10 — fixes from your first screen test (2026-11-28)
+
+- "What's on my screen?" now hides Ultron's own window for a moment, so the
+  screenshot shows your work (and the screen it is on), not the Ultron HUD.
+- The Windows approval dialog opens on top (No is the default). After you click
+  Yes, Ultron continues by itself; No cancels. If an approval was not confirmed,
+  Ultron now says so instead of a vague error.
+- Alt+Space, the wake word and claps no longer shrink a full-screen Ultron
+  window to half size.
+- After an update the Ultron window reloads itself (when no approval or typed
+  message is waiting), so new controls such as Voice ‹ › appear without a
+  manual refresh. This one time, press Ctrl+R in the Ultron window.
+
 ## v0.1.9 — Ultron can look at your screen (with your OK) and change voice (2026-11-28)
 
 - **"What's on my screen?"** Ultron takes one screenshot on your PC and shows
