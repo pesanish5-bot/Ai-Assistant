@@ -2,6 +2,20 @@
 
 Versions are git tags (`v0.1.0`). See [docs/RELEASES.md](docs/RELEASES.md).
 
+## v0.1.8 — Ultron's first word comes sooner (2026-11-28)
+
+- Ultron's voice prepares a whole phrase before it makes a sound, and that
+  takes longer the longer the phrase is. The first phrase is now at most about
+  five words (cut at a natural break, never inside a number), and the next
+  phrases grow step by step so each is ready before the previous one ends.
+  Measured with the real voice on this PC, same answers: first sound after
+  the reply starts 1.53 s → 0.91 s (median; 1.58 → 1.21 s with the PC busy),
+  and fewer short silences between phrases.
+- Live check of v0.1.7: early recognition was used on 7 of 7 turns, nothing
+  was cut off, reply time median 3.4 s (was 4.7 s on 11-25).
+- If the first phrase sounds choppy, go back with
+  `npm run ultron:update -- -Version v0.1.7`.
+
 ## v0.1.7 — Ultron starts recognising you while it waits (2026-11-27)
 
 - After about 0.3 s of silence Ultron already starts turning your words into

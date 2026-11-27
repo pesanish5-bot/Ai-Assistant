@@ -52,6 +52,18 @@ after the end of speech for the transcript: ~305 ms → ~107 ms mean. Live mic
 audio takes longer to recognise (400–550 ms in the logs), so the live saving
 should be larger; check `transcription` in `voice-timings.log`.
 
+## Short first phrase (v0.1.8)
+
+Kokoro runs on the CPU and synthesises a whole unit before its first sound:
+~0.6 s fixed plus ~16 ms per character on this PC (8 threads is fastest; 12 and
+16 are slower). `iter_speakable_units` (`voice/speech_text.py`) therefore caps
+the first unit at 32 characters (sentence, else first clause, else a word cut
+before a joining word such as "is"/"when", never between number words, never
+in a word still arriving). Each next unit may be twice the previous one, so it
+is synthesised while the previous one plays; from 72 characters on, units are
+whole sentences again. Measured (real Kokoro, 8 answers, old vs new in the same
+run): median first audio 1530 → 905 ms, total gaps 1554 → 579 ms.
+
 ## Tools you can run
 
 ```powershell
