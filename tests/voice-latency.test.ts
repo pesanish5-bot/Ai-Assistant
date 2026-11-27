@@ -116,3 +116,76 @@ test("rotation adds older turns and preserves a capture split between .1 and cur
     assert.equal((await readVoiceLatency(f.dir)).medianReplyMs, 1000);
   } finally { await f.cleanup(); }
 });
+
+test("a truncated current tail cannot borrow transcription across the omitted gap", async () => {
+  const f = await fixture();
+  try {
+    await writeFile(f.file + ".1", turn(4000, 0) + line("capture", 1000, 1) + line("transcription", 999, 1));
+    await writeFile(f.file, "x".repeat(70000) + "\n" + line("speech_end_to_audio_write", 3000, 4));
+    const summary = await readVoiceLatency(f.dir);
+    assert.equal(summary.count, 2);
+    assert.equal(summary.last?.replyMs, 3000);
+    assert.equal(summary.last?.transcriptionMs, null);
+    assert.equal(summary.last?.early, null);
+    await writeFile(f.file, "");
+    await writeFile(f.file + ".1", turn(90000) + "x".repeat(70000) + "\n" + turn(2000, 2));
+    assert.equal((await readVoiceLatency(f.dir)).count, 1, "the rotated file has the same 64 KiB read cap");
+  } finally { await f.cleanup(); }
+});
+
+test("latency GET uses the existing HTTP authorization, returns only a summary, and disables caching", async () => {
+  const { GET, ...exports } = await import("../app/api/voice/latency/route.ts");
+  const { GET: tuningGet } = await import("../app/api/voice/tuning/route.ts");
+  assert.equal("POST" in exports, false);
+  assert.equal("DELETE" in exports, false);
+  const f = await fixture();
+  const prior = process.env.ULTRON_DATA_DIR;
+  process.env.ULTRON_DATA_DIR = f.dir;
+  try {
+    for (const request of [
+      new Request("http://localhost:3000/api/voice/latency", { headers: { Origin: "https://untrusted.example" } }),
+      new Request("http://localhost:3000/api/voice/latency", { headers: { "Sec-Fetch-Site": "cross-site" } }),
+      new Request("http://192.168.1.10:3000/api/voice/latency"),
+      new Request("http://100.64.1.2:3000/api/voice/latency"),
+    ]) {
+      const denied = await GET(request);
+      const existing = await tuningGet(request);
+      assert.equal(denied.status, existing.status);
+      assert.ok(denied.status === 401 || denied.status === 403);
+      assert.deepEqual(await denied.json(), await existing.json());
+    }
+    const local = () => new Request("http://localhost:3000/api/voice/latency?file=private.txt", { headers: { Origin: "http://localhost:3000" } });
+    assert.deepEqual(await (await GET(local())).json(), empty);
+    await writeFile(f.file, "private conversation never returned\n" + turn(2863));
+    const response = await GET(local());
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
+    const summary = await response.json();
+    assert.deepEqual(summary, await readVoiceLatency(f.dir));
+    assert.deepEqual(Object.keys(summary).sort(), ["count", "earlyHits", "last", "medianReplyMs"]);
+    assert.equal(summary.last.replyMs, 2863);
+    assert.ok(!JSON.stringify(summary).includes("private"));
+    assert.equal(await readFile(f.file, "utf8"), "private conversation never returned\n" + turn(2863), "GET does not alter the log");
+  } finally {
+    if (prior === undefined) delete process.env.ULTRON_DATA_DIR; else process.env.ULTRON_DATA_DIR = prior;
+    await f.cleanup();
+  }
+});
+
+test("HUD keeps a read-only reply row with a timing hint and a cancelable end-of-speech refresh", async () => {
+  const source = await readFile(new URL("../components/HudStatusPanels.tsx", import.meta.url), "utf8");
+  assert.match(source, /label="Reply time"/);
+  assert.match(source, /From the end of your speech to Ultron's first sound, last 10 voice turns/);
+  assert.match(source, /No voice turns yet/);
+  assert.match(source, /Reply time unavailable/);
+  assert.match(source, /\/api\/voice\/latency/);
+  assert.match(source, /new AbortController\(\)/);
+  assert.match(source, /latencyController\?\.abort\(\)/);
+  assert.match(source, /if \(!payload.active\)/);
+  assert.match(source, /setTimeout\(loadVoiceLatency, 250\)/);
+  assert.match(source, /setInterval\(loadVoiceLatency, 30_000\)/);
+  assert.match(source, /clearTimeout\(latencyRefresh\)/);
+  assert.match(source, /clearInterval\(latencyTimer\)/);
+  assert.match(source, /medianReplyMs <= 3_000/);
+  assert.match(source, /formatSeconds\(replyTiming.last.replyMs\)/);
+});

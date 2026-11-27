@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { interactionEventBus } from "@/interaction/events";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
 import { countdown, when } from "@/lib/reminderFormat";
+import type { VoiceLatencySummary } from "../core/voiceLatency";
 import s from "./hud/Hud.module.css";
 
 type CoreState = "checking" | "online" | "offline";
@@ -41,10 +42,10 @@ interface DiagnosticsSnapshot {
   warnings: string[];
 }
 
-function Row({ label, value, tone }: { label: string; value: string; tone?: Tone }) {
+function Row({ label, value, tone, hint }: { label: string; value: string; tone?: Tone; hint?: string }) {
   return (
     <div className={s.row}>
-      <dt>{label}</dt>
+      <dt title={hint}>{label}</dt>
       <dd data-tone={tone} title={value}>{value}</dd>
     </div>
   );
@@ -119,6 +120,7 @@ export default function HudStatusPanels() {
   const [upcoming, setUpcoming] = useState<Upcoming[] | null>(null);
   const [tuning, setTuning] = useState<Tuning | null>(null);
   const [tuningBusy, setTuningBusy] = useState(false);
+  const [replyTiming, setReplyTiming] = useState<VoiceLatencySummary | "unavailable" | null>(null);
 
   const changeTuning = (patch: { endSilenceMs?: number; ttsSpeed?: number }) => {
     setTuningBusy(true);
@@ -135,6 +137,23 @@ export default function HudStatusPanels() {
   useEffect(() => {
     setNow(new Date());
     const clock = window.setInterval(() => setNow(new Date()), 1_000);
+
+    let latencyController: AbortController | null = null;
+    let latencyRefresh: number | undefined;
+    const loadVoiceLatency = () => {
+      latencyController?.abort();
+      const controller = new AbortController();
+      latencyController = controller;
+      void fetch("/api/voice/latency", { cache: "no-store", headers: deviceAuthHeaders(), signal: controller.signal })
+        .then(async (response) => {
+          if (!response.ok) throw new Error("Reply time unavailable");
+          const summary = await response.json() as VoiceLatencySummary;
+          if (!controller.signal.aborted) setReplyTiming(summary);
+        })
+        .catch(() => { if (!controller.signal.aborted) setReplyTiming("unavailable"); });
+    };
+    loadVoiceLatency();
+    const latencyTimer = window.setInterval(loadVoiceLatency, 30_000);
 
     const loadDiagnostics = () => {
       void fetch("/api/diagnostics", { cache: "no-store", headers: deviceAuthHeaders() })
@@ -173,7 +192,15 @@ export default function HudStatusPanels() {
       interactionEventBus.on("voice.listening", ({ payload }) => setVoice(payload.active ? "listening" : "standby")),
       interactionEventBus.on("voice.transcribing", ({ payload }) => setVoice(payload.active ? "transcribing" : "standby")),
       interactionEventBus.on("voice.thinking", ({ payload }) => setVoice(payload.active ? "thinking" : "standby")),
-      interactionEventBus.on("voice.speaking", ({ payload }) => setVoice(payload.active ? "speaking" : "standby")),
+      interactionEventBus.on("voice.speaking", ({ payload }) => {
+        setVoice(payload.active ? "speaking" : "standby");
+        if (!payload.active) {
+          // Python logs completion just after publishing speaking=false.
+          // Debounce the read; the 30 s fallback also recovers a delayed/missed event.
+          window.clearTimeout(latencyRefresh);
+          latencyRefresh = window.setTimeout(loadVoiceLatency, 250);
+        }
+      }),
       interactionEventBus.on("voice.cancelled", () => setVoice("cancelled")),
       interactionEventBus.on("voice.wake_detected", () => setLastWake("Wake word")),
       interactionEventBus.on("clap.double_detected", () => setLastWake("Two claps")),
@@ -191,6 +218,9 @@ export default function HudStatusPanels() {
       window.clearInterval(clock);
       window.clearInterval(diagnosticsTimer);
       window.clearInterval(remindersTimer);
+      window.clearInterval(latencyTimer);
+      window.clearTimeout(latencyRefresh);
+      latencyController?.abort();
       for (const unsubscribe of off) unsubscribe();
     };
   }, []);
@@ -204,6 +234,13 @@ export default function HudStatusPanels() {
   const latency = latest?.firstTokenMs ?? latest?.totalMs ?? diagnostics?.metrics.medianFirstTokenMs;
   const tools = toolTrace(latest);
   const warnings = diagnostics?.warnings?.length ?? 0;
+  const replyTime = replyTiming === null ? "Checking"
+    : replyTiming === "unavailable" ? "Reply time unavailable"
+      : replyTiming.last
+        ? `${formatSeconds(replyTiming.last.replyMs)} · median ${formatSeconds(replyTiming.medianReplyMs)} (${replyTiming.count})`
+        : "No voice turns yet";
+  const replyTone: Tone = typeof replyTiming === "object" && replyTiming?.medianReplyMs != null
+    ? (replyTiming.medianReplyMs <= 3_000 ? "ok" : "warn") : undefined;
 
   const timer = upcoming?.find((item) => item.kind === "timer") ?? null;
   const next = upcoming?.find((item) => item.kind !== "timer") ?? null;
@@ -292,6 +329,12 @@ export default function HudStatusPanels() {
               </>
             );
           })()}
+          <Row
+            label="Reply time"
+            value={replyTime}
+            tone={replyTone}
+            hint="From the end of your speech to Ultron's first sound, last 10 voice turns"
+          />
           <Row
             label="Interrupt"
             value={!barge ? "—" : barge.enabled ? `On, ${barge.mode.replaceAll("_", " ")}` : "Off"}
