@@ -190,4 +190,57 @@ $stateCheckIndex = $stopText.IndexOf('Test-Path -LiteralPath $statePath')
 Assert-LauncherTest ($lockOpenIndex -ge 0 -and $stateCheckIndex -gt $lockOpenIndex) `
     'The stopper must acquire the launcher lock before checking launcher state.'
 
-Write-Host 'Launcher lifecycle tests passed.'
+# Portable discovery never needs to run Python or inspect the owner's folders.
+$discoveryRoot = Join-Path ([IO.Path]::GetTempPath()) ('ultron-discovery-' + [Guid]::NewGuid().ToString('N'))
+$savedPythonSetting = $env:ULTRON_VOICE_PYTHON
+$savedDataSetting = $env:ULTRON_DATA_DIR
+try {
+    $project = Join-Path $discoveryRoot 'project with spaces'
+    $data = Join-Path $discoveryRoot 'ultron\data'
+    $profile = Join-Path $discoveryRoot 'fake-profile'
+    $paths = @(
+        (Join-Path $project 'explicit\python.exe'),
+        (Join-Path $discoveryRoot 'ultron\python-env\Scripts\python.exe'),
+        (Join-Path $discoveryRoot 'ultron\python-env\python.exe'),
+        (Join-Path $profile '.conda\envs\ultron-voice\python.exe'),
+        (Join-Path $discoveryRoot 'path-python\python.exe')
+    )
+    foreach ($candidate in $paths) {
+        [void][IO.Directory]::CreateDirectory((Split-Path $candidate))
+        [IO.File]::WriteAllText($candidate, '')
+    }
+    [IO.File]::WriteAllText((Join-Path $project '.env.local'), "ULTRON_DATA_DIR='../ultron/data'`nULTRON_VOICE_PYTHON='explicit/python.exe'`n")
+    $env:ULTRON_VOICE_PYTHON = $paths[-1]
+    $env:ULTRON_DATA_DIR = 'ignored-environment-folder'
+    for ($index = 0; $index -lt $paths.Count; $index++) {
+        $chosen = Resolve-UltronVoicePython -ProjectRoot $project -UserProfile $profile -PathPython $paths[-1]
+        Assert-LauncherTest ($chosen -eq $paths[$index]) "Portable Python precedence failed at step $index."
+        if ($index -eq 0) {
+            [IO.File]::WriteAllText((Join-Path $project '.env.local'), "ULTRON_DATA_DIR='../ultron/data'`n")
+            Remove-Item Env:ULTRON_VOICE_PYTHON
+        }
+        [IO.File]::Delete($paths[$index])
+    }
+    $missingRefused = $false
+    try { Resolve-UltronVoicePython -ProjectRoot $project -UserProfile $profile -PathPython '' | Out-Null }
+    catch { $missingRefused = $_.Exception.Message -match 'ULTRON_VOICE_PYTHON' }
+    Assert-LauncherTest $missingRefused 'Missing Python needs an actionable setting name.'
+    # An explicit broken path must not silently switch to an unrelated PATH executable.
+    $env:ULTRON_VOICE_PYTHON = 'missing-python.exe'
+    $invalidRefused = $false
+    try { Resolve-UltronVoicePython -ProjectRoot $project -UserProfile $profile -PathPython (Get-Process -Id $PID).Path | Out-Null }
+    catch { $invalidRefused = $_.Exception.Message -match 'ULTRON_VOICE_PYTHON' }
+    Assert-LauncherTest $invalidRefused 'Broken explicit Python configuration must fail closed.'
+    $voiceToolText = [IO.File]::ReadAllText((Join-Path $repoRoot 'scripts\voice-tool.ps1'))
+    Assert-LauncherTest ($voiceToolText -match 'Resolve-UltronVoicePython') 'Voice tools must use the shared discovery helper.'
+    Assert-LauncherTest ($startText -notmatch 'F:\\ultron\\python-env') 'Launcher still contains the owner-specific drive literal.'
+} finally {
+    [Environment]::SetEnvironmentVariable('ULTRON_VOICE_PYTHON', $savedPythonSetting)
+    [Environment]::SetEnvironmentVariable('ULTRON_DATA_DIR', $savedDataSetting)
+    $resolved = [IO.Path]::GetFullPath($discoveryRoot)
+    if ($resolved.StartsWith([IO.Path]::GetFullPath([IO.Path]::GetTempPath()), [StringComparison]::OrdinalIgnoreCase) -and (Split-Path $resolved -Leaf) -match '^ultron-discovery-[a-f0-9]{32}$') {
+        Remove-Item -LiteralPath $resolved -Recurse -Force
+    }
+}
+
+Write-Host 'Launcher lifecycle and portable Python discovery tests passed.'

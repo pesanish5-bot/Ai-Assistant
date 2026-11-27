@@ -211,6 +211,56 @@ function Resolve-UltronDataDir {
     return [System.IO.Path]::GetFullPath((Join-Path $ProjectRoot $configured))
 }
 
+function Resolve-UltronVoicePython {
+    param(
+        [Parameter(Mandatory = $true)][string]$ProjectRoot,
+        [string]$UserProfile = $env:USERPROFILE,
+        [AllowEmptyString()][string]$PathPython
+    )
+
+    $ProjectRoot = [IO.Path]::GetFullPath($ProjectRoot)
+    $configured = $env:ULTRON_VOICE_PYTHON
+    $dataSetting = $env:ULTRON_DATA_DIR
+    $envFile = Join-Path $ProjectRoot '.env.local'
+    if (Test-Path -LiteralPath $envFile -PathType Leaf) {
+        foreach ($rawLine in [IO.File]::ReadAllLines($envFile)) {
+            $pair = $rawLine -split '=', 2
+            $name = $pair[0].Trim().TrimStart([char]0xFEFF)
+            if ($pair.Count -ne 2 -or $name -notin @('ULTRON_VOICE_PYTHON','ULTRON_DATA_DIR')) { continue }
+            $value = $pair[1].Trim()
+            if ($value.Length -ge 2 -and (($value.StartsWith('"') -and $value.EndsWith('"')) -or ($value.StartsWith("'") -and $value.EndsWith("'")))) { $value = $value.Substring(1, $value.Length - 2) }
+            if ($name -eq 'ULTRON_VOICE_PYTHON') { $configured = $value } else { $dataSetting = $value }
+        }
+    }
+    # Match Resolve-UltronDataDir without changing the caller's process environment.
+    if (-not $dataSetting -or -not $dataSetting.Trim()) { $data = Join-Path $ProjectRoot '.ultron' }
+    elseif ([IO.Path]::IsPathRooted($dataSetting.Trim())) { $data = [IO.Path]::GetFullPath($dataSetting.Trim()) }
+    else { $data = [IO.Path]::GetFullPath((Join-Path $ProjectRoot $dataSetting.Trim())) }
+    if ($configured -and $configured.Trim()) {
+        $configured = $configured.Trim()
+        if (-not [IO.Path]::IsPathRooted($configured)) { $configured = Join-Path $ProjectRoot $configured }
+        if (-not (Test-Path -LiteralPath $configured -PathType Leaf)) {
+            throw 'Configured Ultron voice Python is missing. Connect its drive or correct ULTRON_VOICE_PYTHON in .env.local.'
+        }
+        return [IO.Path]::GetFullPath($configured)
+    }
+    $parent = Split-Path ([IO.Path]::GetFullPath($data).TrimEnd('\','/')) -Parent
+    $candidates = @(
+        (Join-Path $parent 'python-env\Scripts\python.exe'),
+        (Join-Path $parent 'python-env\python.exe')
+    )
+    if ($UserProfile) { $candidates += Join-Path $UserProfile '.conda\envs\ultron-voice\python.exe' }
+    if (-not $PSBoundParameters.ContainsKey('PathPython')) {
+        $command = Get-Command python.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($command) { $PathPython = $command.Source }
+    }
+    if ($PathPython) { $candidates += $PathPython }
+    foreach ($candidate in $candidates) {
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) { return [IO.Path]::GetFullPath($candidate) }
+    }
+    throw 'Ultron voice Python was not found. Set ULTRON_VOICE_PYTHON in .env.local to the reviewed Python 3.12 environment executable; see docs/SETUP.md.'
+}
+
 function Start-Ultron {
     param(
         [ValidateRange(1, 65535)]
@@ -236,9 +286,6 @@ function Start-Ultron {
     if ($env:ULTRON_VOICE_MODEL_DIR -and -not (Test-Path -LiteralPath $env:ULTRON_VOICE_MODEL_DIR)) {
         throw "Ultron voice model directory is missing ($($env:ULTRON_VOICE_MODEL_DIR)). Attach Expansion or fix ULTRON_VOICE_MODEL_DIR."
     }
-    if ($env:ULTRON_VOICE_PYTHON -and -not (Test-Path -LiteralPath $env:ULTRON_VOICE_PYTHON)) {
-        throw "Ultron voice Python is missing ($($env:ULTRON_VOICE_PYTHON)). Attach Expansion or fix ULTRON_VOICE_PYTHON."
-    }
     $statePath = Join-Path $runtimeRoot 'processes.json'
     $lockPath = Join-Path $runtimeRoot 'launcher.lock'
     $nextCli = Join-Path $projectRoot 'node_modules\next\dist\bin\next'
@@ -252,19 +299,7 @@ function Start-Ultron {
         throw 'Node.js was not found on PATH.'
     }
 
-    $pythonCandidates = @()
-    if ($env:ULTRON_VOICE_PYTHON) { $pythonCandidates += $env:ULTRON_VOICE_PYTHON }
-    $pythonCandidates += 'F:\ultron\python-env\python.exe'
-    if ($env:USERPROFILE) {
-        $pythonCandidates += (Join-Path $env:USERPROFILE '.conda\envs\ultron-voice\python.exe')
-    }
-    $pythonCommand = Get-Command python.exe -ErrorAction SilentlyContinue
-    if ($pythonCommand) { $pythonCandidates += $pythonCommand.Source }
-    $voicePython = $pythonCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-    if (-not $voicePython) {
-        throw 'Ultron voice Python was not found. Set ULTRON_VOICE_PYTHON to the reviewed environment executable.'
-    }
-    $voicePython = [System.IO.Path]::GetFullPath($voicePython)
+    $voicePython = Resolve-UltronVoicePython -ProjectRoot $projectRoot
 
     New-Item -ItemType Directory -Path $runtimeRoot -Force | Out-Null
     try {
