@@ -28,6 +28,8 @@ SAMPLE_RATE = 16_000
 #: How far an early snapshot may end before the final utterance and still count.
 EARLY_SNAPSHOT_TOLERANCE_SAMPLES = int(0.12 * SAMPLE_RATE)
 MICHAEL_SPEAKER_ID = 6
+#: Michael, Adam, George, Lewis (see voice/tuning.py KOKORO_VOICES).
+ULTRON_SPEAKER_IDS = frozenset({6, 5, 9, 10})
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -559,6 +561,7 @@ class KokoroMichaelAdapter:
         timing_reporter: Callable[[str, int], None] | None = None,
         output_idle_seconds: float = 45.0,
         speed_provider: Callable[[], float] | None = None,
+        speaker_provider: Callable[[], int] | None = None,
     ) -> None:
         if not 0.5 <= gain <= 3.0:
             raise ValueError("TTS gain must be between 0.5 and 3.0")
@@ -568,6 +571,8 @@ class KokoroMichaelAdapter:
         self.speed = speed
         #: Live HUD tuning; read for every unit spoken.
         self.speed_provider = speed_provider
+        #: Live HUD voice choice (a Kokoro speaker id); read for every unit spoken.
+        self.speaker_provider = speaker_provider
         self.gain = gain
         self.playback_allowed = playback_allowed
         self.timing_reporter = timing_reporter
@@ -656,9 +661,19 @@ class KokoroMichaelAdapter:
             return self.speed
         return value if 0.5 <= value <= 2.0 else self.speed
 
+    def current_speaker(self) -> int:
+        if self.speaker_provider is None:
+            return MICHAEL_SPEAKER_ID
+        try:
+            value = self.speaker_provider()
+        except Exception:
+            return MICHAEL_SPEAKER_ID
+        # Only Ultron's own voices; anything else keeps Michael.
+        return value if type(value) is int and value in ULTRON_SPEAKER_IDS else MICHAEL_SPEAKER_ID
+
     def _generation_config(self, sherpa_onnx: object) -> object:
         generation = sherpa_onnx.GenerationConfig()  # type: ignore[attr-defined]
-        generation.sid = MICHAEL_SPEAKER_ID
+        generation.sid = self.current_speaker()
         generation.speed = self.current_speed()
         generation.silence_scale = 0.2
         return generation

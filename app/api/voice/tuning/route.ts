@@ -2,7 +2,16 @@ import { authorizeRuntimeRequest } from "../../../../core/localHttp.ts";
 import { isAuthorizedInteractionToken } from "../../../../core/interactionState.ts";
 import { getDeviceTokenStore } from "../../../../core/deviceAuth.ts";
 import { loadConfig } from "../../../../core/config.ts";
-import { END_SILENCE_MS, TTS_SPEED, readVoiceTuning, voiceTuningPath, writeVoiceTuning } from "../../../../core/voiceTuning.ts";
+import {
+  DEFAULT_TTS_VOICE,
+  END_SILENCE_MS,
+  TTS_SPEED,
+  TTS_VOICES,
+  readVoiceTuning,
+  voiceTuningPath,
+  writeVoiceTuning,
+  type TtsVoiceId,
+} from "../../../../core/voiceTuning.ts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,8 +40,9 @@ function body(tuning: ReturnType<typeof readVoiceTuning>) {
     effective: {
       endSilenceMs: tuning.endSilenceMs ?? END_SILENCE_MS.default,
       ttsSpeed: tuning.ttsSpeed ?? TTS_SPEED.default,
+      ttsVoice: tuning.ttsVoice ?? DEFAULT_TTS_VOICE,
     },
-    limits: { endSilenceMs: END_SILENCE_MS, ttsSpeed: TTS_SPEED },
+    limits: { endSilenceMs: END_SILENCE_MS, ttsSpeed: TTS_SPEED, ttsVoice: TTS_VOICES },
   };
 }
 
@@ -57,12 +67,19 @@ export async function POST(request: Request) {
   }
   const record = input as Record<string, unknown>;
   const keys = Object.keys(record);
-  if (!keys.length || keys.some((key) => key !== "endSilenceMs" && key !== "ttsSpeed")) {
-    return Response.json({ error: "Only endSilenceMs and ttsSpeed can be changed." }, { status: 400 });
+  if (!keys.length || keys.some((key) => key !== "endSilenceMs" && key !== "ttsSpeed" && key !== "ttsVoice")) {
+    return Response.json({ error: "Only endSilenceMs, ttsSpeed and ttsVoice can be changed." }, { status: 400 });
   }
-  const patch: { endSilenceMs?: number | null; ttsSpeed?: number | null } = {};
-  for (const key of keys as Array<"endSilenceMs" | "ttsSpeed">) {
+  const patch: { endSilenceMs?: number | null; ttsSpeed?: number | null; ttsVoice?: TtsVoiceId | null } = {};
+  for (const key of keys as Array<"endSilenceMs" | "ttsSpeed" | "ttsVoice">) {
     const value = record[key];
+    if (key === "ttsVoice") {
+      if (value !== null && typeof value !== "string") {
+        return Response.json({ error: "ttsVoice must be a voice id or null." }, { status: 400 });
+      }
+      patch.ttsVoice = value as TtsVoiceId | null;
+      continue;
+    }
     if (value !== null && typeof value !== "number") {
       return Response.json({ error: `${key} must be a number or null.` }, { status: 400 });
     }

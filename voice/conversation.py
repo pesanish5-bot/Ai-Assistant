@@ -31,7 +31,7 @@ from .config import VoiceSettings
 from .early_transcript import EarlyTranscriber
 from .interaction import EventName, InteractionEvent, TtsPlaybackGate
 from .speech_text import for_speech, iter_speakable_units
-from .tuning import VoiceTuningFile
+from .tuning import KOKORO_VOICES, VoiceTuningFile
 from .state import VoiceState, VoiceStateMachine
 from .turn_control import TurnControl, TurnLatencySession, voice_interrupt_path
 from .windows_activation import MicrophoneUnavailableError
@@ -1097,6 +1097,7 @@ def build_local_conversation_pipeline(
             gain=settings.tts_gain,
             speed=settings.tts_speed,
             speed_provider=lambda: tuning.tts_speed(settings.tts_speed),
+            speaker_provider=lambda: KOKORO_VOICES[tuning.tts_voice("michael")],
             playback_allowed=playback_allowed,
             timing_reporter=synthesis_timing,
         ),

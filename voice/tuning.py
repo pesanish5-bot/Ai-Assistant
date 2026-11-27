@@ -15,6 +15,9 @@ from .paths import ultron_data_dir
 
 END_SILENCE_MS_RANGE = (500, 2000)
 TTS_SPEED_RANGE = (0.7, 1.4)
+#: Ultron's built-in voices (Kokoro en v0.19 speaker ids). Keep in sync with
+#: TTS_VOICES in core/voiceTuning.ts.
+KOKORO_VOICES: dict[str, int] = {"michael": 6, "adam": 5, "george": 9, "lewis": 10}
 
 
 def voice_tuning_path() -> Path:
@@ -58,4 +61,11 @@ class VoiceTuningFile:
         low, high = TTS_SPEED_RANGE
         if type(value) in (int, float) and low <= float(value) <= high:
             return float(value)
+        return default
+
+    def tts_voice(self, default: str) -> str:
+        """Voice id chosen in the HUD; anything unknown keeps the default."""
+        value = self._current().get("ttsVoice")
+        if type(value) is str and value in KOKORO_VOICES:
+            return value
         return default

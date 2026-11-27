@@ -3,7 +3,7 @@ import test from "node:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { readVoiceTuning, writeVoiceTuning } from "../core/voiceTuning.ts";
+import { readVoiceTuning, TTS_VOICES, writeVoiceTuning } from "../core/voiceTuning.ts";
 import { GET, POST } from "../app/api/voice/tuning/route.ts";
 
 test("voice tuning falls back to defaults and validates every write", async () => {
@@ -60,6 +60,53 @@ test("tuning API: HUD same-origin writes only, strict input, effective values", 
     const back = await (await post({ endSilenceMs: null })).json();
     assert.equal(back.effective.endSilenceMs, 800);
     assert.equal(back.ttsSpeed, 1.1);
+  } finally {
+    if (oldDir === undefined) delete process.env.ULTRON_DATA_DIR; else process.env.ULTRON_DATA_DIR = oldDir;
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("voice choice: only Ultron's built-in voices, stored by id, Michael by default", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "ultron-voice-choice-"));
+  const file = path.join(dir, "state", "voice-tuning.json");
+  try {
+    assert.deepEqual(TTS_VOICES.map((voice) => voice.id), ["michael", "adam", "george", "lewis"]);
+    assert.equal(readVoiceTuning(file).ttsVoice, null);
+    assert.equal(writeVoiceTuning({ ttsVoice: "george" }, file).ttsVoice, "george");
+    assert.equal(JSON.parse(await readFile(file, "utf8")).ttsVoice, "george");
+    for (const bad of ["George", "bella", "../x", ""]) {
+      assert.throws(() => writeVoiceTuning({ ttsVoice: bad as never }, file), RangeError);
+    }
+    assert.equal(readVoiceTuning(file).ttsVoice, "george", "a rejected write changes nothing");
+    await writeFile(file, JSON.stringify({ ttsVoice: "bella", updatedAt: "x" }));
+    assert.equal(readVoiceTuning(file).ttsVoice, null, "unknown stored voice falls back to the default");
+    const reset = writeVoiceTuning({ ttsVoice: null }, file);
+    assert.equal(reset.ttsVoice, null);
+    assert.equal("ttsVoice" in JSON.parse(await readFile(file, "utf8")), false);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("tuning API: voice choice is validated and reported with its options", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "ultron-voice-choice-api-"));
+  const oldDir = process.env.ULTRON_DATA_DIR;
+  process.env.ULTRON_DATA_DIR = dir;
+  const url = "http://localhost:3000/api/voice/tuning";
+  const hud = { Origin: "http://localhost:3000", "Sec-Fetch-Site": "same-origin", "Content-Type": "application/json" };
+  const post = (body: unknown, headers: Record<string, string> = hud) =>
+    POST(new Request(url, { method: "POST", headers, body: JSON.stringify(body) }));
+  try {
+    const initial = await (await GET(new Request(url))).json();
+    assert.equal(initial.effective.ttsVoice, "michael");
+    assert.deepEqual(initial.limits.ttsVoice.map((voice: { id: string }) => voice.id), ["michael", "adam", "george", "lewis"]);
+    assert.equal((await post({ ttsVoice: "lewis" }, { "Content-Type": "application/json" })).status, 401);
+    assert.equal((await post({ ttsVoice: 9 })).status, 400);
+    assert.equal((await post({ ttsVoice: "bella" })).status, 400);
+    const ok = await (await post({ ttsVoice: "lewis" })).json();
+    assert.equal(ok.effective.ttsVoice, "lewis");
+    assert.equal(ok.effective.endSilenceMs, 800, "other settings are untouched");
+    assert.equal((await (await post({ ttsVoice: null })).json()).effective.ttsVoice, "michael");
   } finally {
     if (oldDir === undefined) delete process.env.ULTRON_DATA_DIR; else process.env.ULTRON_DATA_DIR = oldDir;
     await rm(dir, { recursive: true, force: true });

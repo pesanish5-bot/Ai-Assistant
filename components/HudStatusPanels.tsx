@@ -76,26 +76,28 @@ function two(n: number) {
 }
 
 interface Tuning {
-  effective: { endSilenceMs: number; ttsSpeed: number };
+  effective: { endSilenceMs: number; ttsSpeed: number; ttsVoice?: string };
   limits: {
     endSilenceMs: { min: number; max: number };
     ttsSpeed: { min: number; max: number };
+    ttsVoice?: ReadonlyArray<{ id: string; label: string }>;
   };
 }
 
-/** A label with − / + buttons; the voice host picks the value up on the next turn. */
-function Stepper({ label, short, value, hint, onDown, onUp, canDown, canUp, busy }: {
+/** A label with − / + (or ‹ / ›) buttons; the voice host picks the value up on the next turn. */
+function Stepper({ label, short, value, hint, onDown, onUp, canDown, canUp, busy, glyphs = ["−", "+"], directions = ["less", "more"] }: {
   label: string; short: string; value: string; hint: string;
   onDown: () => void; onUp: () => void; canDown: boolean; canUp: boolean; busy: boolean;
+  glyphs?: readonly [string, string]; directions?: readonly [string, string];
 }) {
   return (
     <div className={s.row}>
       <dt title={hint} aria-label={label}>{short}</dt>
       <dd>
         <span className={s.stepper}>
-          <button type="button" aria-label={`${label}: less`} onClick={onDown} disabled={busy || !canDown}>−</button>
+          <button type="button" aria-label={`${label}: ${directions[0]}`} onClick={onDown} disabled={busy || !canDown}>{glyphs[0]}</button>
           <output aria-live="polite">{value}</output>
-          <button type="button" aria-label={`${label}: more`} onClick={onUp} disabled={busy || !canUp}>+</button>
+          <button type="button" aria-label={`${label}: ${directions[1]}`} onClick={onUp} disabled={busy || !canUp}>{glyphs[1]}</button>
         </span>
       </dd>
     </div>
@@ -122,7 +124,7 @@ export default function HudStatusPanels() {
   const [tuningBusy, setTuningBusy] = useState(false);
   const [replyTiming, setReplyTiming] = useState<VoiceLatencySummary | "unavailable" | null>(null);
 
-  const changeTuning = (patch: { endSilenceMs?: number; ttsSpeed?: number }) => {
+  const changeTuning = (patch: { endSilenceMs?: number; ttsSpeed?: number; ttsVoice?: string }) => {
     setTuningBusy(true);
     void fetch("/api/voice/tuning", {
       method: "POST",
@@ -296,14 +298,30 @@ export default function HudStatusPanels() {
             label="Hearing"
             value={host?.stt.model ? `${sentence(host.stt.model)}, ${(host.stt.device ?? "local").toUpperCase()}` : "Local"}
           />
-          <Row label="Speaking" value="Michael, local" />
+          {!tuning && <Row label="Speaking" value="Michael, local" />}
           {tuning && (() => {
             const wait = tuning.effective.endSilenceMs;
             const speed = tuning.effective.ttsSpeed;
             const waitLimits = tuning.limits.endSilenceMs;
             const speedLimits = tuning.limits.ttsSpeed;
+            const voices = tuning.limits.ttsVoice?.length ? tuning.limits.ttsVoice : [{ id: "michael", label: "Michael" }];
+            const voiceIndex = Math.max(0, voices.findIndex((voice) => voice.id === tuning.effective.ttsVoice));
+            const voiceAt = (step: number) => voices[(voiceIndex + step + voices.length) % voices.length].id;
             return (
               <>
+                <Stepper
+                  label="Ultron's voice"
+                  short="Voice"
+                  hint="Ultron's speaking voice, all local. Applies from the next sentence."
+                  value={voices[voiceIndex].label}
+                  canDown={voices.length > 1}
+                  canUp={voices.length > 1}
+                  onDown={() => changeTuning({ ttsVoice: voiceAt(-1) })}
+                  onUp={() => changeTuning({ ttsVoice: voiceAt(1) })}
+                  busy={tuningBusy}
+                  glyphs={["‹", "›"]}
+                  directions={["previous", "next"]}
+                />
                 <Stepper
                   label="Wait after you stop"
                   short="Wait"

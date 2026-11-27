@@ -7,8 +7,8 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from voice.local_conversation_audio import KokoroMichaelAdapter, SileroVadMicrophoneCapture
-from voice.tuning import VoiceTuningFile
+from voice.local_conversation_audio import MICHAEL_SPEAKER_ID, KokoroMichaelAdapter, SileroVadMicrophoneCapture
+from voice.tuning import KOKORO_VOICES, VoiceTuningFile
 
 
 class VoiceTuningTests(unittest.TestCase):
@@ -54,6 +54,43 @@ class VoiceTuningTests(unittest.TestCase):
 
         capture.silence_seconds_provider = broken
         self.assertEqual(capture.current_silence_seconds(), 0.8)
+
+    def test_voice_choice_uses_only_known_kokoro_voices(self) -> None:
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "voice-tuning.json"
+            tuning = VoiceTuningFile(path)
+            self.assertEqual(tuning.tts_voice("michael"), "michael")
+            for bad in ("Adam", "bella", "../x", 5, None, True, ["george"]):
+                path.write_text(json.dumps({"ttsVoice": bad}), encoding="utf-8")
+                stat = path.stat()
+                os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000))
+                self.assertEqual(tuning.tts_voice("michael"), "michael", bad)
+            path.write_text(json.dumps({"ttsVoice": "george"}), encoding="utf-8")
+            stat = path.stat()
+            os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 2_000_000))
+            self.assertEqual(tuning.tts_voice("michael"), "george")
+            self.assertEqual(KOKORO_VOICES, {"michael": 6, "adam": 5, "george": 9, "lewis": 10})
+
+    def test_voice_choice_is_read_for_every_unit(self) -> None:
+        live = {"value": 9}
+        adapter = KokoroMichaelAdapter(model_directory=Path("."), speaker_provider=lambda: live["value"])
+
+        class GenerationConfig:
+            pass
+
+        sherpa = types.SimpleNamespace(GenerationConfig=GenerationConfig)
+        self.assertEqual(adapter._generation_config(sherpa).sid, 9)
+        live["value"] = 5
+        self.assertEqual(adapter._generation_config(sherpa).sid, 5)
+        live["value"] = 3  # not one of Ultron's voices: keep Michael
+        self.assertEqual(adapter._generation_config(sherpa).sid, MICHAEL_SPEAKER_ID)
+
+        def broken() -> int:
+            raise OSError("file vanished")
+
+        adapter.speaker_provider = broken
+        self.assertEqual(adapter._generation_config(sherpa).sid, MICHAEL_SPEAKER_ID)
+        self.assertEqual(KokoroMichaelAdapter(model_directory=Path("."))._generation_config(sherpa).sid, MICHAEL_SPEAKER_ID)
 
     def test_voice_speed_is_read_for_every_unit(self) -> None:
         live = {"value": 1.2}
