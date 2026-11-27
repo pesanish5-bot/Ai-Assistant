@@ -1,3 +1,22 @@
+# Live check — November 27, 2026 (23:41–23:44), v0.1.7 (0.8 s wait + early recognition)
+
+User talked with Ultron (including pauses mid-sentence) and reported: heard
+correctly, answered quickly, nothing cut off. From `voice-timings.log` (numbers
+only):
+
+- 7 answered turns, **7/7 `stt_early_hit`**: transcript wait after the 0.8 s
+  silence 0 ms (0, 0, 0, 0, 0, 0, 10). Before early recognition: 394–1174 ms.
+- Speech end → first audio (n=7): 2678, 3117, 3225, 3405, 3594, 3615, 4879 ms —
+  **median 3.4 s** (3.6 s at 17:00 with the 1.1 s wait; 4.7 s on 11-25).
+  Target median ≤ 3 s not yet met; max 4.9 s is inside the p95 ≤ 6 s goal.
+- Where the 3.4 s goes now (medians): end of speech → transcript 0.88 s (the
+  0.8 s wait itself), model first text 1.08 s, first text → first audio 1.31 s
+  (Kokoro on CPU; `tts_first_audio` 0.88–2.48 s, median 1.37 s). The first
+  spoken phrase is now the largest and most variable part.
+- One turn ended after 0.29 s of silence (23:43:35) and still hit early text;
+  user reported no cut-off.
+- The 0.8 s pause test from v0.1.4 is covered by this check: no cut-offs.
+
 # Live voice gate — November 27, 2026 (17:01–17:09), v0.1.2
 
 User ran the 10-turn script on the release copy and reported: everything worked

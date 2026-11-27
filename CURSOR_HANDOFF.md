@@ -1,5 +1,12 @@
 # ULTRON handoff for Cursor
 
+**Live check of v0.1.7 PASSED (2026-11-27 23:41–23:44).** See
+docs/LIVE_ACCEPTANCE.md: user reports no cut-offs (also closes the 0.8 s pause
+test); 7/7 `stt_early_hit`, transcript wait 0 ms; speech end -> first audio
+median 3.4 s (n=7, 2.7-4.9 s). Remaining biggest part: Kokoro first audio on
+CPU (median 1.37 s). Codex has NOT started `codex/hud-latency` yet (no
+commits); the brief still has to be pasted.
+
 **v0.1.7: early speech recognition; patch binding merged; Codex next on the
 HUD reply-time readout (Claude Code, 2026-11-27 ~20:30).**
 - `0dc72e1` early recognition: `SileroVadMicrophoneCapture` runs a second
