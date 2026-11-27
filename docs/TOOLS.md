@@ -34,6 +34,24 @@ Named commands receive an allowlisted environment and return status, duration an
 
 Results that include external text (git output, web pages) are marked `untrusted: true`. The model is instructed never to follow instructions inside them.
 
+## Screen (computer use, step 1)
+
+| Tool | Risk | What it does |
+| --- | --- | --- |
+| `computer.screen.look` | consequential_write | Sends ONE approved screenshot of the main display to Gemini and returns a text description |
+
+Offered only when your own message asks about your screen ("what's on my
+screen?", "take a screenshot") and `GEMINI_API_KEY` is set
+(`ULTRON_ENABLE_SCREEN_SHARE=0` turns it off). Ultron takes one screenshot
+locally (scaled to 1600 px, JPEG), keeps it in memory, and shows a thumbnail in
+the approval card. Only after you approve in the Windows dialog (or the
+authenticated UI; never by voice, never remembered) is **that same image** sent
+once; it is then deleted. Denied, expired (5 min) or replayed approvals send
+nothing. The model receives only the text description, marked untrusted; the
+image is never stored in conversation history, logs or the action log (which
+records the approval decision). It cannot click, type or scroll; those are the
+next computer-use steps.
+
 ## Limits
 
 - `ULTRON_MAX_AGENT_STEPS` (default 4) — model↔tool round trips per turn

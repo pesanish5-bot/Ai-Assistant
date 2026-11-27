@@ -9,15 +9,15 @@ import { ConversationBrain, type BrainToolCatalog } from "../core/brain.ts";
 import type { LanguageModelProvider, LanguageModelRequest, ModelToolCall } from "../core/llm.ts";
 import { ConversationMemory } from "../core/conversationMemory.ts";
 import type { PermissionPreview } from "../core/permissions.ts";
-
-/** Patch previews carry a diff; screenshot previews do not. */
-const diffOf = (preview?: PermissionPreview): string | undefined => preview && "diff" in preview ? preview.diff : undefined;
 import { loadConfig } from "../core/config.ts";
 import { UltronRuntime } from "../core/runtime.ts";
 import { MarkdownVault } from "../core/vault.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionRequiredError, PermissionService } from "../core/permissions.ts";
 import { ToolRegistry } from "../core/tools.ts";
+
+/** Patch previews carry a diff; screenshot previews do not. */
+const diffOf = (preview?: PermissionPreview): string | undefined => preview && "diff" in preview ? preview.diff : undefined;
 
 const proposalId = "12345678-1234-4123-8123-123456789abc";
 const otherId = "12345678-1234-4123-8123-123456789abd";

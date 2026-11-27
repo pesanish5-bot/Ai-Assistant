@@ -25,6 +25,11 @@ export interface UltronConfig {
   timezone: string;
   /** Exact opt-in; code patch tools are absent unless explicitly enabled. */
   patchToolsEnabled?: boolean;
+  /**
+   * One-shot screen sharing (computer use step 1). Present when GEMINI_API_KEY is
+   * set and ULTRON_ENABLE_SCREEN_SHARE is not "0"; every use needs trusted approval.
+   */
+  screenShare?: { apiKey: string; model: string };
   brain?: {
     provider: BrainProviderId | "disabled";
     model: string;
@@ -294,6 +299,9 @@ export function loadConfig(
   return {
     dataDir,
     patchToolsEnabled: environment.ULTRON_ENABLE_PATCH_TOOLS === "1",
+    ...(geminiKey && environment.ULTRON_ENABLE_SCREEN_SHARE?.trim() !== "0"
+      ? { screenShare: { apiKey: geminiKey, model: requestedProvider === "gemini" && model ? model : DEFAULT_MODELS.gemini! } }
+      : {}),
     vaultDir: configuredVaultDir
       ? path.resolve(workingDirectory, configuredVaultDir)
       : path.join(dataDir, "vault"),

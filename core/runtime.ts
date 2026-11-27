@@ -31,6 +31,7 @@ import {
 } from "./integrations/computerActions.ts";
 import { createWebSearchTool } from "./integrations/web.ts";
 import { createBrowserReadTool, loadBrowserAllowlist } from "./integrations/browser.ts";
+import { captureScreenJpeg, createScreenShare, geminiScreenDescriber } from "./integrations/vision.ts";
 import { createReminderSkill } from "./skills/reminderSkill.ts";
 import { ConsoleLogger, type Logger } from "./observability.ts";
 import { AppendOnlyActionLog } from "./actionLog.ts";
@@ -185,7 +186,15 @@ export class UltronRuntime {
     this.tools.register(createWindowFocusTool(this.config.dataDir));
     this.tools.register(createWebSearchTool(this.config.web?.braveSearchApiKey));
     this.tools.register(createBrowserReadTool(this.config.dataDir));
-    // Screen/clipboard drafts are not registered until their per-use privacy review.
+    // Computer use step 1: one screenshot per request, trusted approval every
+    // time (see core/integrations/vision.ts). Clipboard read stays unregistered.
+    const screenShare = this.config.screenShare
+      ? createScreenShare({
+          capture: captureScreenJpeg,
+          describe: geminiScreenDescriber(this.config.screenShare.apiKey, this.config.screenShare.model),
+        })
+      : undefined;
+    if (screenShare) this.tools.register(screenShare.tool);
     // An injected provider (tests) bypasses the configured stack entirely.
     this.providerStack = dependencies.provider
       ? undefined
@@ -206,6 +215,7 @@ export class UltronRuntime {
           },
         } : {}),
         catalog: () => this.toolCatalog(),
+        ...(screenShare ? { screen: screenShare } : {}),
       });
     }
 
@@ -344,6 +354,7 @@ export class UltronRuntime {
       projects: allowlist.projects.map((project) => ({ id: project.id, commands: Object.keys(project.commands).sort() })),
       webSearch: Boolean(this.config.web?.braveSearchApiKey),
       patchToolsEnabled: this.config.patchToolsEnabled === true,
+      screenShare: Boolean(this.config.screenShare),
     };
   }
 
@@ -471,6 +482,7 @@ export class UltronRuntime {
         "activity_journal_recall",
         "allowlisted_project_status",
         "allowlisted_project_commands",
+        ...(this.config.screenShare ? ["approved_one_shot_screenshot"] : []),
       ],
       connectedServices: [
         ...(this.config.github.repositories.length ? ["github_public_read"] : []),
