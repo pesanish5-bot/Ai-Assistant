@@ -23,6 +23,8 @@ export interface UltronConfig {
   dataDir: string;
   vaultDir: string;
   timezone: string;
+  /** Exact opt-in; code patch tools are absent unless explicitly enabled. */
+  patchToolsEnabled?: boolean;
   brain?: {
     provider: BrainProviderId | "disabled";
     model: string;
@@ -291,6 +293,7 @@ export function loadConfig(
 
   return {
     dataDir,
+    patchToolsEnabled: environment.ULTRON_ENABLE_PATCH_TOOLS === "1",
     vaultDir: configuredVaultDir
       ? path.resolve(workingDirectory, configuredVaultDir)
       : path.join(dataDir, "vault"),
