@@ -13,7 +13,7 @@ import { APPROVAL_EVENT } from "@/lib/hudEvents";
 import s from "./hud/Hud.module.css";
 import DiffView from "./hud/DiffView";
 import ScreenPreview from "./hud/ScreenPreview";
-import { isSafeScreenPreview } from "./hud/screenPreview";
+import { isSafeScreenPreview } from "./hud/screenPreviewCheck";
 import type { PermissionPreview } from "../core/permissions";
 
 interface ConsoleMessage {

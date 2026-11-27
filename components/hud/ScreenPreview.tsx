@@ -1,4 +1,4 @@
-import { isSafeScreenPreview } from "./screenPreview";
+import { isSafeScreenPreview } from "./screenPreviewCheck";
 import s from "./ScreenPreview.module.css";
 
 /** Local display only. Approval and image sharing remain the server's responsibility. */
