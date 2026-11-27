@@ -1,5 +1,30 @@
 # ULTRON handoff for Cursor
 
+**Computer use step 1 (one approved screenshot) built, NOT released;
+hud-latency merged (Claude Code, 2026-11-28).**
+- `e19ffef` merged `codex/hud-latency` (Reply time row; fixes: docs conflict,
+  tsc on a test). `6b4cd1a` `ScreenPermissionPreview` / `PermissionPreview`.
+- `d440386` core: `needsScreenLook` + `look_at_screen` binding; brain
+  `runScreenLook` takes ONE capture per request via `BrainScreenSource`,
+  reuses it on the approved call, attaches the thumbnail as display-only
+  preview, discards it on any other outcome. `core/integrations/vision.ts`
+  `captureScreenJpeg` (DPI aware, <= 1600 px JPEG + 480 px thumb, temp files
+  deleted), `createScreenShare` (in memory, 5 min, 4 max, single use),
+  `geminiScreenDescriber`. Tool `computer.screen.look` is consequential_write
+  (`computer:screen:share`): Windows dialog / authenticated UI only, never
+  voice, never remembered. Config `screenShare` = Gemini key and
+  `ULTRON_ENABLE_SCREEN_SHARE` != 0. Real capture: 2560x1440 -> 1600x900,
+  182 KB, ~2.6 s. tsc clean, Node 234/0/1 skipped, Python 293/293.
+- Codex now: `tasks/codex-screen-preview.md`, worktree
+  `F:\ultron\codex-screen-preview`, branch `codex/screen-preview` (HUD
+  ScreenPreview in the approval card). Do not edit
+  `components/AssistantConsole.tsx` or `components/hud/ScreenPreview*` /
+  `screenPreview.ts` here until merged. Release v0.1.9 only after that merge,
+  then the user's live check: ask "what's on my screen?", check the preview,
+  approve in the Windows dialog, and once deny.
+- Next steps of computer use: read an allowlisted app window's UI text (UI
+  Automation, read-only), then one approved click/type in an allowlisted app.
+
 **v0.1.8: shorter first spoken phrase (Claude Code, 2026-11-28 ~00:10).**
 Running from the release copy (tag `v0.1.8`, `21c1e45`). `46d7af3`
 `iter_speakable_units` (`voice/speech_text.py`): first unit <= 32 chars
