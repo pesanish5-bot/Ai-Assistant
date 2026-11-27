@@ -23,6 +23,84 @@ class RecordingSink:
             raise ConnectionError("bridge unavailable")
 
 
+def push_to_talk(timestamp: float = 1.0) -> InteractionEvent:
+    return InteractionEvent(
+        EventName.VOICE_WAKE_DETECTED, timestamp, "push-to-talk-hotkey", {"activation_method": "push_to_talk"},
+    )
+
+
+class NoMicrophone:
+    def __call__(self):
+        raise AssertionError("passive listening must not open the microphone in Quiet Mode")
+
+
+class QuietModeTests(unittest.TestCase):
+    """Live gate 2026-11-27: in Quiet Mode Alt+Space did nothing, although the HUD said to use it."""
+
+    def test_alt_space_is_accepted_and_delivered_while_passive_listening_is_paused(self):
+        sink = RecordingSink()
+        agent = BackgroundClapAgent(
+            NoMicrophone(), object(), sink,
+            activation_enabled=lambda: False,  # Quiet Mode: no wake word or claps
+            manual_enabled=lambda: True,       # Voice switch on
+        )
+        event = push_to_talk()
+        self.assertTrue(agent.request_activation(event))
+        self.assertIs(agent.poll_once(), event)
+        self.assertEqual(sink.events, [event])
+        self.assertTrue(agent.activation_pending)
+
+    def test_alt_space_is_delivered_by_the_running_agent_in_quiet_mode(self):
+        sink = RecordingSink()
+        agent = BackgroundClapAgent(
+            NoMicrophone(), object(), sink, activation_enabled=lambda: False, manual_enabled=lambda: True,
+        )
+        stop = threading.Event()
+        thread = threading.Thread(target=agent.run, args=(stop,), daemon=True)
+        thread.start()
+        try:
+            self.assertEqual(agent.wait_until_started(2.0), BackgroundAgentStatus.READY)
+            event = push_to_talk()
+            self.assertTrue(agent.request_activation(event))
+            for _ in range(100):
+                if sink.events:
+                    break
+                threading.Event().wait(0.01)
+            self.assertEqual(sink.events, [event])
+        finally:
+            stop.set()
+            thread.join(2.0)
+
+    def test_alt_space_is_still_refused_when_voice_is_switched_off(self):
+        sink = RecordingSink()
+        agent = BackgroundClapAgent(
+            NoMicrophone(), object(), sink, activation_enabled=lambda: False, manual_enabled=lambda: False,
+        )
+        self.assertFalse(agent.request_activation(push_to_talk()))
+        self.assertIsNone(agent.poll_once())
+        self.assertEqual(sink.events, [])
+
+    def test_dispatcher_passes_push_to_talk_but_not_the_wake_word_in_quiet_mode(self):
+        handled = []
+
+        class Controller:
+            def handle(self, event):
+                handled.append(event)
+                return None
+
+        mailbox = ActivationMailbox()
+        dispatcher = ActivationDispatcher(
+            mailbox, Controller(), activation_enabled=lambda: False, manual_enabled=lambda: True,
+        )
+        wake = InteractionEvent(EventName.VOICE_WAKE_DETECTED, 1.0, "wake")
+        hotkey = push_to_talk(2.0)
+        mailbox.publish(wake)
+        mailbox.publish(hotkey)
+        dispatcher.dispatch_once(0.1)
+        dispatcher.dispatch_once(0.1)
+        self.assertEqual(handled, [hotkey])
+
+
 class BackgroundRuntimeTests(unittest.TestCase):
     def test_rejected_event_does_not_release_a_queued_wake_microphone_pause(self):
         stop = threading.Event()

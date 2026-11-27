@@ -184,6 +184,10 @@ class BackgroundClapAgent:
     sink: EventSink
     clock: Callable[[], float] = time.time
     activation_enabled: Callable[[], bool] = lambda: True
+    #: Explicit activations (Alt+Space). ``activation_enabled`` gates passive
+    #: listening (wake word, claps), which Quiet Mode pauses; this gates only
+    #: the voice switch. ``None`` means the same as ``activation_enabled``.
+    manual_enabled: Callable[[], bool] | None = None
     status: BackgroundAgentStatus = field(default=BackgroundAgentStatus.STOPPED, init=False)
     _source: MicrophoneFrameSource | None = field(default=None, init=False)
     _microphone_error_reported: bool = field(default=False, init=False)
@@ -196,12 +200,20 @@ class BackgroundClapAgent:
     def __post_init__(self) -> None:
         self._resume_event.set()
 
+    def _manual_allowed(self) -> bool:
+        gate = self.manual_enabled if self.manual_enabled is not None else self.activation_enabled
+        return bool(gate())
+
     def poll_once(self) -> InteractionEvent | None:
         if not self.activation_enabled():
             with self._manual_lock:
-                self._manual_event = None
+                manual, self._manual_event = self._manual_event, None
             self.close()
             self._reset_detector()
+            if manual is not None and self._manual_allowed():
+                # Quiet Mode pauses passive listening, never an explicit Alt+Space.
+                self._emit_activation(manual)
+                return manual
             return None
         with self._manual_lock:
             manual, self._manual_event = self._manual_event, None
@@ -234,7 +246,7 @@ class BackgroundClapAgent:
     def request_activation(self, event: InteractionEvent) -> bool:
         """Queue one manual wake; only the capture thread may close its microphone."""
         with self._manual_lock:
-            if not self.activation_enabled() or self.activation_pending or self._manual_event is not None:
+            if not self._manual_allowed() or self.activation_pending or self._manual_event is not None:
                 return False
             self._manual_event = event
             return True
@@ -251,12 +263,16 @@ class BackgroundClapAgent:
             while not stop_event.is_set():
                 if not self.activation_enabled():
                     with self._manual_lock:
-                        self._manual_event = None
+                        manual, self._manual_event = self._manual_event, None
                     if self._source is not None:
                         self.close()
                         self._reset_detector()
                     self._record_startup_status(BackgroundAgentStatus.READY)
-                    stop_event.wait(0.2)
+                    if manual is not None and self._manual_allowed():
+                        # Quiet Mode: deliver Alt+Space without reopening passive listening.
+                        self._emit_activation(manual)
+                        continue
+                    stop_event.wait(0.05)
                     continue
                 if not self._resume_event.wait(0.1):
                     continue
@@ -351,6 +367,8 @@ class ActivationDispatcher:
     controller: WindowsActivationController
     on_outcome: Callable[[ActivationOutcome], None] | None = None
     activation_enabled: Callable[[], bool] = lambda: True
+    #: Lets explicit push-to-talk through while passive listening is paused.
+    manual_enabled: Callable[[], bool] | None = None
     event_received: bool = field(default=False, init=False)
 
     def dispatch_once(self, timeout: float | None = None) -> ActivationOutcome | None:
@@ -367,7 +385,9 @@ class ActivationDispatcher:
         # Status/error events do not consume the pending activation's mic pause.
         self.event_received = True
         if not self.activation_enabled():
-            return None
+            push_to_talk = event.payload.get("activation_method") == "push_to_talk"
+            if not (push_to_talk and self.manual_enabled is not None and self.manual_enabled()):
+                return None
         outcome = self.controller.handle(event)
         if self.on_outcome:
             self.on_outcome(outcome)

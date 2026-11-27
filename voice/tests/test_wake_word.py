@@ -397,7 +397,7 @@ class CompositeWakeDetectorTests(unittest.TestCase):
         self.assertEqual(detector.clap.config.required_claps, 2)
         self.assertFalse(detector.wake_worker.busy)
 
-    def test_host_can_prewarm_before_first_wake_and_never_on_quiet(self) -> None:
+    def test_host_prewarms_before_first_wake_and_quiet_pauses_only_passive_listening(self) -> None:
         with patch("voice.run_background.activation_enabled", return_value=True), \
                 patch("voice.run_background.quiet_mode_enabled", return_value=False) as quiet, \
                 patch("voice.run_background.VoiceStatusFile"), \
@@ -417,8 +417,14 @@ class CompositeWakeDetectorTests(unittest.TestCase):
             # The hidden drop-down panel is loaded only once models are ready.
             adaptive_hud.return_value.prewarm.assert_called_once_with()
             quiet.return_value = True
-            self.assertFalse(host.warmup_enabled())
+            # Quiet Mode pauses the wake word and claps only. Models stay loaded and
+            # Alt+Space stays allowed, as the HUD promises (live gate 2026-11-27).
+            self.assertTrue(host.warmup_enabled())
             self.assertFalse(host.dispatcher.activation_enabled())
+            self.assertTrue(host.dispatcher.manual_enabled())
+            self.assertTrue(host.clap_agent.request_activation(InteractionEvent(
+                EventName.VOICE_WAKE_DETECTED, 5.0, "push-to-talk-hotkey", {"activation_method": "push_to_talk"},
+            )))
 
     def test_wake_vad_failure_does_not_take_down_clap(self) -> None:
         class BrokenVad(FakeFrameVad):

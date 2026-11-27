@@ -228,8 +228,13 @@ def build_activation_host(
     # Keep wake/clap muted until STT+TTS prewarm finishes or fails closed.
     models_ready = threading.Event()
 
+    def voice_enabled() -> bool:
+        """The Voice switch is on and models are loaded: explicit talk is allowed."""
+        return activation_enabled() and models_ready.is_set()
+
     def listen_enabled() -> bool:
-        return activation_enabled() and not quiet_mode_enabled() and models_ready.is_set()
+        """Passive listening (wake word, claps, spoken reminders); Quiet Mode pauses it."""
+        return voice_enabled() and not quiet_mode_enabled()
 
     def resting_state() -> VoiceState:
         return VoiceState.LISTENING_FOR_WAKE_WORD if listen_enabled() else VoiceState.IDLE
@@ -239,6 +244,7 @@ def build_activation_host(
         activation_detector,
         activation_sink,
         activation_enabled=listen_enabled,
+        manual_enabled=voice_enabled,  # Alt+Space still works in Quiet Mode
     )
 
     session_observer = WindowsSessionObserver()
@@ -254,8 +260,10 @@ def build_activation_host(
         microphone_device=microphone_device,
         output_device=output_device,
         stt=shared_stt,
+        # A conversation started with Alt+Space in Quiet Mode, and its follow-ups,
+        # must be allowed; only the Voice switch and a locked session stop it.
         conversation_allowed=lambda: (
-            listen_enabled()
+            voice_enabled()
             and session_observer.current_state() is SessionState.UNLOCKED
         ),
         timing_reporter=lambda stage, duration_ms: timings.info("stage=%s duration_ms=%d", stage, duration_ms),
@@ -273,7 +281,8 @@ def build_activation_host(
         )
 
     def warmup_enabled() -> bool:
-        return activation_enabled() and not quiet_mode_enabled()
+        # Load models whenever Voice is on, so Alt+Space works in Quiet Mode too.
+        return activation_enabled()
 
     def warmup_models() -> bool:
         status_file.update(modelsReady=False)
@@ -328,11 +337,12 @@ def build_activation_host(
         controller,
         on_outcome=lambda outcome: (publish_outcome(outcome, hud), hud_window.turn_finished()),
         activation_enabled=listen_enabled,
+        manual_enabled=voice_enabled,
     )
     hotkey = PushToTalkHotkey(
         on_activate=clap_agent.request_activation,
         enabled=lambda: (
-            listen_enabled() and not clap_agent.activation_pending
+            voice_enabled() and not clap_agent.activation_pending
             and not tts_gate.is_suppressed(time.time())
             and session_observer.current_state() is SessionState.UNLOCKED
         ),

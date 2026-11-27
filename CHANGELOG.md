@@ -2,6 +2,12 @@
 
 Versions are git tags (`v0.1.0`). See [docs/RELEASES.md](docs/RELEASES.md).
 
+## v0.1.3 — Alt+Space works in Quiet Mode (2026-11-27)
+
+- Quiet Mode now pauses only the wake word, claps and spoken reminders.
+  Alt+Space (and its follow-ups) keeps working, as the HUD says. Before, Quiet
+  silently blocked Alt+Space too. Voice models also stay loaded in Quiet Mode.
+
 ## v0.1.2 — no pauses between sentences (2026-11-26)
 
 - The next sentence is prepared while the current one plays: silence between
