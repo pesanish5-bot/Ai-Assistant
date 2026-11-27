@@ -1,5 +1,30 @@
 # ULTRON handoff for Cursor
 
+**Voice gate PASSED; v0.1.3 Quiet fix; v0.1.4 faster turn end; tester kit
+merged; Codex on patch workflow (Claude Code, 2026-11-27).**
+- Live gate 11-27 (docs/LIVE_ACCEPTANCE.md): all 10 steps OK on user report,
+  median speech-end -> first audio 3.6 s (n=8), 0 false rejections, Stop x3.
+- `f93b1d3` (v0.1.3): Quiet Mode pauses only passive listening. In
+  run_background.py `voice_enabled()` (switch + models) gates hotkey, manual
+  activation (`manual_enabled` on BackgroundClapAgent/ActivationDispatcher),
+  conversation and warm-up; `listen_enabled()` (+ not quiet) gates wake/claps/
+  reminders. User confirmed Alt+Space works in Quiet.
+- `c5ac684` (v0.1.4): `end_silence_ms` default 1100 -> 800 (saves ~0.3 s per
+  turn). NOT yet checked live for mid-sentence cut-offs; fallback
+  `ULTRON_VOICE_END_SILENCE_MS=1000`. Ruled out by measurement: Gemini thinking
+  config (default fastest; `thinkingBudget=0` -> HTTP 400 on
+  gemini-3.5-flash-lite), connection warm-up (~0.1 s), profile load (2-11 ms).
+- Merged `codex/tester-kit` (`8e625fa`): portable `Resolve-UltronVoicePython`
+  in start-ultron.ps1 (no F: literal), `npm run ultron:report` (redacted zip;
+  verified on the real install: no key or key fragment, names, paths, email,
+  transcripts), docs/TESTING.md.
+- Codex now on `codex/patch-workflow` in `F:\ultron\codex-patch-workflow`
+  (brief `tasks/codex-patch-workflow.md`): dev.patch.propose/apply/undo,
+  opt-in `ULTRON_ENABLE_PATCH_TOOLS=1`. Do not edit core/runtime.ts or
+  core/integrations/patches.ts in the main checkout until merged.
+- Workflow rule (user): always brief Codex first, check/review its work before
+  each improvement.
+
 **v0.1.2: gapless speech, setup/doctor merged, Codex on the tester kit
 (Claude Code, 2026-11-26 evening).**
 - `KokoroMichaelAdapter.speak_units()` / `_play_units_with_lookahead`: a worker
