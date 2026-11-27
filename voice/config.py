@@ -85,6 +85,8 @@ class VoiceSettings:
     vad_threshold: float = 0.45
     end_silence_ms: int = 800  # was 1100; live median 3.6 s needed ~0.3 s back (2026-11-27)
     wake_silence_ms: int = 600
+    #: Start recognising after this much silence, while the end wait runs (0 = off).
+    early_stt_ms: int = 300
 
     # Conversation flow
     follow_up_turns: int = 3
@@ -133,6 +135,7 @@ class VoiceSettings:
             vad_threshold=_number(env, "ULTRON_VOICE_VAD_THRESHOLD", 0.45, 0.2, 0.9),
             end_silence_ms=_integer(env, "ULTRON_VOICE_END_SILENCE_MS", 800, 500, 2000),
             wake_silence_ms=_integer(env, "ULTRON_VOICE_WAKE_SILENCE_MS", 600, 500, 2000),
+            early_stt_ms=_integer(env, "ULTRON_VOICE_EARLY_STT_MS", 300, 0, 600),
             follow_up_turns=_integer(env, "ULTRON_VOICE_FOLLOW_UP_TURNS", 3, 0, 5),
             follow_up_timeout_seconds=_number(env, "ULTRON_VOICE_FOLLOW_UP_TIMEOUT_S", 8.0, 3.0, 20.0),
             tts_gain=_number(env, "ULTRON_VOICE_TTS_GAIN", 1.8, 0.5, 3.0),
@@ -156,6 +159,7 @@ class VoiceSettings:
             "vadThreshold": self.vad_threshold,
             "endSilenceMs": self.end_silence_ms,
             "wakeSilenceMs": self.wake_silence_ms,
+            "earlySttMs": self.early_stt_ms,
             "followUpTurns": self.follow_up_turns,
             "ttsGain": self.tts_gain,
             "ttsSpeed": self.tts_speed,

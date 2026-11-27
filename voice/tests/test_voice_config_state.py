@@ -65,6 +65,7 @@ class VoiceSettingsTests(unittest.TestCase):
             ("ULTRON_VOICE_VAD_THRESHOLD", "loud"),
             ("ULTRON_VOICE_END_SILENCE_MS", "100"),
             ("ULTRON_VOICE_WAKE_SILENCE_MS", "abc"),
+            ("ULTRON_VOICE_EARLY_STT_MS", "900"),
             ("ULTRON_VOICE_FOLLOW_UP_TURNS", "9"),
             ("ULTRON_VOICE_TTS_GAIN", "10"),
             ("ULTRON_VOICE_TTS_SPEED", "3"),
@@ -82,6 +83,8 @@ class VoiceSettingsTests(unittest.TestCase):
         description = VoiceSettings.from_env({}).describe()
         json.dumps(description)
         self.assertEqual(description["sttLanguage"], "auto")
+        self.assertEqual(description["earlySttMs"], 300)
+        self.assertEqual(VoiceSettings.from_env({"ULTRON_VOICE_EARLY_STT_MS": "0"}).early_stt_ms, 0)
 
 
 class VoiceStateMachineTests(unittest.TestCase):

@@ -21,9 +21,12 @@ from .conversation import (
     VoicePipelineStage,
 )
 from .audio_devices import preferred_input_device, selected_output_device
+from .early_transcript import snapshot_covers
 
 
 SAMPLE_RATE = 16_000
+#: How far an early snapshot may end before the final utterance and still count.
+EARLY_SNAPSHOT_TOLERANCE_SAMPLES = int(0.12 * SAMPLE_RATE)
 MICHAEL_SPEAKER_ID = 6
 _LOGGER = logging.getLogger(__name__)
 
@@ -42,7 +45,17 @@ def default_tts_threads() -> int:
 
 
 class SileroVadMicrophoneCapture:
-    """Capture one microphone utterance, endpointed locally by sherpa Silero VAD."""
+    """Capture one microphone utterance, endpointed locally by sherpa Silero VAD.
+
+    With ``early_seconds`` set, a second VAD with that shorter silence runs on
+    the same audio. Each time it sees a likely end of speech it writes a
+    snapshot next to the destination and calls ``on_early(path)``, so the
+    caller can start recognition while the normal wait finishes. After the
+    capture, ``last_early_snapshot`` names the snapshot that covers the final
+    utterance, or is ``None`` when the user kept talking after it.
+    """
+
+    supports_early_transcript = True
 
     def __init__(
         self,
@@ -58,6 +71,7 @@ class SileroVadMicrophoneCapture:
         capture_allowed: Callable[[], bool] | None = None,
         on_audio_level: Callable[[float], None] | None = None,
         silence_seconds_provider: Callable[[], float] | None = None,
+        early_seconds: float = 0.3,
     ) -> None:
         if timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
@@ -81,6 +95,9 @@ class SileroVadMicrophoneCapture:
         #: Live HUD tuning; read at the start of every capture.
         self.silence_seconds_provider = silence_seconds_provider
         self.last_end_silence_ms: int | None = None
+        #: 0 disables early snapshots (one VAD, as before).
+        self.early_seconds = early_seconds
+        self.last_early_snapshot: Path | None = None
 
     def current_silence_seconds(self) -> float:
         if self.silence_seconds_provider is None:
@@ -91,8 +108,11 @@ class SileroVadMicrophoneCapture:
             return self.silence_seconds
         return value if 0.3 <= value <= 3.0 else self.silence_seconds
 
-    def capture(self, destination: Path, *, timeout_seconds: float | None = None) -> None:
-        self._capture(destination, timeout_seconds=timeout_seconds, source=None)
+    def capture(
+        self, destination: Path, *, timeout_seconds: float | None = None,
+        on_early: Callable[[Path], None] | None = None,
+    ) -> None:
+        self._capture(destination, timeout_seconds=timeout_seconds, source=None, on_early=on_early)
 
     def capture_from(
         self, source: object, destination: Path, *, timeout_seconds: float | None = None,
@@ -106,7 +126,10 @@ class SileroVadMicrophoneCapture:
 
         self._capture(destination, timeout_seconds=timeout_seconds, source=source)
 
-    def _capture(self, destination: Path, *, timeout_seconds: float | None, source: object | None) -> None:
+    def _capture(
+        self, destination: Path, *, timeout_seconds: float | None, source: object | None,
+        on_early: Callable[[Path], None] | None = None,
+    ) -> None:
         start_deadline_seconds = self.timeout_seconds if timeout_seconds is None else timeout_seconds
         if start_deadline_seconds <= 0:
             raise ValueError("capture timeout must be positive")
@@ -128,26 +151,45 @@ class SileroVadMicrophoneCapture:
                 "local VAD/microphone dependencies are unavailable",
             ) from error
 
-        config = sherpa_onnx.VadModelConfig()
-        config.silero_vad.model = str(self.model_path)
-        config.silero_vad.threshold = self.threshold
-        config.silero_vad.min_silence_duration = silence_seconds
-        config.silero_vad.min_speech_duration = 0.25
-        # Long enough for a full spoken question; the loop below still bounds time.
-        config.silero_vad.max_speech_duration = self.max_utterance_seconds
-        config.silero_vad.window_size = self.block_size
-        config.sample_rate = SAMPLE_RATE
-        config.num_threads = 1
-        config.provider = "cpu"
-        if not config.validate():
-            raise VoicePipelineError(
-                VoicePipelineStage.CAPTURE,
-                "Silero VAD configuration is invalid",
-            )
-        vad = sherpa_onnx.VoiceActivityDetector(
-            config,
-            buffer_size_in_seconds=self.max_utterance_seconds + 5.0,
+        vad = self._make_vad(sherpa_onnx, silence_seconds)
+        early_seconds = self.early_seconds if on_early is not None else 0.0
+        # The early VAD must end clearly before the real one to save any time.
+        early_vad = (
+            self._make_vad(sherpa_onnx, early_seconds)
+            if 0.0 < early_seconds <= silence_seconds - 0.2 else None
         )
+        recorded: list[object] = []  # every block since the start, for snapshots
+        early_span: tuple[int, int] | None = None  # all early segments so far
+        snapshot: tuple[Path, tuple[int, int]] | None = None
+        snapshots_taken = 0
+        self.last_early_snapshot = None
+
+        def take_snapshot(span: tuple[int, int]) -> None:
+            nonlocal snapshot, snapshots_taken
+            audio = np.concatenate(recorded)[span[0]:span[1]]
+            try:
+                self._validate_speech(np, audio)
+            except UnclearSpeechError:
+                return  # "um" or a cough: nothing worth recognising yet
+            snapshots_taken += 1
+            path = destination.with_name(f"{destination.stem}.early{snapshots_taken}{destination.suffix}")
+            try:
+                self._write_wave(sf, path, audio)
+            except VoicePipelineError:
+                return  # an optimisation only; the final audio is still written
+            snapshot = (path, span)
+            try:
+                on_early(path)  # type: ignore[misc]
+            except Exception:
+                pass
+
+        def final_segment(segment: tuple[int, object]) -> object:
+            start, samples = segment
+            if snapshot is not None and early_vad is not None and not self._speech_active(early_vad):
+                final_span = (start, start + len(samples))  # type: ignore[arg-type]
+                if snapshot_covers(snapshot[1], final_span, EARLY_SNAPSHOT_TOLERANCE_SAMPLES):
+                    self.last_early_snapshot = snapshot[0]
+            return samples
 
         started = self.clock()
         last_speech_at: float | None = None
@@ -157,7 +199,7 @@ class SileroVadMicrophoneCapture:
 
         def consume(read_block: Callable[[], object | None]) -> bool:
             """Feed blocks to the VAD until an utterance completes. True when one was written."""
-            nonlocal last_speech_at, speech_started_at
+            nonlocal last_speech_at, speech_started_at, early_span
             while True:
                 now = self.clock()
                 if speech_started_at is None:
@@ -182,8 +224,20 @@ class SileroVadMicrophoneCapture:
                 vad.accept_waveform(samples)
                 if speech_started_at is None and self._speech_active(vad):
                     speech_started_at = self.clock()
-                completed = self._pop_completed(vad, np)
-                if completed is not None:
+                if early_vad is not None:
+                    recorded.append(samples)
+                    early_vad.accept_waveform(samples)
+                    while True:
+                        early = self._pop_segment(early_vad, np)
+                        if early is None:
+                            break
+                        early_start, early_samples = early
+                        first = early_start if early_span is None else early_span[0]
+                        early_span = (first, early_start + len(early_samples))
+                        take_snapshot(early_span)
+                segment = self._pop_segment(vad, np)
+                if segment is not None:
+                    completed = final_segment(segment)
                     self._record_end_silence(last_speech_at)
                     self._validate_speech(np, completed)
                     self._write_wave(sf, destination, completed)
@@ -274,12 +328,42 @@ class SileroVadMicrophoneCapture:
 
     @staticmethod
     def _pop_completed(vad: object, numpy_module: object) -> object | None:
-        if vad.empty():  # type: ignore[attr-defined]
-            return None
-        segment = vad.front  # type: ignore[attr-defined]
-        samples = numpy_module.asarray(segment.samples, dtype=numpy_module.float32)
-        vad.pop()  # type: ignore[attr-defined]
-        return samples if len(samples) else None
+        segment = SileroVadMicrophoneCapture._pop_segment(vad, numpy_module)
+        return None if segment is None else segment[1]
+
+    @staticmethod
+    def _pop_segment(vad: object, numpy_module: object) -> tuple[int, object] | None:
+        """The next finished segment as ``(start sample, samples)``, empty ones skipped."""
+        while not vad.empty():  # type: ignore[attr-defined]
+            segment = vad.front  # type: ignore[attr-defined]
+            samples = numpy_module.asarray(segment.samples, dtype=numpy_module.float32)
+            start = int(getattr(segment, "start", 0))
+            vad.pop()  # type: ignore[attr-defined]
+            if len(samples):
+                return start, samples
+        return None
+
+    def _make_vad(self, sherpa_onnx: object, silence_seconds: float) -> object:
+        config = sherpa_onnx.VadModelConfig()  # type: ignore[attr-defined]
+        config.silero_vad.model = str(self.model_path)
+        config.silero_vad.threshold = self.threshold
+        config.silero_vad.min_silence_duration = silence_seconds
+        config.silero_vad.min_speech_duration = 0.25
+        # Long enough for a full spoken question; the loop below still bounds time.
+        config.silero_vad.max_speech_duration = self.max_utterance_seconds
+        config.silero_vad.window_size = self.block_size
+        config.sample_rate = SAMPLE_RATE
+        config.num_threads = 1
+        config.provider = "cpu"
+        if not config.validate():
+            raise VoicePipelineError(
+                VoicePipelineStage.CAPTURE,
+                "Silero VAD configuration is invalid",
+            )
+        return sherpa_onnx.VoiceActivityDetector(  # type: ignore[attr-defined]
+            config,
+            buffer_size_in_seconds=self.max_utterance_seconds + 5.0,
+        )
 
     @staticmethod
     def _write_wave(soundfile_module: object, destination: Path, samples: object) -> None:

@@ -28,6 +28,7 @@ from .adapters import (
 )
 from .barge_in import BargeInDetector, BargeInMonitor, BargeInPolicy, is_stop_phrase, looks_like_echo
 from .config import VoiceSettings
+from .early_transcript import EarlyTranscriber
 from .interaction import EventName, InteractionEvent, TtsPlaybackGate
 from .speech_text import for_speech, iter_speakable_units
 from .tuning import VoiceTuningFile
@@ -291,6 +292,11 @@ class LocalConversationalVoicePipeline:
         self._after_barge_in = False
         self.state_machine = state_machine
         self.idle_state = idle_state
+        #: Recognises the capture's early snapshots during the end-of-speech wait.
+        self._early = (
+            EarlyTranscriber(self.stt.transcribe)
+            if getattr(capture, "supports_early_transcript", False) else None
+        )
 
     def request_cancel(self) -> None:
         """Stop in-flight model consumption, synthesis, and queued playback."""
@@ -806,7 +812,8 @@ class LocalConversationalVoicePipeline:
             pass
 
     def _capture_and_transcribe(self, timeout_seconds: float | None = None) -> str:
-        with tempfile.TemporaryDirectory(prefix="ultron-conversation-") as temporary:
+        # An early job may still be reading a stale snapshot when this closes.
+        with tempfile.TemporaryDirectory(prefix="ultron-conversation-", ignore_cleanup_errors=True) as temporary:
             audio_path = Path(temporary) / "utterance.wav"
             handoff, self._handoff = self._handoff, None
             if handoff is not None:
@@ -818,11 +825,14 @@ class LocalConversationalVoicePipeline:
             with self._state(EventName.VOICE_LISTENING, "microphone"):
                 capture_started = time.perf_counter()
                 unclear = False
+                options: dict[str, object] = {}
+                if timeout_seconds is not None:
+                    options["timeout_seconds"] = timeout_seconds
+                if self._early is not None:
+                    self._early.reset()
+                    options["on_early"] = self._early.submit
                 try:
-                    if timeout_seconds is None:
-                        self.capture.capture(audio_path)
-                    else:
-                        self.capture.capture(audio_path, timeout_seconds=timeout_seconds)
+                    self.capture.capture(audio_path, **options)
                 except UtteranceTimeoutError:
                     raise
                 except UnclearSpeechError:
@@ -864,8 +874,10 @@ class LocalConversationalVoicePipeline:
 
             with self._state(EventName.VOICE_TRANSCRIBING, "stt"):
                 transcription_started = time.perf_counter()
+                transcript = self._early_transcript()
                 try:
-                    transcript = self.stt.transcribe(audio_path)
+                    if transcript is None:
+                        transcript = self.stt.transcribe(audio_path)
                 except Exception as error:
                     self._report_safe_failure("transcription", error)
                     raise VoicePipelineError(
@@ -883,6 +895,21 @@ class LocalConversationalVoicePipeline:
                 "local faster-whisper returned an invalid transcript",
             )
         return transcript.strip()
+
+    def _early_transcript(self) -> str | None:
+        """The early snapshot's text when it covers the whole utterance, else ``None``."""
+
+        if self._early is None:
+            return None
+        snapshot = getattr(self.capture, "last_early_snapshot", None)
+        if not isinstance(snapshot, Path):
+            if self._early.submitted:
+                self._emit_marker("stt_early_miss")  # the user kept talking after a pause
+            return None
+        # Usually ready already; a slow job is still quicker than starting over.
+        text = self._early.result_for(snapshot, timeout=15.0)
+        self._emit_marker("stt_early_hit" if text else "stt_early_miss")
+        return text or None
 
     def _report_safe_failure(self, stage: str, error: Exception) -> None:
         if self.timing_reporter is None:
@@ -1051,6 +1078,7 @@ def build_local_conversation_pipeline(
             threshold=settings.vad_threshold,
             silence_seconds=settings.end_silence_ms / 1000,
             silence_seconds_provider=lambda: tuning.end_silence_seconds(settings.end_silence_ms / 1000),
+            early_seconds=settings.early_stt_ms / 1000,
             capture_allowed=conversation_allowed,
             on_audio_level=level_publisher.publish_level,
         ),

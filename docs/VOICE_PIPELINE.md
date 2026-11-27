@@ -31,6 +31,26 @@ All voice knobs live in `VoiceSettings` (`voice/config.py`) and are documented i
 - `ULTRON_VOICE_STT_LANGUAGE` — `auto` or a code such as `en`
 - `ULTRON_VOICE_BARGE_IN` — `auto` | `on` | `off`
 - `ULTRON_VOICE_MIC_DEVICE` / `ULTRON_VOICE_SPEAKER_DEVICE` — indexes from the doctor
+- `ULTRON_VOICE_EARLY_STT_MS` — default `300`, `0` = off (see below)
+
+## Early recognition (v0.1.7)
+
+Ultron waits 0.8 s of silence (`ULTRON_VOICE_END_SILENCE_MS`, or Wait in the
+HUD) before it decides you have finished. A second Silero VAD with a 0.3 s
+silence runs on the same audio inside `SileroVadMicrophoneCapture`; each time it
+sees a likely end it writes a snapshot (`utterance.earlyN.wav`, same temporary
+folder, deleted with it) and `EarlyTranscriber` recognises the newest one in the
+background. When the normal wait ends, the snapshot's text is used only if its
+span covers the final utterance (`snapshot_covers`, 0.12 s tolerance); if you
+kept talking, the final audio is recognised as before. Timing lines show
+`stt_early_hit` / `stt_early_miss`.
+
+Measured 2026-11-27 (Kokoro speech fed in real time, real VAD + `small:cuda`):
+12/12 hits including a 0.4–0.7 s mid-sentence pause and a trailing "No." after
+0.7 s; same words as the normal transcript in all 12 (one comma differed). Wait
+after the end of speech for the transcript: ~305 ms → ~107 ms mean. Live mic
+audio takes longer to recognise (400–550 ms in the logs), so the live saving
+should be larger; check `transcription` in `voice-timings.log`.
 
 ## Tools you can run
 
