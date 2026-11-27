@@ -57,10 +57,70 @@ class VoiceQualityTests(unittest.TestCase):
             "Rainbows form when sunlight enters raindrops, ",
             "bends, reflects inside them, and splits into colours. Then it exits.",
         ])))
-        self.assertEqual(units[0], "Rainbows form when sunlight enters raindrops,")
-        # Only the first unit is shortened; later text keeps sentence units.
-        self.assertEqual(units[1], "bends, reflects inside them, and splits into colours.")
-        self.assertEqual(units[2], "Then it exits.")
+        # v0.1.8: the clause is past 32 characters, so the first unit breaks
+        # before "when"; the next units grow and end on clauses / sentences.
+        self.assertEqual(units, [
+            "Rainbows form",
+            "when sunlight enters raindrops,",
+            "bends, reflects inside them, and splits into colours.",
+            "Then it exits.",
+        ])
+
+    def test_first_unit_is_short_even_without_punctuation(self) -> None:
+        # Live 2026-11-27: Kokoro on CPU costs ~0.6 s + ~16 ms per character
+        # before the first sound (70 chars 1.78 s, 30 chars 1.08 s), so the
+        # first unit is capped at 32 characters, preferring a break before a
+        # joining word such as "is".
+        text = "The time right now is eleven forty three in the evening."
+        units = list(iter_speakable_units(iter([text])))
+        self.assertEqual(units[0], "The time right now")
+        self.assertEqual(" ".join(units), text)
+
+    def test_first_unit_waits_for_streamed_words_before_cutting(self) -> None:
+        # A word cut must not split a word that is still arriving.
+        units = list(iter_speakable_units(iter([
+            "The time right now is ele", "ven forty three in the evening.",
+        ])))
+        self.assertEqual(units[0], "The time right now")
+        self.assertIn("eleven forty three", " ".join(units))
+
+    def test_numbers_are_never_split_across_units(self) -> None:
+        text = "Twenty five thousand three hundred people came to the show."
+        units = list(iter_speakable_units(iter([text])))
+        self.assertTrue(units[0].startswith("Twenty five thousand three hundred"))
+        self.assertEqual(" ".join(units), text)
+
+    def test_next_units_grow_so_they_are_ready_before_the_previous_one_ends(self) -> None:
+        # The next unit is synthesised while the previous one plays; a long
+        # unit after a short one would leave a silent gap.
+        text = "Sure. I can set a timer for five minutes and tell you when it is done ringing."
+        units = list(iter_speakable_units(iter([text])))
+        self.assertEqual(units[0], "Sure.")
+        for previous, unit in zip(units, units[1:]):
+            self.assertLessEqual(len(unit), max(32, 2 * len(previous)), units)
+        self.assertEqual(" ".join(units), text)
+
+    def test_streamed_units_are_not_cut_before_the_limit_is_reached(self) -> None:
+        # Small stream chunks must give the same units as one big chunk: a
+        # sentence that fits under the limit is not cut just because its end
+        # has not arrived yet.
+        text = "It's eleven forty three in the evening right now. Anything else you need?"
+        whole = list(iter_speakable_units(iter([text])))
+        streamed = list(iter_speakable_units(iter([text[i:i + 24] for i in range(0, len(text), 24)])))
+        self.assertEqual(streamed, whole)
+        self.assertEqual(whole, [
+            "It's eleven forty three", "in the evening right now.", "Anything else you need?",
+        ])
+
+    def test_later_units_return_to_full_sentences(self) -> None:
+        text = (
+            "Here is the short answer for you. "
+            "The longer explanation follows in this second sentence, which is fine. "
+            "A third sentence that is also fairly long ends the reply here."
+        )
+        units = list(iter_speakable_units(iter([text])))
+        self.assertEqual(units[-1], "A third sentence that is also fairly long ends the reply here.")
+        self.assertEqual(" ".join(units), text)
 
     def test_first_unit_does_not_split_off_a_tiny_fragment(self) -> None:
         units = list(iter_speakable_units(iter(["Yes, it is twelve o'clock now."])))

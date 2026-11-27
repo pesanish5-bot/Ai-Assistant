@@ -8,55 +8,140 @@ from typing import Iterator
 
 _SENTENCE_BOUNDARY = re.compile(r"(?<=[.!?…])(?:[\"')\]]+)?(?:\s+|$)")
 _CLAUSE_BREAKS = (", ", "; ", ": ", " — ")
+# Shortest unit worth synthesising on its own.
+_MIN_UNIT = 12
+# A unit may be cut just before one of these words: it starts a new phrase.
+_BREAK_BEFORE = frozenset(
+    "and but or so because which who that when where while if then with without "
+    "for from in on at to of by about after before is are was were will can "
+    "should would could".split()
+)
+_NUMBER_WORDS = frozenset(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen "
+    "fourteen fifteen sixteen seventeen eighteen nineteen twenty thirty forty "
+    "fifty sixty seventy eighty ninety hundred thousand million billion point "
+    "and o'clock percent".split()
+)
+_WORD_EDGES = "\"'()[],.;:!?…—-"
 
 
-def _early_clause_end(buffer: str, minimum: int) -> int:
-    """Index just after the first clause break at or beyond ``minimum`` characters, or -1."""
-    best = -1
-    end = -1
+def _is_number(token: str) -> bool:
+    word = token.strip(_WORD_EDGES).lower()
+    return bool(word) and (word in _NUMBER_WORDS or any(ch.isdigit() for ch in word))
+
+
+def _clause_ends(buffer: str, minimum: int, limit: int) -> list[int]:
+    """Ends (after the punctuation) of clause breaks whose unit is minimum..limit long."""
+    ends: list[int] = []
     for delim in _CLAUSE_BREAKS:
-        at = buffer.find(delim, minimum)
-        if at != -1 and (best == -1 or at < best):
-            best = at
+        start = 0
+        while (at := buffer.find(delim, start)) != -1:
+            start = at + 1
             end = at + len(delim.rstrip())  # keep the punctuation, drop the space
-    return end
+            if minimum <= len(buffer[:end].strip()) <= limit:
+                ends.append(end)
+    return sorted(ends)
+
+
+def _word_cut(buffer: str, limit: int) -> int:
+    """Index of a space to cut at so the unit is at most ``limit`` characters, or -1.
+
+    Only spaces followed by a complete word are considered (the word may still
+    be arriving otherwise), never between two number words, and a space just
+    before a phrase-starting word such as "is" or "when" is preferred.
+    """
+    plain = -1
+    phrase = -1
+    for match in re.finditer(r" (\S+)(?=\s)", buffer):
+        at = match.start()
+        head = buffer[:at].strip()
+        if len(head) > limit:
+            break
+        if len(head) < _MIN_UNIT:
+            continue
+        before = head.rsplit(" ", 1)[-1]
+        after = match.group(1)
+        if _is_number(before) and _is_number(after):
+            continue
+        plain = at
+        if after.strip(_WORD_EDGES).lower() in _BREAK_BEFORE:
+            phrase = at
+    return phrase if phrase != -1 else plain
 
 
 def iter_speakable_units(
-    chunks: Iterator[str], *, soft_limit: int = 72, first_clause_min: int = 12,
+    chunks: Iterator[str], *, soft_limit: int = 72, first_limit: int = 32,
 ) -> Iterator[str]:
     """Yield complete sentences as streamed text arrives; flush a long clause if needed.
 
     The soft limit is intentionally below a long spoken breath so first audio is
     not held waiting for a full multi-clause sentence when the model streams slowly.
-    The very first unit is released earlier, at its first clause break after
-    ``first_clause_min`` characters: local TTS synthesises a whole unit before
-    the first sound, so a shorter opening phrase is heard sooner.
+
+    Local Kokoro synthesises a whole unit before its first sound (~0.6 s plus
+    ~16 ms per character on CPU), so the first unit is at most ``first_limit``
+    characters: a sentence, else its first clause, else a cut between words.
+    The next unit is synthesised while the previous one plays, so each later
+    unit may be at most twice the previous one (and never under
+    ``first_limit``) until that reaches ``soft_limit``; then units are whole
+    sentences again. This keeps every unit ready before the previous one ends.
     """
 
     if soft_limit < 40:
         raise ValueError("soft_limit is too small")
+    if not 0 <= first_limit <= soft_limit:
+        raise ValueError("first_limit must be between 0 and soft_limit")
     buffer = ""
+    # Current unit length cap while units are still growing; None = whole sentences.
+    limit: int | None = first_limit or None
     first = True
+
+    def take(end: int, skip: int) -> str:
+        nonlocal buffer, limit, first
+        unit = buffer[:end].strip()
+        buffer = buffer[skip:].lstrip()
+        if unit and limit is not None:
+            grown = max(first_limit, 2 * len(unit))
+            limit = grown if grown < soft_limit else None
+        first = False
+        return unit
+
     for chunk in chunks:
         if not chunk:
             continue
         buffer += chunk
         while True:
             match = _SENTENCE_BOUNDARY.search(buffer)
-            clause_end = _early_clause_end(buffer, first_clause_min) if first else -1
-            if match and (clause_end == -1 or match.end() <= clause_end):
+            if limit is not None:
+                if match and len(buffer[: match.end()].strip()) <= limit:
+                    unit = take(match.end(), match.end())
+                else:
+                    # Cut only once the text is past the limit: until then the
+                    # sentence may still end in time. The first unit takes its
+                    # first clause at once (earliest audio).
+                    past_limit = len(buffer.strip()) > limit
+                    clauses = _clause_ends(buffer, _MIN_UNIT, limit)
+                    if clauses and (first or past_limit):
+                        # First unit: earliest audio; later ones: fewest cuts.
+                        end = clauses[0] if first else clauses[-1]
+                        unit = take(end, end)
+                    elif not past_limit:
+                        break  # wait for more text
+                    elif (cut := _word_cut(buffer, limit)) != -1:
+                        unit = take(cut, cut + 1)
+                    elif match:
+                        unit = take(match.end(), match.end())  # nowhere safe to cut
+                    elif len(buffer) >= soft_limit:
+                        limit = None  # e.g. one long number: fall back to the soft limit
+                        continue
+                    else:
+                        break  # wait for more text
+                if unit:
+                    yield unit
+                continue
+            if match:
                 unit = buffer[: match.end()].strip()
                 buffer = buffer[match.end() :]
                 if unit:
-                    first = False
-                    yield unit
-                continue
-            if clause_end != -1:
-                unit = buffer[:clause_end].strip()
-                buffer = buffer[clause_end:].lstrip()
-                if unit:
-                    first = False
                     yield unit
                 continue
             if len(buffer) >= soft_limit:
