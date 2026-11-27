@@ -2,6 +2,19 @@
 
 Versions are git tags (`v0.1.0`). See [docs/RELEASES.md](docs/RELEASES.md).
 
+## v0.1.9 — Ultron can look at your screen (with your OK) and change voice (2026-11-28)
+
+- **"What's on my screen?"** Ultron takes one screenshot on your PC and shows
+  it in the approval card. Only if you approve in the Windows dialog is that
+  same image sent once to Gemini; Ultron gets back a text description and the
+  image is deleted. You approve every time (never remembered, never by voice);
+  denying or waiting 5 minutes sends nothing. It can only look, not click or
+  type. Turn it off with `ULTRON_ENABLE_SCREEN_SHARE=0` in `.env.local`.
+- **Voice choice:** the Voice panel has **Voice ‹ Michael ›** to switch between
+  Michael, Adam, George and Lewis (British). Same speed, no download.
+- **Reply time** row in the Voice panel: your last and median time from the
+  end of your speech to Ultron's first sound.
+
 ## v0.1.8 — Ultron's first word comes sooner (2026-11-28)
 
 - Ultron's voice prepares a whole phrase before it makes a sound, and that
