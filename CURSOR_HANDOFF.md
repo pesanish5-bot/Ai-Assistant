@@ -1,5 +1,39 @@
 # ULTRON handoff for Cursor
 
+**v0.1.7: early speech recognition; patch binding merged; Codex next on the
+HUD reply-time readout (Claude Code, 2026-11-27 ~20:30).**
+- `0dc72e1` early recognition: `SileroVadMicrophoneCapture` runs a second
+  Silero VAD (0.3 s silence, `ULTRON_VOICE_EARLY_STT_MS`, 0 = off) and writes
+  `utterance.earlyN.wav` snapshots; `voice/early_transcript.py`
+  `EarlyTranscriber` (one worker, newest snapshot only) recognises them while
+  the 0.8 s wait runs. Used only if `snapshot_covers` the final VAD segment
+  (0.12 s tolerance), else the final audio is recognised as before. Timing
+  markers `stt_early_hit` / `stt_early_miss`. Measured (real VAD + small:cuda,
+  Kokoro speech fed in real time, incl. 0.4-0.7 s pauses and a trailing "No."):
+  12/12 hits, same words, transcript wait ~305 -> ~107 ms. NOT yet live: check
+  `transcription` and `stt_early_*` lines in `voice-timings.log` after real
+  turns. Python 287/287.
+- `ff84f93` merged `codex/patch-binding` (Codex `bef5673`, `61e3e6d`,
+  `a7808a9`): brain bindings `propose/apply/undo_code_change` (only with
+  `ULTRON_ENABLE_PATCH_TOOLS=1` and a code-change message; apply only a
+  proposalId this server stored for the session), preview attached to the
+  apply challenge from the stored proposal, HUD `DiffView` in the approval
+  card. Review: preview is not persisted (conversation store saves messages
+  only; native prompt copies fixed fields). Fix `e9ee45e`: tsc on a test case
+  list; test-fixture git timeout 10 -> 60 s (the earlier one-off failure was a
+  fixture `git init` killed at 10 s). Node 216 pass / 1 skipped, tsc clean,
+  test:launcher passes. DiffView NOT seen rendered (needs the flag and a real
+  proposal).
+- Codex next: brief `tasks/codex-hud-latency.md`, worktree
+  `F:\ultron\codex-hud-latency`, branch `codex/hud-latency`: read-only
+  `GET /api/voice/latency` + "Reply time" row in the Voice panel. Do not edit
+  `components/HudStatusPanels.tsx`, `core/voiceLatency.ts` or
+  `app/api/voice/latency/**` in the main checkout until merged. Worktrees
+  `codex-patch-binding`, `codex-patch-workflow`, `codex-setup`,
+  `codex-tester-kit`, `codex-web-fetch` are merged and can be removed.
+- Pending from the user: pause test of the 0.8 s wait (HUD Wait), now also
+  listening for any cut-off from early recognition.
+
 **Patch workflow merged (Claude Code, 2026-11-27 night).** `829ce1f` merges
 `codex/patch-workflow` (core/integrations/patches.ts, tests, docs/CODING_WORKFLOW.md);
 `838555f` fixes Next ProcessEnv typing. Tools register only with
