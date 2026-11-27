@@ -8,6 +8,10 @@ import path from "node:path";
 import { ConversationBrain, type BrainToolCatalog } from "../core/brain.ts";
 import type { LanguageModelProvider, LanguageModelRequest, ModelToolCall } from "../core/llm.ts";
 import { ConversationMemory } from "../core/conversationMemory.ts";
+import type { PermissionPreview } from "../core/permissions.ts";
+
+/** Patch previews carry a diff; screenshot previews do not. */
+const diffOf = (preview?: PermissionPreview): string | undefined => preview && "diff" in preview ? preview.diff : undefined;
 import { loadConfig } from "../core/config.ts";
 import { UltronRuntime } from "../core/runtime.ts";
 import { MarkdownVault } from "../core/vault.ts";
@@ -127,7 +131,7 @@ test("read approval resumes proposing before apply can request its separate writ
   await assert.rejects(h.brain.reply("a", messages, { ...invocation, confirmationId: readChallenge.id }), (error: unknown) => {
     assert.ok(error instanceof PermissionRequiredError);
     assert.equal(error.challenge.risk, "consequential_write");
-    assert.equal(error.challenge.preview?.diff, diff);
+    assert.equal(diffOf(error.challenge.preview), diff);
     assert.notEqual(error.challenge.id, readChallenge.id);
     return true;
   });
@@ -157,10 +161,10 @@ test("a saved exact preview is immutable, bounded, and survives conversation sna
   assert.ok(Object.isFrozen(challenge.preview));
   assert.throws(() => Object.assign(challenge.preview!, { diff: "spoofed" }), TypeError);
   assert.throws(() => Object.assign(challenge, { preview: { diff: "spoofed" } }), TypeError);
-  assert.equal(h.permissions.peekChallenge(challenge.id)?.preview?.diff, diff);
+  assert.equal(diffOf(h.permissions.peekChallenge(challenge.id)?.preview), diff);
   const memory = new ConversationMemory();
   memory.pending("a", { message: invocation.message, challenge });
-  assert.equal(memory.snapshot("a").pending?.preview?.diff, diff);
+  assert.equal(diffOf(memory.snapshot("a").pending?.preview), diff);
   assert.ok(!JSON.stringify(h.logger.records).includes("const value"));
   await assert.rejects(h.permissions.decideWrite({ challengeId: challenge.id, approve: true, method: "voice", speakerVerified: true }), /Voice approval/);
   await assert.rejects(h.brain.reply("a", messages, { ...invocation, confirmationId: challenge.id }), /trusted|approval/i);
@@ -223,9 +227,9 @@ test("real runtime + Git proposal -> confirmation_required preview -> trusted ap
     assert.equal(pending.status, "confirmation_required");
     if (pending.status !== "confirmation_required") assert.fail("missing write approval");
     const challenge = pending.confirmation;
-    assert.equal(challenge.preview?.diff, savedDiff);
+    assert.equal(diffOf(challenge.preview), savedDiff);
     assert.equal(JSON.parse(JSON.stringify(pending)).confirmation.preview.diff, savedDiff, "JSON response includes the real preview");
-    assert.equal(runtime.conversation.snapshot("a").pending?.preview?.diff, savedDiff, "polling/SSE snapshot retains the preview");
+    assert.equal(diffOf(runtime.conversation.snapshot("a").pending?.preview), savedDiff, "polling/SSE snapshot retains the preview");
     assert.ok(savedDiff.length > 0 && savedDiff.length <= 12_000);
     assert.equal(await readFile(file, "utf8"), "const value = 1;\n");
     await permissions.decideWrite({ challengeId: challenge.id, approve: true, method: "authenticated_ui" });

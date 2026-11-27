@@ -24,11 +24,27 @@ export interface PatchPermissionPreview {
   readonly diff: string;
 }
 
+/**
+ * Display-only screenshot preview: the exact (scaled) image that approval would
+ * send. Held in memory only; never written to audit logs or conversation history.
+ */
+export interface ScreenPermissionPreview {
+  readonly kind: "screen";
+  /** Always `data:image/jpeg;base64,...`, at most 480 px wide. */
+  readonly imageDataUrl: string;
+  /** Size of the image that would be sent (not the thumbnail). */
+  readonly width: number;
+  readonly height: number;
+  readonly capturedAt: string;
+}
+
+export type PermissionPreview = PatchPermissionPreview | ScreenPermissionPreview;
+
 export interface PermissionChallenge extends PermissionRequest {
   id: string;
   createdAt: string;
   expiresAt: string;
-  readonly preview?: PatchPermissionPreview;
+  readonly preview?: PermissionPreview;
 }
 
 export interface PermissionConfirmation {
