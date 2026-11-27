@@ -2,6 +2,14 @@
 
 Versions are git tags (`v0.1.0`). See [docs/RELEASES.md](docs/RELEASES.md).
 
+## v0.1.5 — tune the voice from the HUD (2026-11-27)
+
+- Voice panel: **Wait** (how long Ultron waits in silence before answering,
+  0.5–2.0 s) and **Speed** (0.70–1.40×), with − / + buttons. Changes apply on
+  the next turn or sentence, no restart. Raise Wait if Ultron cuts you off.
+  Stored in `state/voice-tuning.json`; only the HUD (same-origin), the local
+  event token or a device token can change it.
+
 ## v0.1.4 — answers start sooner after you stop talking (2026-11-27)
 
 - Ultron now decides you have finished after 0.8 s of silence instead of

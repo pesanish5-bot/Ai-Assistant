@@ -780,6 +780,41 @@
   white-space: nowrap;
 }
 
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stepper button {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(var(--accent-rgb), 0.08);
+  color: var(--gold);
+  font: 600 13px/1 var(--font-mono), monospace;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.stepper button:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: rgba(var(--accent-rgb), 0.18);
+}
+
+.stepper button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.stepper output {
+  min-width: 42px;
+  text-align: center;
+}
+
 .row dd[data-tone="ok"] {
   color: #b9e8c4;
 }

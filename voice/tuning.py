@@ -1,0 +1,61 @@
+"""Live voice tuning shared with the HUD (state/voice-tuning.json).
+
+The HUD writes the owner's choices; the voice host reads them at the start of
+each turn, so changes apply on the next turn without a restart. Missing or
+damaged files and out-of-range values fall back to the configured defaults.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+from pathlib import Path
+
+from .paths import ultron_data_dir
+
+END_SILENCE_MS_RANGE = (500, 2000)
+TTS_SPEED_RANGE = (0.7, 1.4)
+
+
+def voice_tuning_path() -> Path:
+    return ultron_data_dir() / "state" / "voice-tuning.json"
+
+
+class VoiceTuningFile:
+    """Reads the tuning file, re-parsing only when it changes on disk."""
+
+    def __init__(self, path: Path | None = None) -> None:
+        self.path = path or voice_tuning_path()
+        self._lock = threading.Lock()
+        self._stamp: tuple[int, int] | None = None
+        self._values: dict[str, object] = {}
+
+    def _current(self) -> dict[str, object]:
+        try:
+            stat = self.path.stat()
+        except OSError:
+            return {}
+        stamp = (stat.st_mtime_ns, stat.st_size)
+        with self._lock:
+            if stamp != self._stamp:
+                try:
+                    value = json.loads(self.path.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    value = {}
+                self._values = value if type(value) is dict else {}
+                self._stamp = stamp
+            return self._values
+
+    def end_silence_seconds(self, default: float) -> float:
+        value = self._current().get("endSilenceMs")
+        low, high = END_SILENCE_MS_RANGE
+        if type(value) is int and low <= value <= high:
+            return value / 1000.0
+        return default
+
+    def tts_speed(self, default: float) -> float:
+        value = self._current().get("ttsSpeed")
+        low, high = TTS_SPEED_RANGE
+        if type(value) in (int, float) and low <= float(value) <= high:
+            return float(value)
+        return default

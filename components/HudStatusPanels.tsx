@@ -74,6 +74,33 @@ function two(n: number) {
   return n.toString().padStart(2, "0");
 }
 
+interface Tuning {
+  effective: { endSilenceMs: number; ttsSpeed: number };
+  limits: {
+    endSilenceMs: { min: number; max: number };
+    ttsSpeed: { min: number; max: number };
+  };
+}
+
+/** A label with − / + buttons; the voice host picks the value up on the next turn. */
+function Stepper({ label, short, value, hint, onDown, onUp, canDown, canUp, busy }: {
+  label: string; short: string; value: string; hint: string;
+  onDown: () => void; onUp: () => void; canDown: boolean; canUp: boolean; busy: boolean;
+}) {
+  return (
+    <div className={s.row}>
+      <dt title={hint} aria-label={label}>{short}</dt>
+      <dd>
+        <span className={s.stepper}>
+          <button type="button" aria-label={`${label}: less`} onClick={onDown} disabled={busy || !canDown}>−</button>
+          <output aria-live="polite">{value}</output>
+          <button type="button" aria-label={`${label}: more`} onClick={onUp} disabled={busy || !canUp}>+</button>
+        </span>
+      </dd>
+    </div>
+  );
+}
+
 interface Upcoming {
   id: string;
   kind: "timer" | "reminder" | "alarm";
@@ -90,6 +117,20 @@ export default function HudStatusPanels() {
   const [diagnostics, setDiagnostics] = useState<DiagnosticsSnapshot | null>(null);
   const [voiceSwitch, setVoiceSwitch] = useState<boolean | null>(null);
   const [upcoming, setUpcoming] = useState<Upcoming[] | null>(null);
+  const [tuning, setTuning] = useState<Tuning | null>(null);
+  const [tuningBusy, setTuningBusy] = useState(false);
+
+  const changeTuning = (patch: { endSilenceMs?: number; ttsSpeed?: number }) => {
+    setTuningBusy(true);
+    void fetch("/api/voice/tuning", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...deviceAuthHeaders() },
+      body: JSON.stringify(patch),
+    })
+      .then(async (response) => { if (response.ok) setTuning((await response.json()) as Tuning); })
+      .catch(() => undefined)
+      .finally(() => setTuningBusy(false));
+  };
 
   useEffect(() => {
     setNow(new Date());
@@ -116,6 +157,10 @@ export default function HudStatusPanels() {
     };
     loadReminders();
     const remindersTimer = window.setInterval(loadReminders, 5_000);
+
+    void fetch("/api/voice/tuning", { cache: "no-store", headers: deviceAuthHeaders() })
+      .then(async (response) => { if (response.ok) setTuning((await response.json()) as Tuning); })
+      .catch(() => undefined);
 
     void fetch("/api/activation", { cache: "no-store", headers: deviceAuthHeaders() })
       .then(async (response) => {
@@ -215,6 +260,38 @@ export default function HudStatusPanels() {
             value={host?.stt.model ? `${sentence(host.stt.model)}, ${(host.stt.device ?? "local").toUpperCase()}` : "Local"}
           />
           <Row label="Speaking" value="Michael, local" />
+          {tuning && (() => {
+            const wait = tuning.effective.endSilenceMs;
+            const speed = tuning.effective.ttsSpeed;
+            const waitLimits = tuning.limits.endSilenceMs;
+            const speedLimits = tuning.limits.ttsSpeed;
+            return (
+              <>
+                <Stepper
+                  label="Wait after you stop"
+                  short="Wait"
+                  hint="How long Ultron waits in silence before answering. Raise it if it cuts you off mid-sentence."
+                  value={`${(wait / 1000).toFixed(1)} s`}
+                  canDown={wait - 100 >= waitLimits.min}
+                  canUp={wait + 100 <= waitLimits.max}
+                  onDown={() => changeTuning({ endSilenceMs: wait - 100 })}
+                  onUp={() => changeTuning({ endSilenceMs: wait + 100 })}
+                  busy={tuningBusy}
+                />
+                <Stepper
+                  label="Voice speed"
+                  short="Speed"
+                  hint="How fast Ultron speaks. Applies from the next sentence."
+                  value={`${speed.toFixed(2)}×`}
+                  canDown={speed - 0.05 >= speedLimits.min - 1e-9}
+                  canUp={speed + 0.05 <= speedLimits.max + 1e-9}
+                  onDown={() => changeTuning({ ttsSpeed: Math.round((speed - 0.05) * 100) / 100 })}
+                  onUp={() => changeTuning({ ttsSpeed: Math.round((speed + 0.05) * 100) / 100 })}
+                  busy={tuningBusy}
+                />
+              </>
+            );
+          })()}
           <Row
             label="Interrupt"
             value={!barge ? "—" : barge.enabled ? `On, ${barge.mode.replaceAll("_", " ")}` : "Off"}

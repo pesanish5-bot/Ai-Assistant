@@ -57,6 +57,7 @@ class SileroVadMicrophoneCapture:
         clock: Callable[[], float] = time.perf_counter,
         capture_allowed: Callable[[], bool] | None = None,
         on_audio_level: Callable[[float], None] | None = None,
+        silence_seconds_provider: Callable[[], float] | None = None,
     ) -> None:
         if timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
@@ -77,7 +78,18 @@ class SileroVadMicrophoneCapture:
         self.clock = clock
         self.capture_allowed = capture_allowed
         self.on_audio_level = on_audio_level
+        #: Live HUD tuning; read at the start of every capture.
+        self.silence_seconds_provider = silence_seconds_provider
         self.last_end_silence_ms: int | None = None
+
+    def current_silence_seconds(self) -> float:
+        if self.silence_seconds_provider is None:
+            return self.silence_seconds
+        try:
+            value = float(self.silence_seconds_provider())
+        except Exception:
+            return self.silence_seconds
+        return value if 0.3 <= value <= 3.0 else self.silence_seconds
 
     def capture(self, destination: Path, *, timeout_seconds: float | None = None) -> None:
         self._capture(destination, timeout_seconds=timeout_seconds, source=None)
@@ -98,7 +110,8 @@ class SileroVadMicrophoneCapture:
         start_deadline_seconds = self.timeout_seconds if timeout_seconds is None else timeout_seconds
         if start_deadline_seconds <= 0:
             raise ValueError("capture timeout must be positive")
-        utterance_budget = self.max_utterance_seconds + self.silence_seconds + 0.5
+        silence_seconds = self.current_silence_seconds()
+        utterance_budget = self.max_utterance_seconds + silence_seconds + 0.5
         if not self.model_path.is_file():
             raise VoicePipelineError(
                 VoicePipelineStage.CAPTURE,
@@ -118,7 +131,7 @@ class SileroVadMicrophoneCapture:
         config = sherpa_onnx.VadModelConfig()
         config.silero_vad.model = str(self.model_path)
         config.silero_vad.threshold = self.threshold
-        config.silero_vad.min_silence_duration = self.silence_seconds
+        config.silero_vad.min_silence_duration = silence_seconds
         config.silero_vad.min_speech_duration = 0.25
         # Long enough for a full spoken question; the loop below still bounds time.
         config.silero_vad.max_speech_duration = self.max_utterance_seconds
@@ -461,6 +474,7 @@ class KokoroMichaelAdapter:
         playback_allowed: Callable[[], bool] | None = None,
         timing_reporter: Callable[[str, int], None] | None = None,
         output_idle_seconds: float = 45.0,
+        speed_provider: Callable[[], float] | None = None,
     ) -> None:
         if not 0.5 <= gain <= 3.0:
             raise ValueError("TTS gain must be between 0.5 and 3.0")
@@ -468,6 +482,8 @@ class KokoroMichaelAdapter:
         self.device = device
         self.threads = threads if threads is not None else default_tts_threads()
         self.speed = speed
+        #: Live HUD tuning; read for every unit spoken.
+        self.speed_provider = speed_provider
         self.gain = gain
         self.playback_allowed = playback_allowed
         self.timing_reporter = timing_reporter
@@ -547,10 +563,19 @@ class KokoroMichaelAdapter:
             except Exception:
                 pass
 
+    def current_speed(self) -> float:
+        if self.speed_provider is None:
+            return self.speed
+        try:
+            value = float(self.speed_provider())
+        except Exception:
+            return self.speed
+        return value if 0.5 <= value <= 2.0 else self.speed
+
     def _generation_config(self, sherpa_onnx: object) -> object:
         generation = sherpa_onnx.GenerationConfig()  # type: ignore[attr-defined]
         generation.sid = MICHAEL_SPEAKER_ID
-        generation.speed = self.speed
+        generation.speed = self.current_speed()
         generation.silence_scale = 0.2
         return generation
 

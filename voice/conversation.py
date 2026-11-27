@@ -30,6 +30,7 @@ from .barge_in import BargeInDetector, BargeInMonitor, BargeInPolicy, is_stop_ph
 from .config import VoiceSettings
 from .interaction import EventName, InteractionEvent, TtsPlaybackGate
 from .speech_text import for_speech, iter_speakable_units
+from .tuning import VoiceTuningFile
 from .state import VoiceState, VoiceStateMachine
 from .turn_control import TurnControl, TurnLatencySession, voice_interrupt_path
 from .windows_activation import MicrophoneUnavailableError
@@ -1026,12 +1027,15 @@ def build_local_conversation_pipeline(
         if timing_reporter:
             timing_reporter(stage, milliseconds)
 
+    # Owner's live HUD choices (state/voice-tuning.json), read every turn.
+    tuning = VoiceTuningFile()
     pipeline = LocalConversationalVoicePipeline(
         capture=SileroVadMicrophoneCapture(
             model_path=root / "sherpa-onnx" / "silero_vad.onnx",
             device=microphone_device,
             threshold=settings.vad_threshold,
             silence_seconds=settings.end_silence_ms / 1000,
+            silence_seconds_provider=lambda: tuning.end_silence_seconds(settings.end_silence_ms / 1000),
             capture_allowed=conversation_allowed,
             on_audio_level=level_publisher.publish_level,
         ),
@@ -1049,6 +1053,7 @@ def build_local_conversation_pipeline(
             device=output_device,
             gain=settings.tts_gain,
             speed=settings.tts_speed,
+            speed_provider=lambda: tuning.tts_speed(settings.tts_speed),
             playback_allowed=playback_allowed,
             timing_reporter=synthesis_timing,
         ),
