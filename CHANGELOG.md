@@ -2,6 +2,18 @@
 
 Versions are git tags (`v0.1.0`). See [docs/RELEASES.md](docs/RELEASES.md).
 
+## v0.1.7 — Ultron starts recognising you while it waits (2026-11-27)
+
+- After about 0.3 s of silence Ultron already starts turning your words into
+  text, while the 0.8 s wait still runs. If you keep talking, that early text is
+  thrown away and your whole sentence is recognised as before, so nothing is
+  cut off. Measured with test speech on this PC: the transcript wait after you
+  stop went from ~0.31 s to ~0.11 s (12/12 turns, same words). Turn it off with
+  `ULTRON_VOICE_EARLY_STT_MS=0` in `.env.local`.
+- For developers, off by default (`ULTRON_ENABLE_PATCH_TOOLS=1`): Ultron can
+  propose a code change in an allowlisted project, and the approval card shows
+  the exact diff before you approve it in the Windows dialog.
+
 ## v0.1.6 — timers ring in Quiet Mode (2026-11-27)
 
 - Timers and reminders you set now ring on time in Quiet Mode, like alarms in
