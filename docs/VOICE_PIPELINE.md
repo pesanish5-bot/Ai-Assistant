@@ -52,6 +52,18 @@ after the end of speech for the transcript: ~305 ms → ~107 ms mean. Live mic
 audio takes longer to recognise (400–550 ms in the logs), so the live saving
 should be larger; check `transcription` in `voice-timings.log`.
 
+The Voice panel's **Reply time** row shows the last recorded speech-end → first
+audio-write time and the median of the newest ten completed voice replies, not
+the model's first-token time. It refreshes on mount, 250 ms after speaking ends
+(the host logs completion after that event), and every 30 s as a fallback.
+`GET /api/voice/latency` uses the same HTTP access
+checks as voice tuning and returns only timing numbers, nulls and fixed
+early-recognition labels, with `Cache-Control: no-store`. The reader takes at
+most 64 KiB from `runtime/voice-timings.log` and, if needed, 64 KiB from `.1`,
+ignores malformed/incomplete records, and keeps capture boundaries; timestamps
+use the host's local timezone, matching Python logging. No raw log text, audio,
+transcripts or paths are returned, and the readout changes no voice settings.
+
 ## Short first phrase (v0.1.8)
 
 Kokoro runs on the CPU and synthesises a whole unit before its first sound:
