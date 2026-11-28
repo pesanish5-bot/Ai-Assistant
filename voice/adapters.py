@@ -54,6 +54,12 @@ class LocalUltronHttpAdapter:
             raise ValueError("Ultron core endpoint path must be /api/ultron")
         self.endpoint = endpoint
         self.timeout = timeout
+        self._last_pending: PendingWriteApproval | None = None
+
+    def take_last_pending(self) -> PendingWriteApproval | None:
+        """The approval the last streamed reply asked for, once (then cleared)."""
+        pending, self._last_pending = self._last_pending, None
+        return pending
 
     def execute(self, message: str, *, confirmation_id: str | None = None) -> str:
         return self.execute_detailed(message, confirmation_id=confirmation_id).spoken
@@ -130,7 +136,13 @@ class LocalUltronHttpAdapter:
                             yield delta
                         continue
                     if kind in {"done", "error"}:
-                        final_human = self._human_from_stream_response(frame.get("response"))
+                        response_payload = frame.get("response")
+                        if isinstance(response_payload, dict) and response_payload.get("status") == "confirmation_required":
+                            # Remember the approval so the answer can be spoken after Yes.
+                            self._last_pending = self._pending_write_from_confirmation(
+                                response_payload.get("confirmation"), message,
+                            )
+                        final_human = self._human_from_stream_response(response_payload)
                         break
                     raise RuntimeError("Ultron core returned an unknown stream frame")
         except urllib.error.HTTPError as error:

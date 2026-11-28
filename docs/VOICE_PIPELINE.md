@@ -86,6 +86,18 @@ shows "thinking" again. The filler's audio is marked `filler_audio_write` and
 reported as `speech_end_to_filler`; `speech_end_to_audio_write` still measures
 the real answer, so the beta report is not flattered by it.
 
+## Answers after a Windows-dialog approval (v0.1.15)
+
+A voice request that needs a trusted approval (screenshot, window text, click)
+ends with "Check it on screen, then click Yes in the Windows dialog."; the HUD
+then continues the request after Yes. `voice/approval_follower.py` watches
+`GET /api/conversation?sessionId=local` (loopback, read-only, 1 s polls, up to
+5 minutes) while that challenge is pending, then speaks the first new
+assistant message once through `speak_notification` (between turns, same gates
+as reminders). A new voice turn cancels it; a denial or expiry ends it
+silently after 10 s. The streamed adapter remembers the challenge
+(`take_last_pending`) because the stream path used to drop it.
+
 ## Tools you can run
 
 ```powershell

@@ -30,6 +30,7 @@ from .barge_in import BargeInDetector, BargeInMonitor, BargeInPolicy, is_stop_ph
 from .config import VoiceSettings
 from .early_transcript import EarlyTranscriber
 from .interaction import EventName, InteractionEvent, TtsPlaybackGate
+from .approval_follower import ApprovalFollower
 from .speech_text import for_speech, idle_ticks, iter_speakable_units
 
 #: Said when the answer is slow (tool turns); never part of the answer.
@@ -297,6 +298,8 @@ class LocalConversationalVoicePipeline:
         self._after_barge_in = False
         self.state_machine = state_machine
         self.idle_state = idle_state
+        #: Speaks the answer after a Windows-dialog approval of a voice request.
+        self.approval_follower: ApprovalFollower | None = None
         #: Seconds without answer text before a short filler is spoken (0 = never).
         self.filler_after_seconds = 0.0
         #: True while the filler plays, so its audio never counts as the answer's.
@@ -380,6 +383,9 @@ class LocalConversationalVoicePipeline:
             self._turn_lock.release()
 
     def _begin_turn_observability(self) -> None:
+        # The owner moved on: never speak an older approval's answer over this turn.
+        if self.approval_follower is not None:
+            self.approval_follower.cancel()
         self.turn_control.begin_turn()
         self._latency = TurnLatencySession(self.timing_reporter)
 
@@ -541,6 +547,7 @@ class LocalConversationalVoicePipeline:
                 response = self._speak_streamed_reply(command)
             else:
                 response = self._speak_blocking_reply(command)
+            self._follow_pending_approval()
             if self._latency is not None:
                 self._latency.mark("completion")
             return VoiceTurnResult(
@@ -555,6 +562,20 @@ class LocalConversationalVoicePipeline:
                 mode, transcript, command, spoken, True,
                 cancelled=True, barge_in=self._handoff is not None,
             )
+
+    def _follow_pending_approval(self) -> None:
+        """If this reply asked for a Windows-dialog approval, speak its answer after Yes."""
+        follower = self.approval_follower
+        take = getattr(self.core, "take_last_pending", None)
+        streamed = take() if callable(take) else None
+        pending = streamed or self._pending_write
+        if follower is None or pending is None:
+            return
+        try:
+            # The approval prompt itself is never stored as an answer; anything newer is.
+            follower.follow(pending.challenge_id, since_ms=int(time.time() * 1000) - 500)
+        except Exception:
+            pass  # following is a convenience; the HUD still shows the answer
 
     def _resolve_pending_write_approval(self, command: str) -> str:
         pending = self._pending_write

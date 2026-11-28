@@ -20,6 +20,7 @@ from .adapters import LocalHudEventAdapter, is_hud_safe_event
 from .activation_control import activation_enabled
 from .quiet_mode import quiet_mode_enabled
 from .hotkeys import PushToTalkHotkey
+from .approval_follower import ApprovalFollower, LocalConversationClient
 from .reminder_poller import LocalReminderClient, ReminderPoller
 from .background_agent import (
     ActivationDispatcher,
@@ -357,6 +358,11 @@ def build_activation_host(
             and not tts_gate.is_suppressed(time.time())
             and session_observer.current_state() is SessionState.UNLOCKED
         ),
+    )
+    # After a Windows-dialog approval of a voice request, speak its answer
+    # (between turns, same gates as reminders; a new turn cancels it).
+    pipeline.approval_follower = ApprovalFollower(
+        LocalConversationClient(hud_token), speak=pipeline.speak_notification,
     )
     return PerUserActivationHost(
         session_observer, clap_agent, dispatcher, warmup=warmup_models,
