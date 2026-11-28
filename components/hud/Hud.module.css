@@ -799,6 +799,48 @@
   margin: 0;
 }
 
+.checklist summary {
+  cursor: pointer;
+  color: var(--gold);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.checklist ol {
+  display: grid;
+  gap: 12px;
+  margin: 8px 0 0;
+  padding-inline-start: 20px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.checklist li p {
+  margin: 0 0 4px;
+}
+
+.checkButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.checkButtons button[aria-pressed="true"] {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+.checklist input {
+  width: 100%;
+  margin-top: 4px;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+}
+
 .row {
   display: flex;
   justify-content: space-between;

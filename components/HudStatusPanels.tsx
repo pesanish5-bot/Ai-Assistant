@@ -9,6 +9,7 @@ import type { VoiceLatencySummary } from "../core/voiceLatency";
 import type { RecentApproval } from "../core/recentApprovals";
 import s from "./hud/Hud.module.css";
 import FeaturesPanel from "./hud/FeaturesPanel";
+import TestChecklistPanel from "./hud/TestChecklistPanel";
 
 type CoreState = "checking" | "online" | "offline";
 type VoiceState = "standby" | "listening" | "transcribing" | "thinking" | "speaking" | "cancelled" | "error";
@@ -455,6 +456,7 @@ export default function HudStatusPanels() {
         </details>
       </section>
       <FeaturesPanel />
+      <TestChecklistPanel />
     </aside>
   );
 }
