@@ -38,6 +38,7 @@ import { createUiActionShare } from "./integrations/uiAction.ts";
 import { createClipboardShare } from "./integrations/clipboard.ts";
 import { warmWindowsHelper } from "./integrations/windowsHelper.ts";
 import { createReminderSkill } from "./skills/reminderSkill.ts";
+import { createVoiceSettingsSkill } from "./skills/voiceSettingsSkill.ts";
 import { ConsoleLogger, type Logger } from "./observability.ts";
 import { AppendOnlyActionLog } from "./actionLog.ts";
 import { getInteractionStateProjector } from "./interactionState.ts";
@@ -256,6 +257,7 @@ export class UltronRuntime {
     this.skills.register(createTrendsSkill());
     this.skills.register(createPlanSkill());
     this.skills.register(createTimeSkill());
+    this.skills.register(createVoiceSettingsSkill());
     this.skills.register(createReminderSkill());
     this.skills.register(createProfileSkill());
     this.skills.register(createTeacherSkill(provider));
