@@ -94,6 +94,41 @@ try {
     }
     $text = (Write-UltronDoctorReport -Report $healthy | Out-String)
     Assert-SetupTest (($json + $text) -notmatch 'test-secret-value-123') 'Doctor exposed a key.'
+    Assert-SetupTest ($text.TrimEnd().EndsWith('All required checks passed. Start Ultron with: npm run ultron:start')) 'Healthy doctor omitted the start instruction.'
+    function New-DoctorStepFixture($Name, $Fix, $Status = 'FAIL') {
+        [pscustomobject]@{name=$Name; status=$Status; message='Stubbed check'; fix=$Fix}
+    }
+    $nextStepsFixture = [pscustomobject]@{
+        checks = @(
+            (New-DoctorStepFixture microphone 'Connect a microphone.'),
+            (New-DoctorStepFixture speaker 'Connect a microphone.'),
+            (New-DoctorStepFixture silero 'Install the verified model.'),
+            (New-DoctorStepFixture stt-model 'Install the verified model.'),
+            (New-DoctorStepFixture env 'Fill the local configuration.'),
+            (New-DoctorStepFixture python-packages 'Install the pinned packages.'),
+            (New-DoctorStepFixture tailscale 'Ignore this optional fix.' WARN),
+            (New-DoctorStepFixture python 'Install Python. Optional detail remains in the full report.'),
+            (New-DoctorStepFixture node 'Install Node.js.')
+        )
+        exitCode = 1
+    }
+    $doctorText = @(Write-UltronDoctorReport $nextStepsFixture)
+    $expectedSteps = @(
+        'Next steps:',
+        '1. Install Node.js.',
+        '2. Install Python.',
+        '3. Install the pinned packages.',
+        '4. Fill the local configuration.',
+        '5. Install the verified model.',
+        'Then run: npm run ultron:start'
+    )
+    Assert-SetupTest (($doctorText[-7..-1] -join '|') -eq ($expectedSteps -join '|')) 'Doctor steps were out of order, duplicated, or not capped.'
+    $micOnly = [pscustomobject]@{ checks=@($nextStepsFixture.checks[0],$nextStepsFixture.checks[1],$nextStepsFixture.checks[6]); exitCode=1 }
+    $micText = @(Write-UltronDoctorReport $micOnly)
+    Assert-SetupTest (($micText[-3..-1] -join '|') -eq 'Next steps:|1. Connect a microphone.|Then run: npm run ultron:start') 'Doctor should group mic/speaker fixes and skip warnings.'
+    $otherFail = [pscustomobject]@{ checks=@((New-DoctorStepFixture port-3000 'Resolve the port conflict.')); exitCode=1 }
+    Assert-SetupTest (@(Write-UltronDoctorReport $otherFail)[-2] -eq '1. Resolve the port conflict.') 'Doctor omitted a required non-setup fix.'
+    Assert-SetupTest ((Write-UltronDoctorReport $nextStepsFixture -Json) -ceq ($nextStepsFixture | ConvertTo-Json -Depth 5)) 'Next steps changed the JSON format.'
     foreach ($case in @('env','key','node','python','model')) {
         $brokenHooks = $hooks.Clone()
         if ($case -eq 'env') { Move-Item -LiteralPath $envPath -Destination ($envPath + '.saved') }

@@ -405,6 +405,36 @@ function Write-UltronDoctorReport {
     $warn = @($Report.checks | Where-Object status -eq WARN).Count
     $fail = @($Report.checks | Where-Object status -eq FAIL).Count
     Write-Output "Summary: $ok OK, $warn WARN, $fail FAIL. Exit $($Report.exitCode)."
+    if ($fail -eq 0) {
+        Write-Output 'All required checks passed. Start Ultron with: npm run ultron:start'
+        return
+    }
+
+    Write-Output 'Next steps:'
+    $failedChecks = @($Report.checks | Where-Object { $_.status -eq 'FAIL' -and $_.fix })
+    $orderedChecks = $failedChecks | Sort-Object {
+        switch -Regex ($_.name) {
+            '^node$' { 1; break }
+            '^python$' { 2; break }
+            '^(node|python)-packages$' { 3; break }
+            '^(env|provider|provider-key)$' { 4; break }
+            '^(stt-model|silero|kokoro-)' { 5; break }
+            '^(microphone|speaker)$' { 6; break }
+            default { 7 }
+        }
+    }
+    $seen = @{}
+    $step = 0
+    foreach ($check in $orderedChecks) {
+        # The detailed line above retains any secondary sentences or caveats.
+        $fix = ($check.fix -split '(?<=\.)\s+', 2)[0].Trim()
+        if (-not $fix -or $seen.ContainsKey($fix)) { continue }
+        $seen[$fix] = $true
+        $step++
+        Write-Output "$step. $fix"
+        if ($step -eq 5) { break }
+    }
+    Write-Output 'Then run: npm run ultron:start'
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
