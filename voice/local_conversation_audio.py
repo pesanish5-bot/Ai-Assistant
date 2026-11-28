@@ -577,6 +577,7 @@ class KokoroMichaelAdapter:
         #: Kokoro v1.0 multi-language (more voices, Hindi); v0.19 is English only.
         self.multilang = (self.model_directory / "lexicon-us-en.txt").exists()
         self._tts_hindi: object | None = None
+        self._hindi_loading = False
         self.device = device
         self.threads = threads if threads is not None else default_tts_threads()
         self.speed = speed
@@ -708,6 +709,31 @@ class KokoroMichaelAdapter:
     def language_for(self, text: str) -> str:
         """"hi" for text written in Devanagari when the multi-language model is loaded."""
         return "hi" if self.multilang and _DEVANAGARI.search(text) else "en"
+
+    def prepare_language(self, text: str) -> threading.Thread | None:
+        """Start loading the Hindi engine in the background when the question is Hindi.
+
+        The reply will most likely be Hindi too; loading (~6 s) then overlaps
+        with the model's thinking instead of delaying the first word.
+        """
+        if self.language_for(text) != "hi" or self._tts_hindi is not None or self._hindi_loading:
+            return None
+        self._hindi_loading = True
+
+        def load() -> None:
+            try:
+                import sherpa_onnx
+
+                with self._load_lock:
+                    self._load_tts_hindi(sherpa_onnx)
+            except Exception:
+                pass  # the reply loads it again (and reports a real failure) if needed
+            finally:
+                self._hindi_loading = False
+
+        worker = threading.Thread(target=load, name="UltronHindiVoiceLoad", daemon=True)
+        worker.start()
+        return worker
 
     def _generation_config(self, sherpa_onnx: object) -> object:
         generation = sherpa_onnx.GenerationConfig()  # type: ignore[attr-defined]

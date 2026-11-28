@@ -104,6 +104,24 @@ class VoiceTuningTests(unittest.TestCase):
             self.assertEqual(old.language_for("आपका टाइमर पूरा हो गया है।"), "en", "the old model has no Hindi")
             self.assertEqual(HINDI_SPEAKER_ID, 33)
 
+    def test_a_hindi_question_starts_loading_the_hindi_voice_in_the_background(self) -> None:
+        # The Hindi engine takes ~6 s to load; start while the AI is still thinking.
+        with TemporaryDirectory() as folder:
+            new_dir = Path(folder) / "kokoro-multi-lang-v1_0"
+            new_dir.mkdir()
+            (new_dir / "lexicon-us-en.txt").write_text("", encoding="utf-8")
+            adapter = KokoroMichaelAdapter(model_directory=new_dir)
+            loads: list[str] = []
+            adapter._build_tts = lambda _sherpa, language: loads.append(language) or object()  # type: ignore[method-assign]
+            self.assertIsNone(adapter.prepare_language("What time is it?"))
+            worker = adapter.prepare_language("अभी कितने बजे हैं?")
+            self.assertIsNotNone(worker)
+            worker.join(5.0)  # type: ignore[union-attr]
+            self.assertEqual(loads, ["hi"])
+            self.assertIsNone(adapter.prepare_language("और एक सवाल"), "loaded once")
+            old = KokoroMichaelAdapter(model_directory=Path(folder))
+            self.assertIsNone(old.prepare_language("अभी कितने बजे हैं?"), "the old model has no Hindi")
+
     def test_voice_choice_is_read_for_every_unit(self) -> None:
         live = {"value": 9}
         adapter = KokoroMichaelAdapter(model_directory=Path("."), speaker_provider=lambda: live["value"])

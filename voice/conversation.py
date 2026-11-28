@@ -543,6 +543,13 @@ class LocalConversationalVoicePipeline:
         # follow-up window that ends in silence never gets here, so it does not cancel.)
         if self.approval_follower is not None:
             self.approval_follower.cancel()
+        # A Hindi question: load the Hindi voice while the model thinks.
+        prepare_language = getattr(self.tts, "prepare_language", None)
+        if callable(prepare_language):
+            try:
+                prepare_language(command)
+            except Exception:
+                pass
         try:
             if self._pending_write is not None and is_voice_write_approval(command):
                 response = self._resolve_pending_write_approval(command)
