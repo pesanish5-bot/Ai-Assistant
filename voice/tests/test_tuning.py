@@ -125,6 +125,27 @@ class VoiceTuningTests(unittest.TestCase):
         self.assertEqual(adapter._generation_config(sherpa).sid, MICHAEL_SPEAKER_ID)
         self.assertEqual(KokoroMichaelAdapter(model_directory=Path("."))._generation_config(sherpa).sid, MICHAEL_SPEAKER_ID)
 
+    def test_hindi_voice_is_read_per_unit_without_changing_english(self) -> None:
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "lexicon-us-en.txt").touch()
+            path = root / "voice-tuning.json"
+            tuning = VoiceTuningFile(path)
+            adapter = KokoroMichaelAdapter(model_directory=root, hindi_speaker_provider=tuning.tts_hindi_voice)
+            hindi_engine = object()
+            adapter._tts_hindi = hindi_engine
+            sherpa = types.SimpleNamespace(GenerationConfig=types.SimpleNamespace)
+            english = object()
+            config = types.SimpleNamespace(speed=0.9)
+            self.assertEqual(adapter._engine_for(sherpa, english, config, "English"), (english, config))
+            for name, sid in ((None, 33), ("psi", 34), ("alpha", 31), ("beta", 32), ("george", 33)):
+                path.write_text(json.dumps({"ttsHindiVoice": name}), encoding="utf-8")
+                tuning._stamp = None
+                engine, chosen = adapter._engine_for(sherpa, english, config, "नमस्ते")
+                self.assertIs(engine, hindi_engine)
+                self.assertEqual(chosen.sid, sid)
+                self.assertEqual(chosen.speed, 0.9)
+
     def test_speaker_meter_reports_ultrons_own_voice_level(self) -> None:
         # The HUD orb spins with Ultron's voice; the meter must never break playback.
         import numpy as np

@@ -39,6 +39,28 @@ test("even-count median averages the center; p95 is nearest rank", () => {
   assert.equal(voice.p95Ms, 1900);
 });
 
+test("slow-turn section pairs adjacent completion metrics and counts standalone fillers without misclassifying a previous reply", () => {
+  const stage = (name: string, value: number, second: string) =>
+    "2026-11-28 10:00:" + second + ",000 stage=" + name + " duration_ms=" + value + "\n";
+  const timings = [
+    stage("mark_completion", 4400, "01") + stage("speech_end_to_audio_write", 4000, "01"),
+    stage("speech_end_to_filler", 700, "01") + stage("mark_completion", 2000, "02") +
+      stage("speech_end_to_audio_write", 1500, "02") + stage("mark_completion", 999, "03") +
+      stage("speech_end_to_filler", 900, "03") + "untrusted transcript\n",
+  ].join("");
+  const summary = summarizeBeta({ timings, actions: "", now, days: 1 });
+  assert.deepEqual(summary.slowTurns, {
+    filler: { count: 2, medianMs: 800 },
+    withFiller: { count: 1, medianMs: 4000, p95Ms: 4000 },
+    withoutFiller: { count: 1, medianMs: 1500, p95Ms: 1500 },
+  });
+  const report = formatBetaReport(summary);
+  assert.match(report, /## Slow turns/);
+  assert.match(report, /2 samples, median 0\.80 s/);
+  assert.match(report, /With filler: 1 turn.*median 4\.00 s, p95 4\.00 s/);
+  assert.doesNotMatch(report, /untrusted transcript/);
+});
+
 test("each readiness target is inclusive and flips independently when missed", () => {
   function report(count: number, groups: number, center: number, tail: number) {
     const timings = Array.from({ length: count }, (_, i) => timing(

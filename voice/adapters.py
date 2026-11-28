@@ -9,7 +9,7 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterator, Protocol, Sequence
+from typing import Callable, Iterator, Protocol, Sequence
 
 from .interaction import EventName, InteractionEvent
 from .local_endpoint import local_base_url
@@ -95,7 +95,9 @@ class LocalUltronHttpAdapter:
             raise RuntimeError("Ultron core returned an invalid response")
         return self._result_from_payload(payload, original_message=message)
 
-    def execute_stream(self, message: str) -> Iterator[str]:
+    supports_working_status = True
+
+    def execute_stream(self, message: str, *, on_working: Callable[[], None] | None = None) -> Iterator[str]:
         """Yield text deltas from the NDJSON voice stream; return the full reply."""
 
         if not message.strip():
@@ -113,6 +115,7 @@ class LocalUltronHttpAdapter:
         )
         pieces: list[str] = []
         final_human: str | None = None
+        working_reported = False
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
                 while True:
@@ -129,6 +132,11 @@ class LocalUltronHttpAdapter:
                     if not isinstance(frame, dict):
                         raise RuntimeError("Ultron core returned an invalid stream frame")
                     kind = frame.get("type")
+                    if kind == "status" and frame.get("status") == "working":
+                        if not working_reported and not pieces and on_working is not None:
+                            working_reported = True
+                            on_working()
+                        continue
                     if kind == "delta":
                         delta = frame.get("text")
                         if isinstance(delta, str) and delta:

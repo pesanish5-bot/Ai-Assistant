@@ -4,9 +4,12 @@ import { getDeviceTokenStore } from "../../../../core/deviceAuth.ts";
 import { loadConfig } from "../../../../core/config.ts";
 import {
   DEFAULT_TTS_VOICE,
+  DEFAULT_TTS_HINDI_VOICE,
   END_SILENCE_MS,
   TTS_SPEED,
   TTS_VOICES,
+  TTS_HINDI_VOICES,
+  isTtsHindiVoice,
   readVoiceTuning,
   voiceTuningPath,
   writeVoiceTuning,
@@ -41,8 +44,9 @@ function body(tuning: ReturnType<typeof readVoiceTuning>) {
       endSilenceMs: tuning.endSilenceMs ?? END_SILENCE_MS.default,
       ttsSpeed: tuning.ttsSpeed ?? TTS_SPEED.default,
       ttsVoice: tuning.ttsVoice ?? DEFAULT_TTS_VOICE,
+      ttsHindiVoice: tuning.ttsHindiVoice ?? DEFAULT_TTS_HINDI_VOICE,
     },
-    limits: { endSilenceMs: END_SILENCE_MS, ttsSpeed: TTS_SPEED, ttsVoice: TTS_VOICES },
+    limits: { endSilenceMs: END_SILENCE_MS, ttsSpeed: TTS_SPEED, ttsVoice: TTS_VOICES, ttsHindiVoice: TTS_HINDI_VOICES },
   };
 }
 
@@ -67,12 +71,17 @@ export async function POST(request: Request) {
   }
   const record = input as Record<string, unknown>;
   const keys = Object.keys(record);
-  if (!keys.length || keys.some((key) => key !== "endSilenceMs" && key !== "ttsSpeed" && key !== "ttsVoice")) {
-    return Response.json({ error: "Only endSilenceMs, ttsSpeed and ttsVoice can be changed." }, { status: 400 });
+  if (!keys.length || keys.some((key) => key !== "endSilenceMs" && key !== "ttsSpeed" && key !== "ttsVoice" && key !== "ttsHindiVoice")) {
+    return Response.json({ error: "Only endSilenceMs, ttsSpeed, ttsVoice and ttsHindiVoice can be changed." }, { status: 400 });
   }
-  const patch: { endSilenceMs?: number | null; ttsSpeed?: number | null; ttsVoice?: TtsVoiceId | null } = {};
-  for (const key of keys as Array<"endSilenceMs" | "ttsSpeed" | "ttsVoice">) {
+  const patch: Parameters<typeof writeVoiceTuning>[0] = {};
+  for (const key of keys as Array<keyof typeof patch>) {
     const value = record[key];
+    if (key === "ttsHindiVoice") {
+      if (value !== null && !isTtsHindiVoice(value)) return Response.json({ error: "ttsHindiVoice must be a Hindi voice id or null." }, { status: 400 });
+      patch.ttsHindiVoice = value;
+      continue;
+    }
     if (key === "ttsVoice") {
       if (value !== null && typeof value !== "string") {
         return Response.json({ error: "ttsVoice must be a voice id or null." }, { status: 400 });

@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { ActionLogDecision } from "./actionLog.ts";
-import { parseVoiceTimings, summarizeVoiceTimings } from "./voiceLatency.ts";
+import { parseVoiceTimingMetrics } from "./voiceLatency.ts";
 
 const DECISIONS = ["approved", "denied", "expired", "mismatch", "rejected"] as const satisfies readonly ActionLogDecision[];
 // Fixed write-tool labels only. Unknown names still count, but cannot expose raw log text.
@@ -45,6 +45,17 @@ function parseApprovals(actions: string, from: number, to: number) {
   return counts;
 }
 
+function percentiles(values: number[]) {
+  values.sort((a, b) => a - b);
+  const count = values.length;
+  const mid = Math.floor(count / 2);
+  return {
+    count,
+    medianMs: count ? (count % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2) : null,
+    p95Ms: values[Math.ceil(count * 0.95) - 1] ?? null,
+  };
+}
+
 /** Aggregate completed, timed replies over the local calendar window ending now. */
 export function summarizeBeta({ timings, actions, now, days }: BetaInput) {
   if (!Number.isInteger(days) || days < 1 || days > 90 || !Number.isFinite(now.getTime())) {
@@ -55,11 +66,13 @@ export function summarizeBeta({ timings, actions, now, days }: BetaInput) {
   start.setDate(start.getDate() - (days - 1));
   const from = start.getTime();
   const to = now.getTime();
-  const turns = (typeof timings === "string" ? parseVoiceTimings(timings) : timings.flatMap(parseVoiceTimings))
+  const chunks = (typeof timings === "string" ? [timings] : timings).map(parseVoiceTimingMetrics);
+  const turns = chunks.flatMap((chunk) => chunk.turns)
     .filter(({ at }) => at >= from && at <= to)
     .sort((a, b) => a.at - b.at);
-  const { count, medianReplyMs, earlyHits } = summarizeVoiceTimings(turns, turns.length);
-  const values = turns.map(({ replyMs }) => replyMs).sort((a, b) => a - b);
+  const values = turns.map(({ replyMs }) => replyMs);
+  const replyPercentiles = percentiles(values);
+  const filler = percentiles(chunks.flatMap((chunk) => chunk.fillers).filter(({ at }) => at >= from && at <= to).map(({ ms }) => ms));
   const turnsByDay: Record<string, number> = {};
   let sessions = 0;
   let previous = -Infinity;
@@ -76,16 +89,22 @@ export function summarizeBeta({ timings, actions, now, days }: BetaInput) {
     sessions,
     turnsByDay,
     voice: {
-      count, medianMs: medianReplyMs, p95Ms: values[Math.ceil(count * 0.95) - 1] ?? null,
+      ...replyPercentiles,
       minMs: values[0] ?? null, maxMs: values.at(-1) ?? null,
-      earlyHits, earlyAttempts: turns.filter(({ early }) => early !== null).length,
+      earlyHits: turns.filter(({ early }) => early === "hit").length,
+      earlyAttempts: turns.filter(({ early }) => early !== null).length,
+    },
+    slowTurns: {
+      filler: { count: filler.count, medianMs: filler.medianMs },
+      withFiller: percentiles(turns.filter((turn) => turn.fillerMs !== undefined).map((turn) => turn.replyMs)),
+      withoutFiller: percentiles(turns.filter((turn) => turn.fillerMs === undefined).map((turn) => turn.replyMs)),
     },
     approvals: parseApprovals(actions, from, to),
   };
 }
 
 export function formatBetaReport(summary: ReturnType<typeof summarizeBeta>): string {
-  const { period, activeDays, sessions, voice, turnsByDay, approvals } = summary;
+  const { period, activeDays, sessions, voice, turnsByDay, approvals, slowTurns } = summary;
   const tools = Object.keys(approvals).sort();
   const seconds = (ms: number | null) => ms === null ? "n/a" : `${(ms / 1000).toFixed(2)} s`;
   const gate = (passed: boolean, label: string) => `- ${passed ? "✅" : "❌"} ${label}`;
@@ -93,6 +112,8 @@ export function formatBetaReport(summary: ReturnType<typeof summarizeBeta>): str
     ? `${(100 * voice.earlyHits / voice.earlyAttempts).toFixed(1)}% (${voice.earlyHits}/${voice.earlyAttempts} marked turns)`
     : "n/a (no marked turns)";
   const warnings = tools.reduce((total, tool) => total + approvals[tool].mismatch + approvals[tool].rejected, 0);
+  const replyLine = (label: string, stats: typeof slowTurns.withFiller) =>
+    "- " + label + ": " + stats.count + " turn(s), median " + seconds(stats.medianMs) + ", p95 " + seconds(stats.p95Ms);
   return [
     "# Ultron beta usage report", "",
     `Period: ${period.from} through ${period.to} (local dates)`,
@@ -115,6 +136,11 @@ export function formatBetaReport(summary: ReturnType<typeof summarizeBeta>): str
       ...tools.map((tool) => `| ${tool} | ${DECISIONS.map((decision) => approvals[tool][decision]).join(" | ")} |`),
     ] : ["No approval decisions recorded in this period."]),
     ...(warnings ? ["", `⚠️ ${warnings} rejected/mismatch decision(s). Review missing trusted approvals (for example, Continue before Yes) or approval-binding mismatches.`] : []),
+    "", "## Slow turns", "",
+    "- Speech end to filler: " + slowTurns.filler.count + " samples, median " + seconds(slowTurns.filler.medianMs),
+    replyLine("With filler", slowTurns.withFiller),
+    replyLine("Without filler", slowTurns.withoutFiller),
+    "- Filler is an approximation for slow turns, not a tool-use label.",
   ].join("\n");
 }
 

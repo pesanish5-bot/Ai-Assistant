@@ -124,6 +124,12 @@ running**: no process is killed. Check Task Manager before retrying, particularl
 an installation. Setup reports nonzero exits without printing potentially private
 native output. Follow the displayed fix or rerun a reviewed command privately.
 
+The Windows doctor checks the Kokoro bundle the voice host would select.
+It reports OK for a complete multilingual v1.0 installation and warns when
+using complete English-only v0.19 assets. If a partial v1.0 has both selection
+files (the model and the English lexicon), it shadows v0.19: the doctor
+reports FAIL and names the missing assets. Doctor never downloads a model.
+
 ## Real owner-install check — 2026-11-26
 
 Run read-only against the owner's install (development checkout, shared data
@@ -155,6 +161,15 @@ process because it accepted only an Ultron started from the same folder and
 compared start times as text (ConvertFrom-Json may already return a DateTime).
 It now accepts any fingerprint-verified Ultron sharing the data folder, compares
 instants within one second like `stop-ultron.ps1`, and names the folder.
+
+## Remove the beta shortcut
+
+From the checkout you started and linked (normally the release folder), run
+`npm run ultron:uninstall`. It invokes the existing verified stop command, then
+removes only this checkout's installer-created desktop shortcut if the target
+and metadata match. If stop refuses or the shortcut does not belong to the
+checkout, it does not remove the shortcut. The data folder, models,
+`.env.local`, repository, and release copy are kept; there is no data purge.
 
 ## Verification and review notes
 

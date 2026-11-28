@@ -1,6 +1,7 @@
 # Ultron: first tester session
 
 This Windows preview is for 2–3 invited testers, not a finished public product.
+For everyday commands and controls, see the [Ultron user guide](USER_GUIDE.md).
 It combines voice/text conversation, local time, timers, memory and narrowly
 approved computer actions. Expect rough edges; report what actually happened.
 

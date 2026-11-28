@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { interactionEventBus } from "@/interaction/events";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
+import { WRITE_RESOLVED_EVENT } from "@/lib/hudEvents";
 import { countdown, when } from "@/lib/reminderFormat";
 import type { VoiceLatencySummary } from "../core/voiceLatency";
+import type { RecentApproval } from "../core/recentApprovals";
 import s from "./hud/Hud.module.css";
 
 type CoreState = "checking" | "online" | "offline";
@@ -77,11 +79,12 @@ function two(n: number) {
 }
 
 interface Tuning {
-  effective: { endSilenceMs: number; ttsSpeed: number; ttsVoice?: string };
+  effective: { endSilenceMs: number; ttsSpeed: number; ttsVoice?: string; ttsHindiVoice?: string };
   limits: {
     endSilenceMs: { min: number; max: number };
     ttsSpeed: { min: number; max: number };
     ttsVoice?: ReadonlyArray<{ id: string; label: string }>;
+    ttsHindiVoice?: ReadonlyArray<{ id: string; label: string }>;
   };
 }
 
@@ -132,9 +135,10 @@ export default function HudStatusPanels() {
   const [tuning, setTuning] = useState<Tuning | null>(null);
   const [tuningBusy, setTuningBusy] = useState(false);
   const [replyTiming, setReplyTiming] = useState<VoiceLatencySummary | "unavailable" | null>(null);
+  const [recentApprovals, setRecentApprovals] = useState<RecentApproval[] | "unavailable" | null>(null);
   const firstVersion = useRef<string | null>(null);
 
-  const changeTuning = (patch: { endSilenceMs?: number; ttsSpeed?: number; ttsVoice?: string }) => {
+  const changeTuning = (patch: { endSilenceMs?: number; ttsSpeed?: number; ttsVoice?: string; ttsHindiVoice?: string }) => {
     setTuningBusy(true);
     void fetch("/api/voice/tuning", {
       method: "POST",
@@ -145,6 +149,30 @@ export default function HudStatusPanels() {
       .catch(() => undefined)
       .finally(() => setTuningBusy(false));
   };
+
+  useEffect(() => {
+    let active: AbortController | null = null;
+    const loadApprovals = () => {
+      active?.abort();
+      const controller = new AbortController();
+      active = controller;
+      void fetch("/api/permissions/recent", { cache: "no-store", headers: deviceAuthHeaders(), signal: controller.signal })
+        .then(async (response) => {
+          if (!response.ok) throw new Error("Approval history unavailable");
+          const body = await response.json() as { recent: RecentApproval[] };
+          if (!controller.signal.aborted) setRecentApprovals(body.recent);
+        })
+        .catch(() => { if (!controller.signal.aborted) setRecentApprovals("unavailable"); });
+    };
+    loadApprovals();
+    window.addEventListener(WRITE_RESOLVED_EVENT, loadApprovals);
+    const timer = window.setInterval(loadApprovals, 30_000);
+    return () => {
+      active?.abort();
+      window.removeEventListener(WRITE_RESOLVED_EVENT, loadApprovals);
+      window.clearInterval(timer);
+    };
+  }, []);
 
   useEffect(() => {
     setNow(new Date());
@@ -323,6 +351,9 @@ export default function HudStatusPanels() {
             const voices = tuning.limits.ttsVoice?.length ? tuning.limits.ttsVoice : [{ id: "michael", label: "Michael" }];
             const voiceIndex = Math.max(0, voices.findIndex((voice) => voice.id === tuning.effective.ttsVoice));
             const voiceAt = (step: number) => voices[(voiceIndex + step + voices.length) % voices.length].id;
+            const hindi = tuning.limits.ttsHindiVoice?.length ? tuning.limits.ttsHindiVoice : [{ id: "omega", label: "Omega" }];
+            const hindiIndex = Math.max(0, hindi.findIndex((voice) => voice.id === tuning.effective.ttsHindiVoice));
+            const hindiAt = (step: number) => hindi[(hindiIndex + step + hindi.length) % hindi.length].id;
             return (
               <>
                 <Stepper
@@ -334,6 +365,19 @@ export default function HudStatusPanels() {
                   canUp={voices.length > 1}
                   onDown={() => changeTuning({ ttsVoice: voiceAt(-1) })}
                   onUp={() => changeTuning({ ttsVoice: voiceAt(1) })}
+                  busy={tuningBusy}
+                  glyphs={["‹", "›"]}
+                  directions={["previous", "next"]}
+                />
+                <Stepper
+                  label="Hindi voice"
+                  short="Hindi voice"
+                  hint="Voice for Devanagari replies. Requires the multilingual Kokoro v1.0 model."
+                  value={hindi[hindiIndex].label}
+                  canDown={hindi.length > 1}
+                  canUp={hindi.length > 1}
+                  onDown={() => changeTuning({ ttsHindiVoice: hindiAt(-1) })}
+                  onUp={() => changeTuning({ ttsHindiVoice: hindiAt(1) })}
                   busy={tuningBusy}
                   glyphs={["‹", "›"]}
                   directions={["previous", "next"]}
@@ -396,6 +440,18 @@ export default function HudStatusPanels() {
             <Row label="Setup" value={`${warnings} warning${warnings > 1 ? "s" : ""}`} tone="warn" />
           )}
         </dl>
+        <details>
+          <summary>Recent approvals</summary>
+          <dl>
+            {Array.isArray(recentApprovals) && recentApprovals.length
+              ? recentApprovals.map((entry, index) => (
+                  <Row key={entry.timestamp + "-" + index} label={entry.tool}
+                    value={entry.decision + " · " + new Date(entry.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                    hint={new Date(entry.timestamp).toLocaleString()} />
+                ))
+              : <Row label="Decisions" value={recentApprovals === null ? "Checking" : recentApprovals === "unavailable" ? "Unavailable" : "None recorded"} />}
+          </dl>
+        </details>
       </section>
     </aside>
   );

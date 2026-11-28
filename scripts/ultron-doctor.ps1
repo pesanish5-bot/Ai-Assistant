@@ -305,18 +305,43 @@ print(json.dumps(r))
     }
     if ($whisperPresent) { Add-DoctorCheck stt-model OK ('Selected faster-whisper ' + $context.Model + ' assets present; not loaded or accuracy-tested.') }
     else { Add-DoctorCheck stt-model FAIL 'Selected faster-whisper cache missing/incomplete or model unsupported.' 'Set ULTRON_VOICE_MODEL_DIR and ULTRON_VOICE_STT_MODEL correctly; run setup -Apply -DownloadModels.' }
+    $newKokoro = 'sherpa-onnx\kokoro-multi-lang-v1_0'
+    $oldKokoro = 'sherpa-onnx\kokoro-en-v0_19'
+    # Match the voice host's selection, then validate the whole selected bundle.
+    # A partial v1.0 with both selection files still shadows an installed v0.19.
+    $prefersV1 = (Test-UltronModelAsset (Join-Path $context.Models "$newKokoro\model.onnx") file 0 $Hooks) -and
+                 (Test-UltronModelAsset (Join-Path $context.Models "$newKokoro\lexicon-us-en.txt") file 0 $Hooks)
+    $kokoroRoot = if ($prefersV1) { $newKokoro } else { $oldKokoro }
+    $v1Fix = 'Complete the reviewed Kokoro v1.0 bundle in ULTRON_VOICE_MODEL_DIR before starting voice.'
+    $legacyFix = 'Run setup -Apply -DownloadModels after checking ULTRON_VOICE_MODEL_DIR.'
     $assets = @(
         @('silero','sherpa-onnx\silero_vad.onnx','file',200000),
-        @('kokoro-model','sherpa-onnx\kokoro-en-v0_19\model.onnx','file',300000000),
-        @('kokoro-voices','sherpa-onnx\kokoro-en-v0_19\voices.bin','file',5000000),
-        @('kokoro-tokens','sherpa-onnx\kokoro-en-v0_19\tokens.txt','file',500),
-        @('kokoro-license','sherpa-onnx\kokoro-en-v0_19\LICENSE','file',1000),
-        @('kokoro-language','sherpa-onnx\kokoro-en-v0_19\espeak-ng-data','directory',0)
+        @('kokoro-model',"$kokoroRoot\model.onnx",'file',$(if ($prefersV1) { 1 } else { 300000000 })),
+        @('kokoro-voices',"$kokoroRoot\voices.bin",'file',$(if ($prefersV1) { 1 } else { 5000000 })),
+        @('kokoro-tokens',"$kokoroRoot\tokens.txt",'file',$(if ($prefersV1) { 1 } else { 500 })),
+        @('kokoro-license',"$kokoroRoot\LICENSE",'file',1000),
+        @('kokoro-language',"$kokoroRoot\espeak-ng-data",'directory',0)
     )
+    if ($prefersV1) { $assets += ,@('kokoro-lexicon',"$kokoroRoot\lexicon-us-en.txt",'file',1) }
+    $kokoroReady = $true
     foreach ($asset in $assets) {
         if (Test-UltronModelAsset (Join-Path $context.Models $asset[1]) $asset[2] $asset[3] $Hooks) { Add-DoctorCheck $asset[0] OK 'Expected asset present.' }
-        else { Add-DoctorCheck $asset[0] FAIL ('Missing or incomplete ' + $asset[1] + '.') 'Run setup -Apply -DownloadModels after checking ULTRON_VOICE_MODEL_DIR.' }
+        elseif ($prefersV1 -and $asset[0] -eq 'kokoro-license') {
+            Add-DoctorCheck $asset[0] WARN ('Missing or incomplete ' + $asset[1] + '.') 'Review the v1.0 source license before redistributing the model.'
+        }
+        else {
+            $fix = $legacyFix
+            if ($asset[0] -like 'kokoro-*') {
+                $kokoroReady = $false
+                if ($prefersV1) { $fix = $v1Fix }
+            }
+            Add-DoctorCheck $asset[0] FAIL ('Missing or incomplete ' + $asset[1] + '.') $fix
+        }
     }
+    if ($prefersV1 -and $kokoroReady) { Add-DoctorCheck kokoro-version OK 'Kokoro v1.0 multilingual voice assets present; not loaded or playback-tested.' }
+    elseif ($prefersV1) { Add-DoctorCheck kokoro-version FAIL 'Kokoro v1.0 is selected but incomplete; voice will not fall back automatically.' $v1Fix }
+    elseif ($kokoroReady) { Add-DoctorCheck kokoro-version WARN 'Kokoro v1.0 is not selected; using the older English-only voice model.' }
+    else { Add-DoctorCheck kokoro-version FAIL 'No usable Kokoro voice model bundle found.' $legacyFix }
     if (-not (Test-Path -LiteralPath $context.Data -PathType Container)) { Add-DoctorCheck data-directory FAIL 'Data directory missing.' 'Connect its drive, or run scripts\setup-ultron.ps1 -Apply to create it.' }
     elseif ($NoWriteProbe) { Add-DoctorCheck data-directory WARN 'Data directory exists; writability intentionally not tested (no-write mode).' 'Run doctor without -NoWriteProbe only when a temporary write/delete probe is permitted.' }
     else {
