@@ -660,6 +660,38 @@ export function safeToolError(error: unknown): string {
     .slice(0, 300) || "The tool failed.";
 }
 
+/** Only receipts from the named local tools, never model output, qualify. */
+function confirmedActionReply(binding: string, output: string, preview?: PermissionPreview): string | undefined {
+  if (binding !== "open_computer_app" && binding !== "focus_computer_window" &&
+    binding !== "play_media_search" && binding !== "act_in_app") return;
+  let result: Record<string, unknown> | null;
+  try { result = JSON.parse(output); } catch { return; }
+  if (!result || typeof result !== "object" || Array.isArray(result) || result.ok === false || result.succeeded === false ||
+    result.verified === false || result.partial === true || result.error != null) return;
+  const label = (value: unknown) => typeof value === "string"
+    ? value.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").trim().slice(0, 80) : "";
+  const app = label(result.label);
+  if (binding === "open_computer_app" && result.launched === true && result.verified === true && app && !result.projectId) {
+    return "Opened " + app + ".";
+  }
+  if (binding === "focus_computer_window" && result.focused === true && app) {
+    return "Brought " + app + " to the front.";
+  }
+  if (binding === "play_media_search" && result.opened === true && (result.provider === "youtube" || result.provider === "spotify")) {
+    // This verifies handing a URL to the browser, not loading or playing media.
+    return result.provider === "youtube" ? "Sent the YouTube search to your browser." : "Sent the Spotify search to your browser.";
+  }
+  if (binding === "act_in_app" && result.verified === true && preview && "kind" in preview &&
+    preview.kind === "ui_action" && result.action === preview.action) {
+    const where = label(preview.app);
+    if (!where) return;
+    if (result.action === "type" && result.done === "typed") return "Typed into the approved field in " + where + ".";
+    if (result.action === "click" && ["invoked", "toggled", "selected", "expanded", "collapsed"].some((done) => done === result.done)) {
+      return "Clicked the approved control in " + where + ".";
+    }
+  }
+}
+
 interface PendingTurn {
   expiresAt: number;
   binding: string;
@@ -854,10 +886,16 @@ export class ConversationBrain {
       remaining = previous.remaining;
       this.pending.delete(sessionId);
       clipboardTerminal = previous.call.name === "read_clipboard";
+      const actionPreview = previous.call.name === "act_in_app"
+        ? this.prepared.get("computer.ui.act|" + sessionId)?.preview
+        : undefined;
+      const output = await this.runTool(previous.call, invocation, sessionId);
+      const localReply = confirmedActionReply(previous.call.name, output, actionPreview);
+      if (localReply) return localReply;
       continuation.push({
         type: "function_call_output",
         call_id: previous.call.callId,
-        output: await this.runTool(previous.call, invocation, sessionId),
+        output,
       });
     } else {
       this.pending.delete(sessionId);
