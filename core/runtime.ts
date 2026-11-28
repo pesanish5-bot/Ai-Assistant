@@ -34,6 +34,7 @@ import { createBrowserReadTool, loadBrowserAllowlist } from "./integrations/brow
 import { captureScreenJpeg, createScreenShare, geminiScreenDescriber } from "./integrations/vision.ts";
 import { ultronVersion } from "./version.ts";
 import { createWindowTextShare } from "./integrations/windowText.ts";
+import { createUiActionShare } from "./integrations/uiAction.ts";
 import { createReminderSkill } from "./skills/reminderSkill.ts";
 import { ConsoleLogger, type Logger } from "./observability.ts";
 import { AppendOnlyActionLog } from "./actionLog.ts";
@@ -203,6 +204,11 @@ export class UltronRuntime {
       ? createWindowTextShare({ loadAllowlist: () => loadComputerAllowlist(this.config.dataDir) })
       : undefined;
     if (windowText) this.tools.register(windowText.tool);
+    // Step 3: one approved click/type on the exact control found in an allowlisted app.
+    const uiAction = this.config.uiActionEnabled
+      ? createUiActionShare({ loadAllowlist: () => loadComputerAllowlist(this.config.dataDir) })
+      : undefined;
+    if (uiAction) this.tools.register(uiAction.tool);
     // An injected provider (tests) bypasses the configured stack entirely.
     this.providerStack = dependencies.provider
       ? undefined
@@ -225,6 +231,7 @@ export class UltronRuntime {
         catalog: () => this.toolCatalog(),
         ...(screenShare ? { screen: screenShare } : {}),
         ...(windowText ? { windowText } : {}),
+        ...(uiAction ? { uiAction } : {}),
       });
     }
 
@@ -365,6 +372,7 @@ export class UltronRuntime {
       patchToolsEnabled: this.config.patchToolsEnabled === true,
       screenShare: Boolean(this.config.screenShare),
       windowRead: this.config.windowReadEnabled === true,
+      uiAction: this.config.uiActionEnabled === true,
     };
   }
 

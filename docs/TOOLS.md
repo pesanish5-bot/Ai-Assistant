@@ -70,6 +70,27 @@ marked untrusted. Same rules as the screenshot: every time, never by voice,
 never remembered, 5 minutes, single use. `ULTRON_ENABLE_WINDOW_READ=0` turns it
 off. Measured: Notepad read in ~2.0 s.
 
+## One approved click or typed text (computer use, step 3)
+
+| Tool | Risk | What it does |
+| --- | --- | --- |
+| `computer.ui.act` | consequential_write | Clicks ONE control, or types into ONE empty field, in an allowlisted app |
+
+Offered when your own message asks to click/press/toggle or to type into a
+field. `core/integrations/uiAction.ts` first finds the control by its visible
+name with Windows UI Automation (read-only; enabled, onscreen, never password
+fields; one exact match, or one partial match; otherwise it lists similar
+names). The approval card and the Windows dialog show the exact control and
+action. After Yes, the same control is found again by its UI Automation
+runtime id in the same window, checked unchanged (name, role, owner process),
+and acted on once through Invoke / Toggle / SelectionItem / ExpandCollapse,
+or ValuePattern.SetValue for typing, and only if the field is empty. No
+synthesized mouse or keyboard input. Never voice-approved, never remembered,
+2 minutes, single use. `ULTRON_ENABLE_UI_ACTIONS=0` turns it off.
+Measured on a WPF test window: find ~2.1 s, click ~1.1 s, typing verified,
+second type refused (not empty). Electron apps (VS Code) expose fewer named
+controls than native apps.
+
 ## Limits
 
 - `ULTRON_MAX_AGENT_STEPS` (default 4) — model↔tool round trips per turn

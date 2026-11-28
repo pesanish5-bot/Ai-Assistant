@@ -47,7 +47,23 @@ export interface WindowTextPermissionPreview {
   readonly capturedAt: string;
 }
 
-export type PermissionPreview = PatchPermissionPreview | ScreenPermissionPreview | WindowTextPermissionPreview;
+/** Display-only: the exact control and action that approval would perform (computer use step 3). */
+export interface UiActionPermissionPreview {
+  readonly kind: "ui_action";
+  readonly app: string;
+  readonly action: "click" | "type";
+  readonly role: string;
+  readonly name: string;
+  /** Text to type; "" for a click. */
+  readonly text: string;
+  readonly capturedAt: string;
+}
+
+export type PermissionPreview =
+  | PatchPermissionPreview
+  | ScreenPermissionPreview
+  | WindowTextPermissionPreview
+  | UiActionPermissionPreview;
 
 export interface PermissionChallenge extends PermissionRequest {
   id: string;

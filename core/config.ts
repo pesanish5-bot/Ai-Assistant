@@ -32,6 +32,8 @@ export interface UltronConfig {
   screenShare?: { apiKey: string; model: string };
   /** Computer use step 2: read allowlisted app windows, approved each time. ULTRON_ENABLE_WINDOW_READ=0 turns it off. */
   windowReadEnabled?: boolean;
+  /** Computer use step 3: one approved click/type in an allowlisted app. ULTRON_ENABLE_UI_ACTIONS=0 turns it off. */
+  uiActionEnabled?: boolean;
   brain?: {
     provider: BrainProviderId | "disabled";
     model: string;
@@ -302,6 +304,7 @@ export function loadConfig(
     dataDir,
     patchToolsEnabled: environment.ULTRON_ENABLE_PATCH_TOOLS === "1",
     windowReadEnabled: requestedProvider !== "disabled" && environment.ULTRON_ENABLE_WINDOW_READ?.trim() !== "0",
+    uiActionEnabled: requestedProvider !== "disabled" && environment.ULTRON_ENABLE_UI_ACTIONS?.trim() !== "0",
     ...(geminiKey && environment.ULTRON_ENABLE_SCREEN_SHARE?.trim() !== "0"
       ? { screenShare: { apiKey: geminiKey, model: requestedProvider === "gemini" && model ? model : DEFAULT_MODELS.gemini! } }
       : {}),

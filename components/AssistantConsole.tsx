@@ -16,6 +16,8 @@ import ScreenPreview from "./hud/ScreenPreview";
 import { isSafeScreenPreview } from "./hud/screenPreviewCheck";
 import WindowTextPreview from "./hud/WindowTextPreview";
 import { isSafeWindowTextPreview } from "./hud/windowTextPreviewCheck";
+import UiActionPreview from "./hud/UiActionPreview";
+import { isSafeUiActionPreview } from "./hud/uiActionPreviewCheck";
 import type { PermissionPreview } from "../core/permissions";
 
 interface ConsoleMessage {
@@ -580,7 +582,8 @@ export default function AssistantConsole() {
             <h2>
               {pending.risk === "read" ? "Allow Ultron to read this?"
                 : pending.scope === "computer:screen:share" ? "Share this screenshot?"
-                  : pending.scope.startsWith("computer:window:read:") ? "Share this window text?" : "Approve this change?"}
+                  : pending.scope.startsWith("computer:window:read:") ? "Share this window text?"
+                    : pending.scope.startsWith("computer:ui:") ? "Let Ultron do this?" : "Approve this change?"}
             </h2>
             <p>{pending.description}</p>
             {pending.preview && "diff" in pending.preview && pending.scope === "dev:patch:apply" && pending.risk === "consequential_write" && (
@@ -594,6 +597,9 @@ export default function AssistantConsole() {
             )}
             {pending.scope.startsWith("computer:window:read:") && pending.risk === "consequential_write" && isSafeWindowTextPreview(pending.preview) && (
               <WindowTextPreview preview={pending.preview} />
+            )}
+            {pending.scope.startsWith("computer:ui:") && pending.risk === "consequential_write" && isSafeUiActionPreview(pending.preview) && (
+              <UiActionPreview preview={pending.preview} />
             )}
             {pending.risk === "read" ? (
               <>
