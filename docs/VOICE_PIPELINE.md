@@ -76,6 +76,16 @@ is synthesised while the previous one plays; from 72 characters on, units are
 whole sentences again. Measured (real Kokoro, 8 answers, old vs new in the same
 run): median first audio 1530 → 905 ms, total gaps 1554 → 579 ms.
 
+## "One moment." on slow answers (v0.1.14)
+
+Tool turns (open an app, screenshot, window read, a click) answered after 4–10 s
+of silence. `_first_unit_with_filler` pulls the first speakable unit on a worker
+thread; if none is ready after `ULTRON_VOICE_FILLER_MS` (default 2000, 0 = off)
+and the turn was not cancelled, Ultron says `FILLER_TEXT` ("One moment.") and
+shows "thinking" again. The filler's audio is marked `filler_audio_write` and
+reported as `speech_end_to_filler`; `speech_end_to_audio_write` still measures
+the real answer, so the beta report is not flattered by it.
+
 ## Tools you can run
 
 ```powershell

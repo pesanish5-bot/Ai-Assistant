@@ -1,0 +1,96 @@
+"""A short "One moment." when the answer is slow (tool turns took 4-10 s of silence)."""
+
+from __future__ import annotations
+
+import os
+import threading
+import time
+import unittest
+from unittest.mock import patch
+
+from voice.config import VoiceConfigError, VoiceSettings
+from voice.conversation import FILLER_TEXT, LocalConversationalVoicePipeline
+from voice.interaction import EventName, TtsPlaybackGate
+from voice.tests.test_conversation import FakeCapture, QueueStt, RecordingSink, StepClock
+from voice.turn_control import TurnControl, TurnLatencySession
+
+
+class SlowCore:
+    def __init__(self, delay: float) -> None:
+        self.delay = delay
+
+    def execute_stream(self, message: str):
+        def gen():
+            time.sleep(self.delay)
+            yield "Notepad is open now."
+            return "Notepad is open now."
+        return gen()
+
+
+class RecordingTts:
+    def __init__(self) -> None:
+        self.messages: list[str] = []
+
+    def speak(self, text: str) -> None:
+        self.messages.append(text)
+
+
+def pipeline_with(core, *, filler_after: float, control: TurnControl | None = None):
+    tts = RecordingTts()
+    pipeline = LocalConversationalVoicePipeline(
+        capture=FakeCapture(), stt=QueueStt("Open notepad"), core=core, tts=tts,
+        events=RecordingSink(), tts_gate=TtsPlaybackGate(post_playback_ms=0),
+        turn_control=control, clock=StepClock(),
+    )
+    pipeline.filler_after_seconds = filler_after
+    return pipeline, tts
+
+
+class FillerTests(unittest.TestCase):
+    def test_slow_answer_gets_a_short_filler_first(self) -> None:
+        pipeline, tts = pipeline_with(SlowCore(0.4), filler_after=0.05)
+        result = pipeline.run_once()
+        self.assertTrue(result.accepted)
+        self.assertEqual(tts.messages, [FILLER_TEXT, "Notepad is open now."])
+        self.assertEqual(result.response, "Notepad is open now.", "the filler is not part of the answer")
+        names = [(event.name, event.payload.get("active")) for event in pipeline.events.events]
+        # Back to "thinking" after the filler, so the HUD does not look idle while waiting.
+        filler_end = names.index((EventName.VOICE_SPEAKING, False))
+        self.assertIn((EventName.VOICE_THINKING, True), names[filler_end:])
+
+    def test_fast_answers_and_disabled_filler_stay_silent(self) -> None:
+        for delay, after in ((0.0, 1.0), (0.3, 0.0)):
+            pipeline, tts = pipeline_with(SlowCore(delay), filler_after=after)
+            pipeline.run_once()
+            self.assertEqual(tts.messages, ["Notepad is open now."], (delay, after))
+
+    def test_no_filler_once_the_turn_is_cancelled(self) -> None:
+        control = TurnControl()
+        pipeline, tts = pipeline_with(SlowCore(0.4), filler_after=0.1, control=control)
+        threading.Timer(0.02, control.request_cancel).start()
+        result = pipeline.run_once()
+        self.assertTrue(result.cancelled)
+        self.assertNotIn(FILLER_TEXT, tts.messages)
+
+    def test_filler_has_its_own_timing_and_never_counts_as_the_answer(self) -> None:
+        reported: list[tuple[str, int]] = []
+        clock = iter(x / 1000 for x in range(0, 100_000, 100))
+        latency = TurnLatencySession(lambda stage, ms: reported.append((stage, ms)), clock=lambda: next(clock))
+        for mark in ("last_user_speech", "final_transcript", "filler_audio_write", "first_text_delta", "first_audio_write", "completion"):
+            latency.mark(mark)
+        stages = dict(reported)
+        self.assertIn("speech_end_to_filler", stages)
+        self.assertGreater(stages["speech_end_to_audio_write"], stages["speech_end_to_filler"])
+
+    def test_setting_default_range_and_off_switch(self) -> None:
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(VoiceSettings.from_env().filler_ms, 2000)
+        with patch.dict(os.environ, {"ULTRON_VOICE_FILLER_MS": "0"}, clear=True):
+            self.assertEqual(VoiceSettings.from_env().filler_ms, 0)
+        self.assertEqual(VoiceSettings.from_env({}).describe()["fillerMs"], 2000)
+        with self.assertRaises(VoiceConfigError):  # same strict rule as every voice setting
+            VoiceSettings.from_env({"ULTRON_VOICE_FILLER_MS": "99999"})
+
+
+if __name__ == "__main__":
+    unittest.main()

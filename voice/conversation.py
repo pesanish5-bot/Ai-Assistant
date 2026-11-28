@@ -31,6 +31,9 @@ from .config import VoiceSettings
 from .early_transcript import EarlyTranscriber
 from .interaction import EventName, InteractionEvent, TtsPlaybackGate
 from .speech_text import for_speech, iter_speakable_units
+
+#: Said when the answer is slow (tool turns); never part of the answer.
+FILLER_TEXT = "One moment."
 from .tuning import KOKORO_VOICES, VoiceTuningFile
 from .state import VoiceState, VoiceStateMachine
 from .turn_control import TurnControl, TurnLatencySession, voice_interrupt_path
@@ -292,6 +295,10 @@ class LocalConversationalVoicePipeline:
         self._after_barge_in = False
         self.state_machine = state_machine
         self.idle_state = idle_state
+        #: Seconds without answer text before a short filler is spoken (0 = never).
+        self.filler_after_seconds = 0.0
+        #: True while the filler plays, so its audio never counts as the answer's.
+        self._filler_playing = False
         #: Recognises the capture's early snapshots during the end-of-speech wait.
         self._early = (
             EarlyTranscriber(self.stt.transcribe)
@@ -647,6 +654,63 @@ class LocalConversationalVoicePipeline:
                 self._report_timing("tts_and_playback", speech_started)
         return response
 
+    def _first_unit_with_filler(self, units: Iterator[str]) -> str | None:
+        """First speakable unit; says a short filler if it takes longer than the filler delay.
+
+        Tool turns (open an app, screenshot, window read) used to leave 4-10 s
+        of silence. The unit is pulled on a worker thread so the filler can
+        play meanwhile; the generator is never advanced from two threads at once.
+        """
+        after = self.filler_after_seconds
+        if not after or after <= 0 or not callable(getattr(self.tts, "speak", None)):
+            try:
+                return next(units)
+            except StopIteration:
+                return None
+        box: dict[str, object] = {}
+        ready = threading.Event()
+
+        def pull() -> None:
+            try:
+                box["value"] = next(units)
+            except StopIteration:
+                box["value"] = None
+            except BaseException as error:  # re-raised on the turn's own thread
+                box["error"] = error
+            finally:
+                ready.set()
+
+        threading.Thread(target=pull, name="UltronFirstUnit", daemon=True).start()
+        if not ready.wait(after) and not self.turn_control.is_cancelled():
+            self._speak_filler()
+        ready.wait()
+        error = box.get("error")
+        if isinstance(error, BaseException):
+            raise error
+        value = box.get("value")
+        return value if isinstance(value, str) else None
+
+    def _speak_filler(self) -> None:
+        """Best effort: a filler problem must never fail the turn itself."""
+        try:
+            self._require_conversation_allowed()
+        except Exception:
+            return
+        self._filler_playing = True
+        try:
+            with self._tts_state(monitor_barge_in=False):
+                self._speaking_text = FILLER_TEXT
+                self.tts.speak(FILLER_TEXT)
+        except Exception:
+            pass
+        finally:
+            self._filler_playing = False
+        try:
+            # Still waiting for the answer: show "thinking" again, not idle.
+            self._publish(InteractionEvent(EventName.VOICE_THINKING, self.clock(), "core", {"active": True}))
+        except Exception:
+            pass
+
     def _raise_if_stopped(self, error: VoicePipelineError) -> None:
         """Playback halted because voice was switched off (or Quiet/lock): a stop, not a fault."""
         if isinstance(error, ConversationStoppedError) or self.conversation_allowed is None:
@@ -697,9 +761,7 @@ class LocalConversationalVoicePipeline:
         with self._state(EventName.VOICE_THINKING, "core"):
             units = iter_speakable_units(produce())
             try:
-                first = next(units)
-            except StopIteration:
-                first = None
+                first = self._first_unit_with_filler(units)
             except VoiceCancelledError as error:
                 raise VoiceCancelledError(spoken=error.spoken) from error
         self._report_timing("core", core_started)
@@ -1063,9 +1125,12 @@ def build_local_conversation_pipeline(
 
     def synthesis_timing(stage: str, milliseconds: int) -> None:
         latency = pipeline._latency
-        if stage == "tts_first_audio" and latency is not None and "first_audio_write" not in latency.marks:
+        if stage == "tts_first_audio" and latency is not None:
             # After the first device write returns, not when sound reaches a Bluetooth speaker.
-            latency.mark("first_audio_write")
+            # The "One moment." filler has its own mark and never counts as the answer.
+            name = "filler_audio_write" if pipeline._filler_playing else "first_audio_write"
+            if name not in latency.marks:
+                latency.mark(name)
         if timing_reporter:
             timing_reporter(stage, milliseconds)
 
@@ -1114,6 +1179,7 @@ def build_local_conversation_pipeline(
     # The HUD orb spins with Ultron's own voice (same throttled meter as the mic).
     if hasattr(pipeline.tts, "on_speaker_meter"):
         pipeline.tts.on_speaker_meter = level_publisher.publish_level  # type: ignore[attr-defined]
+    pipeline.filler_after_seconds = settings.filler_ms / 1000
     return pipeline
 
 

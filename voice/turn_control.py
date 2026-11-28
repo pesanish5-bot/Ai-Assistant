@@ -102,6 +102,8 @@ class TurnLatencySession:
                 ("stt_to_first_delta", "final_transcript", "first_text_delta"),
                 ("first_delta_to_audio_write", "first_text_delta", "first_audio_write"),
                 ("speech_end_to_audio_write", "last_user_speech", "first_audio_write"),
+                # A spoken "One moment." while the answer is slow; never counted as the answer.
+                ("speech_end_to_filler", "last_user_speech", "filler_audio_write"),
             ):
                 if start in self.marks and end in self.marks and self.marks[end] >= self.marks[start]:
                     self._emit(metric, self.marks[end] - self.marks[start])
