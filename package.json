@@ -13,6 +13,7 @@
     "ultron:doctor": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ultron-doctor.ps1",
     "ultron:setup": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-ultron.ps1",
     "ultron:report": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ultron-report.ps1",
+    "ultron:beta-report": "node scripts/beta-report.ts",
     "ultron:open": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/open-ultron.ps1",
     "ultron:update": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/update-ultron.ps1",
     "ultron:shortcut": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-shortcut.ps1",

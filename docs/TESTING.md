@@ -101,6 +101,22 @@ only to the project owner using your agreed channel; the script never sends it.
 Do not commit reports. Delete them when no longer needed. Keep reports in a
 private, ordinary local folder, not a shared or linked directory.
 
+## Check beta usage targets
+
+From the tested checkout, run `npm run ultron:beta-report` or
+`npm run ultron:beta-report -- --days 14`. The default is seven local
+calendar days including today (range: 1–90). If you configured a custom data
+directory only in `.env.local`, set `$env:ULTRON_DATA_DIR` to that same folder in
+PowerShell before running; this command does not load the dotenv file.
+
+The command reads the current and three rotated voice timing logs and the local
+action log. It prints counts and first-audio-write latency to stdout without
+copying logs, writing files, uploading anything, or showing transcripts, paths
+or project names. It groups timed replies into sessions after gaps over 30
+minutes. Missed wakes, failed or silent replies, audible playback, and live
+approval safety still need separate checks; passing these numerical targets
+does not certify beta readiness.
+
 ## Five feedback answers
 
 1. Did it hear you correctly most of the time? (yes / sometimes / no)

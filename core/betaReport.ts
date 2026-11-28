@@ -1,0 +1,146 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import type { ActionLogDecision } from "./actionLog.ts";
+import { parseVoiceTimings, summarizeVoiceTimings } from "./voiceLatency.ts";
+
+const DECISIONS = ["approved", "denied", "expired", "mismatch", "rejected"] as const satisfies readonly ActionLogDecision[];
+// Fixed write-tool labels only. Unknown names still count, but cannot expose raw log text.
+const AUDIT_TOOLS = new Set([
+  "android.app.open", "android.media.key", "computer.app.open", "computer.media.play",
+  "computer.screen.look", "computer.text.type", "computer.ui.act", "computer.window.focus",
+  "computer.window.read", "dev.patch.apply", "dev.patch.undo", "dev.project.run",
+]);
+const OTHER_TOOLS = "Other tools";
+const SESSION_GAP_MS = 30 * 60_000;
+
+interface BetaInput {
+  /** Separate chunks only where rotation files are missing; a turn cannot span a missing file. */
+  timings: string | readonly string[];
+  actions: string;
+  now: Date;
+  days: number;
+}
+
+function localDay(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function isDecision(value: unknown): value is ActionLogDecision {
+  return DECISIONS.some((decision) => decision === value);
+}
+
+function parseApprovals(actions: string, from: number, to: number) {
+  const counts: Record<string, Record<ActionLogDecision, number>> = {};
+  for (const line of actions.split(/\r?\n/)) {
+    let entry: { timestamp?: unknown; toolName?: unknown; decision?: unknown } | null;
+    try { entry = JSON.parse(line); } catch { continue; }
+    if (typeof entry?.timestamp !== "string" || !isDecision(entry.decision)) continue;
+    const at = Date.parse(entry.timestamp);
+    if (!Number.isFinite(at) || at < from || at > to || new Date(at).toISOString() !== entry.timestamp) continue;
+
+    const tool = typeof entry.toolName === "string" && AUDIT_TOOLS.has(entry.toolName) ? entry.toolName : OTHER_TOOLS;
+    const row = counts[tool] ??= { approved: 0, denied: 0, expired: 0, mismatch: 0, rejected: 0 };
+    row[entry.decision]++;
+  }
+  return counts;
+}
+
+/** Aggregate completed, timed replies over the local calendar window ending now. */
+export function summarizeBeta({ timings, actions, now, days }: BetaInput) {
+  if (!Number.isInteger(days) || days < 1 || days > 90 || !Number.isFinite(now.getTime())) {
+    throw new RangeError("Invalid beta report period.");
+  }
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - (days - 1));
+  const from = start.getTime();
+  const to = now.getTime();
+  const turns = (typeof timings === "string" ? parseVoiceTimings(timings) : timings.flatMap(parseVoiceTimings))
+    .filter(({ at }) => at >= from && at <= to)
+    .sort((a, b) => a.at - b.at);
+  const { count, medianReplyMs, earlyHits } = summarizeVoiceTimings(turns, turns.length);
+  const values = turns.map(({ replyMs }) => replyMs).sort((a, b) => a - b);
+  const turnsByDay: Record<string, number> = {};
+  let sessions = 0;
+  let previous = -Infinity;
+  for (const { at } of turns) {
+    const day = localDay(new Date(at));
+    turnsByDay[day] = (turnsByDay[day] ?? 0) + 1;
+    if (at - previous > SESSION_GAP_MS) sessions++;
+    previous = at;
+  }
+
+  return {
+    period: { from: localDay(start), to: localDay(now) },
+    activeDays: Object.keys(turnsByDay).length,
+    sessions,
+    turnsByDay,
+    voice: {
+      count, medianMs: medianReplyMs, p95Ms: values[Math.ceil(count * 0.95) - 1] ?? null,
+      minMs: values[0] ?? null, maxMs: values.at(-1) ?? null,
+      earlyHits, earlyAttempts: turns.filter(({ early }) => early !== null).length,
+    },
+    approvals: parseApprovals(actions, from, to),
+  };
+}
+
+export function formatBetaReport(summary: ReturnType<typeof summarizeBeta>): string {
+  const { period, activeDays, sessions, voice, turnsByDay, approvals } = summary;
+  const tools = Object.keys(approvals).sort();
+  const seconds = (ms: number | null) => ms === null ? "n/a" : `${ms / 1000} s`;
+  const gate = (passed: boolean, label: string) => `- ${passed ? "✅" : "❌"} ${label}`;
+  const earlyRate = voice.earlyAttempts
+    ? `${(100 * voice.earlyHits / voice.earlyAttempts).toFixed(1)}% (${voice.earlyHits}/${voice.earlyAttempts} marked turns)`
+    : "n/a (no marked turns)";
+  const warnings = tools.reduce((total, tool) => total + approvals[tool].mismatch + approvals[tool].rejected, 0);
+  return [
+    "# Ultron beta usage report", "",
+    `Period: ${period.from} through ${period.to} (local dates)`,
+    `Active voice days: ${activeDays} · Sessions: ${sessions} (gaps > 30 min)`,
+    ...(!voice.count && !tools.length ? ["", "No data yet in this period."] : []),
+    "", "## Voice", "",
+    `- Completed timed turns: ${voice.count}`,
+    `- Speech end to first audio write: median ${seconds(voice.medianMs)}, p95 ${seconds(voice.p95Ms)}, min ${seconds(voice.minMs)}, max ${seconds(voice.maxMs)}`,
+    `- Early-recognition hit rate: ${earlyRate}`,
+    ...Object.entries(turnsByDay).map(([day, count]) => `- ${day}: ${count} turns`),
+    "", "## Beta usage targets", "",
+    gate(voice.count >= 30, ">= 30 turns"),
+    gate(sessions >= 3, ">= 3 sessions"),
+    gate(voice.medianMs !== null && voice.medianMs <= 3000, "median <= 3.0 s"),
+    gate(voice.p95Ms !== null && voice.p95Ms <= 6000, "p95 <= 6.0 s"),
+    "", "## Logged approval decisions", "",
+    ...(tools.length ? [
+      "| Tool | Approved | Denied | Expired | Mismatch | Rejected |",
+      "| --- | ---: | ---: | ---: | ---: | ---: |",
+      ...tools.map((tool) => `| ${tool} | ${DECISIONS.map((decision) => approvals[tool][decision]).join(" | ")} |`),
+    ] : ["No approval decisions recorded in this period."]),
+    ...(warnings ? ["", `⚠️ ${warnings} rejected/mismatch decision(s). Review missing trusted approvals (for example, Continue before Yes) or approval-binding mismatches.`] : []),
+  ].join("\n");
+}
+
+async function readIfPresent(file: string): Promise<string | null> {
+  try { return await readFile(file, "utf8"); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+/** Read only the fixed report logs; no state is written. */
+export async function readBetaReport(dataDir: string, days: number, now = new Date()) {
+  const file = path.join(dataDir, "runtime", "voice-timings.log");
+  const [actions, ...rotations] = await Promise.all([
+    readIfPresent(path.join(dataDir, "state", "actions.log")),
+    ...[".3", ".2", ".1", ""].map((suffix) => readIfPresent(file + suffix)),
+  ]);
+  const timings: string[] = [];
+  let adjacent: string[] = [];
+  for (const text of [...rotations, null]) {
+    if (text !== null) adjacent.push(text);
+    else if (adjacent.length) {
+      timings.push(adjacent.join("\n"));
+      adjacent = [];
+    }
+  }
+  return summarizeBeta({ timings, actions: actions ?? "", now, days });
+}
