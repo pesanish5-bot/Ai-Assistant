@@ -1,5 +1,7 @@
 # ULTRON handoff for Cursor
 
+**v0.1.17 (Claude Code, 2026-11-28).** `14b6ef6` merged codex/clipboard-read (computer.clipboard.read, secret refusal, reply shown 60 s via ConversationMemory.showTemporaryReply and never saved/journaled, noProviderFallback for approved private content). Node 292/0/1. Codex now: tasks/codex-tool-turn-speed.md in F:\ultron\codex-tool-speed (working frame, local answers for simple confirmed actions, doctor checks Kokoro v1.0). Add to untested: clipboard question + deny.
+
 **v0.1.16: Kokoro v1.0 (owner-approved download) (Claude Code, 2026-11-28).**
 `cbfefeb`: F:\ultron\models\sherpa-onnx\kokoro-multi-lang-v1_0 (archive kept
 in F:\ultron\models\_downloads\kokoro-v1_0). 12 English male voices by name,

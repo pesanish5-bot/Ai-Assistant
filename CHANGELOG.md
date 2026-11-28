@@ -2,6 +2,15 @@
 
 Versions are git tags (`v0.1.0`). See [docs/RELEASES.md](docs/RELEASES.md).
 
+## v0.1.17 — ask about what you copied (2026-11-28)
+
+- "What's on my clipboard?" / "explain what I copied" (from Codex): Ultron
+  reads the copied text, shows it to you, and sends it only after Yes in the
+  Windows dialog. It refuses anything that looks like a password or key without
+  showing it. The answer is shown (and spoken) once but **never saved** in your
+  chat history or activity journal, and never retried with a backup AI.
+  Turn it off with `ULTRON_ENABLE_CLIPBOARD_READ=0`.
+
 ## v0.1.16 — 12 voices and Hindi replies (2026-11-28)
 
 - Ultron now uses the newer Kokoro v1.0 voice model (downloaded with your OK):
