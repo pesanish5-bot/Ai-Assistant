@@ -77,11 +77,12 @@ function two(n: number) {
 }
 
 interface Tuning {
-  effective: { endSilenceMs: number; ttsSpeed: number; ttsVoice?: string };
+  effective: { endSilenceMs: number; ttsSpeed: number; ttsVoice?: string; ttsHindiVoice?: string };
   limits: {
     endSilenceMs: { min: number; max: number };
     ttsSpeed: { min: number; max: number };
     ttsVoice?: ReadonlyArray<{ id: string; label: string }>;
+    ttsHindiVoice?: ReadonlyArray<{ id: string; label: string }>;
   };
 }
 
@@ -134,7 +135,7 @@ export default function HudStatusPanels() {
   const [replyTiming, setReplyTiming] = useState<VoiceLatencySummary | "unavailable" | null>(null);
   const firstVersion = useRef<string | null>(null);
 
-  const changeTuning = (patch: { endSilenceMs?: number; ttsSpeed?: number; ttsVoice?: string }) => {
+  const changeTuning = (patch: { endSilenceMs?: number; ttsSpeed?: number; ttsVoice?: string; ttsHindiVoice?: string }) => {
     setTuningBusy(true);
     void fetch("/api/voice/tuning", {
       method: "POST",
@@ -323,6 +324,9 @@ export default function HudStatusPanels() {
             const voices = tuning.limits.ttsVoice?.length ? tuning.limits.ttsVoice : [{ id: "michael", label: "Michael" }];
             const voiceIndex = Math.max(0, voices.findIndex((voice) => voice.id === tuning.effective.ttsVoice));
             const voiceAt = (step: number) => voices[(voiceIndex + step + voices.length) % voices.length].id;
+            const hindi = tuning.limits.ttsHindiVoice?.length ? tuning.limits.ttsHindiVoice : [{ id: "omega", label: "Omega" }];
+            const hindiIndex = Math.max(0, hindi.findIndex((voice) => voice.id === tuning.effective.ttsHindiVoice));
+            const hindiAt = (step: number) => hindi[(hindiIndex + step + hindi.length) % hindi.length].id;
             return (
               <>
                 <Stepper
@@ -334,6 +338,19 @@ export default function HudStatusPanels() {
                   canUp={voices.length > 1}
                   onDown={() => changeTuning({ ttsVoice: voiceAt(-1) })}
                   onUp={() => changeTuning({ ttsVoice: voiceAt(1) })}
+                  busy={tuningBusy}
+                  glyphs={["‹", "›"]}
+                  directions={["previous", "next"]}
+                />
+                <Stepper
+                  label="Hindi voice"
+                  short="Hindi voice"
+                  hint="Voice for Devanagari replies. Requires the multilingual Kokoro v1.0 model."
+                  value={hindi[hindiIndex].label}
+                  canDown={hindi.length > 1}
+                  canUp={hindi.length > 1}
+                  onDown={() => changeTuning({ ttsHindiVoice: hindiAt(-1) })}
+                  onUp={() => changeTuning({ ttsHindiVoice: hindiAt(1) })}
                   busy={tuningBusy}
                   glyphs={["‹", "›"]}
                   directions={["previous", "next"]}

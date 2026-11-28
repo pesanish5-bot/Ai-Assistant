@@ -99,6 +99,8 @@ test("tuning API: voice choice is validated and reported with its options", asyn
   try {
     const initial = await (await GET(new Request(url))).json();
     assert.equal(initial.effective.ttsVoice, "michael");
+    assert.equal(initial.effective.ttsHindiVoice, "omega");
+    assert.deepEqual(initial.limits.ttsHindiVoice.map((voice: { id: string }) => voice.id), ["omega", "psi", "alpha", "beta"]);
     assert.deepEqual(initial.limits.ttsVoice.map((voice: { id: string }) => voice.id).slice(0, 4), ["michael", "adam", "george", "lewis"]);
     assert.equal((await post({ ttsVoice: "lewis" }, { "Content-Type": "application/json" })).status, 401);
     assert.equal((await post({ ttsVoice: 9 })).status, 400);
@@ -107,6 +109,16 @@ test("tuning API: voice choice is validated and reported with its options", asyn
     assert.equal(ok.effective.ttsVoice, "lewis");
     assert.equal(ok.effective.endSilenceMs, 800, "other settings are untouched");
     assert.equal((await (await post({ ttsVoice: null })).json()).effective.ttsVoice, "michael");
+    assert.equal((await post({ ttsHindiVoice: "psi" }, { "Content-Type": "application/json" })).status, 401);
+    assert.equal((await post({ ttsHindiVoice: 34 })).status, 400);
+    assert.equal((await post({ ttsHindiVoice: "lewis" })).status, 400);
+    const hindi = await (await post({ ttsHindiVoice: "beta", ttsVoice: "george" })).json();
+    assert.equal(hindi.effective.ttsHindiVoice, "beta");
+    assert.equal(hindi.effective.ttsVoice, "george");
+    assert.equal(readVoiceTuning().ttsHindiVoice, "beta");
+    const reset = await (await post({ ttsHindiVoice: null })).json();
+    assert.equal(reset.effective.ttsHindiVoice, "omega");
+    assert.equal(reset.effective.ttsVoice, "george");
   } finally {
     if (oldDir === undefined) delete process.env.ULTRON_DATA_DIR; else process.env.ULTRON_DATA_DIR = oldDir;
     await rm(dir, { recursive: true, force: true });

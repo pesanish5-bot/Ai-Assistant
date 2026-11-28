@@ -23,7 +23,7 @@ from .conversation import (
 )
 from .audio_devices import preferred_input_device, selected_output_device
 from .early_transcript import snapshot_covers
-from .tuning import KOKORO_V1_VOICES, KOKORO_VOICES
+from .tuning import KOKORO_HINDI_VOICES, KOKORO_V1_VOICES, KOKORO_VOICES
 
 
 SAMPLE_RATE = 16_000
@@ -33,7 +33,7 @@ MICHAEL_SPEAKER_ID = 6
 #: Michael, Adam, George, Lewis (see voice/tuning.py KOKORO_VOICES).
 ULTRON_SPEAKER_IDS = frozenset({6, 5, 9, 10})
 #: hm_omega in Kokoro v1.0: used for replies written in Devanagari (Hindi).
-HINDI_SPEAKER_ID = 33
+HINDI_SPEAKER_ID = KOKORO_HINDI_VOICES["omega"]
 _DEVANAGARI = re.compile(r"[ऀ-ॿ]")
 #: Block RMS (after gain) that counts as full level on the HUD speaker meter.
 SPEAKER_METER_FULL_RMS = 0.2
@@ -568,7 +568,8 @@ class KokoroMichaelAdapter:
         timing_reporter: Callable[[str, int], None] | None = None,
         output_idle_seconds: float = 45.0,
         speed_provider: Callable[[], float] | None = None,
-        speaker_provider: Callable[[], int] | None = None,
+        speaker_provider: Callable[[], int | str] | None = None,
+        hindi_speaker_provider: Callable[[], str] | None = None,
     ) -> None:
         if not 0.5 <= gain <= 3.0:
             raise ValueError("TTS gain must be between 0.5 and 3.0")
@@ -583,6 +584,7 @@ class KokoroMichaelAdapter:
         self.speed_provider = speed_provider
         #: Live HUD voice choice (a Kokoro speaker id); read for every unit spoken.
         self.speaker_provider = speaker_provider
+        self.hindi_speaker_provider = hindi_speaker_provider
         self.gain = gain
         self.playback_allowed = playback_allowed
         self.timing_reporter = timing_reporter
@@ -1051,6 +1053,11 @@ class KokoroMichaelAdapter:
             hindi = self._load_tts_hindi(sherpa_onnx)
         hindi_generation = sherpa_onnx.GenerationConfig()  # type: ignore[attr-defined]
         hindi_generation.sid = HINDI_SPEAKER_ID
+        if self.hindi_speaker_provider is not None:
+            try:
+                hindi_generation.sid = KOKORO_HINDI_VOICES.get(self.hindi_speaker_provider(), HINDI_SPEAKER_ID)
+            except Exception:
+                pass  # Keep Omega on a bad or temporarily unreadable preference.
         hindi_generation.speed = getattr(generation, "speed", 1.0)
         hindi_generation.silence_scale = getattr(generation, "silence_scale", 0.2)
         return hindi, hindi_generation

@@ -1199,6 +1199,7 @@ def build_local_conversation_pipeline(
             speed_provider=lambda: tuning.tts_speed(settings.tts_speed),
             # A voice name; the adapter maps it to the loaded model's speaker id.
             speaker_provider=lambda: tuning.tts_voice("michael"),
+            hindi_speaker_provider=tuning.tts_hindi_voice,
             playback_allowed=playback_allowed,
             timing_reporter=synthesis_timing,
         ),

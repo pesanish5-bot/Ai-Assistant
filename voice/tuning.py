@@ -24,6 +24,7 @@ KOKORO_V1_VOICES: dict[str, int] = {
     "onyx": 17, "fenrir": 14, "echo": 12, "eric": 13, "liam": 15, "puck": 18,
     "fable": 25, "daniel": 24,
 }
+KOKORO_HINDI_VOICES: dict[str, int] = {"omega": 33, "psi": 34, "alpha": 31, "beta": 32}
 
 
 def voice_tuning_path() -> Path:
@@ -75,3 +76,7 @@ class VoiceTuningFile:
         if type(value) is str and value in KOKORO_V1_VOICES:
             return value
         return default
+
+    def tts_hindi_voice(self) -> str:
+        value = self._current().get("ttsHindiVoice")
+        return value if type(value) is str and value in KOKORO_HINDI_VOICES else "omega"
