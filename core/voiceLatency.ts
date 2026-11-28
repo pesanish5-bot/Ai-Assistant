@@ -6,6 +6,7 @@ export interface VoiceTurnTiming {
   replyMs: number;
   transcriptionMs: number | null;
   early: "hit" | "miss" | null;
+  fillerMs?: number;
 }
 
 export interface VoiceLatencySummary {
@@ -28,8 +29,10 @@ function timestamp(parts: RegExpExecArray): number | null {
 }
 
 /** Only fixed stage names and numeric measurements leave this boundary. No raw log text. */
-export function parseVoiceTimings(text: string): VoiceTurnTiming[] {
+export function parseVoiceTimingMetrics(text: string) {
   const turns: VoiceTurnTiming[] = [];
+  const fillers: Array<{ at: number; ms: number }> = [];
+  let completed: VoiceTurnTiming | undefined;
   let captured = false;
   let transcriptionMs: number | null = null;
   let early: VoiceTurnTiming["early"] = null;
@@ -40,6 +43,7 @@ export function parseVoiceTimings(text: string): VoiceTurnTiming[] {
     if (duration > 120_000) continue;
     const at = timestamp(match);
     if (at === null) continue;
+    if (match[8] !== "speech_end_to_filler") completed = undefined;
     switch (match[8]) {
       case "capture": captured = true; transcriptionMs = null; early = null; break;
       case "transcription": if (captured) transcriptionMs = duration; break;
@@ -47,12 +51,24 @@ export function parseVoiceTimings(text: string): VoiceTurnTiming[] {
       case "stt_early_miss": if (captured) early = "miss"; break;
       case "speech_end_to_audio_write":
         // A bounded tail may omit capture: keep the reply but leave its other fields unknown.
-        turns.push({ at, replyMs: duration, transcriptionMs, early });
+        completed = { at, replyMs: duration, transcriptionMs, early };
+        turns.push(completed);
         captured = false; transcriptionMs = null; early = null;
+        break;
+      case "speech_end_to_filler":
+        fillers.push({ at, ms: duration });
+        // TurnLatencySession writes this immediately after its answer metric.
+        // Other stages (including the next completion marker) break the pair.
+        if (completed) completed.fillerMs = duration;
+        completed = undefined;
         break;
     }
   }
-  return turns.sort((a, b) => a.at - b.at);
+  return { turns: turns.sort((a, b) => a.at - b.at), fillers };
+}
+
+export function parseVoiceTimings(text: string): VoiceTurnTiming[] {
+  return parseVoiceTimingMetrics(text).turns;
 }
 
 export function summarizeVoiceTimings(turns: readonly VoiceTurnTiming[], limit = 10): VoiceLatencySummary {
