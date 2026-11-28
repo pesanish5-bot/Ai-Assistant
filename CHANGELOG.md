@@ -2,6 +2,18 @@
 
 Versions are git tags (`v0.1.0`). See [docs/RELEASES.md](docs/RELEASES.md).
 
+## v0.1.19 — change voice settings by voice; Bengali notice (2026-11-28)
+
+- Say **"speak faster"**, **"slow down"**, **"normal speed"**, **"change your
+  voice to Onyx"**, **"use a British voice"**, **"next voice"**, **"wait
+  longer"** (or "don't cut me off") / **"answer quicker"** — the same settings
+  as the HUD Voice panel, changed instantly on your PC (no AI call). Hindi and
+  Bengali: "धीरे बोलो", "तेज़ बोलो", "আস্তে বলো", "তাড়াতাড়ি বলো".
+- When an answer is in **Bengali**, Ultron says "I've written that in Bengali
+  on screen" instead of garbled sound (no local voice can read Bengali yet).
+- A Hindi question now loads the Hindi voice while the AI is still thinking
+  (it used to add ~6 s before the first Hindi word).
+
 ## v0.1.18 — answers spoken after approval, clearer approvals, faster tool turns (2026-11-28)
 
 - **Fixed:** after "what's on my screen?" and Yes in the Windows box, Ultron
