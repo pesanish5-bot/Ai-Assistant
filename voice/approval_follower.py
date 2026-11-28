@@ -6,8 +6,8 @@ The HUD continues the request after the owner's Yes and the answer lands in
 the local conversation, but nothing spoke it. This follower watches the local
 conversation (loopback only, numbers and that one answer's text) until the
 approval is resolved, then speaks the first new assistant message once,
-through the same between-turns path as reminders. A new voice turn, a denial
-or a timeout ends it silently.
+through the same between-turns path as reminders. A disappeared approval
+with no answer can announce cancellation; a new voice turn stops following.
 """
 
 from __future__ import annotations
@@ -90,6 +90,7 @@ class ApprovalFollower:
         settle_seconds: float = 10.0,
         retry_seconds: float = 0.5,
         speak_window_seconds: float = 30.0,
+        announce_cancel: bool = True,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.client = client
@@ -100,6 +101,7 @@ class ApprovalFollower:
         #: `speak` returns False while a voice turn holds the speaker; try again.
         self.retry_seconds = retry_seconds
         self.speak_window_seconds = speak_window_seconds
+        self.announce_cancel = announce_cancel
         self.clock = clock
         self._lock = threading.Lock()
         self._stop: threading.Event | None = None
@@ -149,18 +151,24 @@ class ApprovalFollower:
                 snap = None  # server restarting or busy: try again
             if stop.is_set():
                 return
-            if snap is not None and snap.get("pending_id") != challenge_id:
+            if snap is None or snap.get("busy") or snap.get("pending_id") == challenge_id:
+                resolved_at = None
+            elif snap.get("pending_id") is not None:
+                return  # another approval superseded this one
+            else:
                 answers = [
                     message for message in snap.get("messages", [])
                     if message.get("role") == "assistant" and message.get("at", 0) >= since_ms
                 ]
-                if answers and not snap.get("busy"):
+                if answers:
                     text = str(answers[-1].get("text", "")).strip()
                     if text:
                         self._speak_when_free(text, stop)
                     return
                 if resolved_at is None:
                     resolved_at = self.clock()
-                elif self.clock() - resolved_at > self.settle_seconds:
-                    return  # denied, cancelled or expired: nothing to say
+                elif self.clock() - resolved_at >= self.settle_seconds:
+                    if self.announce_cancel:
+                        self._speak_when_free("Okay, cancelled.", stop)
+                    return
             stop.wait(self.poll_seconds)
