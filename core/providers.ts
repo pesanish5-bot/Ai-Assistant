@@ -438,7 +438,7 @@ export class FallbackProvider implements LanguageModelProvider {
   }
 
   async generate(request: LanguageModelRequest): Promise<LanguageModelResponse> {
-    const order = this.order();
+    const order = request.noProviderFallback ? this.chain.slice(0, 1) : this.order();
     let lastError: ModelProviderError | undefined;
     for (const [index, provider] of order.entries()) {
       try {
@@ -455,7 +455,7 @@ export class FallbackProvider implements LanguageModelProvider {
   }
 
   async *streamText(request: LanguageModelRequest): AsyncIterable<string> {
-    const order = this.order();
+    const order = request.noProviderFallback ? this.chain.slice(0, 1) : this.order();
     let lastError: ModelProviderError | undefined;
     for (const [index, provider] of order.entries()) {
       let yielded = false;

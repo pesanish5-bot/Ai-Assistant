@@ -18,6 +18,8 @@ import WindowTextPreview from "./hud/WindowTextPreview";
 import { isSafeWindowTextPreview } from "./hud/windowTextPreviewCheck";
 import UiActionPreview from "./hud/UiActionPreview";
 import { isSafeUiActionPreview } from "./hud/uiActionPreviewCheck";
+import ClipboardPreview from "./hud/ClipboardPreview";
+import { isSafeClipboardPreview } from "./hud/clipboardPreviewCheck";
 import type { PermissionPreview } from "../core/permissions";
 
 interface ConsoleMessage {
@@ -25,6 +27,7 @@ interface ConsoleMessage {
   role: "user" | "assistant";
   text: string;
   source?: "text" | "voice";
+  temporary?: true;
 }
 
 interface PendingConfirmation {
@@ -508,6 +511,7 @@ export default function AssistantConsole() {
           <li key={message.id} className={s.message} data-role={message.role === "user" ? "user" : "ultron"}>
             <p className={s.meta}>
               <span>{message.role === "user" ? "You" : "Ultron"}</span>
+              {message.temporary && <span>Temporary · not saved</span>}
               {message.role === "user" && message.source === "voice" && (
                 <svg className={s.micIcon} viewBox="0 0 16 16" aria-label="by voice" role="img">
                   <rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5" />
@@ -516,7 +520,7 @@ export default function AssistantConsole() {
               )}
             </p>
             <p className={s.body}>{message.text}</p>
-            {message.role === "assistant" && message.id !== 0 && (
+            {message.role === "assistant" && message.id !== 0 && !message.temporary && (
               <button type="button" className={s.copy} onClick={() => void copyMessage(message)}>
                 {copied === message.id ? "Copied" : "Copy"}
               </button>
@@ -583,6 +587,7 @@ export default function AssistantConsole() {
               {pending.risk === "read" ? "Allow Ultron to read this?"
                 : pending.scope === "computer:screen:share" ? "Share this screenshot?"
                   : pending.scope.startsWith("computer:window:read:") ? "Share this window text?"
+                    : pending.scope === "computer:clipboard:read" ? "Share your clipboard text?"
                     : pending.scope.startsWith("computer:ui:") ? "Let Ultron do this?" : "Approve this change?"}
             </h2>
             <p>{pending.description}</p>
@@ -600,6 +605,9 @@ export default function AssistantConsole() {
             )}
             {pending.scope.startsWith("computer:ui:") && pending.risk === "consequential_write" && isSafeUiActionPreview(pending.preview) && (
               <UiActionPreview preview={pending.preview} />
+            )}
+            {pending.scope === "computer:clipboard:read" && pending.risk === "consequential_write" && isSafeClipboardPreview(pending.preview) && (
+              <ClipboardPreview preview={pending.preview} />
             )}
             {pending.risk === "read" ? (
               <>

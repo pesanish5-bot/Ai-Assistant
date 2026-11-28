@@ -13,6 +13,7 @@ export interface ConversationMessage {
 
 interface Session {
   messages: ConversationMessage[];
+  temporaryReply?: { message: Omit<ConversationMessage, "cloudEligible"> & { temporary: true }; expiresAt: number };
   updatedAt: number;
   busy: boolean;
   pending?: { message: string; challenge: PermissionChallenge };
@@ -79,6 +80,7 @@ export class ConversationMemory {
   begin(id: string): boolean {
     const session = this.session(id);
     if (session.busy) return false;
+    session.temporaryReply = undefined;
     session.busy = true;
     session.updatedAt = this.clock();
     return true;
@@ -105,12 +107,25 @@ export class ConversationMemory {
     this.save();
   }
 
+  /** Visible to the HUD only, never added to the history that is saved or sent. */
+  showTemporaryReply(id: string, text: string, source: ConversationMessage["source"]): void {
+    const now = this.clock();
+    this.session(id).temporaryReply = {
+      message: { id: randomUUID(), role: "assistant", text: text.slice(0, 12_000), source, timestamp: new Date(now).toISOString(), temporary: true },
+      expiresAt: now + 60_000,
+    };
+  }
+
   pending(id: string, value?: Session["pending"]): void { this.session(id).pending = value; }
 
   snapshot(id: string) {
     const session = this.session(id);
+    if (session.temporaryReply && session.temporaryReply.expiresAt <= this.clock()) session.temporaryReply = undefined;
     return {
-      messages: session.messages.map(({ cloudEligible: _private, ...message }) => message),
+      messages: [
+        ...session.messages.map(({ cloudEligible: _private, ...message }) => message),
+        ...(session.temporaryReply ? [session.temporaryReply.message] : []),
+      ],
       busy: session.busy,
       pending: session.pending ? { message: session.pending.message, ...session.pending.challenge } : null,
     };

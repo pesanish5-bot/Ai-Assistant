@@ -91,6 +91,20 @@ Measured on a WPF test window: find ~2.1 s, click ~1.1 s, typing verified,
 second type refused (not empty). Electron apps (VS Code) expose fewer named
 controls than native apps.
 
+## Clipboard text (computer use, step 4)
+
+Ask "what's on my clipboard?" or "explain the text I copied". Ultron reads
+one text snapshot locally and shows up to 8,000 characters. Content that looks
+like a password or key is refused before any preview; this is a heuristic, so
+review the preview for other private details. Images and files are not read.
+Only the exact previewed excerpt goes to the configured model, once, after
+trusted approval; a model failure does not forward it to a fallback provider.
+Voice, remembered approvals, and clicking Continue alone
+cannot approve it. The preview expires after five minutes. Clipboard content
+cannot trigger another tool, and the reply is displayed for up to a minute
+(or until the next turn), outside saved history, later model context, and the
+activity journal. Set `ULTRON_ENABLE_CLIPBOARD_READ=0` to disable.
+
 ## Limits
 
 - `ULTRON_MAX_AGENT_STEPS` (default 4) — model↔tool round trips per turn

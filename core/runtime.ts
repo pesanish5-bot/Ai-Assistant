@@ -35,6 +35,7 @@ import { captureScreenJpeg, createScreenShare, geminiScreenDescriber, prewarmScr
 import { ultronVersion } from "./version.ts";
 import { createWindowTextShare } from "./integrations/windowText.ts";
 import { createUiActionShare } from "./integrations/uiAction.ts";
+import { createClipboardShare } from "./integrations/clipboard.ts";
 import { warmWindowsHelper } from "./integrations/windowsHelper.ts";
 import { createReminderSkill } from "./skills/reminderSkill.ts";
 import { ConsoleLogger, type Logger } from "./observability.ts";
@@ -104,6 +105,7 @@ interface RuntimeDependencies {
   logger?: Logger;
   provider?: LanguageModelProvider;
   journal?: Journal;
+  readClipboard?: () => Promise<string | null>;
 }
 
 // Conservative exclusions even for users who enable journal excerpts.
@@ -192,7 +194,7 @@ export class UltronRuntime {
     this.tools.register(createWebSearchTool(this.config.web?.braveSearchApiKey));
     this.tools.register(createBrowserReadTool(this.config.dataDir));
     // Computer use step 1: one screenshot per request, trusted approval every
-    // time (see core/integrations/vision.ts). Clipboard read stays unregistered.
+    // time (see core/integrations/vision.ts).
     const screenShare = this.config.screenShare
       ? createScreenShare({
           capture: captureScreenJpeg,
@@ -210,10 +212,14 @@ export class UltronRuntime {
       ? createUiActionShare({ loadAllowlist: () => loadComputerAllowlist(this.config.dataDir) })
       : undefined;
     if (uiAction) this.tools.register(uiAction.tool);
-    // Start the shared PowerShell helper now so the first look/read/click is fast.
-    if (screenShare || windowText || uiAction) {
+    const clipboard = this.config.clipboardReadEnabled
+      ? createClipboardShare({ read: dependencies.readClipboard })
+      : undefined;
+    if (clipboard) this.tools.register(clipboard.tool);
+    // Start the shared PowerShell helper without reading any clipboard content.
+    if (screenShare || windowText || uiAction || clipboard) {
       warmWindowsHelper();
-      void prewarmScreenCapture();
+      if (screenShare || windowText || uiAction) void prewarmScreenCapture();
     }
     // An injected provider (tests) bypasses the configured stack entirely.
     this.providerStack = dependencies.provider
@@ -238,6 +244,7 @@ export class UltronRuntime {
         ...(screenShare ? { screen: screenShare } : {}),
         ...(windowText ? { windowText } : {}),
         ...(uiAction ? { uiAction } : {}),
+        ...(clipboard ? { clipboard } : {}),
       });
     }
 
@@ -379,6 +386,7 @@ export class UltronRuntime {
       screenShare: Boolean(this.config.screenShare),
       windowRead: this.config.windowReadEnabled === true,
       uiAction: this.config.uiActionEnabled === true,
+      clipboardRead: this.config.clipboardReadEnabled === true,
     };
   }
 
@@ -411,6 +419,7 @@ export class UltronRuntime {
     response: RuntimeResponse,
     source: "text" | "voice",
     timing: { startedAt: number; firstTextAt?: number; streamed: boolean },
+    clipboardReply = false,
   ): Promise<void> {
     const route = response.status === "ok" ? response.output.skill
       : response.status === "confirmation_required" ? response.route.target.id
@@ -444,7 +453,7 @@ export class UltronRuntime {
     });
 
     // A turn waiting on approval has not happened yet; its confirmed leg is recorded instead.
-    if (response.status === "confirmation_required" || !request.message.trim()) return;
+    if (clipboardReply || response.status === "confirmation_required" || !request.message.trim()) return;
     // Awaited so "remember what we changed" right after a turn always sees that turn.
     if (!this.journalEnabled || PRIVATE_TURN.test(request.message)) return;
 
@@ -536,18 +545,7 @@ export class UltronRuntime {
         this.conversation.add(sessionId, "user", request.message, source);
       }
       const response = await this.executeRequest(request);
-      await this.recordTurn(request, response, source, { startedAt, streamed: false });
-      if (response.status === "confirmation_required") {
-        this.conversation.pending(sessionId, { message: request.message, challenge: response.confirmation });
-      } else {
-        this.conversation.pending(sessionId);
-        const cloud = response.status === "ok" && (
-          response.output.skill === "conversation" ||
-          (response.output.skill === "teacher" && typeof response.output.data === "object" && response.output.data !== null && "cloudUsed" in response.output.data && response.output.data.cloudUsed === true)
-        );
-        if (cloud) this.conversation.approveForCloud(sessionId);
-        this.conversation.add(sessionId, "assistant", response.human, source, cloud);
-      }
+      await this.finalizeSession(sessionId, request, response, source, { startedAt, streamed: false });
       return response;
     } finally { this.conversation.finish(sessionId); }
   }
@@ -591,7 +589,7 @@ export class UltronRuntime {
         && !!this.brain;
       if (!canStreamConversation) {
         const response = await this.executeRequest(request);
-        await this.finalizeStreamSession(sessionId, request, response, source, { startedAt, streamed: false });
+        await this.finalizeSession(sessionId, request, response, source, { startedAt, streamed: false });
         yield response.status === "error" ? { type: "error", response } : { type: "done", response };
         return;
       }
@@ -616,37 +614,44 @@ export class UltronRuntime {
           status: "ok", requestId, route: conversationRoute, human: text,
           output: { skill: "conversation", timestamp: new Date().toISOString(), summary: text, sections: [], data: { draftOnly: true, streamed: true }, warnings: [] },
         };
-        await this.finalizeStreamSession(sessionId, request, response, source, { startedAt, firstTextAt, streamed: true });
+        await this.finalizeSession(sessionId, request, response, source, { startedAt, firstTextAt, streamed: true });
         yield { type: "done", response };
       } catch (error) {
         if (error instanceof PermissionRequiredError) {
           const response: RuntimeResponse = { status: "confirmation_required", requestId, route: conversationRoute, confirmation: error.challenge };
-          await this.finalizeStreamSession(sessionId, request, response, source, { startedAt, firstTextAt, streamed: true });
+          await this.finalizeSession(sessionId, request, response, source, { startedAt, firstTextAt, streamed: true });
           yield { type: "done", response };
           return;
         }
         const code = error instanceof ModelProviderError ? error.code : error instanceof PermissionConfirmationError ? "approval_missing" : "conversation_failed";
         this.logger.log("error", "brain.failed", { requestId, code });
         const response: RuntimeResponse = { status: "error", requestId, human: this.brainFailureMessage(code) };
-        await this.finalizeStreamSession(sessionId, request, response, source, { startedAt, firstTextAt, streamed: true });
+        await this.finalizeSession(sessionId, request, response, source, { startedAt, firstTextAt, streamed: true });
         yield { type: "error", response };
       }
     } finally { this.conversation.finish(sessionId); }
   }
 
-  private async finalizeStreamSession(
+  private async finalizeSession(
     sessionId: string,
     request: RuntimeRequest,
     response: RuntimeResponse,
     source: "text" | "voice",
     timing: { startedAt: number; firstTextAt?: number; streamed: boolean },
   ): Promise<void> {
-    await this.recordTurn(request, response, source, timing);
+    const pending = request.confirmationId ? this.conversation.snapshot(sessionId).pending : null;
+    const clipboardReply = pending?.toolName === "computer.clipboard.read" && pending.id === request.confirmationId;
+    await this.recordTurn(request, response, source, timing, clipboardReply);
     if (response.status === "confirmation_required") {
       this.conversation.pending(sessionId, { message: request.message, challenge: response.confirmation });
       return;
     }
     this.conversation.pending(sessionId);
+    if (clipboardReply) {
+      // Even a model that repeats the clipboard verbatim cannot save or reshare it.
+      this.conversation.showTemporaryReply(sessionId, response.human, source);
+      return;
+    }
     const cloud = response.status === "ok" && (
       response.output.skill === "conversation" ||
       (response.output.skill === "teacher" && typeof response.output.data === "object" && response.output.data !== null && "cloudUsed" in response.output.data && response.output.data.cloudUsed === true)

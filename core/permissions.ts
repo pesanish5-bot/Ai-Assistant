@@ -59,11 +59,20 @@ export interface UiActionPermissionPreview {
   readonly capturedAt: string;
 }
 
+/** Display-only clipboard snapshot; held in memory until the approval resolves. */
+export interface ClipboardPermissionPreview {
+  readonly kind: "clipboard_text";
+  readonly text: string;
+  readonly truncated: boolean;
+  readonly capturedAt: string;
+}
+
 export type PermissionPreview =
   | PatchPermissionPreview
   | ScreenPermissionPreview
   | WindowTextPermissionPreview
-  | UiActionPermissionPreview;
+  | UiActionPermissionPreview
+  | ClipboardPermissionPreview;
 
 export interface PermissionChallenge extends PermissionRequest {
   id: string;
