@@ -5,6 +5,7 @@ import {
   type Reminder,
   type ReminderStore,
 } from "../reminders.ts";
+import { describeRecurrence, parseRecurringReminder, requestsRecurrence } from "../reminderRecurrence.ts";
 import type { SkillDefinition, SkillResult } from "./types.ts";
 
 interface ReminderSkillData {
@@ -19,7 +20,7 @@ function summarize(reminder: Reminder, timeZone: string): string {
     minute: "2-digit",
     hour12: true,
   }).format(new Date(reminder.fireAt));
-  return `${reminder.kind}: ${reminder.text} at ${when}`;
+  return `${reminder.kind}: ${reminder.text} at ${when}${reminder.repeat ? " (" + describeRecurrence(reminder.repeat) + ")" : ""}`;
 }
 
 /** Local timers/reminders; the activation host speaks them when due. */
@@ -114,13 +115,16 @@ export function createReminderSkill(storeFactory?: (dataDir: string) => Reminder
         };
       }
 
-      const parsed = parseRelativeDelay(message, context.now)
-        ?? parseAbsoluteReminder(message, context.now, timeZone);
+      const repeat = requestsRecurrence(message);
+      const parsed = repeat ? parseRecurringReminder(message, context.now, timeZone)
+        : parseRelativeDelay(message, context.now) ?? parseAbsoluteReminder(message, context.now, timeZone);
       if (!parsed) {
         return {
           skill: "reminders",
           timestamp: context.now.toISOString(),
-          summary: 'Say something like "remind me in 20 minutes to stretch" or "set a timer for 5 minutes".',
+          summary: repeat
+            ? 'Try "remind me every weekday at 8 am to stretch" or "remind me every 5 minutes to stretch". Repeating intervals must be from 5 minutes to 24 hours.'
+            : 'Say something like "remind me in 20 minutes to stretch" or "set a timer for 5 minutes".',
           sections: [],
           data: { action: "needs_input", reminders: [] },
           warnings: ["No schedule time was recognized."],
