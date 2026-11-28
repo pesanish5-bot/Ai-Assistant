@@ -87,7 +87,7 @@ export function summarizeBeta({ timings, actions, now, days }: BetaInput) {
 export function formatBetaReport(summary: ReturnType<typeof summarizeBeta>): string {
   const { period, activeDays, sessions, voice, turnsByDay, approvals } = summary;
   const tools = Object.keys(approvals).sort();
-  const seconds = (ms: number | null) => ms === null ? "n/a" : `${ms / 1000} s`;
+  const seconds = (ms: number | null) => ms === null ? "n/a" : `${(ms / 1000).toFixed(2)} s`;
   const gate = (passed: boolean, label: string) => `- ${passed ? "✅" : "❌"} ${label}`;
   const earlyRate = voice.earlyAttempts
     ? `${(100 * voice.earlyHits / voice.earlyAttempts).toFixed(1)}% (${voice.earlyHits}/${voice.earlyAttempts} marked turns)`
