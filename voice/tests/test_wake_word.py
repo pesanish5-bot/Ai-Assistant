@@ -3,9 +3,10 @@ from __future__ import annotations
 import unittest
 import threading
 import time
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 from io import StringIO
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from voice.authentication import AuthenticationDecision, AuthenticationState
@@ -13,7 +14,7 @@ from voice.background_agent import ActivationDispatcher, ActivationMailbox
 from voice.clap import DoubleClapDetector
 from voice.conversation import ConversationMode, WakeWordParser
 from voice.interaction import EventName, InteractionEvent, SessionState, TtsPlaybackGate
-from voice.run_background import BestEffortHudSink, build_activation_host, publish_outcome
+from voice.run_background import BestEffortHudSink, build_activation_host, publish_outcome, stage_logger
 from voice.wake_word import (
     BoundedWakeTranscriber,
     CompositeActivationDetector,
@@ -21,6 +22,20 @@ from voice.wake_word import (
 )
 from voice.windows_activation import ActivationOutcome, WindowsActivationController
 from voice.windows_hud import HudOpenResult
+
+
+@contextmanager
+def startup_timing_log():
+    with TemporaryDirectory() as directory:
+        runtime = Path(directory)
+        logger = stage_logger(runtime)
+        try:
+            with patch("voice.run_background.ultron_runtime_dir", return_value=runtime), \
+                    patch("voice.run_background.stage_logger", return_value=logger):
+                yield runtime / "voice-timings.log"
+        finally:
+            for handler in logger.handlers:
+                handler.close()
 
 
 class Capture:
@@ -470,6 +485,37 @@ class CompositeWakeDetectorTests(unittest.TestCase):
             self.assertTrue(host.clap_agent.request_activation(InteractionEvent(
                 EventName.VOICE_WAKE_DETECTED, 5.0, "push-to-talk-hotkey", {"activation_method": "push_to_talk"},
             )))
+
+    def test_startup_marks_report_only_observed_loads_and_ready_time(self) -> None:
+        with startup_timing_log() as log, \
+                patch("voice.run_background.activation_enabled", return_value=True), \
+                patch("voice.run_background.VoiceStatusFile") as status, \
+                patch("voice.run_background.FasterWhisperSmallAdapter.prewarm", return_value=300), \
+                patch("voice.local_conversation_audio.KokoroMichaelAdapter.prewarm", return_value=400), \
+                patch("voice.run_background.build_adaptive_hud"), \
+                patch("voice.run_background.time.perf_counter", side_effect=(3, 3, 3.5, 3.5, 4, 4)):
+            host = build_activation_host(hud_token="x" * 32, process_started=2.0)
+            self.assertTrue(host.warmup())
+            status.return_value.update.assert_any_call(modelsReady=True, bargeIn=unittest.mock.ANY, startupReadyMs=2000)
+            rows = log.read_text(encoding="utf-8").splitlines()
+            self.assertEqual([row.split(" stage=")[1] for row in rows], [
+                "startup_process_start duration_ms=0", "startup_stt_load duration_ms=300",
+                "startup_tts_load duration_ms=400", "startup_warmup_done duration_ms=1000",
+                "startup_ready duration_ms=2000",
+            ])
+
+    def test_failed_warmup_never_publishes_ready_duration(self) -> None:
+        with startup_timing_log() as log, \
+                patch("voice.run_background.activation_enabled", return_value=True), \
+                patch("voice.run_background.VoiceStatusFile") as status, \
+                patch("voice.run_background.FasterWhisperSmallAdapter.prewarm", side_effect=RuntimeError("private fixture")), \
+                patch("voice.run_background.build_adaptive_hud"):
+            host = build_activation_host(hud_token="x" * 32, process_started=time.perf_counter())
+            self.assertFalse(host.warmup())
+            self.assertTrue(all(not call.kwargs.get("modelsReady") for call in status.return_value.update.call_args_list))
+            logged = log.read_text(encoding="utf-8")
+            self.assertNotIn("startup_ready", logged)
+            self.assertNotIn("private fixture", logged)
 
     def test_wake_vad_failure_does_not_take_down_clap(self) -> None:
         class BrokenVad(FakeFrameVad):

@@ -434,12 +434,13 @@ class FasterWhisperSmallAdapter:
         """``cuda`` or ``cpu`` once the model is loaded; ``None`` before that."""
         return self._active_device
 
-    def prewarm(self) -> None:
+    def prewarm(self) -> int:
         """Load the model and run one silent decode so the first real turn is warm.
 
         CUDA kernels compile lazily; on this class of GPU the first decode costs
         over a second even after the weights are loaded. The synthetic audio is
-        generated in memory and never touches the microphone.
+        generated in memory and never touches the microphone. Returns just
+        the model-load milliseconds, excluding the synthetic decode.
         """
         import tempfile
 
@@ -452,15 +453,32 @@ class FasterWhisperSmallAdapter:
             tone = (0.05 * np.sin(2 * np.pi * 180.0 * t) * np.sin(2 * np.pi * 2.0 * t)).astype(np.float32)
             sf.write(path, tone, SAMPLE_RATE, subtype="PCM_16")
             # Use the real decode path, including auto-device fallback. Empty text is fine.
-            self.transcribe(path)
+            _, load_ms = self._transcribe(path)
+            return load_ms
 
     def transcribe(self, audio_path: Path) -> str:
+        return self._transcribe(audio_path)[0]
+
+    def _transcribe(self, audio_path: Path) -> tuple[str, int]:
+        load_seconds = 0.0
+
+        def load_and_decode() -> str:
+            nonlocal load_seconds
+            if self._model is not None:
+                return self._infer(self._model, audio_path)
+            started = time.perf_counter()
+            try:
+                model = self._load_model()
+            finally:
+                load_seconds += time.perf_counter() - started
+            return self._infer(model, audio_path)
+
         # Wake recognition and an accepted clap can briefly overlap. Keep one
         # lazy model in memory and serialize inference instead of loading two
         # Whisper instances or invoking the same backend concurrently.
         with self._transcribe_lock:
             try:
-                return self._infer(self._load_model(), audio_path)
+                text = load_and_decode()
             except Exception as error:
                 if self.device != "auto" or self._active_device != "cuda":
                     raise VoicePipelineError(
@@ -471,11 +489,12 @@ class FasterWhisperSmallAdapter:
                 self._model = None
                 self._active_device = None
                 try:
-                    return self._infer(self._load_model(), audio_path)
+                    text = load_and_decode()
                 except Exception as fallback_error:
                     raise VoicePipelineError(
                         VoicePipelineStage.TRANSCRIPTION, "local speech recognition failed",
                     ) from fallback_error
+            return text, round(load_seconds * 1000)
 
     def _infer(self, model: object, audio_path: Path) -> str:
         options: dict[str, object] = {
@@ -605,21 +624,25 @@ class KokoroMichaelAdapter:
         self._output_key: tuple[int, int] | None = None
         self._output_last_used = 0.0
 
-    def prewarm(self) -> None:
+    def prewarm(self) -> int:
         """Load the local model and synthesise one silent word, without opening a speaker.
 
         The first generate after loading can be far slower than later ones (a
         33 s outlier was seen on a cold, memory-tight start); paying it here
-        keeps the owner's first reply fast. Nothing is played.
+        keeps the owner's first reply fast. Nothing is played. Returns just
+        the model-load milliseconds, excluding the synthetic generation.
         """
         import sherpa_onnx
 
         with self._load_lock:
+            started = time.perf_counter()
             tts = self._load_tts(sherpa_onnx)
+            load_ms = round((time.perf_counter() - started) * 1000)
             try:
                 tts.generate("Ready.", self._generation_config(sherpa_onnx))  # type: ignore[attr-defined]
             except Exception:
                 pass  # warming is best effort; a real turn reports real failures
+            return load_ms
 
     def prepare_output(self) -> None:
         """Open (or re-validate) the speaker stream ahead of the first sentence."""

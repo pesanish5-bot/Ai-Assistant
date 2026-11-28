@@ -15,6 +15,31 @@ const action = (decision: string, toolName = "dev.patch.apply", timestamp = now.
   risk: "consequential_write", payload: "C:/Private/transcript.txt", requestFingerprint: "private-fingerprint",
 });
 
+test("start-up report counts valid marks without treating them as voice replies", () => {
+  const log = [
+    "2026-11-27 17:00:00,000 stage=startup_ready duration_ms=9999",
+    "2026-11-28 16:00:00,000 stage=startup_process_start duration_ms=0",
+    "2026-11-28 16:00:01,000 stage=startup_stt_load duration_ms=300",
+    "2026-11-28 16:00:02,000 stage=startup_tts_load duration_ms=370",
+    "2026-11-28 16:00:02,100 stage=startup_warmup_done duration_ms=920",
+    "2026-11-28 16:00:02,100 stage=startup_ready duration_ms=2100",
+    "2026-11-28 16:00:03,000 stage=startup_ready duration_ms=2500",
+    "2026-11-28 16:00:04,000 stage=startup_ready duration_ms=86400001",
+    "2026-11-28 16:00:04,000 stage=startup_ready duration_ms=1000 private_fixture",
+    "2026-11-28 16:00:04,000 stage=startup_other duration_ms=500",
+  ].join("\n");
+  const summary = summarizeBeta({ timings: log, actions: "", now, days: 1 });
+  assert.deepEqual(summary.startup.startup_ready, { count: 2, medianMs: 2300, p95Ms: 2500 });
+  assert.equal(summary.startup.startup_stt_load.medianMs, 300);
+  assert.equal(summary.startup.startup_tts_load.medianMs, 370);
+  assert.equal(summary.startup.startup_warmup_done.medianMs, 920);
+  assert.equal(summary.voice.count, 0);
+  const report = formatBetaReport(summary);
+  assert.match(report, /## Start-up/);
+  assert.match(report, /median 2\.30 s, p95 2\.50 s/);
+  assert.doesNotMatch(report, /private_fixture|startup_other/);
+});
+
 test("period uses local calendar days, sessions split only after thirty minutes, and output counts turns by day", () => {
   const timings = timing("2026-11-28 00:30:00,001", 5000)
     + timing("2026-11-27 23:30:00,000", 1000)

@@ -12,6 +12,10 @@ from logging.handlers import RotatingFileHandler
 import os
 import threading
 import time
+
+# Mark the activation worker entry, before importing the speech pipeline.
+_PROCESS_STARTED = time.perf_counter()
+
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
@@ -150,6 +154,7 @@ def build_activation_host(
     output_device: int | None = None,
     clap_count: int = 2,
     listen_after_open: bool = True,
+    process_started: float | None = None,
 ) -> PerUserActivationHost:
     if len(hud_token) < 32:
         raise ValueError("ULTRON_LOCAL_EVENT_TOKEN must contain at least 32 characters")
@@ -157,6 +162,8 @@ def build_activation_host(
     # Every voice setting is validated here, once, before any hardware is touched.
     settings = VoiceSettings.from_env()
     timings = stage_logger(ultron_runtime_dir())
+    if process_started is not None:
+        timings.info("stage=startup_process_start duration_ms=0")
     if microphone_device is None:
         microphone_device = settings.microphone_device
     if output_device is None:
@@ -286,22 +293,32 @@ def build_activation_host(
         return activation_enabled()
 
     def warmup_models() -> bool:
-        status_file.update(modelsReady=False)
+        warmup_started = time.perf_counter()
+        status_file.update(modelsReady=False, startupReadyMs=None)
         for stage, adapter in (("stt_warmup", shared_stt), ("tts_warmup", pipeline.tts)):
             if not warmup_enabled():
                 return False
             started = time.perf_counter()
             try:
-                adapter.prewarm()
+                load_ms = adapter.prewarm()
             except Exception as error:
                 print(f"ultron.voice.stage stage={stage} failure={type(error).__name__}", flush=True)
                 state_machine.to(VoiceState.ERROR, stage + "_failed")
                 return False
             print(f"ultron.voice.stage stage={stage} duration_ms={round((time.perf_counter() - started) * 1000)}", flush=True)
+            if process_started is not None and type(load_ms) is int:
+                load_stage = "startup_stt_load" if stage == "stt_warmup" else "startup_tts_load"
+                timings.info("stage=%s duration_ms=%d", load_stage, load_ms)
         policy = pipeline.barge_in
         described = policy.describe() if policy is not None else None
         barge_in_status.update(policy=policy, published=described)
-        status_file.update(modelsReady=True, bargeIn=described)
+        ready_ms = None
+        if process_started is not None:
+            ready_at = time.perf_counter()
+            ready_ms = round((ready_at - process_started) * 1000)
+            timings.info("stage=startup_warmup_done duration_ms=%d", round((ready_at - warmup_started) * 1000))
+            timings.info("stage=startup_ready duration_ms=%d", ready_ms)
+        status_file.update(modelsReady=True, bargeIn=described, startupReadyMs=ready_ms)
         models_ready.set()
         state_machine.to(resting_state(), "models_ready")
         print("ultron.voice.stage stage=models_ready", flush=True)
@@ -396,6 +413,7 @@ def main() -> int:
             output_device=args.output_device,
             clap_count=args.clap_count,
             listen_after_open=not args.open_only,
+            process_started=_PROCESS_STARTED,
         )
     except Exception as error:
         # Configuration messages name the setting and its range; they contain no secrets.

@@ -189,6 +189,33 @@ class ConversationalVoiceTests(unittest.TestCase):
         self.assertIs(adapter._tts, loaded)
         stream.assert_called_once()
 
+    def test_model_load_times_exclude_the_synthetic_voice_warmup(self) -> None:
+        tick = [0.0]
+        model = object()
+
+        def load(*_args):
+            tick[0] += 0.3
+            return model
+
+        def decode(*_args):
+            tick[0] += 2
+            return ""
+
+        stt = FasterWhisperSmallAdapter(model_root=Path("."), device="cpu")
+        tts = KokoroMichaelAdapter(model_directory=Path("."))
+        speaker = SimpleNamespace(generate=decode)
+        with (
+            patch.dict("sys.modules", {"sherpa_onnx": SimpleNamespace()}),
+            patch("voice.local_conversation_audio.time.perf_counter", side_effect=lambda: tick[0]),
+            patch.object(stt, "_load_model", side_effect=load),
+            patch.object(stt, "_infer", side_effect=decode),
+            patch.object(tts, "_load_tts", side_effect=lambda *args: (load(*args), speaker)[1]),
+            patch.object(tts, "_generation_config", return_value=object()),
+        ):
+            self.assertEqual(stt.prewarm(), 300)
+            self.assertEqual(tts.prewarm(), 300)
+            self.assertAlmostEqual(tick[0], 4.6)
+
     def test_speech_model_choice_is_explicit_and_bounded(self) -> None:
         self.assertEqual(FasterWhisperSmallAdapter(model_root=Path("."), model_size="base").model_size, "base")
         self.assertEqual(FasterWhisperSmallAdapter(model_root=Path(".")).model_size, "small")

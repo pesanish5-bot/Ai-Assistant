@@ -75,6 +75,9 @@ export function summarizeBeta({ timings, actions, now, days, checklist = checkli
   const values = turns.map(({ replyMs }) => replyMs);
   const replyPercentiles = percentiles(values);
   const filler = percentiles(chunks.flatMap((chunk) => chunk.fillers).filter(({ at }) => at >= from && at <= to).map(({ ms }) => ms));
+  const startupMarks = chunks.flatMap(chunk => chunk.startup).filter(({ at }) => at >= from && at <= to);
+  const startupStats = (stage: (typeof startupMarks)[number]["stage"]) =>
+    percentiles(startupMarks.filter(mark => mark.stage === stage).map(mark => mark.ms));
   const turnsByDay: Record<string, number> = {};
   let sessions = 0;
   let previous = -Infinity;
@@ -101,13 +104,20 @@ export function summarizeBeta({ timings, actions, now, days, checklist = checkli
       withFiller: percentiles(turns.filter((turn) => turn.fillerMs !== undefined).map((turn) => turn.replyMs)),
       withoutFiller: percentiles(turns.filter((turn) => turn.fillerMs === undefined).map((turn) => turn.replyMs)),
     },
+    startup: {
+      attempts: startupStats("startup_process_start").count,
+      startup_stt_load: startupStats("startup_stt_load"),
+      startup_tts_load: startupStats("startup_tts_load"),
+      startup_warmup_done: startupStats("startup_warmup_done"),
+      startup_ready: startupStats("startup_ready"),
+    },
     approvals: parseApprovals(actions, from, to),
     checklist,
   };
 }
 
 export function formatBetaReport(summary: ReturnType<typeof summarizeBeta>): string {
-  const { period, activeDays, sessions, voice, turnsByDay, approvals, slowTurns, checklist } = summary;
+  const { period, activeDays, sessions, voice, turnsByDay, approvals, slowTurns, checklist, startup } = summary;
   const tools = Object.keys(approvals).sort();
   const seconds = (ms: number | null) => ms === null ? "n/a" : `${(ms / 1000).toFixed(2)} s`;
   const gate = (passed: boolean, label: string) => `- ${passed ? "✅" : "❌"} ${label}`;
@@ -115,8 +125,8 @@ export function formatBetaReport(summary: ReturnType<typeof summarizeBeta>): str
     ? `${(100 * voice.earlyHits / voice.earlyAttempts).toFixed(1)}% (${voice.earlyHits}/${voice.earlyAttempts} marked turns)`
     : "n/a (no marked turns)";
   const warnings = tools.reduce((total, tool) => total + approvals[tool].mismatch + approvals[tool].rejected, 0);
-  const replyLine = (label: string, stats: typeof slowTurns.withFiller) =>
-    "- " + label + ": " + stats.count + " turn(s), median " + seconds(stats.medianMs) + ", p95 " + seconds(stats.p95Ms);
+  const durationLine = (label: string, stats: typeof slowTurns.withFiller, unit = "turn(s)") =>
+    "- " + label + ": " + stats.count + " " + unit + ", median " + seconds(stats.medianMs) + ", p95 " + seconds(stats.p95Ms);
   return [
     "# Ultron beta usage report", "",
     `Period: ${period.from} through ${period.to} (local dates)`,
@@ -141,9 +151,16 @@ export function formatBetaReport(summary: ReturnType<typeof summarizeBeta>): str
     ...(warnings ? ["", `⚠️ ${warnings} rejected/mismatch decision(s). Review missing trusted approvals (for example, Continue before Yes) or approval-binding mismatches.`] : []),
     "", "## Slow turns", "",
     "- Speech end to filler: " + slowTurns.filler.count + " samples, median " + seconds(slowTurns.filler.medianMs),
-    replyLine("With filler", slowTurns.withFiller),
-    replyLine("Without filler", slowTurns.withoutFiller),
+    durationLine("With filler", slowTurns.withFiller),
+    durationLine("Without filler", slowTurns.withoutFiller),
     "- Filler is an approximation for slow turns, not a tool-use label.",
+    "", "## Start-up", "",
+    "- Voice process starts in this period: " + startup.attempts,
+    durationLine("Worker entry to models ready", startup.startup_ready, "sample(s)"),
+    durationLine("Speech recognition model load", startup.startup_stt_load, "sample(s)"),
+    durationLine("Voice model load", startup.startup_tts_load, "sample(s)"),
+    durationLine("Warm-up including both loads", startup.startup_warmup_done, "sample(s)"),
+    "- Worker entry to ready includes time spent with Voice Off before warm-up.",
     "", "## Checklist", "",
     "- " + checklist.passed + " passed · " + checklist.failed + " failed · " + checklist.unchecked + " not checked",
     ...(checklist.failures.length ? ["- Failed: " + checklist.failures.join(", ")] : []),

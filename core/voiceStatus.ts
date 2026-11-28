@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { MAX_STARTUP_MS } from "./voiceLatency.ts";
 
 /** What the HUD and diagnostics may know about the local voice host. No transcripts, no audio. */
 export interface VoiceStatus {
@@ -10,6 +11,8 @@ export interface VoiceStatus {
   /** Epoch milliseconds of the last state change. */
   since: number | null;
   modelsReady: boolean;
+  /** Time from worker entry to models ready; omitted for old/non-ready hosts. */
+  startupReadyMs?: number;
   pushToTalkRegistered?: boolean;
   stt: { model: string | null; device: string | null; language: string | null };
   bargeIn: { mode: string; enabled: boolean; disabledReason: string | null; falseTriggers: number } | null;
@@ -66,12 +69,15 @@ export function parseVoiceStatus(document: unknown, isAlive: (pid: unknown) => b
   const settings = record(source.settings);
   const bargeIn = record(source.bargeIn);
   const mode = text(bargeIn.mode, 8);
+  const readyMs = source.startupReadyMs;
   return {
     running: true,
     state,
     reason: text(source.reason) ?? "",
     since: typeof source.since === "number" && Number.isFinite(source.since) ? source.since : null,
     modelsReady: source.modelsReady === true,
+    ...(source.modelsReady === true && typeof readyMs === "number" && Number.isSafeInteger(readyMs)
+      && readyMs >= 0 && readyMs <= MAX_STARTUP_MS ? { startupReadyMs: readyMs } : {}),
     ...(typeof source.pushToTalkRegistered === "boolean" ? { pushToTalkRegistered: source.pushToTalkRegistered } : {}),
     stt: {
       model: text(source.sttActiveModel) ?? text(settings.sttModel),

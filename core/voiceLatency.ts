@@ -17,7 +17,11 @@ export interface VoiceLatencySummary {
 }
 
 const TAIL_BYTES = 64 * 1024;
-const TIMING_LINE = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2}),(\d{3}) stage=([a-z0-9_]+) duration_ms=(\d{1,6})$/;
+const TIMING_LINE = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2}),(\d{3}) stage=([a-z0-9_]+) duration_ms=(\d{1,8})$/;
+export const MAX_STARTUP_MS = 86_400_000;
+export const STARTUP_STAGES = [
+  "startup_process_start", "startup_stt_load", "startup_tts_load", "startup_warmup_done", "startup_ready",
+] as const;
 
 /** Python's logger writes local wall-clock time without an offset. Reject rolled-over dates. */
 function timestamp(parts: RegExpExecArray): number | null {
@@ -32,6 +36,7 @@ function timestamp(parts: RegExpExecArray): number | null {
 export function parseVoiceTimingMetrics(text: string) {
   const turns: VoiceTurnTiming[] = [];
   const fillers: Array<{ at: number; ms: number }> = [];
+  const startup: Array<{ stage: (typeof STARTUP_STAGES)[number]; at: number; ms: number }> = [];
   let completed: VoiceTurnTiming | undefined;
   let captured = false;
   let transcriptionMs: number | null = null;
@@ -40,9 +45,19 @@ export function parseVoiceTimingMetrics(text: string) {
     const match = TIMING_LINE.exec(line);
     if (!match) continue;
     const duration = Number(match[9]);
-    if (duration > 120_000) continue;
     const at = timestamp(match);
     if (at === null) continue;
+    const startupStage = STARTUP_STAGES.find(stage => stage === match[8]);
+    if (startupStage) {
+      if (duration <= MAX_STARTUP_MS && (startupStage !== "startup_process_start" || duration === 0)) {
+        startup.push({ stage: startupStage, at, ms: duration });
+        if (startupStage === "startup_process_start") {
+          completed = undefined; captured = false; transcriptionMs = null; early = null;
+        }
+      }
+      continue;
+    }
+    if (duration > 120_000 || match[9].length > 6) continue;
     if (match[8] !== "speech_end_to_filler") completed = undefined;
     switch (match[8]) {
       case "capture": captured = true; transcriptionMs = null; early = null; break;
@@ -64,7 +79,7 @@ export function parseVoiceTimingMetrics(text: string) {
         break;
     }
   }
-  return { turns: turns.sort((a, b) => a.at - b.at), fillers };
+  return { turns: turns.sort((a, b) => a.at - b.at), fillers, startup };
 }
 
 export function parseVoiceTimings(text: string): VoiceTurnTiming[] {
