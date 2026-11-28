@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { parseVoiceStatus } from "../core/voiceStatus.ts";
 
@@ -67,4 +68,17 @@ test("diagnostics display an exhausted supervisor even when there is no live voi
   assert.equal(stopped.since, 123);
   assert.equal("transcript" in stopped, false);
   assert.equal(parseVoiceStatus({ state: "stopped", reason: "invented" }, () => false).reason, "");
+});
+
+test("startup duration is optional, numeric and visible only for a ready host", async () => {
+  const ready = { state: "idle", pid: 12, modelsReady: true, startupReadyMs: 2457 };
+  assert.equal(parseVoiceStatus(ready, () => true).startupReadyMs, 2457);
+  for (const value of [-1, 1.5, "2457", 86_400_001, Infinity]) {
+    assert.equal(parseVoiceStatus({ ...ready, startupReadyMs: value }, () => true).startupReadyMs, undefined);
+  }
+  assert.equal(parseVoiceStatus({ ...ready, modelsReady: false }, () => true).startupReadyMs, undefined);
+  assert.equal(parseVoiceStatus(ready, () => false).startupReadyMs, undefined);
+  const hud = await readFile(new URL("../components/HudStatusPanels.tsx", import.meta.url), "utf8");
+  assert.match(hud, /Voice ready in/);
+  assert.match(hud, /host.*startupReadyMs/);
 });

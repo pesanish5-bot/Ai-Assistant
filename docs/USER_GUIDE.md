@@ -30,6 +30,9 @@ check which version you are running. For installation, see [Setup](SETUP.md).
   voice turns. It measures speech end to first answer audio written to the
   device, not when you actually heard it. **“One moment”** is an acknowledgment,
   not the answer.
+- **Voice ready in** measures from when the voice worker starts until the
+  models are ready. It includes any time you leave **Voice Off** before
+  warm-up. The beta report separately shows model load and warm-up times.
 
 Ultron listens and speaks using local voice software. When you use a cloud
 model, your normal conversation text and eligible context can go to that

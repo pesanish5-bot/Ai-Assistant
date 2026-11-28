@@ -42,6 +42,7 @@ interface DiagnosticsSnapshot {
     state: string;
     reason?: string;
     modelsReady: boolean;
+    startupReadyMs?: number;
     stt: { model: string | null; device: string | null };
     bargeIn: { mode: string; enabled: boolean; disabledReason: string | null } | null;
   };
@@ -342,6 +343,10 @@ export default function HudStatusPanels() {
         <h2>Voice</h2>
         <dl>
           <Row label="Mic" value={mic.text} tone={mic.tone} />
+          {host?.running && host.modelsReady && typeof host.startupReadyMs === "number" && (
+            <Row label="Start-up" value={"Voice ready in " + (host.startupReadyMs / 1000).toFixed(1) + " s"}
+              hint="Time since the voice worker started, including any wait with Voice Off." />
+          )}
           <Row
             label="Hearing"
             value={host?.stt.model ? `${sentence(host.stt.model)}, ${(host.stt.device ?? "local").toUpperCase()}` : "Local"}

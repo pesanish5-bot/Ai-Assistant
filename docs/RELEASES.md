@@ -36,6 +36,13 @@ development checkout when they match (it never downloads), copies
 `.env.local`, builds, and restarts Ultron from the release copy. Going back is
 the same command with the older tag.
 
+3. Once the updated release is running, run `npm run ultron:smoke`.
+   Confirm the reported version and the seven **OK** lines. The command
+   reads only loopback endpoints; it doesn't change settings, need a token,
+   or print conversations. If you used a custom launcher port, pass
+   `npm run ultron:smoke -- --port 3010` with that port. This does not
+   replace a microphone or speaker test.
+
 ## Rules
 
 - Never edit files inside `Ultron-Release`; the update refuses if it finds
