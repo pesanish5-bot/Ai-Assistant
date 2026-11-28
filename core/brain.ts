@@ -812,9 +812,10 @@ export class ConversationBrain {
     messages: LanguageModelRequest["messages"],
     invocation: ToolInvocationRequest,
     source: "text" | "voice" = "text",
-  ): AsyncIterable<string> {
+  ): AsyncIterable<string | { type: "status"; status: "working" }> {
     const offer = await this.toolsFor(invocation.message);
     if (offer.tools?.length || invocation.confirmationId || !this.provider.streamText) {
+      if (source === "voice" && offer.tools?.length) yield { type: "status", status: "working" };
       yield await this.reply(sessionId, messages, invocation, source);
       return;
     }

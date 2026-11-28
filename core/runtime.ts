@@ -556,6 +556,7 @@ export class UltronRuntime {
    */
   async *executeStream(request: RuntimeRequest): AsyncIterable<
     | { type: "delta"; text: string }
+    | { type: "status"; status: "working" }
     | { type: "done"; response: RuntimeResponse }
     | { type: "error"; response: RuntimeResponse }
   > {
@@ -598,15 +599,19 @@ export class UltronRuntime {
       try {
         await this.applyCompanionGuidance();
         const pieces: string[] = [];
-        for await (const delta of this.brain!.replyStream(
+        for await (const part of this.brain!.replyStream(
           sessionId,
           [...this.conversation.history(sessionId), { role: "user", content: request.message }],
           { requestId, message: request.message, confirmationId: request.confirmationId, rememberPermission: request.rememberPermission },
           source,
         )) {
+          if (typeof part !== "string") {
+            yield part;
+            continue;
+          }
           firstTextAt ??= performance.now();
-          pieces.push(delta);
-          yield { type: "delta", text: delta };
+          pieces.push(part);
+          yield { type: "delta", text: part };
         }
         const text = pieces.join("").trim();
         if (!text) throw new Error("Conversation returned no text.");

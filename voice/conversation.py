@@ -677,8 +677,8 @@ class LocalConversationalVoicePipeline:
                 self._report_timing("tts_and_playback", speech_started)
         return response
 
-    def _first_unit_with_filler(self, units: Iterator[str]) -> str | None:
-        """First speakable unit; says a short filler if it takes longer than the filler delay.
+    def _first_unit_with_filler(self, units: Iterator[str], wake: threading.Event) -> str | None:
+        """First speakable unit; fill on a working signal or the ordinary delay.
 
         Tool turns (open an app, screenshot, window read) used to leave 4-10 s
         of silence. The unit is pulled on a worker thread so the filler can
@@ -702,9 +702,11 @@ class LocalConversationalVoicePipeline:
                 box["error"] = error
             finally:
                 ready.set()
+                wake.set()
 
         threading.Thread(target=pull, name="UltronFirstUnit", daemon=True).start()
-        if not ready.wait(after) and not self.turn_control.is_cancelled():
+        wake.wait(after)
+        if not ready.is_set() and not self.turn_control.is_cancelled():
             self._speak_filler()
         ready.wait()
         error = box.get("error")
@@ -717,11 +719,13 @@ class LocalConversationalVoicePipeline:
         """Best effort: a filler problem must never fail the turn itself."""
         try:
             self._require_conversation_allowed()
+            self._raise_if_cancelled()
         except Exception:
             return
         self._filler_playing = True
         try:
             with self._tts_state(monitor_barge_in=False):
+                self._raise_if_cancelled()
                 self._speaking_text = FILLER_TEXT
                 self.tts.speak(FILLER_TEXT)
         except Exception:
@@ -750,13 +754,18 @@ class LocalConversationalVoicePipeline:
 
         core_started = time.perf_counter()
         final_holder: list[str] = []
+        wake = threading.Event()
         if self._latency is not None:
             self._latency.mark("model_request")
 
         def produce() -> Iterator[str]:
             reported = False
             try:
-                stream = self.core.execute_stream(command)  # type: ignore[attr-defined]
+                stream_reply = self.core.execute_stream  # type: ignore[attr-defined]
+                if getattr(self.core, "supports_working_status", False):
+                    stream = stream_reply(command, on_working=wake.set)
+                else:
+                    stream = stream_reply(command)
                 while True:
                     self._raise_if_cancelled()
                     try:
@@ -765,6 +774,7 @@ class LocalConversationalVoicePipeline:
                         if isinstance(done.value, str) and done.value.strip():
                             final_holder.append(done.value.strip())
                         return
+                    self._raise_if_cancelled()
                     if not reported:
                         reported = True
                         self._report_timing("core_first_delta", core_started)
@@ -785,13 +795,14 @@ class LocalConversationalVoicePipeline:
             # A pause in the model's stream releases the first words already received.
             units = iter_speakable_units(idle_ticks(produce(), STREAM_IDLE_SECONDS))
             try:
-                first = self._first_unit_with_filler(units)
+                first = self._first_unit_with_filler(units, wake)
             except VoiceCancelledError as error:
                 raise VoiceCancelledError(spoken=error.spoken) from error
         self._report_timing("core", core_started)
 
         spoken: list[str] = []
         self._require_conversation_allowed()
+        self._raise_if_cancelled()
         speech_started = time.perf_counter()
         with self._tts_state():
             try:

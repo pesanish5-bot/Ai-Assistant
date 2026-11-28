@@ -307,14 +307,16 @@ export default function AssistantConsole() {
           const line = buffer.slice(0, split).trim();
           buffer = buffer.slice(split + 1);
           if (line) {
-            let frame: { type?: string; text?: string; response?: ApiResponse } | null = null;
-            try { frame = JSON.parse(line) as { type?: string; text?: string; response?: ApiResponse }; }
+            let frame: { type?: string; status?: string; text?: string; response?: ApiResponse } | null = null;
+            try { frame = JSON.parse(line) as { type?: string; status?: string; text?: string; response?: ApiResponse }; }
             catch {
               setNotice("Ultron returned an invalid stream frame.");
               completedState = "error";
               return;
             }
-            if (frame?.type === "delta" && typeof frame.text === "string" && frame.text) {
+            if (frame?.type === "status" && frame.status === "working") {
+              // Voice-only signal; the HUD already shows thinking.
+            } else if (frame?.type === "delta" && typeof frame.text === "string" && frame.text) {
               const id = ensureStreamMessage();
               setMessages((current) => current.map((item) => (
                 item.id === id ? { ...item, text: item.text + frame!.text } : item

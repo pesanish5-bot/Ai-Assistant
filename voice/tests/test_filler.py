@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import io
 import os
 import threading
 import time
 import unittest
 from unittest.mock import patch
 
+from voice.adapters import LocalUltronHttpAdapter
 from voice.config import VoiceConfigError, VoiceSettings
 from voice.conversation import FILLER_TEXT, LocalConversationalVoicePipeline
 from voice.interaction import EventName, TtsPlaybackGate
@@ -47,6 +49,61 @@ def pipeline_with(core, *, filler_after: float, control: TurnControl | None = No
 
 
 class FillerTests(unittest.TestCase):
+    def test_working_frames_call_the_callback_once_and_are_never_spoken_as_text(self) -> None:
+        adapter = LocalUltronHttpAdapter()
+        response = io.BytesIO(
+            b'{"type":"status","status":"working"}\n'
+            b'{"type":"status","status":"working"}\n'
+            b'{"type":"delta","text":"Ready."}\n'
+        )
+        signals = []
+        with patch("voice.adapters.urllib.request.urlopen", return_value=response):
+            self.assertEqual(list(adapter.execute_stream("Open notepad", on_working=lambda: signals.append("working"))), ["Ready."])
+        self.assertEqual(signals, ["working"])
+
+    def test_working_signal_plays_filler_before_answer_without_waiting_for_fallback(self) -> None:
+        heard = threading.Event()
+
+        class ToolCore:
+            supports_working_status = True
+
+            def execute_stream(self, message, *, on_working):
+                on_working()
+                on_working()
+                if not heard.wait(2.0):
+                    raise AssertionError("the core stayed blocked waiting for the immediate filler")
+                yield "Notepad is open now."
+                return "Notepad is open now."
+
+        pipeline, tts = pipeline_with(ToolCore(), filler_after=12.0)
+        speak = tts.speak
+
+        def record(text):
+            speak(text)
+            if text == FILLER_TEXT:
+                heard.set()
+
+        tts.speak = record
+        result = pipeline.run_once()
+        self.assertTrue(result.accepted)
+        self.assertEqual(tts.messages, [FILLER_TEXT, "Notepad is open now."])
+        self.assertEqual(result.response, "Notepad is open now.")
+
+    def test_cancellation_wins_over_a_working_signal(self) -> None:
+        control = TurnControl()
+
+        class ToolCore:
+            supports_working_status = True
+
+            def execute_stream(self, message, *, on_working):
+                control.request_cancel()
+                on_working()
+                yield "A cancelled reply."
+
+        pipeline, tts = pipeline_with(ToolCore(), filler_after=1.0, control=control)
+        self.assertTrue(pipeline.run_once().cancelled)
+        self.assertEqual(tts.messages, [])
+
     def test_slow_answer_gets_a_short_filler_first(self) -> None:
         pipeline, tts = pipeline_with(SlowCore(0.4), filler_after=0.05)
         result = pipeline.run_once()
