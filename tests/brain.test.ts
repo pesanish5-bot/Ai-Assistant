@@ -175,15 +175,67 @@ test("working memory is bounded, session-isolated, ephemeral and separates local
   assert.throws(() => memory.snapshot("../bad"));
 });
 
-async function fixture(provider?: LanguageModelProvider) {
+async function fixture(provider?: LanguageModelProvider, environment: Record<string, string> = {}) {
   const directory = await mkdtemp(path.join(tmpdir(), "ultron-brain-test-"));
-  const config = loadConfig({ ULTRON_DATA_DIR: directory, ULTRON_LLM_PROVIDER: "disabled" });
+  const config = loadConfig({ ULTRON_DATA_DIR: directory, ULTRON_LLM_PROVIDER: "disabled", ...environment });
   const vault = new MarkdownVault(config.vaultDir);
   await vault.initialize();
   const logger = new MemoryLogger();
   const runtime = new UltronRuntime({ config, vault, logger, provider, permissions: new PermissionService(new MemoryPermissionGrantStore()) });
   return { runtime, vault, logger, cleanup: () => rm(directory, { recursive: true, force: true }) };
 }
+
+test("missing Gemini key returns a local message for both text and streamed voice without fetching", async (t) => {
+  const fetcher = t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("No outbound request should occur");
+  });
+  const data = await fixture(undefined, { ULTRON_LLM_PROVIDER: "gemini", GEMINI_API_KEY: " " });
+  try {
+    const message = "No AI key is set. Add GEMINI_API_KEY to .env.local and restart Ultron (see docs/SETUP.md step 3).";
+    const text = await data.runtime.execute({ message: "How are you?" });
+    assert.ok("human" in text);
+    assert.equal(text.human, message);
+    const frames = await Array.fromAsync(data.runtime.executeStream({ message: "How are you?", source: "voice" }));
+    assert.equal(frames.length, 1);
+    const frame = frames[0];
+    assert.equal(frame.type, "done");
+    if (frame.type === "done" && "human" in frame.response) assert.equal(frame.response.human, message);
+    else assert.fail("Expected a voice-readable final frame");
+    assert.equal((await data.runtime.diagnostics()).providerKeyPresent, false);
+    assert.equal(fetcher.mock.callCount(), 0);
+  } finally { await data.cleanup(); }
+});
+
+test("Gemini credential errors show fixed instructions without leaking upstream text", async () => {
+  const geminiOptions = { ...options, model: "gemini-2.5-flash" };
+  for (const status of [400, 401, 403]) {
+    const fetcher = (async () => Response.json({ error: {
+      message: "upstream-only private text",
+      details: [{ "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason: "API_KEY_INVALID" }],
+    } }, { status })) as typeof fetch;
+    const provider = new GeminiGenerateProvider(geminiOptions, fetcher);
+    await assert.rejects(async () => Array.fromAsync(provider.streamText(prompt)), {
+      message: "Language model failure: authentication",
+    });
+    const data = await fixture(provider, { ULTRON_LLM_PROVIDER: "gemini", GEMINI_API_KEY: options.apiKey });
+    try {
+      const reply = await data.runtime.execute({ message: "How are you?" });
+      assert.equal(reply.status, "error");
+      if (reply.status === "error") assert.equal(reply.human, "Your AI key was rejected. Check GEMINI_API_KEY in .env.local.");
+      const snapshot = await data.runtime.diagnostics();
+      assert.equal(snapshot.providerKeyPresent, true);
+      for (const output of [reply, snapshot, data.logger.records]) {
+        assert.doesNotMatch(JSON.stringify(output), /upstream-only private text|test-only-secret/);
+      }
+    } finally { await data.cleanup(); }
+  }
+});
+
+test("Gemini arbitrary bad requests are not misreported as key rejections", async () => {
+  const provider = new GeminiGenerateProvider({ ...options, model: "gemini-2.5-flash" },
+    (async () => Response.json({ error: { message: "API_KEY_INVALID", status: "INVALID_ARGUMENT" } }, { status: 400 })) as typeof fetch);
+  await assert.rejects(provider.generate(prompt), { message: "Language model failure: configuration" });
+});
 
 test("conversation supports follow-up context and multilingual drafts without auto-saving", async () => {
   const requests: LanguageModelRequest[] = [];

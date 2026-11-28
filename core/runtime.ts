@@ -415,6 +415,7 @@ export class UltronRuntime {
     return {
       version: ultronVersion(),
       brain: this.brainStatus(),
+      providerKeyPresent: Boolean(this.config.brain?.apiKey?.trim()),
       metrics: this.metrics.summary(),
       recentTurns: this.metrics.recent(10),
       latestTurn: this.metrics.latest(),
@@ -760,7 +761,9 @@ export class UltronRuntime {
   /** User-facing wording for a model failure after the whole fallback chain was tried. */
   private brainFailureMessage(code: string): string {
     const local = this.config.brain?.provider === "local";
-    if (code === "authentication") return `The model API key was rejected. Check ${this.brainKeyName()} privately and restart Ultron.`;
+    if (code === "authentication") return local
+      ? "The local model endpoint denied access. Check its settings in .env.local."
+      : `Your AI key was rejected. Check ${this.brainKeyName()} in .env.local.`;
     if (code === "rate_limit") return "The model provider rejected this request because of a usage or rate limit. Check your API billing and retry later.";
     if (code === "timeout") return "The model response timed out. Local skill and dictation commands are still available.";
     if (code === "configuration") return "The model provider rejected the request configuration. Check the model name in .env.local and restart Ultron.";
@@ -783,6 +786,14 @@ export class UltronRuntime {
 
   private async executeConversation(request: RuntimeRequest, requestId: string): Promise<RuntimeResponse> {
     if (!this.brain) {
+      const provider = this.config.brain?.provider;
+      if (provider && provider !== "disabled" && provider !== "local" && !this.config.brain?.apiKey?.trim()) {
+        return {
+          status: "unsupported",
+          requestId,
+          human: `No AI key is set. Add ${this.brainKeyName()} to .env.local and restart Ultron (see docs/SETUP.md step 3).`,
+        };
+      }
       return { status: "unsupported", requestId, human: `Ultron's conversational brain needs configuration. Add ${this.brainKeyName()} privately in .env.local and restart Ultron. Local dictation, plan, inbox, metrics, trends, and Vault commands still work.` };
     }
     const route: RouteDecision = { target: { type: "workflow", id: "conversation" }, score: 0, matchedPhrase: "conversation" };
