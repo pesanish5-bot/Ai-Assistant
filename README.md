@@ -1,5 +1,7 @@
 # Ultron Personal AI OS
 
+> **Beta tester?** Start with [docs/BETA.md](docs/BETA.md): install, what's tested, what to try, how to report.
+
 Ultron is a local-first personal AI orchestration layer. One core coordinates focused skills, permission-gated tools, a transparent Markdown Vault, and several interaction methods. The restored yellow/orange animated structure is Ultron's face; voice, hand gestures, and clap activation are inputs to the same system rather than separate assistants.
 
 This repository is an incremental foundation, not a claim that every integration is already connected. The browser HUD, face, gestures, skills, Vault, local speech pipeline, speaker enrollment, and a manually launched per-user activation host are present. The host shares one local microphone stream between clap detection and Silero/Whisper wake-word recognition. Startup registration and native Windows unlock are not present.
