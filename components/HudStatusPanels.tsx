@@ -3,8 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { interactionEventBus } from "@/interaction/events";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
+import { WRITE_RESOLVED_EVENT } from "@/lib/hudEvents";
 import { countdown, when } from "@/lib/reminderFormat";
 import type { VoiceLatencySummary } from "../core/voiceLatency";
+import type { RecentApproval } from "../core/recentApprovals";
 import s from "./hud/Hud.module.css";
 
 type CoreState = "checking" | "online" | "offline";
@@ -133,6 +135,7 @@ export default function HudStatusPanels() {
   const [tuning, setTuning] = useState<Tuning | null>(null);
   const [tuningBusy, setTuningBusy] = useState(false);
   const [replyTiming, setReplyTiming] = useState<VoiceLatencySummary | "unavailable" | null>(null);
+  const [recentApprovals, setRecentApprovals] = useState<RecentApproval[] | "unavailable" | null>(null);
   const firstVersion = useRef<string | null>(null);
 
   const changeTuning = (patch: { endSilenceMs?: number; ttsSpeed?: number; ttsVoice?: string; ttsHindiVoice?: string }) => {
@@ -146,6 +149,30 @@ export default function HudStatusPanels() {
       .catch(() => undefined)
       .finally(() => setTuningBusy(false));
   };
+
+  useEffect(() => {
+    let active: AbortController | null = null;
+    const loadApprovals = () => {
+      active?.abort();
+      const controller = new AbortController();
+      active = controller;
+      void fetch("/api/permissions/recent", { cache: "no-store", headers: deviceAuthHeaders(), signal: controller.signal })
+        .then(async (response) => {
+          if (!response.ok) throw new Error("Approval history unavailable");
+          const body = await response.json() as { recent: RecentApproval[] };
+          if (!controller.signal.aborted) setRecentApprovals(body.recent);
+        })
+        .catch(() => { if (!controller.signal.aborted) setRecentApprovals("unavailable"); });
+    };
+    loadApprovals();
+    window.addEventListener(WRITE_RESOLVED_EVENT, loadApprovals);
+    const timer = window.setInterval(loadApprovals, 30_000);
+    return () => {
+      active?.abort();
+      window.removeEventListener(WRITE_RESOLVED_EVENT, loadApprovals);
+      window.clearInterval(timer);
+    };
+  }, []);
 
   useEffect(() => {
     setNow(new Date());
@@ -413,6 +440,18 @@ export default function HudStatusPanels() {
             <Row label="Setup" value={`${warnings} warning${warnings > 1 ? "s" : ""}`} tone="warn" />
           )}
         </dl>
+        <details>
+          <summary>Recent approvals</summary>
+          <dl>
+            {Array.isArray(recentApprovals) && recentApprovals.length
+              ? recentApprovals.map((entry, index) => (
+                  <Row key={entry.timestamp + "-" + index} label={entry.tool}
+                    value={entry.decision + " · " + new Date(entry.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                    hint={new Date(entry.timestamp).toLocaleString()} />
+                ))
+              : <Row label="Decisions" value={recentApprovals === null ? "Checking" : recentApprovals === "unavailable" ? "Unavailable" : "None recorded"} />}
+          </dl>
+        </details>
       </section>
     </aside>
   );
