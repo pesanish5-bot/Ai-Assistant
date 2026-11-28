@@ -21,11 +21,11 @@ test("working precedes model generation only for voice streams with offered tool
       config: loadConfig({ ULTRON_DATA_DIR: dir, GEMINI_API_KEY: "fixture" }),
       logger: new MemoryLogger(), provider,
     });
-    const stream = runtime.executeStream({ message: "What's on my clipboard?", source: "voice" });
+    const stream = runtime.executeStream({ message: "What's on my clipboard?", source: "voice" })[Symbol.asyncIterator]();
     assert.deepEqual((await stream.next()).value, { type: "status", status: "working" });
     assert.equal(generated, 0, "the status was sent before the slow model call started");
     const rest: string[] = [];
-    for await (const frame of stream) rest.push(frame.type);
+    for (let item = await stream.next(); !item.done; item = await stream.next()) rest.push(item.value.type);
     assert.deepEqual(rest, ["delta", "done"]);
     assert.equal(generated, 1);
     for (const request of [
