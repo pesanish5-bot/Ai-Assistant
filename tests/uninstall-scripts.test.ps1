@@ -34,11 +34,13 @@ try {
     $calls = [Collections.Generic.List[string]]::new()
     $hooks = @{
         Stop = { param($file) $calls.Add($file) }.GetNewClosure()
+        Autostart = @{ Find = { $null } }
         Shortcut = { param($file) if ($file -ne $shortcut) { throw 'Unexpected shortcut path' }; $expected }.GetNewClosure()
     }
 
     $empty = Invoke-UltronUninstall -ProjectRoot $root -Desktop $desktop -Hooks $hooks
     if (($empty -join ' ') -notmatch 'No Ultron shortcut') { throw 'Expected an idempotent missing shortcut result.' }
+    if (($empty -join ' ') -notmatch 'No Ultron sign-in task') { throw 'Expected verified sign-in task handling without a shortcut.' }
     [IO.File]::WriteAllText($shortcut, 'fixture')
 
     $foreign = $hooks.Clone()
