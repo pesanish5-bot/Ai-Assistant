@@ -15,6 +15,8 @@ export interface LanguageModelRequest {
   continuation?: Record<string, unknown>[];
   tools?: ModelFunctionTool[];
   tier?: ModelTier;
+  /** Approved private content must not be retried at a different provider. */
+  noProviderFallback?: true;
 }
 
 export interface LanguageModelResponse {

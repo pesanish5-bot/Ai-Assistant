@@ -34,6 +34,8 @@ export interface UltronConfig {
   windowReadEnabled?: boolean;
   /** Computer use step 3: one approved click/type in an allowlisted app. ULTRON_ENABLE_UI_ACTIONS=0 turns it off. */
   uiActionEnabled?: boolean;
+  /** One approved text snapshot; ULTRON_ENABLE_CLIPBOARD_READ=0 turns it off. */
+  clipboardReadEnabled?: boolean;
   brain?: {
     provider: BrainProviderId | "disabled";
     model: string;
@@ -305,6 +307,7 @@ export function loadConfig(
     patchToolsEnabled: environment.ULTRON_ENABLE_PATCH_TOOLS === "1",
     windowReadEnabled: requestedProvider !== "disabled" && environment.ULTRON_ENABLE_WINDOW_READ?.trim() !== "0",
     uiActionEnabled: requestedProvider !== "disabled" && environment.ULTRON_ENABLE_UI_ACTIONS?.trim() !== "0",
+    clipboardReadEnabled: requestedProvider !== "disabled" && environment.ULTRON_ENABLE_CLIPBOARD_READ?.trim() !== "0",
     ...(geminiKey && environment.ULTRON_ENABLE_SCREEN_SHARE?.trim() !== "0"
       ? { screenShare: { apiKey: geminiKey, model: requestedProvider === "gemini" && model ? model : DEFAULT_MODELS.gemini! } }
       : {}),
