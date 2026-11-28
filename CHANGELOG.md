@@ -2,6 +2,15 @@
 
 Versions are git tags (`v0.1.0`). See [docs/RELEASES.md](docs/RELEASES.md).
 
+## v0.1.14 — no more long silences (2026-11-28)
+
+- When an answer is slow (opening an app, a screenshot, reading a window),
+  Ultron now says "One moment." after 2 s instead of staying silent for 4–10 s.
+  `ULTRON_VOICE_FILLER_MS` changes the delay (0 turns it off). The beta report
+  still measures the real answer, not the filler.
+- If the AI sends a few words and then pauses, Ultron speaks those words right
+  away instead of waiting for more (one turn waited ~1 s for this).
+
 ## v0.1.13 — the orb spins while Ultron talks; computer use is much faster (2026-11-28)
 
 - While Ultron speaks, the orb now spins like a hand flick, a little faster on
