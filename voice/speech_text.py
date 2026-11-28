@@ -2,8 +2,48 @@
 
 from __future__ import annotations
 
+import queue
 import re
+import threading
 from typing import Iterator
+
+
+class _IdleTick(str):
+    """Marks a pause in the model's stream: no new text for a moment."""
+
+
+#: Yielded by `idle_ticks` when the stream goes quiet; never spoken.
+IDLE_TICK = _IdleTick("")
+
+
+def idle_ticks(chunks: Iterator[str], idle_seconds: float) -> Iterator[str]:
+    """Pass the stream through, adding IDLE_TICK whenever it pauses for `idle_seconds`.
+
+    The stream is read on one daemon thread; its errors are re-raised here.
+    """
+    items: queue.Queue[tuple[str, object]] = queue.Queue()
+
+    def read() -> None:
+        try:
+            for chunk in chunks:
+                items.put(("item", chunk))
+            items.put(("done", None))
+        except BaseException as error:  # re-raised on the consumer's thread
+            items.put(("error", error))
+
+    threading.Thread(target=read, name="UltronStreamReader", daemon=True).start()
+    while True:
+        try:
+            kind, value = items.get(timeout=idle_seconds)
+        except queue.Empty:
+            yield IDLE_TICK
+            continue
+        if kind == "item":
+            yield value  # type: ignore[misc]
+        elif kind == "done":
+            return
+        else:
+            raise value  # type: ignore[misc]
 
 
 _SENTENCE_BOUNDARY = re.compile(r"(?<=[.!?…])(?:[\"')\]]+)?(?:\s+|$)")
@@ -28,6 +68,25 @@ _WORD_EDGES = "\"'()[],.;:!?…—-"
 def _is_number(token: str) -> bool:
     word = token.strip(_WORD_EDGES).lower()
     return bool(word) and (word in _NUMBER_WORDS or any(ch.isdigit() for ch in word))
+
+
+def _idle_cut(buffer: str, limit: int) -> int:
+    """Last space after complete words (MIN_UNIT..limit long) where a stalled first unit may end.
+
+    The word after the space may still be arriving, so the cut is always before
+    it; never right after a number word (the number may continue).
+    """
+    best = -1
+    for at in (index for index, char in enumerate(buffer) if char == " "):
+        head = buffer[:at].strip()
+        if len(head) < _MIN_UNIT:
+            continue
+        if len(head) > limit:
+            break
+        if _is_number(head.rsplit(" ", 1)[-1]):
+            continue
+        best = at
+    return best
 
 
 def _clause_ends(buffer: str, minimum: int, limit: int) -> list[int]:
@@ -106,6 +165,13 @@ def iter_speakable_units(
         return unit
 
     for chunk in chunks:
+        if chunk is IDLE_TICK:
+            # The model paused mid first unit: speak its complete words now.
+            if first and limit is not None and (cut := _idle_cut(buffer, limit)) != -1:
+                unit = take(cut, cut + 1)
+                if unit:
+                    yield unit
+            continue
         if not chunk:
             continue
         buffer += chunk

@@ -30,10 +30,12 @@ from .barge_in import BargeInDetector, BargeInMonitor, BargeInPolicy, is_stop_ph
 from .config import VoiceSettings
 from .early_transcript import EarlyTranscriber
 from .interaction import EventName, InteractionEvent, TtsPlaybackGate
-from .speech_text import for_speech, iter_speakable_units
+from .speech_text import for_speech, idle_ticks, iter_speakable_units
 
 #: Said when the answer is slow (tool turns); never part of the answer.
 FILLER_TEXT = "One moment."
+#: A stream pause this long lets the first unit's complete words be spoken.
+STREAM_IDLE_SECONDS = 0.25
 from .tuning import KOKORO_VOICES, VoiceTuningFile
 from .state import VoiceState, VoiceStateMachine
 from .turn_control import TurnControl, TurnLatencySession, voice_interrupt_path
@@ -759,7 +761,8 @@ class LocalConversationalVoicePipeline:
                 ) from error
 
         with self._state(EventName.VOICE_THINKING, "core"):
-            units = iter_speakable_units(produce())
+            # A pause in the model's stream releases the first words already received.
+            units = iter_speakable_units(idle_ticks(produce(), STREAM_IDLE_SECONDS))
             try:
                 first = self._first_unit_with_filler(units)
             except VoiceCancelledError as error:

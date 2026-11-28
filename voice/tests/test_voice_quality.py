@@ -11,7 +11,7 @@ import numpy as np
 
 from voice.conversation import VoicePipelineError
 from voice.local_conversation_audio import FasterWhisperSmallAdapter, SileroVadMicrophoneCapture
-from voice.speech_text import for_speech, iter_speakable_units
+from voice.speech_text import IDLE_TICK, for_speech, idle_ticks, iter_speakable_units
 from voice.evaluate_stt import PHRASES, main as evaluate_stt, word_error_count
 
 
@@ -111,6 +111,40 @@ class VoiceQualityTests(unittest.TestCase):
         self.assertEqual(whole, [
             "It's eleven forty three", "in the evening right now.", "Anything else you need?",
         ])
+
+    def test_a_stalled_stream_releases_the_complete_words_of_the_first_unit(self) -> None:
+        # Live 2026-11-28: the model sent a few words, then paused ~1 s; Ultron
+        # waited for more text before speaking anything.
+        units = list(iter_speakable_units(iter(["The capital of Austr", IDLE_TICK, "alia is Canberra."])))
+        self.assertEqual(units[0], "The capital of")
+        self.assertEqual(" ".join(units), "The capital of Australia is Canberra.")
+
+    def test_idle_ticks_never_cut_too_early_twice_or_inside_numbers(self) -> None:
+        self.assertEqual(list(iter_speakable_units(iter(["Sure, ok", IDLE_TICK, " then."]))), ["Sure, ok then."], "too short")
+        units = list(iter_speakable_units(iter(["It is now twenty", IDLE_TICK, " five past nine."])))
+        self.assertEqual(units, ["It is now twenty five past nine."], "never between number words")
+        units = list(iter_speakable_units(iter(["Hello there friend. ", "And then some", IDLE_TICK, " more words."])))
+        self.assertEqual(units[0], "Hello there friend.")
+        self.assertEqual(" ".join(units), "Hello there friend. And then some more words.", "only the first unit")
+
+    def test_idle_ticks_wrapper_marks_pauses_and_passes_errors(self) -> None:
+        import time
+
+        def slow():
+            yield "a"
+            time.sleep(0.12)
+            yield "b"
+
+        seen = list(idle_ticks(slow(), 0.05))
+        self.assertEqual([item for item in seen if item is not IDLE_TICK], ["a", "b"])
+        self.assertIn(IDLE_TICK, seen)
+
+        def broken():
+            yield "a"
+            raise ValueError("stream broke")
+
+        with self.assertRaises(ValueError):
+            list(idle_ticks(broken(), 0.05))
 
     def test_later_units_return_to_full_sentences(self) -> None:
         text = (
