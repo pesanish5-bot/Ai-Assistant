@@ -125,6 +125,9 @@ class VoiceTurnResult:
     cancelled: bool = False
     #: The user spoke over the reply; the next capture continues from that audio.
     barge_in: bool = False
+    #: The reply asked for a Windows-dialog approval; its answer is spoken after Yes,
+    #: so no follow-up listening (which would hold the voice and talk over it).
+    awaiting_approval: bool = False
 
 
 def _edit_distance(left: str, right: str) -> int:
@@ -383,9 +386,6 @@ class LocalConversationalVoicePipeline:
             self._turn_lock.release()
 
     def _begin_turn_observability(self) -> None:
-        # The owner moved on: never speak an older approval's answer over this turn.
-        if self.approval_follower is not None:
-            self.approval_follower.cancel()
         self.turn_control.begin_turn()
         self._latency = TurnLatencySession(self.timing_reporter)
 
@@ -539,6 +539,10 @@ class LocalConversationalVoicePipeline:
         # Revalidate immediately before ordinary text reaches the shared core.
         self._require_conversation_allowed()
         self._raise_if_cancelled()
+        # A real new request: never speak an older approval's answer over it. (A
+        # follow-up window that ends in silence never gets here, so it does not cancel.)
+        if self.approval_follower is not None:
+            self.approval_follower.cancel()
         try:
             if self._pending_write is not None and is_voice_write_approval(command):
                 response = self._resolve_pending_write_approval(command)
@@ -547,11 +551,12 @@ class LocalConversationalVoicePipeline:
                 response = self._speak_streamed_reply(command)
             else:
                 response = self._speak_blocking_reply(command)
-            self._follow_pending_approval()
+            awaiting = self._follow_pending_approval()
             if self._latency is not None:
                 self._latency.mark("completion")
             return VoiceTurnResult(
                 mode, transcript, command, response, True, barge_in=self._handoff is not None,
+                awaiting_approval=awaiting,
             )
         except VoiceCancelledError as error:
             self._publish_cancelled()
@@ -563,19 +568,20 @@ class LocalConversationalVoicePipeline:
                 cancelled=True, barge_in=self._handoff is not None,
             )
 
-    def _follow_pending_approval(self) -> None:
+    def _follow_pending_approval(self) -> bool:
         """If this reply asked for a Windows-dialog approval, speak its answer after Yes."""
         follower = self.approval_follower
         take = getattr(self.core, "take_last_pending", None)
         streamed = take() if callable(take) else None
         pending = streamed or self._pending_write
         if follower is None or pending is None:
-            return
+            return False
         try:
             # The approval prompt itself is never stored as an answer; anything newer is.
             follower.follow(pending.challenge_id, since_ms=int(time.time() * 1000) - 500)
         except Exception:
-            pass  # following is a convenience; the HUD still shows the answer
+            return False  # following is a convenience; the HUD still shows the answer
+        return True
 
     def _resolve_pending_write_approval(self, command: str) -> str:
         pending = self._pending_write
@@ -1265,8 +1271,8 @@ class DoubleClapListeningSession:
             self.pipeline.run_preheard(preheard)
             if preheard else self.pipeline.run_once(ConversationMode.DOUBLE_CLAP)
         )
-        if not first.accepted:
-            return None
+        if not first.accepted or first.awaiting_approval:
+            return None  # an approval prompt ends the session; its answer is spoken after Yes
         previous = first
         remaining = self.max_follow_ups
         # Interruptions do not use up follow-up turns, but the session stays bounded.
@@ -1295,5 +1301,7 @@ class DoubleClapListeningSession:
                 flags=re.IGNORECASE,
             ):
                 break
+            if follow_up.awaiting_approval:
+                break  # same: the answer comes after the Windows dialog
             previous = follow_up
         return None

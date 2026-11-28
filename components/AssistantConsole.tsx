@@ -628,18 +628,24 @@ export default function AssistantConsole() {
               </>
             ) : (
               <>
+                <p className={s.approvalStep}>
+                  <strong>Approve in the white Windows box</strong> (Yes = allow once, No = cancel).
+                  This card only shows you what will happen; Ultron continues by itself after Yes.
+                </p>
                 <p className={s.fine}>
-                  Scope: {pending.scope}. Changes need the trusted confirmation, not a click here.
+                  Why two places? This window is a web page, so a click here could be faked by a website or
+                  another program. The Windows box cannot be, so it is the real approval.
                   {pending.risk === "reversible_write"
-                    ? " Click Yes in the Windows dialog, or say \"yes, do it\" after voice check; Ultron continues by itself."
-                    : " Click Yes in the Windows dialog (it opens on top); Ultron continues by itself. A spoken yes can't approve this."}
+                    ? " You can also say \"yes, do it\" after the voice check."
+                    : " A spoken yes can't approve this."}
+                  {" "}Scope: {pending.scope}.
                 </p>
                 <div className={s.approvalActions}>
-                  <button type="button" className={s.primary} onClick={() => void run(pending.message, pending.id)} disabled={working}>
-                    Continue after approving
-                  </button>
                   <button type="button" onClick={() => void clearConversation(true)} disabled={working}>
-                    Deny
+                    Cancel
+                  </button>
+                  <button type="button" onClick={() => void run(pending.message, pending.id)} disabled={working}>
+                    Continue after approving
                   </button>
                 </div>
               </>

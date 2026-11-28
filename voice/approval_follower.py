@@ -88,6 +88,8 @@ class ApprovalFollower:
         poll_seconds: float = 1.0,
         max_wait_seconds: float = 300.0,
         settle_seconds: float = 10.0,
+        retry_seconds: float = 0.5,
+        speak_window_seconds: float = 30.0,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.client = client
@@ -95,6 +97,9 @@ class ApprovalFollower:
         self.poll_seconds = poll_seconds
         self.max_wait_seconds = max_wait_seconds
         self.settle_seconds = settle_seconds
+        #: `speak` returns False while a voice turn holds the speaker; try again.
+        self.retry_seconds = retry_seconds
+        self.speak_window_seconds = speak_window_seconds
         self.clock = clock
         self._lock = threading.Lock()
         self._stop: threading.Event | None = None
@@ -121,6 +126,19 @@ class ApprovalFollower:
         if thread is not None:
             thread.join(timeout)
 
+    def _speak_when_free(self, text: str, stop: threading.Event) -> None:
+        """Speak once; while the voice is busy (another turn), retry for a while."""
+        deadline = self.clock() + self.speak_window_seconds
+        while not stop.is_set():
+            try:
+                if self.speak(text):
+                    return
+            except Exception:
+                return  # voice off / Quiet / lock: the HUD still shows the answer
+            if self.clock() >= deadline:
+                return
+            stop.wait(self.retry_seconds)
+
     def _run(self, challenge_id: str, since_ms: int, stop: threading.Event) -> None:
         deadline = self.clock() + self.max_wait_seconds
         resolved_at: float | None = None
@@ -138,8 +156,8 @@ class ApprovalFollower:
                 ]
                 if answers and not snap.get("busy"):
                     text = str(answers[-1].get("text", "")).strip()
-                    if text and not stop.is_set():
-                        self.speak(text)
+                    if text:
+                        self._speak_when_free(text, stop)
                     return
                 if resolved_at is None:
                     resolved_at = self.clock()

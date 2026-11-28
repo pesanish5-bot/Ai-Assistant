@@ -132,10 +132,69 @@ class ApprovalFollowerTests(unittest.TestCase):
             tts=SpeakingTts(), events=RecordingSink(), tts_gate=TtsPlaybackGate(post_playback_ms=0), clock=StepClock(),
         )
         pipeline.approval_follower = follower  # type: ignore[assignment]
-        pipeline.run_once()
+        first = pipeline.run_once()
+        self.assertTrue(first.awaiting_approval)
         self.assertEqual(follower.calls, [("cancel", ""), ("follow", "c-42")])
         pipeline.run_once()
-        self.assertEqual(follower.calls[2], ("cancel", ""), "the next turn stops following")
+        self.assertEqual(follower.calls[2], ("cancel", ""), "a new question stops following")
+
+    def test_a_silent_listening_window_does_not_cancel_following(self) -> None:
+        from voice.conversation import ConversationMode, LocalConversationalVoicePipeline, UtteranceTimeoutError
+        from voice.interaction import TtsPlaybackGate
+        from voice.tests.test_conversation import QueueStt, RecordingSink, StepClock
+
+        class SilentCapture:
+            def capture(self, destination, **_kwargs):
+                raise UtteranceTimeoutError("no speech")
+
+        class Follower:
+            cancelled = 0
+
+            def cancel(self) -> None:
+                Follower.cancelled += 1
+
+        pipeline = LocalConversationalVoicePipeline(
+            capture=SilentCapture(), stt=QueueStt(), core=object(), tts=object(),
+            events=RecordingSink(), tts_gate=TtsPlaybackGate(post_playback_ms=0), clock=StepClock(),
+        )
+        pipeline.approval_follower = Follower()  # type: ignore[assignment]
+        with self.assertRaises(UtteranceTimeoutError):
+            pipeline.run_once(ConversationMode.DIRECT, capture_timeout_seconds=0.01)
+        self.assertEqual(Follower.cancelled, 0)
+
+    def test_a_busy_voice_is_retried_until_it_can_speak(self) -> None:
+        # Live 2026-11-28: the answer never played because the voice was busy
+        # (a follow-up listening window) at the moment the answer arrived.
+        attempts: list[str] = []
+
+        def busy_twice(text: str) -> bool:
+            attempts.append(text)
+            return len(attempts) >= 3
+
+        client = ScriptedClient([snapshot(None, [("m3", "assistant", "Two windows side by side.", 1500)])])
+        follower = ApprovalFollower(client, busy_twice, poll_seconds=0.001, retry_seconds=0.001)
+        follower.follow("c1", since_ms=1000)
+        follower.join(5.0)
+        self.assertEqual(attempts, ["Two windows side by side."] * 3)
+
+    def test_no_follow_up_listening_while_waiting_for_the_dialog(self) -> None:
+        # Live 2026-11-28: listening for a follow-up right after "click Yes in the
+        # Windows dialog" cancelled the follower, so the answer was only written.
+        from voice.conversation import DoubleClapListeningSession, VoiceTurnResult
+
+        class Pipeline:
+            def __init__(self) -> None:
+                self.calls = 0
+                self.tts_gate = type("Gate", (), {"post_playback_ms": 0})()
+                self.tts = object()
+
+            def run_once(self, mode, capture_timeout_seconds=None):
+                self.calls += 1
+                return VoiceTurnResult(mode, "What's on my screen?", "What's on my screen?", "Check it.", True, awaiting_approval=True)
+
+        pipeline = Pipeline()
+        DoubleClapListeningSession(pipeline, sleeper=lambda _seconds: None).start(1.0)  # type: ignore[arg-type]
+        self.assertEqual(pipeline.calls, 1, "no follow-up capture after an approval prompt")
 
     def test_snapshot_parser_keeps_only_safe_fields(self) -> None:
         body = {

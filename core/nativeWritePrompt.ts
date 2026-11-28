@@ -9,14 +9,14 @@ export function formatNativeWriteApproval(challenge: PermissionChallenge): strin
   // A generic tool description is not sufficient to approve a write.
   if (!summary || summary.length > 700 || /[\u0000-\u001f]/u.test(summary)) return null;
   return [
-    "Ultron is requesting this exact action:",
+    "Ultron wants to do this, once:",
     "",
     summary,
     "",
-    `Tool: ${challenge.toolName}`,
-    `Risk: ${challenge.risk}`,
+    "Yes = allow it once.   No = cancel.",
+    "(This box is the real approval; the card in the Ultron window only shows what will happen.)",
     "",
-    "Allow this action?",
+    `Tool: ${challenge.toolName} · Risk: ${challenge.risk}`,
   ].join("\n");
 }
 
