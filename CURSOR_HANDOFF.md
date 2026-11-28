@@ -1,5 +1,19 @@
 # ULTRON handoff for Cursor
 
+**v0.1.12: computer use step 3, one approved click or typed text (Claude
+Code, 2026-11-28 ~03:00).** `ed6a21e`: core/integrations/uiAction.ts
+(find read-only by visible name -> preview -> trusted approval -> re-find by
+UIA RuntimeId in the same hwnd, owner process + name/role unchanged ->
+Invoke/Toggle/Select/ExpandCollapse or SetValue into an EMPTY field; no
+synthesized input), `act_in_app` binding, HUD UiActionPreview. The three
+computer-use tools now share `ConversationBrain.runPrepared` (one `prepared`
+map keyed `tool|session`). Live on a throwaway WPF window (never the owner's
+apps): find 2.1 s, click 1.1 s, type verified, second type refused. Note:
+PowerShell WinForms controls report as Pane (useless for tests); WPF reports
+Button/Edit. Not yet live in the owner's apps (VS Code is Electron: fewer
+named controls). tsc clean; Node 270/0/1 skipped; Python OK; launcher OK.
+- Owner has not yet tried read_app_window or act_in_app live.
+
 **v0.1.11: computer use step 2, read an allowlisted app window (Claude Code,
 2026-11-28 ~02:40).** `d8e5fa3`, built by Claude because Codex is out of
 tokens (brief tasks/codex-window-text.md unused; worktree
