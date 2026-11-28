@@ -767,6 +767,38 @@
   margin: 0;
 }
 
+.panelHint {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.panelHint:empty {
+  margin: 0;
+}
+
+.settingRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid rgba(var(--accent-rgb), 0.1);
+  font-size: 12.5px;
+}
+
+.settingRow dt small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.settingRow dd {
+  margin: 0;
+}
+
 .row {
   display: flex;
   justify-content: space-between;
