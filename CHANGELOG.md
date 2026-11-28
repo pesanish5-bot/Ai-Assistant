@@ -2,6 +2,16 @@
 
 Versions are git tags (`v0.1.0`). See [docs/RELEASES.md](docs/RELEASES.md).
 
+## v0.1.16 — 12 voices and Hindi replies (2026-11-28)
+
+- Ultron now uses the newer Kokoro v1.0 voice model (downloaded with your OK):
+  the Voice ‹ › row has 12 male voices — Michael, Adam, George, Lewis, Onyx,
+  Fenrir, Echo, Eric, Liam, Puck, Fable and Daniel. Same speed as before.
+- When Ultron answers in Hindi, it speaks with a Hindi voice automatically
+  (the Hindi part loads the first time it is needed, ~6 s once). Kokoro has no
+  Bengali voice yet.
+- Ultron warms its voice when it starts, so the first reply is not slow.
+
 ## v0.1.15 — Ultron says the answer after you approve (2026-11-28)
 
 - When you ask by voice for something that needs the Windows dialog ("what's
