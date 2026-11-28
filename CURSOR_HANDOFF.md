@@ -1,5 +1,7 @@
 # ULTRON handoff for Cursor
 
+**v0.1.21 (Claude Code, 2026-11-28).** Merged codex/batch-4 (core/features.ts: enabled = env-available AND not HUD-off, damaged file -> all off; Test checklist; voice/supervisor.py restarts the activation host max 3/10 min; guide). Node 0 fail, Python 332, launcher OK. Codex now: tasks/codex-batch-5.md in F:\ultron\codex-batch-5.
+
 **v0.1.20 (Claude Code, 2026-11-28).** Merged codex/batch-3 (cancel announcement, recurring reminders, opt-in autostart scheduled task, What can I say? panel, verified Toggle/Select/ExpandCollapse clicks; review fix: tsc cast). Kokoro int8 measured 3x slower -> rejected (docs/VOICE_PIPELINE.md). Codex now: tasks/codex-batch-4.md in F:\ultron\codex-batch-4 (Features panel, Test checklist, voice host supervisor, guide). Untested live: everything since v0.1.15 (see CHANGELOG).
 
 **v0.1.19 RUNNING (Claude Code, 2026-11-28).** `d532e81` Bengali replies speak BENGALI_NOTICE (no Bengali voice); `64a83ad` Hindi voice preload on a Devanagari question; `5e5c457` voice-settings skill (speak faster/slower, change voice, wait longer by voice; same voice-tuning.json as the HUD). Next idea needing owner OK: Kokoro int8 v1.0 (132 MB) to cut voice synthesis time.

@@ -2,6 +2,19 @@
 
 Versions are git tags (`v0.1.0`). See [docs/RELEASES.md](docs/RELEASES.md).
 
+## v0.1.21 — Features panel, Test checklist, voice restarts itself (2026-11-28)
+
+From Codex, reviewed by Claude:
+- **Features** panel in the HUD: switch Screenshot, Window text, Click/type
+  and Clipboard on or off instantly — no file editing, no restart. A feature
+  turned off in `.env.local` stays off; a damaged settings file turns them
+  off, never on. Every use still needs Yes in the Windows box.
+- **Test checklist** in the HUD: tick ✓ / ✗ as you try each feature (with a
+  short note); `npm run ultron:beta-report` counts them.
+- If the voice part of Ultron crashes, it restarts itself (at most 3 times in
+  10 minutes); a deliberate stop or Voice off is never fought.
+- `docs/USER_GUIDE.md` covers everything up to this version.
+
 ## v0.1.20 — repeating reminders, start with Windows, help panel (2026-11-28)
 
 From Codex, reviewed by Claude:
