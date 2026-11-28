@@ -63,7 +63,7 @@ test("chat lists the recurrence and rejects invalid repeats instead of quietly c
   try {
     const config = loadConfig({ ULTRON_DATA_DIR: dir, ULTRON_TIMEZONE: zone, ULTRON_LLM_PROVIDER: "disabled" });
     const skill = createReminderSkill((dataDir) => createFileReminderStore(dataDir, () => now));
-    const execute = (message: string) => skill.execute({ message, now, config, logger: new MemoryLogger() } as Parameters<typeof skill.execute>[0]);
+    const execute = (message: string) => skill.execute({ message, now, config, logger: new MemoryLogger() } as unknown as Parameters<typeof skill.execute>[0]);
     const created = await execute("remind me to stretch every weekday at 8 am");
     assert.equal(created.data.action, "created");
     assert.match(created.summary, /every weekday/i);
