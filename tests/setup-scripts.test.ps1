@@ -52,6 +52,36 @@ try {
     $healthy = Get-UltronDoctorReport -ProjectRoot $project -DataRoot $data -Hooks $hooks
     Assert-SetupTest ($healthy.exitCode -eq 0) 'Healthy fixture must exit 0.'
     Assert-SetupTest (@($healthy.checks | Where-Object status -eq 'FAIL').Count -eq 0) 'Healthy fixture has a FAIL.'
+    $kokoro = $healthy.checks | Where-Object name -eq 'kokoro-version'
+    Assert-SetupTest ($kokoro.status -eq 'OK' -and $kokoro.message -match 'Kokoro v1\.0') 'Doctor must prefer healthy Kokoro v1.0 assets.'
+    Assert-SetupTest (($healthy.checks | Where-Object name -eq 'kokoro-lexicon').status -eq 'OK') 'Doctor must check the v1.0 English lexicon.'
+    foreach ($mode in @('new-only','old-only','missing','partial-preferred')) {
+        $modelHooks = $hooks.Clone()
+        $modelHooks.Model = {
+            param($path,$kind,$minimum)
+            if ($path -match 'kokoro-multi-lang-v1_0') {
+                if ($mode -eq 'new-only') { return $path -notmatch 'LICENSE$' }
+                if ($mode -eq 'partial-preferred') { return $path -notmatch 'voices\.bin$' }
+                return $false
+            }
+            if ($path -match 'kokoro-en-v0_19') { return $mode -in @('old-only','partial-preferred') }
+            return $true
+        }.GetNewClosure()
+        $probe = Get-UltronDoctorReport -ProjectRoot $project -DataRoot $data -Hooks $modelHooks
+        $kokoro = $probe.checks | Where-Object name -eq 'kokoro-version'
+        switch ($mode) {
+            'new-only' { Assert-SetupTest ($kokoro.status -eq 'OK' -and $probe.exitCode -eq 0) 'Complete v1.0 must work without legacy assets or a separate LICENSE file.' }
+            'old-only' {
+                Assert-SetupTest ($kokoro.status -eq 'WARN' -and $kokoro.message -match 'using the older English-only voice model' -and $probe.exitCode -eq 0) 'Older complete bundle must be a warning, not a failure.'
+                Assert-SetupTest (($probe.checks | Where-Object name -eq 'kokoro-license').message -eq 'Expected asset present.') 'Legacy license check wording changed.'
+            }
+            'missing' { Assert-SetupTest ($kokoro.status -eq 'FAIL' -and $probe.exitCode -eq 1) 'Missing both models must fail.' }
+            'partial-preferred' {
+                Assert-SetupTest ($kokoro.status -eq 'FAIL' -and $probe.exitCode -eq 1) 'An incomplete but selected v1.0 must fail even with legacy assets present.'
+                Assert-SetupTest (($probe.checks | Where-Object name -eq 'kokoro-voices').message -match 'kokoro-multi-lang-v1_0') 'Missing asset should identify the selected v1.0 bundle.'
+            }
+        }
+    }
     Assert-SetupTest (@(Get-ChildItem -LiteralPath $data -Force).Count -eq 0) 'Doctor did not remove its own temp probe.'
     $json = Write-UltronDoctorReport -Report $healthy -Json
     $parsed = $json | ConvertFrom-Json
