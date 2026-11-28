@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import { faceController } from "@/interaction/face/faceController";
 import type { FaceState } from "@/lib/faceState";
 import {
@@ -64,6 +64,19 @@ type ApiResponse =
 const STARTER =
   'Start with add task, done task, add project Name: goal, block project Name: blocker, project status, add inbox, or remember that. VAULT lists saved pages. ACCESS revokes remembered permissions.';
 
+// Keep these examples aligned with docs/USER_GUIDE.md.
+const COMMAND_EXAMPLES = [
+  { title: "Talk", phrase: "Ultron, what time is it?", note: "Turn Voice On and wait for readiness, or type the same question." },
+  { title: "Timers and reminders", phrase: "Set a timer for twenty seconds.", note: "Today shows your next reminder; Voice Off silences spoken alerts." },
+  { title: "Apps and projects", phrase: "Open Notepad. / Run the tests for my project.", note: "Only configured apps, projects, and commands are available. Check any approval and the reported result." },
+  { title: "Screen", phrase: "What's on my screen?", note: "Review one screenshot; approving sends it to Gemini." },
+  { title: "Window text", phrase: "Read the error in my Notepad window.", note: "Review visible text from one approved window, password fields excluded." },
+  { title: "Click or type", phrase: "Click Bold in Notepad. / Type hello into the search field in VS Code.", note: "Review the exact control and action. Ultron only types into an empty field." },
+  { title: "Clipboard", phrase: "Explain the text I copied.", note: "Review one clipboard excerpt before sharing; the temporary reply is not saved." },
+  { title: "Voice settings", phrase: "Answer me in Hindi, in Devanagari.", note: "Use the Voice panel to change voice, speed, or how long Ultron waits before replying." },
+  { title: "Stop and Quiet Mode", phrase: "Quiet mode on.", note: "Stop or Esc interrupts speech. Quiet Mode pauses wake and claps; text and Alt+Space with Voice On still work." },
+] as const;
+
 interface ConversationSnapshot {
   messages: ConsoleMessage[];
   busy: boolean;
@@ -85,6 +98,7 @@ export default function AssistantConsole() {
   const [grantsOpen, setGrantsOpen] = useState(false);
   const [grants, setGrants] = useState<StoredGrant[]>([]);
   const [vaultOpen, setVaultOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [vaultEntries, setVaultEntries] = useState<VaultListEntry[]>([]);
   const [vaultDetail, setVaultDetail] = useState("");
   const [remoteGate, setRemoteGate] = useState(false);
@@ -92,7 +106,26 @@ export default function AssistantConsole() {
   const nextId = useRef(1);
   const errorTimer = useRef<number | null>(null);
   const messagesEnd = useRef<HTMLLIElement | null>(null);
+  const helpButton = useRef<HTMLButtonElement | null>(null);
+  const helpPanel = useRef<HTMLElement | null>(null);
   const working = busy || remoteBusy;
+
+  useEffect(() => {
+    if (helpOpen) helpPanel.current?.focus();
+  }, [helpOpen]);
+
+  function closeHelp() {
+    setHelpOpen(false);
+    helpButton.current?.focus();
+  }
+
+  function handleHelpEscape(event: KeyboardEvent<HTMLElement>) {
+    if (event.key === "Escape" && helpOpen && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeHelp();
+    }
+  }
 
   const applySnapshot = useCallback((snapshot: ConversationSnapshot) => {
     setMessages([{ id: 0, role: "assistant", text: STARTER }, ...snapshot.messages]);
@@ -491,11 +524,28 @@ export default function AssistantConsole() {
           {statusWord}
         </span>
         <nav className={s.consoleTools} aria-label="Console tools">
-          <button type="button" onClick={() => void toggleVault()} aria-pressed={vaultOpen} title="List saved Vault pages">
+          <button type="button" onClick={() => { setHelpOpen(false); void toggleVault(); }} aria-pressed={vaultOpen} title="List saved Vault pages">
             Vault
           </button>
-          <button type="button" onClick={() => void toggleGrants()} aria-pressed={grantsOpen} title="Show and revoke remembered permissions">
+          <button type="button" onClick={() => { setHelpOpen(false); void toggleGrants(); }} aria-pressed={grantsOpen} title="Show and revoke remembered permissions">
             Access
+          </button>
+          <button
+            ref={helpButton}
+            type="button"
+            aria-expanded={helpOpen}
+            aria-controls="console-command-help"
+            onKeyDown={handleHelpEscape}
+            onClick={() => {
+              if (helpOpen) closeHelp();
+              else {
+                setVaultOpen(false);
+                setGrantsOpen(false);
+                setHelpOpen(true);
+              }
+            }}
+          >
+            What can I say?
           </button>
           <button
             type="button"
@@ -549,6 +599,27 @@ export default function AssistantConsole() {
 
       <div>
         {notice && <p className={s.notice} role="status">{notice}</p>}
+
+        <section
+          id="console-command-help"
+          className={s.card}
+          hidden={!helpOpen}
+          aria-labelledby="console-command-help-title"
+          ref={helpPanel} tabIndex={-1}
+          onKeyDown={handleHelpEscape}
+        >
+          <h2 id="console-command-help-title">What can I say?</h2>
+          <button type="button" className={s.smallBtn} onClick={closeHelp}>Close help</button>
+          <p>For screen, window text, click or type, and clipboard actions, check the preview and approve in the Windows dialog each time.</p>
+          <dl className={s.commandExamples}>
+            {COMMAND_EXAMPLES.map(({ title, phrase, note }) => (
+              <div key={title}>
+                <dt>{title}</dt>
+                <dd><p><q>{phrase}</q></p><p>{note}</p></dd>
+              </div>
+            ))}
+          </dl>
+        </section>
 
         {vaultOpen && (
           <section className={s.card} aria-label="Vault">

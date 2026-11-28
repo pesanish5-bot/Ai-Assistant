@@ -73,7 +73,8 @@ Run these from the Ultron checkout in PowerShell:
 | `npm run ultron:update` | Install the newest available version tag into your daily release copy. |
 | `npm run ultron:update -- -Version v0.1.16` | Return to a specific available version. Replace the tag with your last known-good version. |
 | `npm run ultron:report` | Make a local diagnostic ZIP. Inspect it before sharing; filtering does not guarantee anonymity. |
-| `npm run ultron:uninstall` | From the checkout that launched Ultron, stop it and remove its verified desktop shortcut. It keeps your data and installation files. |
+| `npm run ultron:autostart` | Opt in after installing the daily release. Start Ultron only when you sign in to this Windows account. Add `-- -Remove` to turn it off. |
+| `npm run ultron:uninstall` | From the checkout that launched Ultron, stop it and remove its verified desktop shortcut and release sign-in task. It keeps your data and installation files. |
 
 See [Versions and rollback](RELEASES.md) and the [tester checklist](TESTING.md)
 for more. If something breaks, note what you asked for, what appeared, and

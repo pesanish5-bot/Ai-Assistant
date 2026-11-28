@@ -162,13 +162,25 @@ compared start times as text (ConvertFrom-Json may already return a DateTime).
 It now accepts any fingerprint-verified Ultron sharing the data folder, compares
 instants within one second like `stop-ultron.ps1`, and names the folder.
 
-## Remove the beta shortcut
+## Optional: start Ultron when you sign in
+
+After installing the daily release, run `npm run ultron:autostart` from the
+Ultron checkout or the release folder. This is a separate opt-in: setup,
+updates, and opening Ultron do not enable it. The Windows task launches the
+release for this signed-in user without elevation or a console window. Keep
+the release drive available at sign-in. Doctor reports the task's status,
+not whether a past launch succeeded.
+
+Run `npm run ultron:autostart -- -Remove` to turn it off without stopping
+Ultron. A same-name task with an unexpected action or user is left unchanged.
+
+## Remove the beta launch entries
 
 From the checkout you started and linked (normally the release folder), run
 `npm run ultron:uninstall`. It invokes the existing verified stop command, then
-removes only this checkout's installer-created desktop shortcut if the target
-and metadata match. If stop refuses or the shortcut does not belong to the
-checkout, it does not remove the shortcut. The data folder, models,
+removes the verified release sign-in task and this checkout's installer-created
+desktop shortcut if their details match. If stop refuses, neither entry is
+removed. The data folder, models,
 `.env.local`, repository, and release copy are kept; there is no data purge.
 
 ## Verification and review notes

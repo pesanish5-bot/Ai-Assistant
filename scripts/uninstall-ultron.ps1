@@ -1,4 +1,5 @@
-<# Stop this Ultron checkout and remove only its verified desktop shortcut. #>
+<# Stop this Ultron checkout and remove its verified launch entries. #>
+. (Join-Path $PSScriptRoot 'install-autostart.ps1')
 
 function Invoke-UltronUninstall {
     param(
@@ -14,6 +15,10 @@ function Invoke-UltronUninstall {
     # Do not remove the shortcut if stop fails or belongs to another checkout.
     if ($Hooks.ContainsKey('Stop')) { & $Hooks.Stop $stop }
     else { & $stop }
+
+    $autostartHooks = if ($Hooks.ContainsKey('Autostart')) { $Hooks.Autostart } else { @{} }
+    try { Set-UltronAutostart -ProjectRoot $root -Hooks $autostartHooks -Remove }
+    catch { Write-Output 'Could not verify or remove the Ultron sign-in task. Check Windows Task Scheduler.' }
 
     if (-not $Desktop) {
         Write-Output 'Desktop folder unavailable; no shortcut was removed.'

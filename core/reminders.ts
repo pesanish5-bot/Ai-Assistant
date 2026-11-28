@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { isReminderRepeat, nextOccurrence, type ReminderRepeat } from "./reminderRecurrence.ts";
 
 export type ReminderKind = "timer" | "reminder" | "alarm";
 
@@ -14,11 +15,12 @@ export interface Reminder {
   cancelled: boolean;
   deliveryId?: string;
   leaseUntil?: string;
+  repeat?: ReminderRepeat;
 }
 
 export interface ReminderStore {
   list(options?: { includeCancelled?: boolean; includePast?: boolean }): Promise<Reminder[]>;
-  create(input: { kind: ReminderKind; text: string; fireAt: Date }): Promise<Reminder>;
+  create(input: { kind: ReminderKind; text: string; fireAt: Date; repeat?: ReminderRepeat }): Promise<Reminder>;
   cancel(id: string): Promise<Reminder | null>;
   due(now?: Date): Promise<Reminder[]>;
   markSpoken(id: string): Promise<Reminder | null>;
@@ -60,6 +62,7 @@ async function readAll(filePath: string): Promise<Reminder[]> {
         && Number.isFinite(Date.parse(row.createdAt))
         && (row.deliveryId === undefined || typeof row.deliveryId === "string")
         && (row.leaseUntil === undefined || Number.isFinite(Date.parse(row.leaseUntil)))
+        && (row.repeat === undefined || isReminderRepeat(row.repeat))
         && typeof row.spoken === "boolean"
         && typeof row.cancelled === "boolean";
     });
@@ -79,8 +82,18 @@ async function writeAll(filePath: string, reminders: Reminder[]): Promise<void> 
 }
 
 /** Local durable reminders/timers; the activation host speaks due ones. */
-export function createFileReminderStore(dataDir: string): ReminderStore {
+export function createFileReminderStore(dataDir: string, clock = () => new Date()): ReminderStore {
   const filePath = remindersPath(dataDir);
+  const finishSpoken = (item: Reminder, now: Date) => {
+    if (item.repeat) {
+      item.fireAt = nextOccurrence(item.repeat, new Date(item.fireAt), now).toISOString();
+      item.spoken = false;
+      delete item.deliveryId;
+      delete item.leaseUntil;
+    } else {
+      item.spoken = true;
+    }
+  };
   const store: ReminderStore = {
     async list(options = {}) {
       const all = await readAll(filePath);
@@ -94,17 +107,20 @@ export function createFileReminderStore(dataDir: string): ReminderStore {
       const text = input.text.replace(/[\x00-\x1f\x7f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 240);
       if (!text) throw new Error("Reminder text is required.");
       const fireAtMs = input.fireAt.getTime();
-      if (!Number.isFinite(fireAtMs) || fireAtMs <= Date.now()) {
+      const now = clock();
+      if (!Number.isFinite(fireAtMs) || fireAtMs <= now.getTime()) {
         throw new Error("Reminder time must be in the future.");
       }
+      if (input.repeat !== undefined && !isReminderRepeat(input.repeat)) throw new Error("Invalid reminder schedule.");
       const reminder: Reminder = {
         id: randomUUID(),
         kind: input.kind,
         text,
         fireAt: new Date(fireAtMs).toISOString(),
-        createdAt: new Date().toISOString(),
+        createdAt: now.toISOString(),
         spoken: false,
         cancelled: false,
+        ...(input.repeat ? { repeat: input.repeat } : {}),
       };
       const all = await readAll(filePath);
       const pending = all.filter((item) => !item.cancelled && !item.spoken);
@@ -121,7 +137,7 @@ export function createFileReminderStore(dataDir: string): ReminderStore {
       await writeAll(filePath, all);
       return match;
     },
-    async due(now = new Date()) {
+    async due(now = clock()) {
       const stamp = now.getTime();
       const all = await readAll(filePath);
       return all.filter((item) => !item.cancelled && !item.spoken && Date.parse(item.fireAt) <= stamp);
@@ -130,11 +146,11 @@ export function createFileReminderStore(dataDir: string): ReminderStore {
       const all = await readAll(filePath);
       const match = all.find((item) => item.id === id);
       if (!match || match.cancelled) return null;
-      match.spoken = true;
+      finishSpoken(match, clock());
       await writeAll(filePath, all);
       return match;
     },
-    async claimDue(now = new Date()) {
+    async claimDue(now = clock()) {
       const all = await readAll(filePath);
       const match = all.filter((item) => !item.cancelled && !item.spoken
         && Date.parse(item.fireAt) <= now.getTime()
@@ -146,11 +162,11 @@ export function createFileReminderStore(dataDir: string): ReminderStore {
       await writeAll(filePath, all);
       return match;
     },
-    async finishDelivery(id, deliveryId, spoken, now = new Date()) {
+    async finishDelivery(id, deliveryId, spoken, now = clock()) {
       const all = await readAll(filePath);
       const match = all.find((item) => item.id === id && item.deliveryId === deliveryId && !item.cancelled && !item.spoken);
       if (!match) return null;
-      match.spoken = spoken;
+      if (spoken) finishSpoken(match, now);
       delete match.deliveryId;
       if (spoken) delete match.leaseUntil;
       else match.leaseUntil = new Date(now.getTime() + 60_000).toISOString();

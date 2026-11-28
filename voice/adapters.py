@@ -181,7 +181,7 @@ class LocalUltronHttpAdapter:
                     )
                 else:
                     spoken = (
-                        "Check it on screen, then click Yes in the Windows dialog."
+                        "Check it on screen, then click Yes in the white Windows box."
                     )
                 return CoreExecutionResult(spoken, pending)
             return CoreExecutionResult(

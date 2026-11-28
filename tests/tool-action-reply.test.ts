@@ -18,7 +18,7 @@ const fixtureActions = [
     input: { provider: "youtube", query: "a song" }, result: { provider: "youtube", opened: true, query: "Untrusted payload", url: "https://example.invalid" }, human: "Sent the YouTube search to your browser." },
   { tool: "computer.ui.act", binding: "act_in_app", message: "Click Bold in Notepad",
     input: { appId: "notepad", action: "click", target: "Bold", text: "" },
-    result: { appId: "notepad", action: "click", element: "text not used from the result", done: "invoked", verified: true }, human: "Clicked the approved control in Notepad." },
+    result: { appId: "notepad", action: "click", element: "text not used from the result", done: "toggled", verified: true }, human: "Clicked the approved control in Notepad." },
 ] as const;
 
 async function exercise(fixture: {
@@ -89,6 +89,7 @@ test("failed, contradictory or unverified action results still go to the model; 
     { ...fixtureActions[1], result: { ...fixtureActions[1].result, succeeded: false } },
     { ...fixtureActions[2], result: new Error("Could not launch the browser.") },
     { ...fixtureActions[3], result: { ...fixtureActions[3].result, verified: false } },
+    { ...fixtureActions[3], result: { ...fixtureActions[3].result, done: "invoked", verified: true } },
   ];
   for (const fixture of unverified) {
     const { requests, reply } = await exercise(fixture);

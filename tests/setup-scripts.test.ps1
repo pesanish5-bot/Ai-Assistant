@@ -33,6 +33,7 @@ try {
     [IO.File]::WriteAllText($envPath, $envText)
     [IO.File]::WriteAllText((Join-Path $project '.env.example'), "ULTRON_LLM_PROVIDER=gemini`nGEMINI_API_KEY=`n")
     $hooks = @{
+        Autostart = @{ Find = { $null } }
         Environment = @{}
         Platform = { @{ Windows = $true; Version = '10.0.22631'; PowerShell = 5 } }
         Disk = { param($path) 100 }
@@ -50,6 +51,8 @@ try {
         Elevated = { $false }
     }
     $healthy = Get-UltronDoctorReport -ProjectRoot $project -DataRoot $data -Hooks $hooks
+    $startup = $healthy.checks | Where-Object name -eq 'autostart'
+    if ($startup.status -ne 'OK' -or $startup.message -notmatch 'Off') { throw 'Doctor did not report sign-in launch as Off.' }
     Assert-SetupTest ($healthy.exitCode -eq 0) 'Healthy fixture must exit 0.'
     Assert-SetupTest (@($healthy.checks | Where-Object status -eq 'FAIL').Count -eq 0) 'Healthy fixture has a FAIL.'
     $kokoro = $healthy.checks | Where-Object name -eq 'kokoro-version'

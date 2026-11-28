@@ -57,13 +57,33 @@ class ApprovalFollowerTests(unittest.TestCase):
         run(self.follower(client), "c1", 1000)
         self.assertEqual(self.spoken, ["A terminal with an error."])
 
-    def test_denied_or_expired_approvals_stay_silent(self) -> None:
+    def test_a_disappeared_approval_announces_cancellation_once(self) -> None:
         client = ScriptedClient([snapshot("c1", []), snapshot(None, [])])
         run(self.follower(client, settle_seconds=0.01), "c1", 1000)
+        self.assertEqual(self.spoken, ["Okay, cancelled."])
+
+    def test_opt_out_and_a_still_pending_timeout_stay_silent(self) -> None:
+        client = ScriptedClient([snapshot("c1", []), snapshot(None, [])])
+        run(self.follower(client, settle_seconds=0.01, announce_cancel=False), "c1", 1000)
         self.assertEqual(self.spoken, [])
         waiting = ScriptedClient([snapshot("c1", [])])
         run(self.follower(waiting, max_wait_seconds=0.02), "c1", 1000)
         self.assertEqual(self.spoken, [])
+
+    def test_a_confirmed_but_busy_request_is_not_called_cancelled(self) -> None:
+        client = ScriptedClient([snapshot(None, [], busy=True)] * 12
+            + [snapshot(None, [("m9", "assistant", "A delayed answer.", 2000)])])
+        run(self.follower(client, settle_seconds=0.001), "c1", 1000)
+        self.assertEqual(self.spoken, ["A delayed answer."])
+
+    def test_consequential_approval_names_the_white_box(self) -> None:
+        from voice.adapters import LocalUltronHttpAdapter
+
+        result = LocalUltronHttpAdapter._result_from_payload({
+            "status": "confirmation_required",
+            "confirmation": {"id": "test", "risk": "consequential_write", "scope": "test", "description": "Share."},
+        }, original_message="Test")
+        self.assertIn("Check it on screen, then click Yes in the white Windows box.", result.spoken)
 
     def test_a_new_turn_cancels_following(self) -> None:
         gate = threading.Event()

@@ -101,14 +101,23 @@ export function uiActScript(processName: string, target: UiTarget, action: UiAct
   const perform = action === "click"
     ? [
       "$pattern = $null",
+      "$verified = $false",
       // One line: an `elseif` starting a new line is a parse error in some hosts.
       "if ($el.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) { $pattern.Invoke(); $done = 'invoked' }"
-        + " elseif ($el.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$pattern)) { $pattern.Toggle(); $done = 'toggled' }"
-        + " elseif ($el.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) { $pattern.Select(); $done = 'selected' }"
+        // Readbacks are best effort: they must not retry an action or turn a
+        // completed action into an execution error if its provider disappears.
+        + " elseif ($el.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$pattern)) {"
+        + " $before = $null; try { $before = $pattern.Current.ToggleState } catch { }"
+        + " $pattern.Toggle(); $done = 'toggled';"
+        + " try { $after = $pattern.Current.ToggleState; $verified = ($null -ne $before -and $null -ne $after -and $before -ne $after) } catch { } }"
+        + " elseif ($el.TryGetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern, [ref]$pattern)) {"
+        + " $pattern.Select(); $done = 'selected';"
+        + " try { $verified = ($pattern.Current.IsSelected -eq $true) } catch { } }"
         + " elseif ($el.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$pattern)) {"
-        + " if ($pattern.Current.ExpandCollapseState -eq 'Expanded') { $pattern.Collapse(); $done = 'collapsed' } else { $pattern.Expand(); $done = 'expanded' } }"
+        + " $before = $pattern.Current.ExpandCollapseState;"
+        + " if ($before -eq 'Expanded') { $pattern.Collapse(); $done = 'collapsed' } else { $pattern.Expand(); $done = 'expanded' }"
+        + " try { $after = $pattern.Current.ExpandCollapseState; $verified = ($null -ne $before -and $null -ne $after -and $before -ne $after) } catch { } }"
         + " else { Write-Output '{\"error\":\"not_clickable\"}'; exit 0 }",
-      "$verified = $false",
     ]
     : [
       "$pattern = $null",
@@ -202,7 +211,7 @@ export function parseUiActOutput(stdout: string, app: AllowlistedApp): UiActOutc
   const done = record?.done;
   if (record && typeof done === "string" && ["invoked", "toggled", "selected", "expanded", "collapsed", "typed"].includes(done)
     && typeof record.verified === "boolean") {
-    return { done: done as UiActOutcome["done"], verified: record.verified };
+    return { done: done as UiActOutcome["done"], verified: done !== "invoked" && record.verified };
   }
   throw new Error(`Could not complete the action in ${app.label}.`);
 }

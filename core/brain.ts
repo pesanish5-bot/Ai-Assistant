@@ -686,7 +686,7 @@ function confirmedActionReply(binding: string, output: string, preview?: Permiss
     const where = label(preview.app);
     if (!where) return;
     if (result.action === "type" && result.done === "typed") return "Typed into the approved field in " + where + ".";
-    if (result.action === "click" && ["invoked", "toggled", "selected", "expanded", "collapsed"].some((done) => done === result.done)) {
+    if (result.action === "click" && ["toggled", "selected", "expanded", "collapsed"].some((done) => done === result.done)) {
       return "Clicked the approved control in " + where + ".";
     }
   }

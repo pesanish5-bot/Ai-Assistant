@@ -1,0 +1,106 @@
+# Opt-in Windows sign-in launch. Sourcing this file does not change anything.
+param([switch]$Remove)
+
+function Get-UltronAutostartSpec {
+    param([string]$ProjectRoot, [hashtable]$Hooks)
+    $root = [IO.Path]::GetFullPath($ProjectRoot).TrimEnd('\','/')
+    if ((Split-Path $root -Leaf) -ne 'Ultron-Release') {
+        $root = Join-Path (Split-Path $root -Parent) 'Ultron-Release'
+    }
+    if ($Hooks.ContainsKey('Identity')) { $user = & $Hooks.Identity }
+    else {
+        $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+        try { $user = [pscustomobject]@{ Sid = $identity.User.Value; Name = $identity.Name } }
+        finally { $identity.Dispose() }
+    }
+    if (-not $user.Sid -or -not $user.Name -or $user.Sid -eq 'S-1-5-18' -or $user.Sid -eq 'S-1-5-19' -or $user.Sid -eq 'S-1-5-20') {
+        throw 'Ultron sign-in launch needs a Windows user account, not a service account.'
+    }
+    $open = Join-Path $root 'scripts\open-ultron.ps1'
+    [pscustomobject]@{
+        Name = 'Ultron (per-user)'
+        Path = '\'
+        User = $user
+        Root = $root
+        Open = $open
+        Executable = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+        Arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $open + '"'
+    }
+}
+
+function Find-UltronAutostartTask {
+    param($Spec, [hashtable]$Hooks)
+    if ($Hooks.ContainsKey('Find')) { return & $Hooks.Find $Spec }
+    Get-ScheduledTask -ErrorAction Stop |
+        Where-Object { $_.TaskName -ceq $Spec.Name -and $_.TaskPath -ceq $Spec.Path }
+}
+
+function Test-UltronAutostartTask {
+    param($Task, $Spec)
+    if ($Task.TaskName -cne $Spec.Name -or $Task.TaskPath -cne $Spec.Path -or
+        @($Task.Actions).Count -ne 1 -or @($Task.Triggers).Count -ne 1) { return $false }
+    $action = $Task.Actions[0]
+    $trigger = $Task.Triggers[0]
+    $triggerKind = if ($trigger.CimClass) { $trigger.CimClass.CimClassName } else { $trigger.Kind }
+    $users = @($Spec.User.Sid, $Spec.User.Name)
+    return ($action.Execute -eq $Spec.Executable -and $action.Arguments -ceq $Spec.Arguments -and
+        $action.WorkingDirectory -eq $Spec.Root -and $Task.Principal.UserId -in $users -and
+        $Task.Principal.RunLevel -eq 'Limited' -and $Task.Principal.LogonType -eq 'Interactive' -and
+        $triggerKind -eq 'MSFT_TaskLogonTrigger' -and $trigger.UserId -in $users)
+}
+
+function Get-UltronAutostartStatus {
+    param([string]$ProjectRoot, [hashtable]$Hooks = @{})
+    try {
+        $spec = Get-UltronAutostartSpec $ProjectRoot $Hooks
+        $task = Find-UltronAutostartTask $spec $Hooks
+        if (-not $task) { return 'Off' }
+        if (-not (Test-UltronAutostartTask $task $spec)) { return 'Unverified' }
+        if ($task.State -eq 'Disabled' -or -not $task.Triggers[0].Enabled) { return 'Off' }
+        if (-not (Test-Path -LiteralPath $spec.Open -PathType Leaf)) { return 'ReleaseMissing' }
+        return 'On'
+    } catch { return 'Unavailable' }
+}
+
+function Set-UltronAutostart {
+    param(
+        [string]$ProjectRoot = (Split-Path $PSScriptRoot -Parent),
+        [hashtable]$Hooks = @{},
+        [switch]$Remove
+    )
+    $ErrorActionPreference = 'Stop'
+    $spec = Get-UltronAutostartSpec $ProjectRoot $Hooks
+    if (-not $Remove -and -not (Test-Path -LiteralPath $spec.Open -PathType Leaf)) {
+        throw 'The Ultron release copy is missing. Install the release before enabling sign-in launch.'
+    }
+    $task = Find-UltronAutostartTask $spec $Hooks
+    if ($task -and -not (Test-UltronAutostartTask $task $spec)) {
+        $message = 'An existing Ultron (per-user) task does not match this release and account; left unchanged.'
+        if ($Remove) { return $message }
+        throw $message
+    }
+    if ($Remove) {
+        if (-not $task) { return 'No Ultron sign-in task to remove.' }
+        if ($Hooks.ContainsKey('Unregister')) { & $Hooks.Unregister $spec }
+        else { Unregister-ScheduledTask -TaskName $spec.Name -TaskPath $spec.Path -Confirm:$false -ErrorAction Stop }
+        return 'Removed the Ultron sign-in task.'
+    }
+    if ($task) {
+        if ($task.State -eq 'Disabled' -or -not $task.Triggers[0].Enabled) {
+            return 'The Ultron sign-in task is disabled. To opt in again, remove it and run this command again.'
+        }
+        return 'Ultron already starts when you sign in.'
+    }
+    if ($Hooks.ContainsKey('Register')) { & $Hooks.Register $spec }
+    else {
+        $action = New-ScheduledTaskAction -Execute $spec.Executable -Argument $spec.Arguments -WorkingDirectory $spec.Root
+        $trigger = New-ScheduledTaskTrigger -AtLogOn -User $spec.User.Name
+        $principal = New-ScheduledTaskPrincipal -UserId $spec.User.Sid -LogonType Interactive -RunLevel Limited
+        $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+        # No -Force: a name collision must not overwrite a task, even after our lookup.
+        Register-ScheduledTask -TaskName $spec.Name -TaskPath $spec.Path -Action $action -Trigger $trigger -Principal $principal -Settings $settings -ErrorAction Stop | Out-Null
+    }
+    return 'Ultron will start when you next sign in. To turn this off, use npm run ultron:autostart -- -Remove.'
+}
+
+if ($MyInvocation.InvocationName -ne '.') { Set-UltronAutostart -Remove:$Remove }

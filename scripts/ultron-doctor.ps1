@@ -6,6 +6,8 @@ param(
     [switch]$NoWriteProbe
 )
 
+. (Join-Path $PSScriptRoot 'install-autostart.ps1')
+
 function Resolve-UltronLocalPath {
     param([string]$Path, [string]$Base)
     if (-not $Path -or $Path.StartsWith('\\') -or $Path.Contains('::')) { throw 'Use a local Windows drive path.' }
@@ -370,6 +372,14 @@ print(json.dumps(r))
     else { Add-DoctorCheck gpu WARN 'NVIDIA GPU probe unavailable; CPU speech may be slower.' 'Use CPU mode, or install the official NVIDIA driver and follow the existing voice GPU setup guide.' }
     if (Find-UltronSetupCommand 'tailscale.exe' $Hooks) { Add-DoctorCheck tailscale OK 'Tailscale executable found; connectivity not tested.' }
     else { Add-DoctorCheck tailscale WARN 'Optional Tailscale not installed.' 'Skip for local-only use; install from https://tailscale.com/download only if remote access is wanted.' }
+    $autostartHooks = if ($Hooks.ContainsKey('Autostart')) { $Hooks.Autostart } else { @{} }
+    switch (Get-UltronAutostartStatus $context.Root $autostartHooks) {
+        On { Add-DoctorCheck autostart OK 'On for this account; sign-in launch not tested.' }
+        Off { Add-DoctorCheck autostart OK 'Off (opt-in).' }
+        ReleaseMissing { Add-DoctorCheck autostart WARN 'A sign-in task exists, but its release launcher is missing.' }
+        Unverified { Add-DoctorCheck autostart WARN 'A same-name task exists but did not match this release and account.' }
+        default { Add-DoctorCheck autostart WARN 'Windows sign-in task status could not be read.' }
+    }
     $avNames = @($machine.Antivirus | Where-Object { $_ -and $_ -notmatch '^(Microsoft |Windows )Defender' })
     if ($avNames.Count) { Add-DoctorCheck antivirus WARN ('Third-party antivirus: ' + ($avNames -join '; ') + '. Some products block unsigned electron.exe.') 'Review the exact executable and source yourself. If trusted, use your antivirus vendor instructions for a narrowly scoped allow rule; never disable protection.' }
     elseif ($machine.AntivirusKnown) { Add-DoctorCheck antivirus OK 'No third-party antivirus reported by Windows Security Center.' }
