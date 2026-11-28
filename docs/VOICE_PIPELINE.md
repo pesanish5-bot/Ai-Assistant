@@ -112,6 +112,15 @@ Measured on this PC: v1.0 short phrase ~1.0 s (same as v0.19), long sentence
 2.7 s vs 3.1 s; Hindi load ~5.7 s on first use. `prewarm()` now also
 synthesises one silent word so the first reply is warm.
 
+## Kokoro int8 measured and rejected (2026-11-28)
+
+`kokoro-int8-multi-lang-v1_0` (owner-approved download, 132 353 410 bytes,
+sha256 `72c34723…800653`) is extracted next to the fp32 model but **not used**.
+Same run, 8 threads, voice George: fp32 short 808 ms / first phrase 849 ms /
+long 2163 ms; int8 2401 / 2692 / 6624 ms — about 3× slower on this CPU (its
+int8 kernels are slow here). `kokoro_model_directory()` keeps choosing fp32.
+The int8 folder (≈150 MB) can be deleted.
+
 ## Tools you can run
 
 ```powershell
