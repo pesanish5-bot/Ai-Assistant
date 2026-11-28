@@ -59,3 +59,12 @@ test("hotkey diagnostics expose registration conflicts without trusting arbitrar
   assert.equal(parseVoiceStatus({ state: 'idle', pid: 7, pushToTalkRegistered: false }, () => true).pushToTalkRegistered, false);
   assert.equal(parseVoiceStatus({ state: 'idle', pid: 7, pushToTalkRegistered: 'secret' }, () => true).pushToTalkRegistered, undefined);
 });
+
+test("diagnostics display an exhausted supervisor even when there is no live voice process", () => {
+  const stopped = parseVoiceStatus({ state: "stopped", reason: "supervisor_limit", since: 123, transcript: "not output" }, () => false);
+  assert.equal(stopped.running, false);
+  assert.equal(stopped.reason, "supervisor_limit");
+  assert.equal(stopped.since, 123);
+  assert.equal("transcript" in stopped, false);
+  assert.equal(parseVoiceStatus({ state: "stopped", reason: "invented" }, () => false).reason, "");
+});

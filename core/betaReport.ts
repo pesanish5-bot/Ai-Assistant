@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { ActionLogDecision } from "./actionLog.ts";
 import { parseVoiceTimingMetrics } from "./voiceLatency.ts";
+import { checklistCounts, readTestChecklist } from "./testChecklistStore.ts";
 
 const DECISIONS = ["approved", "denied", "expired", "mismatch", "rejected"] as const satisfies readonly ActionLogDecision[];
 // Fixed write-tool labels only. Unknown names still count, but cannot expose raw log text.
@@ -19,6 +20,7 @@ interface BetaInput {
   actions: string;
   now: Date;
   days: number;
+  checklist?: ReturnType<typeof checklistCounts>;
 }
 
 function localDay(date: Date): string {
@@ -57,7 +59,7 @@ function percentiles(values: number[]) {
 }
 
 /** Aggregate completed, timed replies over the local calendar window ending now. */
-export function summarizeBeta({ timings, actions, now, days }: BetaInput) {
+export function summarizeBeta({ timings, actions, now, days, checklist = checklistCounts() }: BetaInput) {
   if (!Number.isInteger(days) || days < 1 || days > 90 || !Number.isFinite(now.getTime())) {
     throw new RangeError("Invalid beta report period.");
   }
@@ -100,11 +102,12 @@ export function summarizeBeta({ timings, actions, now, days }: BetaInput) {
       withoutFiller: percentiles(turns.filter((turn) => turn.fillerMs === undefined).map((turn) => turn.replyMs)),
     },
     approvals: parseApprovals(actions, from, to),
+    checklist,
   };
 }
 
 export function formatBetaReport(summary: ReturnType<typeof summarizeBeta>): string {
-  const { period, activeDays, sessions, voice, turnsByDay, approvals, slowTurns } = summary;
+  const { period, activeDays, sessions, voice, turnsByDay, approvals, slowTurns, checklist } = summary;
   const tools = Object.keys(approvals).sort();
   const seconds = (ms: number | null) => ms === null ? "n/a" : `${(ms / 1000).toFixed(2)} s`;
   const gate = (passed: boolean, label: string) => `- ${passed ? "✅" : "❌"} ${label}`;
@@ -141,6 +144,9 @@ export function formatBetaReport(summary: ReturnType<typeof summarizeBeta>): str
     replyLine("With filler", slowTurns.withFiller),
     replyLine("Without filler", slowTurns.withoutFiller),
     "- Filler is an approximation for slow turns, not a tool-use label.",
+    "", "## Checklist", "",
+    "- " + checklist.passed + " passed · " + checklist.failed + " failed · " + checklist.unchecked + " not checked",
+    ...(checklist.failures.length ? ["- Failed: " + checklist.failures.join(", ")] : []),
   ].join("\n");
 }
 
@@ -152,7 +158,7 @@ async function readIfPresent(file: string): Promise<string | null> {
   }
 }
 
-/** Read only the fixed report logs; no state is written. */
+/** Read only the fixed logs and checklist marks; no state is written. */
 export async function readBetaReport(dataDir: string, days: number, now = new Date()) {
   const file = path.join(dataDir, "runtime", "voice-timings.log");
   const [actions, ...rotations] = await Promise.all([
@@ -168,5 +174,5 @@ export async function readBetaReport(dataDir: string, days: number, now = new Da
       adjacent = [];
     }
   }
-  return summarizeBeta({ timings, actions: actions ?? "", now, days });
+  return summarizeBeta({ timings, actions: actions ?? "", now, days, checklist: checklistCounts(readTestChecklist(dataDir)) });
 }

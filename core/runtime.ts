@@ -14,6 +14,7 @@ import { createPatchTools } from "./integrations/patches.ts";
 import { loadComputerAllowlist } from "./integrations/allowlist.ts";
 import { TurnMetrics, type TurnMetric } from "./metrics.ts";
 import { readVoiceStatus } from "./voiceStatus.ts";
+import { readFeatures, type FeatureKey } from "./features.ts";
 import { createMemorySkill } from "./skills/memorySkill.ts";
 import { createGitHubActivityTool, createGitHubMetricsTool } from "./integrations/github.ts";
 import { createWorkspaceOutlineTool } from "./integrations/workspace.ts";
@@ -63,7 +64,7 @@ import { createProfileSkill } from "./skills/profileSkill.ts";
 import { createTeacherSkill } from "./skills/teacherSkill.ts";
 import { createCoachSkill } from "./skills/coachSkill.ts";
 import { formatCompanionGuidance, loadCompanionProfile } from "./companionProfile.ts";
-import { ToolRegistry } from "./tools.ts";
+import { ToolRegistry, type ToolDefinition } from "./tools.ts";
 import { calendarDate, MarkdownVault, type Vault } from "./vault.ts";
 
 export interface RuntimeRequest {
@@ -202,21 +203,21 @@ export class UltronRuntime {
           describe: geminiScreenDescriber(this.config.screenShare.apiKey, this.config.screenShare.model),
         })
       : undefined;
-    if (screenShare) this.tools.register(screenShare.tool);
+    if (screenShare) this.registerFeatureTool("screenShare", screenShare.tool);
     // Step 2: read an allowlisted app window's text, approved each time.
     const windowText = this.config.windowReadEnabled
       ? createWindowTextShare({ loadAllowlist: () => loadComputerAllowlist(this.config.dataDir) })
       : undefined;
-    if (windowText) this.tools.register(windowText.tool);
+    if (windowText) this.registerFeatureTool("windowRead", windowText.tool);
     // Step 3: one approved click/type on the exact control found in an allowlisted app.
     const uiAction = this.config.uiActionEnabled
       ? createUiActionShare({ loadAllowlist: () => loadComputerAllowlist(this.config.dataDir) })
       : undefined;
-    if (uiAction) this.tools.register(uiAction.tool);
+    if (uiAction) this.registerFeatureTool("uiAction", uiAction.tool);
     const clipboard = this.config.clipboardReadEnabled
       ? createClipboardShare({ read: dependencies.readClipboard })
       : undefined;
-    if (clipboard) this.tools.register(clipboard.tool);
+    if (clipboard) this.registerFeatureTool("clipboardRead", clipboard.tool);
     // Start the shared PowerShell helper without reading any clipboard content.
     if (screenShare || windowText || uiAction || clipboard) {
       warmWindowsHelper();
@@ -374,10 +375,22 @@ export class UltronRuntime {
     return output;
   }
 
+  /** Recheck after the approval await, just before the prepared action runs. */
+  private registerFeatureTool<Input, Output>(feature: FeatureKey, tool: ToolDefinition<Input, Output>): void {
+    this.tools.register<Input, Output>({
+      ...tool,
+      execute: async (input, context) => {
+        if (!readFeatures(this.config)[feature].enabled) throw new Error("This feature is off in the Ultron HUD.");
+        return tool.execute(input, context);
+      },
+    });
+  }
+
   /** Allowlisted ids the model may choose from. Labels and paths stay local. */
   private async toolCatalog(): Promise<BrainToolCatalog> {
     const allowlist = await loadComputerAllowlist(this.config.dataDir);
     const browserSites = await loadBrowserAllowlist(this.config.dataDir);
+    const features = readFeatures(this.config);
     return {
       browserSites: browserSites.map((site) => site.id),
       apps: allowlist.apps.map((app) => app.id),
@@ -385,10 +398,10 @@ export class UltronRuntime {
       projects: allowlist.projects.map((project) => ({ id: project.id, commands: Object.keys(project.commands).sort() })),
       webSearch: Boolean(this.config.web?.braveSearchApiKey),
       patchToolsEnabled: this.config.patchToolsEnabled === true,
-      screenShare: Boolean(this.config.screenShare),
-      windowRead: this.config.windowReadEnabled === true,
-      uiAction: this.config.uiActionEnabled === true,
-      clipboardRead: this.config.clipboardReadEnabled === true,
+      screenShare: features.screenShare.enabled,
+      windowRead: features.windowRead.enabled,
+      uiAction: features.uiAction.enabled,
+      clipboardRead: features.clipboardRead.enabled,
     };
   }
 

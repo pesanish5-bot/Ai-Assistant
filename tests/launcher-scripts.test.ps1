@@ -165,7 +165,18 @@ try {
 }
 Assert-LauncherTest $rejectedForgedFingerprint 'The stopper accepted a forged process fingerprint.'
 
+# A supervisor may exit on stop intent before the verified tree stop reaches it.
+$finishedChild = Start-Process -FilePath (Get-Command cmd.exe).Source -ArgumentList @('/d', '/c', 'exit 0') -WindowStyle Hidden -PassThru
+try {
+    Assert-LauncherTest ($finishedChild.WaitForExit(5000)) 'The harmless stop-race fixture did not exit.'
+    Stop-VerifiedUltronProcessTree -Process $finishedChild -Role 'test process'
+} finally { $finishedChild.Dispose() }
+
 $startText = Get-Content -Raw -LiteralPath $startScript
+$stopText = Get-Content -Raw -LiteralPath $stopScript
+Assert-LauncherTest ($startText -match 'voice\.supervisor.{0,8}\$server\.Id') 'The launcher must pass its HUD process to the voice supervisor.'
+Assert-LauncherTest ($startText -match 'voice-supervisor\.stop') 'The launcher must clear stale supervisor stop intent.'
+Assert-LauncherTest ($stopText -match '(?s)# Validate every live PID.*?voice-supervisor\.stop.*?Stop-VerifiedUltronProcessTree -Process') 'A verified deliberate stop must notify the supervisor before stopping either process tree.'
 Assert-LauncherTest ($startText -match 'Invoke-UltronChildProcess\s+`\s*\r?\n\s*-FilePath\s+\$nodeCommand\.Source') `
     'The HUD server must be launched directly through node.exe.'
 Assert-LauncherTest ($startText -notmatch '(?mi)^\s*(event_token|token)\s*=') `

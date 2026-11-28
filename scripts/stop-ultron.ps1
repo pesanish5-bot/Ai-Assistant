@@ -98,8 +98,13 @@ function Stop-VerifiedUltronProcessTree {
         [string]$Role
     )
 
+    # The activation supervisor can exit after seeing the stop marker.
+    $Process.Refresh()
+    if ($Process.HasExited) { return }
     & taskkill.exe /PID $Process.Id /T /F 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) {
+        $Process.Refresh()
+        if ($Process.HasExited) { return }
         throw "Windows could not stop the $Role process tree (PID $($Process.Id)); launcher state was retained."
     }
     try { $Process.WaitForExit(5000) | Out-Null } catch { }
@@ -177,6 +182,7 @@ function Stop-Ultron {
 
         # Validate every live PID before stopping either tree, preventing partial
         # shutdown when a stale state file points at an unrelated reused PID.
+        New-Item -ItemType File -Path (Join-Path $runtimeRoot 'voice-supervisor.stop') -Force | Out-Null
         foreach ($target in $verified) {
             Stop-VerifiedUltronProcessTree -Process $target.process -Role $target.role
         }
