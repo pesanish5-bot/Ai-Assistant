@@ -2,6 +2,20 @@
 
 Versions are git tags (`v0.1.0`). See [docs/RELEASES.md](docs/RELEASES.md).
 
+## v0.1.20 — repeating reminders, start with Windows, help panel (2026-11-28)
+
+From Codex, reviewed by Claude:
+- **Repeating reminders:** "remind me every day at 8 am to …", "every
+  weekday at …", "every Monday at …", "every 30 minutes …" (at least 5 min).
+- When you click **No** in the Windows box, Ultron now says "Okay,
+  cancelled." The spoken prompt names the "white Windows box".
+- **Start Ultron when you sign in** (opt-in): `npm run ultron:autostart`
+  (`-- -Remove` to undo). Only for your account, never automatic.
+- **"What can I say?"** button in the HUD with example phrases.
+- Toggling or selecting something in an app can now be confirmed by Windows,
+  so those clicks answer faster ("Clicked the approved control in Notepad.").
+- Measured and rejected: the int8 voice model was 3× slower on this PC.
+
 ## v0.1.19 — change voice settings by voice; Bengali notice (2026-11-28)
 
 - Say **"speak faster"**, **"slow down"**, **"normal speed"**, **"change your
