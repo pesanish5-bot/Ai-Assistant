@@ -1,5 +1,13 @@
 # ULTRON handoff for Cursor
 
+**v0.1.16: Kokoro v1.0 (owner-approved download) (Claude Code, 2026-11-28).**
+`cbfefeb`: F:\ultron\models\sherpa-onnx\kokoro-multi-lang-v1_0 (archive kept
+in F:\ultron\models\_downloads\kokoro-v1_0). 12 English male voices by name,
+Hindi auto for Devanagari (hm_omega, lazy instance), `।` boundaries, warm-up
+word in prewarm. A 33 s first-generate outlier seen once on a cold start
+(not reproduced: 1.0 s); that is why prewarm now synthesises. Add to the
+untested list: new voices by ear, a Hindi reply.
+
 **v0.1.13–v0.1.15 (Claude Code, 2026-11-28).** Owner's standing rule: keep
 developing; remind to test once per batch (memory
 keep-developing-batch-testing).
