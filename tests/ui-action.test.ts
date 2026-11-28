@@ -71,6 +71,21 @@ test("act output reports what happened, and refusals are explained", () => {
   assert.throws(() => parseUiActOutput("garbage", app), /Could not complete the action in Notepad/);
 });
 
+test("click receipts verify only observed Toggle, SelectionItem and ExpandCollapse effects", () => {
+  const script = uiActScript("notepad", target, "click", "");
+  assert.match(script, /\$verified = \$false\nif .*?InvokePattern.*?\$pattern\.Invoke\(\); \$done = 'invoked' \}/);
+  assert.match(script, /TogglePattern.*?try \{ \$before = \$pattern\.Current\.ToggleState \} catch \{ \}.*?\$pattern\.Toggle\(\); \$done = 'toggled'.*?try \{ \$after = \$pattern\.Current\.ToggleState; \$verified = \(\$null -ne \$before -and \$null -ne \$after -and \$before -ne \$after\) \} catch \{ \}/);
+  assert.match(script, /SelectionItemPattern.*?\$pattern\.Select\(\); \$done = 'selected'.*?try \{ \$verified = \(\$pattern\.Current\.IsSelected -eq \$true\) \} catch \{ \}/);
+  assert.match(script, /ExpandCollapsePattern.*?\$before = \$pattern\.Current\.ExpandCollapseState.*?\$pattern\.Collapse\(\).*?\$pattern\.Expand\(\).*?try \{ \$after = \$pattern\.Current\.ExpandCollapseState; \$verified = \(\$null -ne \$before -and \$null -ne \$after -and \$before -ne \$after\) \} catch \{ \}/);
+  for (const done of ["toggled", "selected", "expanded", "collapsed"] as const) {
+    for (const verified of [true, false]) {
+      assert.deepEqual(parseUiActOutput(JSON.stringify({ done, verified }), app), { done, verified });
+    }
+  }
+  assert.deepEqual(parseUiActOutput('{"done":"invoked","verified":true}', app), { done: "invoked", verified: false });
+  assert.throws(() => parseUiActOutput('{"done":"toggled","verified":"true"}', app), /Could not complete/);
+});
+
 test("prepare finds locally; approval acts once on exactly that element", async () => {
   let now = 1_000_000;
   const acted: Array<{ target: UiTarget; action: string; text: string }> = [];
