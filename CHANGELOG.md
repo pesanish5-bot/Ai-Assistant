@@ -2,6 +2,16 @@
 
 Versions are git tags (`v0.1.0`). See [docs/RELEASES.md](docs/RELEASES.md).
 
+## v0.1.12 — Ultron can click or type once, with your OK (2026-11-28)
+
+- Ask "click Run in VS Code", "press Save in Notepad" or "type hello into the
+  search box" (apps in your allowlist). Ultron finds that exact control, shows
+  it in the card ("Let Ultron do this?"), and after Yes in the Windows dialog
+  does that one thing. It refuses if the window changed, never touches password
+  fields, and only types into an empty field so nothing you wrote is
+  overwritten. It uses Windows' accessibility actions, not fake mouse clicks.
+  Turn it off with `ULTRON_ENABLE_UI_ACTIONS=0`.
+
 ## v0.1.11 — Ultron can read an app's window text (with your OK) (2026-11-28)
 
 - Ask "read the error in my VS Code window" or "what does Notepad say?" (apps in
