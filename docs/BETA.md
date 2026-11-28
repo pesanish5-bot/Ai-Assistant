@@ -154,6 +154,7 @@ More phrases: the **What can I say?** button, and [USER_GUIDE.md](USER_GUIDE.md)
 For each problem, write down: what you asked or clicked, what you expected,
 what appeared on screen, and what you heard. Then either open a GitHub Issue
 on this repo or send it on chat.
+Use the [tester issue forms](https://github.com/pesanish5-bot/Ai-Assistant/issues/new/choose) for a bug, setup problem, or idea.
 
 Helpful extras:
 - `npm run ultron:beta-report` — numbers only (reply times, approvals,

@@ -1,0 +1,53 @@
+name: Suggest an idea
+description: Tell us what you would use Ultron for.
+title: "[Idea]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        GitHub issues are public. Never paste `.env.local`, API keys, or tokens.
+        Open and check the `npm run ultron:report` ZIP before attaching it; remove private details.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like Ultron to do?
+      description: Describe the task and why it would help.
+    validations:
+      required: true
+  - type: input
+    id: ultron-version
+    attributes:
+      label: Ultron version
+      placeholder: v0.1.x
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you ask or click?
+      description: Use an example without personal data.
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+  - type: textarea
+    id: screen
+    attributes:
+      label: What appeared on screen?
+      description: A short redacted message is enough.
+  - type: textarea
+    id: audio
+    attributes:
+      label: What did you hear?
+      description: If there was no audio or it was not applicable say so.
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 24H2
+  - type: dropdown
+    id: gpu
+    attributes:
+      label: Dedicated GPU
+      options:
+        - "Yes"
+        - "No"
+        - Not sure
