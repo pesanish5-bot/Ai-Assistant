@@ -160,6 +160,29 @@ try {
     Invoke-UltronSetup $project $data -PythonEnv (Split-Path (Split-Path $python)) -Apply -DownloadModels -Hooks $applyHooks | Out-Null
     Assert-SetupTest (@($script:setupCalls | Where-Object { $_.arguments -contains 'voice.stage2_stt_check' }).Count -eq 1) 'Explicit STT downloader not called exactly once.'
     Assert-SetupTest (@($script:setupCalls | Where-Object { $_.arguments -contains 'voice.download_stage3_models' }).Count -eq 1) 'Explicit VAD/TTS downloader not called exactly once.'
+    Assert-SetupTest (@($script:setupCalls | Where-Object { $_.arguments -contains 'multi-lang' }).Count -eq 0) 'Default setup opted into multilingual download.'
+    foreach ($switches in @(@{}, @{Apply=$true}, @{DownloadModels=$true})) {
+        $script:setupCalls.Clear()
+        $preview = Invoke-UltronSetup $project $data -PythonEnv (Split-Path (Split-Path $python)) -MultiLangVoice -Hooks $applyHooks @switches
+        Assert-SetupTest (($preview -join " ") -match 'kokoro-multi-lang-v1_0.*350 MB') 'Multilingual setup preview did not name the download and size.'
+        Assert-SetupTest (@($script:setupCalls | Where-Object { $_.arguments -contains '-m' }).Count -eq 0) 'Multilingual setup ran without both required switches.'
+    }
+    $script:setupCalls.Clear()
+    Invoke-UltronSetup $project $data -PythonEnv (Split-Path (Split-Path $python)) -Apply -DownloadModels -MultiLangVoice -Hooks $applyHooks | Out-Null
+    $multiCalls = @($script:setupCalls | Where-Object { $_.arguments -contains 'voice.download_stage3_models' })
+    Assert-SetupTest ($multiCalls.Count -eq 1 -and $multiCalls[0].arguments[-2] -eq '--kokoro' -and $multiCalls[0].arguments[-1] -eq 'multi-lang') 'Multilingual setup did not request the optional bundle exactly once.'
+    $englishHooks = $applyHooks.Clone()
+    $englishHooks.Model = { param($path) $path -notlike '*kokoro-multi-lang-v1_0*' }
+    $script:setupCalls.Clear()
+    $englishOutput = Invoke-UltronSetup $project $data -PythonEnv (Split-Path (Split-Path $python)) -Apply -DownloadModels -MultiLangVoice -Hooks $englishHooks
+    Assert-SetupTest (($englishOutput -join " ") -match 'Hindi and extra voices: not installed or incomplete') 'Doctor did not distinguish the English-only bundle.'
+    Assert-SetupTest (@($script:setupCalls | Where-Object { $_.arguments -contains 'multi-lang' }).Count -eq 1) 'Healthy English setup prevented the opted-in download.'
+    $script:setupCalls.Clear()
+    $installedHooks = $applyHooks.Clone()
+    $installedHooks.Model = $hooks.Model
+    $installedOutput = Invoke-UltronSetup $project $data -PythonEnv (Split-Path (Split-Path $python)) -Apply -DownloadModels -MultiLangVoice -Hooks $installedHooks
+    Assert-SetupTest (($installedOutput -join " ") -match 'Hindi and extra voices: installed') 'Doctor did not recognize installed multilingual voices.'
+    Assert-SetupTest (@($script:setupCalls | Where-Object { $_.arguments -contains 'voice.download_stage3_models' }).Count -eq 0) 'Setup downloaded an already installed multilingual bundle.'
     # Setup must not replace dependencies while an application is using them.
     $busyHooks = $applyHooks.Clone(); $busyHooks.Machine = { @{Port='ultron';PortKnown=$true;Antivirus=@()} }
     $blocked = $false

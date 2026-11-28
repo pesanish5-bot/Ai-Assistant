@@ -396,6 +396,11 @@ function Write-UltronDoctorReport {
         if ($check.fix) { $line += ' Fix: ' + $check.fix }
         Write-Output $line
     }
+    $multilingual = $Report.checks | Where-Object name -eq 'kokoro-version'
+    if ($multilingual) {
+        if ($multilingual.status -eq 'OK') { Write-Output 'Hindi and extra voices: installed (playback not tested).' }
+        else { Write-Output 'Hindi and extra voices: not installed or incomplete (add with setup -Apply -DownloadModels -MultiLangVoice, about 350 MB).' }
+    }
     $ok = @($Report.checks | Where-Object status -eq OK).Count
     $warn = @($Report.checks | Where-Object status -eq WARN).Count
     $fail = @($Report.checks | Where-Object status -eq FAIL).Count
