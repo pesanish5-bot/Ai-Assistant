@@ -1,5 +1,27 @@
 # ULTRON handoff for Cursor
 
+**v0.1.13–v0.1.15 (Claude Code, 2026-11-28).** Owner's standing rule: keep
+developing; remind to test once per batch (memory
+keep-developing-batch-testing).
+- `1d7ba86` orb spins while speaking (lib/faceState SPEAKING_SPIN,
+  orbScene orbGroup.rotation.y, reduced-motion off; voice level from
+  KokoroMichaelAdapter.on_speaker_meter) + warm PowerShell helper
+  (core/integrations/windowsHelper.ts; find 2.1->0.09 s, click 1.1->0.04 s,
+  screenshot ~2.5->~1.0 s warm; precompiled at runtime start).
+- `8ef2d9b` merged codex/beta-report; `2643c7a` fix: `--env-file-if-exists`
+  (read ./.ultron otherwise) + rounding. Owner's numbers: 30 turns ✅,
+  5 sessions ✅, median 3.67 s ❌, p95 7.21 s ❌.
+- `47f0908` "One moment." filler after 2 s without answer text
+  (ULTRON_VOICE_FILLER_MS; own metric speech_end_to_filler).
+- `af21ff9` stalled-stream first words (idle_ticks / IDLE_TICK, 0.25 s).
+- `86a8690` ApprovalFollower speaks the answer after a Windows-dialog Yes.
+- Codex now: tasks/codex-clipboard-read.md in F:\ultron\codex-clipboard
+  (branch codex/clipboard-read). Claude stays out of core/brain.ts,
+  permissions.ts, runtime.ts, config.ts, AssistantConsole.tsx until merged.
+- UNTESTED LIVE (remind owner once): orb spin by eye; "One moment." on a
+  tool turn; spoken answer after Yes; window read and click in Notepad;
+  deny paths; beta report after a few more days.
+
 **v0.1.12: computer use step 3, one approved click or typed text (Claude
 Code, 2026-11-28 ~03:00).** `ed6a21e`: core/integrations/uiAction.ts
 (find read-only by visible name -> preview -> trusted approval -> re-find by
