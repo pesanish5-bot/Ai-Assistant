@@ -70,7 +70,7 @@ test("voice choice: only Ultron's built-in voices, stored by id, Michael by defa
   const dir = await mkdtemp(path.join(tmpdir(), "ultron-voice-choice-"));
   const file = path.join(dir, "state", "voice-tuning.json");
   try {
-    assert.deepEqual(TTS_VOICES.map((voice) => voice.id), ["michael", "adam", "george", "lewis"]);
+    assert.deepEqual(TTS_VOICES.map((voice) => voice.id), ["michael", "adam", "george", "lewis", "onyx", "fenrir", "echo", "eric", "liam", "puck", "fable", "daniel"]);
     assert.equal(readVoiceTuning(file).ttsVoice, null);
     assert.equal(writeVoiceTuning({ ttsVoice: "george" }, file).ttsVoice, "george");
     assert.equal(JSON.parse(await readFile(file, "utf8")).ttsVoice, "george");
@@ -99,7 +99,7 @@ test("tuning API: voice choice is validated and reported with its options", asyn
   try {
     const initial = await (await GET(new Request(url))).json();
     assert.equal(initial.effective.ttsVoice, "michael");
-    assert.deepEqual(initial.limits.ttsVoice.map((voice: { id: string }) => voice.id), ["michael", "adam", "george", "lewis"]);
+    assert.deepEqual(initial.limits.ttsVoice.map((voice: { id: string }) => voice.id).slice(0, 4), ["michael", "adam", "george", "lewis"]);
     assert.equal((await post({ ttsVoice: "lewis" }, { "Content-Type": "application/json" })).status, 401);
     assert.equal((await post({ ttsVoice: 9 })).status, 400);
     assert.equal((await post({ ttsVoice: "bella" })).status, 400);

@@ -98,6 +98,20 @@ as reminders). A new voice turn cancels it; a denial or expiry ends it
 silently after 10 s. The streamed adapter remembers the challenge
 (`take_last_pending`) because the stream path used to drop it.
 
+## Kokoro v1.0 voices and Hindi (v0.1.16)
+
+`kokoro_model_directory()` prefers `sherpa-onnx/kokoro-multi-lang-v1_0`
+(downloaded 2026-11-28 from the official k2-fsa sherpa-onnx `tts-models`
+release, 349 886 476 bytes, sha256 `60703707…e0f7a4`, Apache-2.0) and falls back
+to `kokoro-en-v0_19`. English loads with `lexicon-us-en.txt` and `lang=en-us`.
+The HUD stores a voice *name*; `KokoroMichaelAdapter.current_speaker()` maps it
+per model (`KOKORO_V1_VOICES` / `KOKORO_VOICES`; unknown → Michael). Text with
+Devanagari goes to a second, lazily loaded instance with `lang=hi` and
+`hm_omega` (speaker 33); `।`/`॥` end sentences. Kokoro has no Bengali voice.
+Measured on this PC: v1.0 short phrase ~1.0 s (same as v0.19), long sentence
+2.7 s vs 3.1 s; Hindi load ~5.7 s on first use. `prewarm()` now also
+synthesises one silent word so the first reply is warm.
+
 ## Tools you can run
 
 ```powershell

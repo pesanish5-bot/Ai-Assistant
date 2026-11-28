@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import logging
 import queue
+import re
 import sys
 import threading
 import time
@@ -22,6 +23,7 @@ from .conversation import (
 )
 from .audio_devices import preferred_input_device, selected_output_device
 from .early_transcript import snapshot_covers
+from .tuning import KOKORO_V1_VOICES, KOKORO_VOICES
 
 
 SAMPLE_RATE = 16_000
@@ -30,6 +32,9 @@ EARLY_SNAPSHOT_TOLERANCE_SAMPLES = int(0.12 * SAMPLE_RATE)
 MICHAEL_SPEAKER_ID = 6
 #: Michael, Adam, George, Lewis (see voice/tuning.py KOKORO_VOICES).
 ULTRON_SPEAKER_IDS = frozenset({6, 5, 9, 10})
+#: hm_omega in Kokoro v1.0: used for replies written in Devanagari (Hindi).
+HINDI_SPEAKER_ID = 33
+_DEVANAGARI = re.compile(r"[ऀ-ॿ]")
 #: Block RMS (after gain) that counts as full level on the HUD speaker meter.
 SPEAKER_METER_FULL_RMS = 0.2
 _LOGGER = logging.getLogger(__name__)
@@ -568,6 +573,9 @@ class KokoroMichaelAdapter:
         if not 0.5 <= gain <= 3.0:
             raise ValueError("TTS gain must be between 0.5 and 3.0")
         self.model_directory = model_directory.expanduser().resolve()
+        #: Kokoro v1.0 multi-language (more voices, Hindi); v0.19 is English only.
+        self.multilang = (self.model_directory / "lexicon-us-en.txt").exists()
+        self._tts_hindi: object | None = None
         self.device = device
         self.threads = threads if threads is not None else default_tts_threads()
         self.speed = speed
@@ -595,11 +603,20 @@ class KokoroMichaelAdapter:
         self._output_last_used = 0.0
 
     def prewarm(self) -> None:
-        """Load the local model while voice is enabled, without opening a speaker."""
+        """Load the local model and synthesise one silent word, without opening a speaker.
+
+        The first generate after loading can be far slower than later ones (a
+        33 s outlier was seen on a cold, memory-tight start); paying it here
+        keeps the owner's first reply fast. Nothing is played.
+        """
         import sherpa_onnx
 
         with self._load_lock:
-            self._load_tts(sherpa_onnx)
+            tts = self._load_tts(sherpa_onnx)
+            try:
+                tts.generate("Ready.", self._generation_config(sherpa_onnx))  # type: ignore[attr-defined]
+            except Exception:
+                pass  # warming is best effort; a real turn reports real failures
 
     def prepare_output(self) -> None:
         """Open (or re-validate) the speaker stream ahead of the first sentence."""
@@ -666,14 +683,29 @@ class KokoroMichaelAdapter:
         return value if 0.5 <= value <= 2.0 else self.speed
 
     def current_speaker(self) -> int:
+        """Speaker id for the HUD's voice choice in the loaded model; Michael otherwise.
+
+        The provider returns a voice name ("onyx"), resolved per model because
+        Kokoro v1.0 uses different ids, or (older callers) a v0.19 speaker id.
+        """
+        voices = KOKORO_V1_VOICES if self.multilang else KOKORO_VOICES
+        default = voices["michael"]
         if self.speaker_provider is None:
-            return MICHAEL_SPEAKER_ID
+            return default
         try:
             value = self.speaker_provider()
         except Exception:
-            return MICHAEL_SPEAKER_ID
+            return default
+        if type(value) is str:
+            return voices.get(value, default)
+        if self.multilang:
+            return default
         # Only Ultron's own voices; anything else keeps Michael.
         return value if type(value) is int and value in ULTRON_SPEAKER_IDS else MICHAEL_SPEAKER_ID
+
+    def language_for(self, text: str) -> str:
+        """"hi" for text written in Devanagari when the multi-language model is loaded."""
+        return "hi" if self.multilang and _DEVANAGARI.search(text) else "en"
 
     def _generation_config(self, sherpa_onnx: object) -> object:
         generation = sherpa_onnx.GenerationConfig()  # type: ignore[attr-defined]
@@ -705,7 +737,11 @@ class KokoroMichaelAdapter:
 
             with self._load_lock:
                 tts = self._load_tts(sherpa_onnx)
-            self._play_units_with_lookahead(sd, tts, texts, self._generation_config(sherpa_onnx), started, on_unit_start)
+            generation = self._generation_config(sherpa_onnx)
+            self._play_units_with_lookahead(
+                sd, tts, texts, generation, started, on_unit_start,
+                pick=lambda text: self._engine_for(sherpa_onnx, tts, generation, text),
+            )
         except VoicePipelineError:
             raise
         except Exception as error:
@@ -722,6 +758,7 @@ class KokoroMichaelAdapter:
         generation: object,
         started: float,
         on_unit_start: Callable[[int], None] | None,
+        pick: Callable[[str], tuple[object, object]] | None = None,
     ) -> None:
         import numpy as np
 
@@ -747,7 +784,8 @@ class KokoroMichaelAdapter:
                         items.put(("audio", np.array(samples, dtype=np.float32, copy=True)))
                         return 1
 
-                    audio = tts.generate(text, generation, callback)  # type: ignore[attr-defined]
+                    engine, unit_generation = pick(text) if pick is not None else (tts, generation)
+                    audio = engine.generate(text, unit_generation, callback)  # type: ignore[attr-defined]
                     if not produced and not stop.is_set():
                         # Keep playback working if a sherpa version omits callbacks.
                         items.put(("audio", np.array(audio.samples, dtype=np.float32, copy=True)))
@@ -827,7 +865,7 @@ class KokoroMichaelAdapter:
 
             with self._load_lock:
                 tts = self._load_tts(sherpa_onnx)
-            generation = self._generation_config(sherpa_onnx)
+            tts, generation = self._engine_for(sherpa_onnx, tts, self._generation_config(sherpa_onnx), text)
             self._stream_generated_audio(sd, tts, text, generation, started)
         except VoicePipelineError:
             raise
@@ -996,6 +1034,28 @@ class KokoroMichaelAdapter:
     def _load_tts(self, sherpa_onnx: object) -> object:
         if self._tts is not None:
             return self._tts
+        self._tts = self._build_tts(sherpa_onnx, "en")
+        return self._tts
+
+    def _load_tts_hindi(self, sherpa_onnx: object) -> object:
+        """Second instance of the multi-language model with Hindi rules, loaded on first use."""
+        if self._tts_hindi is None:
+            self._tts_hindi = self._build_tts(sherpa_onnx, "hi")
+        return self._tts_hindi
+
+    def _engine_for(self, sherpa_onnx: object, tts: object, generation: object, text: str) -> tuple[object, object]:
+        """English engine and voice, or the Hindi ones for Devanagari text."""
+        if self.language_for(text) != "hi":
+            return tts, generation
+        with self._load_lock:
+            hindi = self._load_tts_hindi(sherpa_onnx)
+        hindi_generation = sherpa_onnx.GenerationConfig()  # type: ignore[attr-defined]
+        hindi_generation.sid = HINDI_SPEAKER_ID
+        hindi_generation.speed = getattr(generation, "speed", 1.0)
+        hindi_generation.silence_scale = getattr(generation, "silence_scale", 0.2)
+        return hindi, hindi_generation
+
+    def _build_tts(self, sherpa_onnx: object, language: str) -> object:
         required = (
             self.model_directory / "model.onnx",
             self.model_directory / "voices.bin",
@@ -1008,14 +1068,22 @@ class KokoroMichaelAdapter:
                 VoicePipelineStage.TTS,
                 f"Kokoro model assets are unavailable: {', '.join(missing)}",
             )
+        kokoro = sherpa_onnx.OfflineTtsKokoroModelConfig(
+            model=str(required[0]),
+            voices=str(required[1]),
+            tokens=str(required[2]),
+            data_dir=str(required[3]),
+        )
+        if self.multilang:
+            # v1.0: English uses its lexicon; other languages use espeak rules.
+            if language == "en":
+                kokoro.lexicon = str(self.model_directory / "lexicon-us-en.txt")
+                kokoro.lang = "en-us"
+            else:
+                kokoro.lang = language
         config = sherpa_onnx.OfflineTtsConfig(
             model=sherpa_onnx.OfflineTtsModelConfig(
-                kokoro=sherpa_onnx.OfflineTtsKokoroModelConfig(
-                    model=str(required[0]),
-                    voices=str(required[1]),
-                    tokens=str(required[2]),
-                    data_dir=str(required[3]),
-                ),
+                kokoro=kokoro,
                 provider="cpu",
                 debug=False,
                 num_threads=self.threads,
@@ -1027,5 +1095,4 @@ class KokoroMichaelAdapter:
                 VoicePipelineStage.TTS,
                 "Kokoro Michael configuration is invalid",
             )
-        self._tts = sherpa_onnx.OfflineTts(config)
-        return self._tts
+        return sherpa_onnx.OfflineTts(config)

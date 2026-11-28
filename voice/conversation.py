@@ -37,7 +37,7 @@ from .speech_text import for_speech, idle_ticks, iter_speakable_units
 FILLER_TEXT = "One moment."
 #: A stream pause this long lets the first unit's complete words be spoken.
 STREAM_IDLE_SECONDS = 0.25
-from .tuning import KOKORO_VOICES, VoiceTuningFile
+from .tuning import VoiceTuningFile
 from .state import VoiceState, VoiceStateMachine
 from .turn_control import TurnControl, TurnLatencySession, voice_interrupt_path
 from .windows_activation import MicrophoneUnavailableError
@@ -1181,12 +1181,13 @@ def build_local_conversation_pipeline(
         ),
         core=core or LocalUltronHttpAdapter(),
         tts=KokoroMichaelAdapter(
-            model_directory=root / "sherpa-onnx" / "kokoro-en-v0_19",
+            model_directory=kokoro_model_directory(root),
             device=output_device,
             gain=settings.tts_gain,
             speed=settings.tts_speed,
             speed_provider=lambda: tuning.tts_speed(settings.tts_speed),
-            speaker_provider=lambda: KOKORO_VOICES[tuning.tts_voice("michael")],
+            # A voice name; the adapter maps it to the loaded model's speaker id.
+            speaker_provider=lambda: tuning.tts_voice("michael"),
             playback_allowed=playback_allowed,
             timing_reporter=synthesis_timing,
         ),
@@ -1205,6 +1206,14 @@ def build_local_conversation_pipeline(
         pipeline.tts.on_speaker_meter = level_publisher.publish_level  # type: ignore[attr-defined]
     pipeline.filler_after_seconds = settings.filler_ms / 1000
     return pipeline
+
+
+def kokoro_model_directory(root: Path) -> Path:
+    """Kokoro v1.0 multi-language (more voices, Hindi) when installed, else v0.19."""
+    multilang = root / "sherpa-onnx" / "kokoro-multi-lang-v1_0"
+    if (multilang / "model.onnx").exists() and (multilang / "lexicon-us-en.txt").exists():
+        return multilang
+    return root / "sherpa-onnx" / "kokoro-en-v0_19"
 
 
 @dataclass(slots=True)

@@ -9,12 +9,24 @@ import { resolveUltronDataDir } from "./dataDir.ts";
  */
 export const END_SILENCE_MS = { min: 500, max: 2000, step: 50, default: 800 } as const;
 export const TTS_SPEED = { min: 0.7, max: 1.4, step: 0.05, default: 1.0 } as const;
-/** Ultron's built-in voices; ids match KOKORO_VOICES in voice/tuning.py. */
+/**
+ * Ultron's built-in voices; ids match KOKORO_V1_VOICES in voice/tuning.py. The
+ * first four also exist in the older v0.19 model; others fall back to Michael
+ * there. Replies written in Hindi always use the Hindi voice.
+ */
 export const TTS_VOICES = [
   { id: "michael", label: "Michael" },
   { id: "adam", label: "Adam" },
   { id: "george", label: "George (British)" },
   { id: "lewis", label: "Lewis (British)" },
+  { id: "onyx", label: "Onyx" },
+  { id: "fenrir", label: "Fenrir" },
+  { id: "echo", label: "Echo" },
+  { id: "eric", label: "Eric" },
+  { id: "liam", label: "Liam" },
+  { id: "puck", label: "Puck" },
+  { id: "fable", label: "Fable (British)" },
+  { id: "daniel", label: "Daniel (British)" },
 ] as const;
 export type TtsVoiceId = (typeof TTS_VOICES)[number]["id"];
 export const DEFAULT_TTS_VOICE: TtsVoiceId = "michael";

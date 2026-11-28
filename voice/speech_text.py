@@ -46,7 +46,7 @@ def idle_ticks(chunks: Iterator[str], idle_seconds: float) -> Iterator[str]:
             raise value  # type: ignore[misc]
 
 
-_SENTENCE_BOUNDARY = re.compile(r"(?<=[.!?…])(?:[\"')\]]+)?(?:\s+|$)")
+_SENTENCE_BOUNDARY = re.compile(r"(?<=[.!?…।॥])(?:[\"')\]]+)?(?:\s+|$)")
 _CLAUSE_BREAKS = (", ", "; ", ": ", " — ")
 # Shortest unit worth synthesising on its own.
 _MIN_UNIT = 12

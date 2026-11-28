@@ -146,6 +146,12 @@ class VoiceQualityTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             list(idle_ticks(broken(), 0.05))
 
+    def test_hindi_sentence_ends_are_unit_boundaries(self) -> None:
+        text = "नमस्ते। आपका टाइमर पूरा हो गया है। कुछ और?"
+        units = list(iter_speakable_units(iter([text])))
+        self.assertEqual(units[0], "नमस्ते।")
+        self.assertEqual(" ".join(units), text)
+
     def test_later_units_return_to_full_sentences(self) -> None:
         text = (
             "Here is the short answer for you. "

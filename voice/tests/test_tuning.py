@@ -7,8 +7,13 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from voice.local_conversation_audio import MICHAEL_SPEAKER_ID, KokoroMichaelAdapter, SileroVadMicrophoneCapture
-from voice.tuning import KOKORO_VOICES, VoiceTuningFile
+from voice.local_conversation_audio import (
+    HINDI_SPEAKER_ID,
+    MICHAEL_SPEAKER_ID,
+    KokoroMichaelAdapter,
+    SileroVadMicrophoneCapture,
+)
+from voice.tuning import KOKORO_V1_VOICES, KOKORO_VOICES, VoiceTuningFile
 
 
 class VoiceTuningTests(unittest.TestCase):
@@ -70,6 +75,34 @@ class VoiceTuningTests(unittest.TestCase):
             os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 2_000_000))
             self.assertEqual(tuning.tts_voice("michael"), "george")
             self.assertEqual(KOKORO_VOICES, {"michael": 6, "adam": 5, "george": 9, "lewis": 10})
+            # Kokoro v1.0 voices are valid choices too.
+            path.write_text(json.dumps({"ttsVoice": "onyx"}), encoding="utf-8")
+            stat = path.stat()
+            os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 3_000_000))
+            self.assertEqual(tuning.tts_voice("michael"), "onyx")
+            self.assertTrue(set(KOKORO_VOICES) < set(KOKORO_V1_VOICES))
+
+    def test_voice_names_resolve_per_model_and_hindi_text_gets_a_hindi_voice(self) -> None:
+        # Kokoro v1.0 (multi-language) has more voices and different speaker ids.
+        with TemporaryDirectory() as folder:
+            old_dir = Path(folder) / "kokoro-en-v0_19"
+            new_dir = Path(folder) / "kokoro-multi-lang-v1_0"
+            old_dir.mkdir()
+            new_dir.mkdir()
+            (new_dir / "lexicon-us-en.txt").write_text("", encoding="utf-8")
+            old = KokoroMichaelAdapter(model_directory=old_dir)
+            new = KokoroMichaelAdapter(model_directory=new_dir)
+            self.assertFalse(old.multilang)
+            self.assertTrue(new.multilang)
+            for voice, old_id, new_id in (("michael", 6, 16), ("george", 9, 26), ("onyx", 6, 17), ("nobody", 6, 16)):
+                old.speaker_provider = lambda voice=voice: voice
+                new.speaker_provider = lambda voice=voice: voice
+                self.assertEqual(old.current_speaker(), old_id, voice)
+                self.assertEqual(new.current_speaker(), new_id, voice)
+            self.assertEqual(new.language_for("Your timer is done."), "en")
+            self.assertEqual(new.language_for("आपका टाइमर पूरा हो गया है।"), "hi")
+            self.assertEqual(old.language_for("आपका टाइमर पूरा हो गया है।"), "en", "the old model has no Hindi")
+            self.assertEqual(HINDI_SPEAKER_ID, 33)
 
     def test_voice_choice_is_read_for_every_unit(self) -> None:
         live = {"value": 9}

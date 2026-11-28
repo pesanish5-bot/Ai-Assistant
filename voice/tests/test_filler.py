@@ -66,8 +66,13 @@ class FillerTests(unittest.TestCase):
 
     def test_no_filler_once_the_turn_is_cancelled(self) -> None:
         control = TurnControl()
-        pipeline, tts = pipeline_with(SlowCore(0.4), filler_after=0.1, control=control)
-        threading.Timer(0.02, control.request_cancel).start()
+
+        class CancelledWhileThinking(SlowCore):
+            def execute_stream(self, message: str):
+                control.request_cancel()  # Stop pressed while the answer is still coming
+                return super().execute_stream(message)
+
+        pipeline, tts = pipeline_with(CancelledWhileThinking(0.4), filler_after=0.1, control=control)
         result = pipeline.run_once()
         self.assertTrue(result.cancelled)
         self.assertNotIn(FILLER_TEXT, tts.messages)

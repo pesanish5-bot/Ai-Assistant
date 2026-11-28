@@ -18,6 +18,12 @@ TTS_SPEED_RANGE = (0.7, 1.4)
 #: Ultron's built-in voices (Kokoro en v0.19 speaker ids). Keep in sync with
 #: TTS_VOICES in core/voiceTuning.ts.
 KOKORO_VOICES: dict[str, int] = {"michael": 6, "adam": 5, "george": 9, "lewis": 10}
+#: The same names (and more) in Kokoro v1.0 multi-language (different speaker ids).
+KOKORO_V1_VOICES: dict[str, int] = {
+    "michael": 16, "adam": 11, "george": 26, "lewis": 27,
+    "onyx": 17, "fenrir": 14, "echo": 12, "eric": 13, "liam": 15, "puck": 18,
+    "fable": 25, "daniel": 24,
+}
 
 
 def voice_tuning_path() -> Path:
@@ -66,6 +72,6 @@ class VoiceTuningFile:
     def tts_voice(self, default: str) -> str:
         """Voice id chosen in the HUD; anything unknown keeps the default."""
         value = self._current().get("ttsVoice")
-        if type(value) is str and value in KOKORO_VOICES:
+        if type(value) is str and value in KOKORO_V1_VOICES:
             return value
         return default
