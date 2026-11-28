@@ -67,3 +67,31 @@ test("face signals are clamped and validated", () => {
   assert.ok(active.bloomStrength > quiet.bloomStrength);
   assert.ok(active.shellScale > quiet.shellScale);
 });
+
+// Owner request 2026-11-28: while speaking, spin the orb like a hand flick
+// instead of only pulsing; faster on louder words, coasting to a stop after.
+test("speaking spins the orb like a hand flick and coasts to a stop", async () => {
+  const { speakingSpinTarget, nextSpeakingSpin, SPEAKING_SPIN } = await import("../lib/faceState.ts");
+  assert.equal(speakingSpinTarget("idle", 1), 0);
+  assert.equal(speakingSpinTarget("listening", 1), 0);
+  const quiet = speakingSpinTarget("speaking", 0);
+  const loud = speakingSpinTarget("speaking", 1);
+  assert.ok(quiet >= SPEAKING_SPIN.base && loud > quiet && loud <= SPEAKING_SPIN.base + SPEAKING_SPIN.boost);
+  // Spins up smoothly (no jump), then coasts down after speaking ends.
+  let spin = 0;
+  for (let frame = 0; frame < 3; frame++) spin = nextSpeakingSpin(spin, loud, true, 1 / 60);
+  assert.ok(spin > 0 && spin < loud, "eases in");
+  for (let frame = 0; frame < 240; frame++) spin = nextSpeakingSpin(spin, loud, true, 1 / 60);
+  assert.ok(Math.abs(spin - loud) < 0.05, "reaches the target");
+  const afterOneFrame = nextSpeakingSpin(spin, 0, false, 1 / 60);
+  assert.ok(afterOneFrame > 0 && afterOneFrame < spin, "coasts, does not stop dead");
+  let coast = spin;
+  for (let frame = 0; frame < 600; frame++) coast = nextSpeakingSpin(coast, 0, false, 1 / 60);
+  assert.equal(coast, 0, "eventually settles completely");
+  assert.ok(Number.isFinite(nextSpeakingSpin(1, 2, true, 10)), "a long frame gap stays finite");
+});
+
+test("speaking pulses less than before now that it spins", () => {
+  const speaking = resolveFaceVisualProfile({ state: "speaking", audioLevel: 1, gestureEnergy: 0, intensity: 0.5 });
+  assert.ok(speaking.pulseAmplitude <= 1.3, "calmer pulse while speaking");
+});

@@ -92,6 +92,30 @@ class VoiceTuningTests(unittest.TestCase):
         self.assertEqual(adapter._generation_config(sherpa).sid, MICHAEL_SPEAKER_ID)
         self.assertEqual(KokoroMichaelAdapter(model_directory=Path("."))._generation_config(sherpa).sid, MICHAEL_SPEAKER_ID)
 
+    def test_speaker_meter_reports_ultrons_own_voice_level(self) -> None:
+        # The HUD orb spins with Ultron's voice; the meter must never break playback.
+        import numpy as np
+
+        adapter = KokoroMichaelAdapter(model_directory=Path("."))
+        levels: list[float] = []
+        adapter.on_speaker_meter = levels.append
+        adapter._report_playback_level(np, np.full(800, 0.1, dtype=np.float32))
+        adapter._report_playback_level(np, np.full(800, 0.9, dtype=np.float32))
+        adapter._report_playback_level(np, np.zeros(0, dtype=np.float32))
+        self.assertEqual(len(levels), 2)
+        self.assertAlmostEqual(levels[0], 0.5, places=2)
+        self.assertEqual(levels[1], 1.0, "clamped")
+        echo: list[float] = []
+        adapter.on_playback_level = echo.append
+        adapter._report_playback_level(np, np.full(800, 0.1, dtype=np.float32))
+        self.assertAlmostEqual(echo[0], 0.1, places=3, msg="the barge-in reference stays the raw RMS")
+
+        def broken(_level: float) -> None:
+            raise RuntimeError("HUD down")
+
+        adapter.on_speaker_meter = broken
+        adapter._report_playback_level(np, np.full(800, 0.1, dtype=np.float32))  # must not raise
+
     def test_voice_speed_is_read_for_every_unit(self) -> None:
         live = {"value": 1.2}
         adapter = KokoroMichaelAdapter(model_directory=Path("."), speed=1.0, speed_provider=lambda: live["value"])

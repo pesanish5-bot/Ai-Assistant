@@ -76,7 +76,8 @@ const BASE_PROFILES: Record<FaceState, BaseVisualProfile> = {
   speaking: {
     rotationMultiplier: 1.02,
     bloomStrength: 1.88,
-    pulseAmplitude: 1.3,
+    // Calmer than before: speaking now shows as a spin, not a bounce.
+    pulseAmplitude: 0.85,
     exposure: 0.9,
     chromaticIntensity: 0.0028,
     shellScale: 1.01,
@@ -133,6 +134,26 @@ export function isFaceState(value: unknown): value is FaceState {
 
 export function speakingPaletteTarget(state: FaceState): 0 | 1 {
   return state === "speaking" ? 1 : 0;
+}
+
+/**
+ * While speaking the whole orb turns like a hand flick (radians per second):
+ * a steady base turn plus a boost on louder words, from Ultron's own voice level.
+ */
+export const SPEAKING_SPIN = { base: 1.1, boost: 2.4, easeInPerSecond: 4, coastPerSecond: 1.2, stopBelow: 0.02 } as const;
+
+export function speakingSpinTarget(state: FaceState, audioLevel: number): number {
+  return state === "speaking" ? SPEAKING_SPIN.base + SPEAKING_SPIN.boost * clampFaceSignal(audioLevel) : 0;
+}
+
+/** Eases toward the target while speaking, then coasts down like released momentum. */
+export function nextSpeakingSpin(current: number, target: number, speaking: boolean, deltaSeconds: number): number {
+  const dt = Math.min(Math.max(Number.isFinite(deltaSeconds) ? deltaSeconds : 0, 0), 0.1);
+  const rate = speaking ? SPEAKING_SPIN.easeInPerSecond : SPEAKING_SPIN.coastPerSecond;
+  const goal = speaking ? target : 0;
+  const next = current + (goal - current) * (1 - Math.exp(-rate * dt));
+  if (!speaking && next < SPEAKING_SPIN.stopBelow) return 0;
+  return Number.isFinite(next) ? next : 0;
 }
 
 export function listeningBounce(state: FaceState, elapsedSeconds: number): number {

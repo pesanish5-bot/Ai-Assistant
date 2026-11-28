@@ -5,6 +5,7 @@ import type { UiActionPermissionPreview } from "../permissions.ts";
 import type { ToolDefinition } from "../tools.ts";
 import { resolveAllowlistedApp, type AllowlistedApp, type ComputerAllowlist } from "./allowlist.ts";
 import { powershellSingleQuoted } from "./computerActions.ts";
+import { warmPowerShellRunner } from "./windowsHelper.ts";
 
 /**
  * Computer use, step 3: ONE approved click or typed text in an allowlisted
@@ -33,7 +34,8 @@ const ACTION_LIFETIME_MS = 2 * 60_000;
 const MAX_ACTIONS = 4;
 const ACTION_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 
-async function defaultRunner(file: string, args: string[], options?: object) {
+/** One-shot fallback; normal use goes through the shared warm helper. */
+export async function oneShotRunner(file: string, args: string[], options?: object) {
   const result = await runFile(file, args, { encoding: "utf8", ...(options ?? {}) } as never);
   return { stdout: String(result.stdout), stderr: String(result.stderr) };
 }
@@ -205,7 +207,7 @@ export function parseUiActOutput(stdout: string, app: AllowlistedApp): UiActOutc
   throw new Error(`Could not complete the action in ${app.label}.`);
 }
 
-export async function findUiTarget(app: AllowlistedApp, target: string, action: UiActionKind, run: Runner = defaultRunner): Promise<UiTarget> {
+export async function findUiTarget(app: AllowlistedApp, target: string, action: UiActionKind, run: Runner = warmPowerShellRunner): Promise<UiTarget> {
   let stdout: string;
   try {
     ({ stdout } = await powershell(uiFindScript(app.processName, target, action), run, 12_000));
@@ -216,7 +218,7 @@ export async function findUiTarget(app: AllowlistedApp, target: string, action: 
 }
 
 export async function performUiAction(
-  app: AllowlistedApp, target: UiTarget, action: UiActionKind, text: string, run: Runner = defaultRunner,
+  app: AllowlistedApp, target: UiTarget, action: UiActionKind, text: string, run: Runner = warmPowerShellRunner,
 ): Promise<UiActOutcome> {
   let stdout: string;
   try {

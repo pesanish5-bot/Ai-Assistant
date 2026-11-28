@@ -31,10 +31,11 @@ import {
 } from "./integrations/computerActions.ts";
 import { createWebSearchTool } from "./integrations/web.ts";
 import { createBrowserReadTool, loadBrowserAllowlist } from "./integrations/browser.ts";
-import { captureScreenJpeg, createScreenShare, geminiScreenDescriber } from "./integrations/vision.ts";
+import { captureScreenJpeg, createScreenShare, geminiScreenDescriber, prewarmScreenCapture } from "./integrations/vision.ts";
 import { ultronVersion } from "./version.ts";
 import { createWindowTextShare } from "./integrations/windowText.ts";
 import { createUiActionShare } from "./integrations/uiAction.ts";
+import { warmWindowsHelper } from "./integrations/windowsHelper.ts";
 import { createReminderSkill } from "./skills/reminderSkill.ts";
 import { ConsoleLogger, type Logger } from "./observability.ts";
 import { AppendOnlyActionLog } from "./actionLog.ts";
@@ -209,6 +210,11 @@ export class UltronRuntime {
       ? createUiActionShare({ loadAllowlist: () => loadComputerAllowlist(this.config.dataDir) })
       : undefined;
     if (uiAction) this.tools.register(uiAction.tool);
+    // Start the shared PowerShell helper now so the first look/read/click is fast.
+    if (screenShare || windowText || uiAction) {
+      warmWindowsHelper();
+      void prewarmScreenCapture();
+    }
     // An injected provider (tests) bypasses the configured stack entirely.
     this.providerStack = dependencies.provider
       ? undefined

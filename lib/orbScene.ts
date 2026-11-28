@@ -9,8 +9,10 @@ import {
   clampFaceSignal,
   decayFaceSignal,
   listeningBounce,
+  nextSpeakingSpin,
   resolveFaceVisualProfile,
   speakingPaletteTarget,
+  speakingSpinTarget,
   type FaceState,
 } from "./faceState";
 
@@ -857,6 +859,11 @@ export function createOrbScene(container: HTMLElement, options: OrbSceneOptions 
   let disposed = false;
   let blueMix = 0;
   let appliedBlueMix = 0;
+  // Speaking spin (radians/second): eased in, coasting out like a hand flick.
+  let speakSpin = 0;
+  const reducedMotion = typeof window !== "undefined" && typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-reduced-motion: reduce)")
+    : null;
 
   function animate(timestamp?: DOMHighResTimeStamp) {
     if (disposed) return;
@@ -928,6 +935,13 @@ export function createOrbScene(container: HTMLElement, options: OrbSceneOptions 
       }
       appliedBlueMix = blueMix;
     }
+
+    // While Ultron speaks, the whole orb turns as if flicked by hand, faster on
+    // louder words, and coasts to a stop afterwards. Off with reduced motion.
+    const dt = timer.getDelta();
+    const spinning = faceState === "speaking" && !reducedMotion?.matches;
+    speakSpin = nextSpeakingSpin(speakSpin, spinning ? speakingSpinTarget(faceState, audioLevel) : 0, spinning, dt);
+    if (speakSpin) orbGroup.rotation.y += speakSpin * Math.min(dt, 0.1);
 
     // Outer shell rotation
     outerShell.rotation.y += 0.0015 * rotation;

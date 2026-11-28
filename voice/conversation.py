@@ -1111,6 +1111,9 @@ def build_local_conversation_pipeline(
         state_machine=state_machine,
         idle_state=idle_state,
     )
+    # The HUD orb spins with Ultron's own voice (same throttled meter as the mic).
+    if hasattr(pipeline.tts, "on_speaker_meter"):
+        pipeline.tts.on_speaker_meter = level_publisher.publish_level  # type: ignore[attr-defined]
     return pipeline
 
 

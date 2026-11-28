@@ -30,6 +30,8 @@ EARLY_SNAPSHOT_TOLERANCE_SAMPLES = int(0.12 * SAMPLE_RATE)
 MICHAEL_SPEAKER_ID = 6
 #: Michael, Adam, George, Lewis (see voice/tuning.py KOKORO_VOICES).
 ULTRON_SPEAKER_IDS = frozenset({6, 5, 9, 10})
+#: Block RMS (after gain) that counts as full level on the HUD speaker meter.
+SPEAKER_METER_FULL_RMS = 0.2
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -580,6 +582,8 @@ class KokoroMichaelAdapter:
         #: Receives the RMS level of every block written to the speaker. The
         #: barge-in detector uses it as the reference for the expected echo.
         self.on_playback_level: Callable[[float], None] | None = None
+        #: Receives Ultron's own speaking level (0..1) for the HUD orb.
+        self.on_speaker_meter: Callable[[float], None] | None = None
         self._tts: object | None = None
         self._load_lock = threading.Lock()
         # One speaker stream is reused across sentences and follow-up turns.
@@ -965,12 +969,20 @@ class KokoroMichaelAdapter:
 
     def _report_playback_level(self, numpy_module: object, block: object) -> None:
         listener = self.on_playback_level
-        if listener is None or len(block) == 0:  # type: ignore[arg-type]
+        meter = self.on_speaker_meter
+        if (listener is None and meter is None) or len(block) == 0:  # type: ignore[arg-type]
             return
         try:
-            listener(float(numpy_module.sqrt(numpy_module.mean(block * block))))  # type: ignore[attr-defined, operator]
+            rms = float(numpy_module.sqrt(numpy_module.mean(block * block)))  # type: ignore[attr-defined, operator]
         except Exception:
-            pass  # Level reporting must never interrupt playback.
+            return
+        for callback, value in ((listener, rms), (meter, min(1.0, rms / SPEAKER_METER_FULL_RMS))):
+            if callback is None:
+                continue
+            try:
+                callback(value)
+            except Exception:
+                pass  # Level reporting must never interrupt playback.
 
     def _require_playback_allowed(self) -> None:
         if self.playback_allowed is None:

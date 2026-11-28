@@ -1,14 +1,12 @@
-import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { promisify } from "node:util";
 import type { ScreenPermissionPreview } from "../permissions.ts";
 import type { ToolDefinition } from "../tools.ts";
 import { powershellSingleQuoted } from "./computerActions.ts";
+import { warmPowerShellRunner } from "./windowsHelper.ts";
 
-const runFile = promisify(execFile);
 const CLIPBOARD_LIMIT = 4_000;
 const SCREEN_PROMPT = "Describe what is visibly on this screenshot for the user. Focus on errors, UI text, and the active window. Do not invent hidden content. Keep it under 120 words.";
 
@@ -26,13 +24,14 @@ export interface ScreenLookResult {
   notice: string;
 }
 
+/** Runs in the shared warm PowerShell helper (~20 ms instead of ~1.5 s start-up). */
 async function runPowerShell(script: string): Promise<string> {
-  const { stdout } = await runFile(
+  const { stdout } = await warmPowerShellRunner(
     "powershell.exe",
     ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
-    { windowsHide: true, timeout: 15_000, maxBuffer: 2 * 1024 * 1024 },
+    { windowsHide: true, timeout: 15_000 },
   );
-  return typeof stdout === "string" ? stdout : String(stdout ?? "");
+  return stdout;
 }
 
 /** Bounded clipboard text read after confirmation. Never continuous. */
@@ -135,13 +134,34 @@ namespace UltronScreen {
  * previous size. Scaled JPEGs: longest side <= 1600 px (sent) and 480 px
  * (thumbnail). DPI aware so a scaled display is captured whole.
  */
-export function screenCaptureScript(sendPath: string, thumbPath: string): string {
-  const titles = ULTRON_WINDOW_TITLES.map(powershellSingleQuoted).join(", ");
+/** Loads and compiles the capture helpers only; captures nothing. */
+function screenCaptureTypes(): string[] {
   return [
     "$ErrorActionPreference = 'Stop'",
     "Add-Type -AssemblyName System.Windows.Forms,System.Drawing",
     "Add-Type -Namespace UltronScreen -Name Native -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware(); [DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr hwnd, int command); [DllImport(\"user32.dll\")] public static extern IntPtr GetForegroundWindow();'",
     `Add-Type -TypeDefinition ${powershellSingleQuoted(WINDOW_HELPER)}`,
+  ];
+}
+
+/**
+ * Compiles the capture helpers in the warm PowerShell helper ahead of time
+ * (best effort) so the first "what's on my screen?" skips ~0.6 s of C# compile
+ * and assembly loading. Takes no screenshot.
+ */
+export async function prewarmScreenCapture(): Promise<void> {
+  if (process.platform !== "win32" || process.env.NODE_TEST_CONTEXT) return;
+  try {
+    await runPowerShell([...screenCaptureTypes(), "Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes", "Write-Output 'ready'"].join("\n"));
+  } catch {
+    // The first real capture compiles them instead.
+  }
+}
+
+export function screenCaptureScript(sendPath: string, thumbPath: string): string {
+  const titles = ULTRON_WINDOW_TITLES.map(powershellSingleQuoted).join(", ");
+  return [
+    ...screenCaptureTypes(),
     "[void][UltronScreen.Native]::SetProcessDPIAware()",
     `$hidden = [UltronScreen.Win]::Visible(@(${titles}))`,
     "try {",
