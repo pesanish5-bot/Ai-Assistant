@@ -2,6 +2,23 @@
 
 Versions are git tags (`v0.1.0`). See [docs/RELEASES.md](docs/RELEASES.md).
 
+## v0.1.18 — answers spoken after approval, clearer approvals, faster tool turns (2026-11-28)
+
+- **Fixed:** after "what's on my screen?" and Yes in the Windows box, Ultron
+  only wrote the answer. It now speaks it. (Ultron was listening for a
+  follow-up question at that moment, which cancelled the spoken answer.)
+- **Clearer approvals:** the card in the Ultron window now says "Approve in
+  the white Windows box" and explains why there are two: the card only shows
+  what will happen; the Windows box is the real lock because no website or
+  program can click it. The Windows box says "Yes = allow it once, No = cancel".
+- From Codex: tool turns say "One moment." immediately; opening an app,
+  focusing a window or typing no longer waits for a second AI call
+  ("Opened Notepad."); the beta report separates slow tool turns; choose the
+  **Hindi voice** (Omega, Psi, Alpha, Beta) in the Voice panel; **Recent
+  approvals** list in the HUD; `npm run ultron:uninstall` (removes only the
+  Ultron shortcut, never your data); `docs/USER_GUIDE.md` for testers; the
+  doctor checks the voice model.
+
 ## v0.1.17 — ask about what you copied (2026-11-28)
 
 - "What's on my clipboard?" / "explain what I copied" (from Codex): Ultron
