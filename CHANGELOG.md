@@ -2,6 +2,13 @@
 
 Versions are git tags (`v0.1.0`). See [docs/RELEASES.md](docs/RELEASES.md).
 
+## v0.1.15 — Ultron says the answer after you approve (2026-11-28)
+
+- When you ask by voice for something that needs the Windows dialog ("what's
+  on my screen?", "read my VS Code window", "click Run"), Ultron now **speaks
+  the answer** after you click Yes. Before, it only appeared in the HUD. If you
+  click No, or start talking about something else, it stays quiet.
+
 ## v0.1.14 — no more long silences (2026-11-28)
 
 - When an answer is slow (opening an app, a screenshot, reading a window),
