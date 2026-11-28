@@ -15,6 +15,27 @@ class _IdleTick(str):
 #: Yielded by `idle_ticks` when the stream goes quiet; never spoken.
 IDLE_TICK = _IdleTick("")
 
+_BENGALI = re.compile(r"[ঀ-৿]")
+#: Spoken instead of Bengali text, which no local voice can read.
+BENGALI_NOTICE = "I've written that in Bengali on screen."
+
+
+def speakable_language_text(text: str) -> str:
+    """A whole reply: Bengali becomes the notice (the screen shows the real text)."""
+    return BENGALI_NOTICE if _BENGALI.search(text) else text
+
+
+def speakable_language_units(units: Iterator[str]) -> Iterator[str]:
+    """Stream form: the first Bengali unit becomes the notice, later Bengali units are skipped."""
+    noticed = False
+    for unit in units:
+        if _BENGALI.search(unit):
+            if not noticed:
+                noticed = True
+                yield BENGALI_NOTICE
+            continue
+        yield unit
+
 
 def idle_ticks(chunks: Iterator[str], idle_seconds: float) -> Iterator[str]:
     """Pass the stream through, adding IDLE_TICK whenever it pauses for `idle_seconds`.

@@ -31,7 +31,13 @@ from .config import VoiceSettings
 from .early_transcript import EarlyTranscriber
 from .interaction import EventName, InteractionEvent, TtsPlaybackGate
 from .approval_follower import ApprovalFollower
-from .speech_text import for_speech, idle_ticks, iter_speakable_units
+from .speech_text import (
+    for_speech,
+    idle_ticks,
+    iter_speakable_units,
+    speakable_language_text,
+    speakable_language_units,
+)
 
 #: Said when the answer is slow (tool turns); never part of the answer.
 FILLER_TEXT = "One moment."
@@ -398,7 +404,7 @@ class LocalConversationalVoicePipeline:
             self._require_conversation_allowed()
             # No recording for unsolicited alerts; STOP/Esc still works.
             with self._tts_state(monitor_barge_in=False):
-                self.tts.speak(for_speech(text))
+                self.tts.speak(for_speech(speakable_language_text(text)))
             return not self.turn_control.is_cancelled()
         finally:
             self.settle()
@@ -671,7 +677,7 @@ class LocalConversationalVoicePipeline:
         self._speaking_text = response
         with self._tts_state():
             try:
-                self.tts.speak(for_speech(response))
+                self.tts.speak(for_speech(speakable_language_text(response)))
             except VoiceCancelledError:
                 raise VoiceCancelledError(spoken=response) from None
             except VoicePipelineError as error:
@@ -806,7 +812,7 @@ class LocalConversationalVoicePipeline:
 
         with self._state(EventName.VOICE_THINKING, "core"):
             # A pause in the model's stream releases the first words already received.
-            units = iter_speakable_units(idle_ticks(produce(), STREAM_IDLE_SECONDS))
+            units = speakable_language_units(iter_speakable_units(idle_ticks(produce(), STREAM_IDLE_SECONDS)))
             try:
                 first = self._first_unit_with_filler(units, wake)
             except VoiceCancelledError as error:
@@ -830,7 +836,7 @@ class LocalConversationalVoicePipeline:
                     if self._latency is not None:
                         self._latency.mark("first_speakable_phrase")
                     self._speaking_text = response
-                    self.tts.speak(for_speech(response))
+                    self.tts.speak(for_speech(speakable_language_text(response)))
                     return response
                 if self._latency is not None:
                     self._latency.mark("first_speakable_phrase")

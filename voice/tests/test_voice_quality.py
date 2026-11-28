@@ -11,7 +11,15 @@ import numpy as np
 
 from voice.conversation import VoicePipelineError
 from voice.local_conversation_audio import FasterWhisperSmallAdapter, SileroVadMicrophoneCapture
-from voice.speech_text import IDLE_TICK, for_speech, idle_ticks, iter_speakable_units
+from voice.speech_text import (
+    BENGALI_NOTICE,
+    IDLE_TICK,
+    for_speech,
+    idle_ticks,
+    iter_speakable_units,
+    speakable_language_text,
+    speakable_language_units,
+)
 from voice.evaluate_stt import PHRASES, main as evaluate_stt, word_error_count
 
 
@@ -151,6 +159,14 @@ class VoiceQualityTests(unittest.TestCase):
         units = list(iter_speakable_units(iter([text])))
         self.assertEqual(units[0], "नमस्ते।")
         self.assertEqual(" ".join(units), text)
+
+    def test_bengali_is_replaced_by_one_spoken_notice(self) -> None:
+        # No local voice can read Bengali script; speak a short notice instead.
+        units = list(speakable_language_units(iter(["Here you go.", "আমি আল্ট্রন।", "আপনার টাইমার শেষ।", "Anything else?"])))
+        self.assertEqual(units, ["Here you go.", BENGALI_NOTICE, "Anything else?"])
+        self.assertEqual(list(speakable_language_units(iter(["नमस्ते।", "Hello."]))), ["नमस्ते।", "Hello."], "Hindi is spoken")
+        self.assertEqual(speakable_language_text("আমি আল্ট্রন। Hello."), BENGALI_NOTICE)
+        self.assertEqual(speakable_language_text("Hello."), "Hello.")
 
     def test_later_units_return_to_full_sentences(self) -> None:
         text = (
