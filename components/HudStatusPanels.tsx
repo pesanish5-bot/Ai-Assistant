@@ -40,6 +40,7 @@ interface DiagnosticsSnapshot {
   voice: {
     running: boolean;
     state: string;
+    reason?: string;
     modelsReady: boolean;
     stt: { model: string | null; device: string | null };
     bargeIn: { mode: string; enabled: boolean; disabledReason: string | null } | null;
@@ -295,7 +296,8 @@ export default function HudStatusPanels() {
   const timerLeft = timer && now ? Date.parse(timer.fireAt) - now.getTime() : null;
 
   let mic: { text: string; tone: Tone };
-  if (voice === "error") mic = { text: "Not available", tone: "bad" };
+  if (host?.reason === "supervisor_limit" && voiceSwitch !== false) mic = { text: "Voice stopped — run ultron:start", tone: "bad" };
+  else if (voice === "error") mic = { text: "Not available", tone: "bad" };
   else if (voice === "listening") mic = { text: "Hearing you", tone: "live" };
   else if (voice === "transcribing" || voice === "thinking") mic = { text: "Thinking", tone: "live" };
   else if (voice === "speaking") mic = { text: "Ultron speaking", tone: "live" };
@@ -421,6 +423,9 @@ export default function HudStatusPanels() {
             tone={barge && !barge.enabled ? "warn" : undefined}
           />
         </dl>
+        {!host?.running && host?.reason === "supervisor_limit" && voiceSwitch !== false && (
+          <p className={s.panelHint}>Automatic recovery stopped. Run npm run ultron:stop, then npm run ultron:start.</p>
+        )}
       </section>
 
       <section className={s.panel}>

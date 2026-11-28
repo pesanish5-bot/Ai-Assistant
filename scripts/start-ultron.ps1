@@ -427,7 +427,9 @@ function Start-Ultron {
         }
         $env:ULTRON_ACTIVATION_READY_FILE = $activationReadyPath
 
-        $activationArguments = @('-m', 'voice.run_background')
+        $supervisorStop = Join-Path $runtimeRoot 'voice-supervisor.stop'
+        if (Test-Path -LiteralPath $supervisorStop) { Remove-Item -LiteralPath $supervisorStop -Force }
+        $activationArguments = @('-m', 'voice.supervisor', $server.Id)
         if ($MicrophoneDevice -ge 0) { $activationArguments += @('--microphone-device', $MicrophoneDevice) }
         if ($OutputDevice -ge 0) { $activationArguments += @('--output-device', $OutputDevice) }
         $activationArguments += @('--clap-count', $ClapCount)
@@ -459,7 +461,7 @@ function Start-Ultron {
         # Catch a detector that fails immediately after opening the device.
         Start-Sleep -Milliseconds 200
         $activation.Refresh()
-        if ($activation.HasExited) {
+        if ($activation.HasExited -or -not (Test-Path -LiteralPath $activationReadyPath -PathType Leaf)) {
             throw 'Ultron activation host exited immediately after becoming ready.'
         }
         Remove-Item -LiteralPath $activationReadyPath -Force
@@ -470,6 +472,7 @@ function Start-Ultron {
             base_url = $baseUrl
             started_at = [DateTimeOffset]::Now.ToString('o')
             server = Get-UltronProcessFingerprint -Process $server -Role 'hud_server'
+            # The verified activation process owns the replaceable voice workers.
             activation = Get-UltronProcessFingerprint -Process $activation -Role 'activation_host'
             # Retained for concise status inspection and old tooling compatibility.
             server_pid = $server.Id

@@ -57,6 +57,9 @@ export function voiceStatusPath(dataDir: string): string {
 /** Parse the voice host's status document. Unknown or malformed fields are dropped, never passed through. */
 export function parseVoiceStatus(document: unknown, isAlive: (pid: unknown) => boolean = processIsAlive): VoiceStatus {
   const source = record(document);
+  if (source.state === "stopped" && source.reason === "supervisor_limit") {
+    return { ...STOPPED, reason: "supervisor_limit", since: typeof source.since === "number" && Number.isFinite(source.since) ? source.since : null };
+  }
   if (!isAlive(source.pid)) return STOPPED;
   const state = VOICE_HOST_STATES.find((candidate) => candidate === source.state);
   if (!state) return STOPPED;
