@@ -2,6 +2,20 @@
 
 Versions are git tags (`v0.1.0`). See [docs/RELEASES.md](docs/RELEASES.md).
 
+## v0.1.13 — the orb spins while Ultron talks; computer use is much faster (2026-11-28)
+
+- While Ultron speaks, the orb now spins like a hand flick, a little faster on
+  louder words, and coasts to a stop when it finishes (instead of mostly
+  pulsing). It follows Ultron's own voice. Turned off if Windows "reduce
+  motion" (animation effects) is off.
+- Looking, reading and clicking are much faster: Ultron keeps one PowerShell
+  helper running instead of starting a new one each time. Measured: finding a
+  button 2.1 s → 0.09 s, clicking 1.1 s → 0.04 s, a screenshot ~2.5 s → ~1.0 s.
+- `npm run ultron:beta-report` (from Codex): your last 7 days in numbers —
+  voice turns, sessions, reply-time median/p95, early-recognition rate,
+  approvals by tool — and the beta targets with ✅/❌. Numbers only. Today:
+  30 turns ✅, 5 sessions ✅, median 3.67 s ❌ (target 3.0), p95 7.21 s ❌ (6.0).
+
 ## v0.1.12 — Ultron can click or type once, with your OK (2026-11-28)
 
 - Ask "click Run in VS Code", "press Save in Notepad" or "type hello into the
