@@ -1,0 +1,181 @@
+# Task cards for helper agents
+
+Small tasks for DeepSeek Harness or any helper. **Read
+[DEEPSEEK_RULES.md](DEEPSEEK_RULES.md) first.** One card per session, one
+branch per card (`deepseek/<card-id>`). Only Claude, Codex or the owner
+change a card's status, after review.
+
+Status: `todo` → `in review` (branch exists) → `done` (merged) or `redo`
+(see review note).
+
+| Card | Title | Kind | Status |
+| --- | --- | --- | --- |
+| D-01 | Voice tests use the same Python lookup as the launcher | PowerShell | todo |
+| D-02 | Romanized Hindi/Bengali voice commands | TypeScript + tests | todo |
+| D-03 | Fix the out-of-date privacy section in TESTING.md | Docs | todo |
+| D-04 | Docs-vs-code check (report only) | Report | todo |
+| D-05 | Health check: typecheck and all tests (report only) | Report | todo |
+| D-06 | More tests for repeating reminders | Tests only | todo |
+| D-07 | Hinglish and Banglish quick-start for testers | Docs | todo |
+| D-08 | Turn tester feedback into issue drafts | Docs | todo (needs owner input) |
+
+---
+
+## D-01 — Voice tests use the same Python lookup as the launcher
+
+**Why:** `scripts/test-voice.ps1` has its own copy of "find the voice
+Python". It misses places the launcher checks (a `python-env` folder next to
+the data folder), so `npm run test:voice` can fail on a tester's PC even when
+Ultron itself starts fine.
+
+**Files:** `scripts/test-voice.ps1`. Read `scripts/voice-tool.ps1` (lines
+11–15) to see how it reuses `Resolve-UltronVoicePython` from
+`scripts/start-ultron.ps1`.
+
+**Do:** make `test-voice.ps1` dot-source `start-ultron.ps1` and call
+`Resolve-UltronVoicePython -ProjectRoot $repoRoot`, the same way
+`voice-tool.ps1` does. Remove the duplicated lookup. Keep the rest
+(`unittest discover` call) unchanged. Do **not** edit `start-ultron.ps1`.
+
+**Done when:** `npm run test:voice` and `npm run test:launcher` both pass,
+and the diff only touches `scripts/test-voice.ps1`.
+
+---
+
+## D-02 — Romanized Hindi/Bengali voice commands
+
+**Why:** "तेज़ बोलो" and "আস্তে বলো" are in the command list, but the user
+guide says they're unreliable. Speech-to-text often writes them in English
+letters ("tez bolo", "dheere bolo", "aaste bolo") or without the nukta dot
+("तेज बोलो"), so they don't match.
+
+**Files:** `core/skills/voiceSettingsSkill.ts` (the `FASTER` and `SLOWER`
+lists near the top), `tests/voice-settings-skill.test.ts`.
+
+**Do:**
+- Add common variants to `FASTER`: `tez bolo`, `thoda tez bolo`, `jaldi bolo`,
+  `तेज बोलो` (no nukta). Bengali: `taratari bolo`.
+- Add to `SLOWER`: `dheere bolo`, `dhire bolo`, `aaram se bolo`,
+  `धीरे-धीरे बोलो`. Bengali: `aste bolo`, `aaste bolo`.
+- Add tests that each new phrase changes the speed in the right direction,
+  and one test that an unrelated sentence starting with "tez" (for example
+  "tez hawa chal rahi hai") does **not** match. If it does match, report it;
+  don't change the matching logic in `includesAny`.
+
+**Done when:** `npm run typecheck` and `npm run test:node` pass; the diff
+touches only those two files.
+
+---
+
+## D-03 — Fix the out-of-date privacy section in TESTING.md
+
+**Why:** `docs/TESTING.md` "What happens to your data" says only the Michael
+voice exists and that "screenshot/clipboard drafts are not registered in this
+checkout". Both are out of date: there are 12 voices plus Hindi, and
+screenshot, window text, click/type and clipboard all exist behind the white
+Windows Yes/No box.
+
+**Files:** `docs/TESTING.md` (that section and the line near "Bluetooth
+playback… Michael is"). Use `docs/USER_GUIDE.md` ("See or act on your
+computer") and `CHANGELOG.md` as the source of truth.
+
+**Do:** rewrite only the outdated sentences, in the same plain style. Don't
+add new claims that aren't in USER_GUIDE.md or CHANGELOG.md.
+
+**Done when:** every changed sentence matches USER_GUIDE.md/CHANGELOG.md;
+no other files changed.
+
+---
+
+## D-04 — Docs-vs-code check (report only)
+
+**Why:** docs drift. We want a list of statements that no longer match the
+code, so Claude/Codex can fix them in one go.
+
+**Files to read:** `docs/BETA.md`, `docs/USER_GUIDE.md`, `docs/SETUP.md`,
+`docs/TESTING.md`, `README.md`, `package.json` scripts, `.env.example`.
+
+**Do:** for each command, npm script, env setting, file path and feature claim
+in those docs, check it exists in the repo. Write
+`docs/agent-reports/D-04.md` with a table: doc file + line, the statement,
+what the code actually shows (file + line), and "wrong / outdated / ok but
+unclear". Only list problems. **Don't change any docs.**
+
+Known starting point: `docs/BETA.md` says the launcher only knows the owner's
+Python path. `scripts/start-ultron.ps1` (`Resolve-UltronVoicePython`) now
+also checks a `python-env` folder next to the data folder. Confirm and list it.
+
+**Done when:** the report exists and every row has a file + line reference.
+
+---
+
+## D-05 — Health check: typecheck and all tests (report only)
+
+**Do:** on a fresh `deepseek/D-05` branch, run `npm run typecheck`,
+`npm run test:node`, `npm run test:voice`, `npm run test:launcher`. Write
+`docs/agent-reports/D-05.md`: for each command, pass/fail, the summary line
+(counts), and for each failure the test name and the first 5 lines of the
+error. **Don't fix anything.** If a command can't run (for example Python
+not found), say exactly which error you got.
+
+**Done when:** the report covers all four commands.
+
+---
+
+## D-06 — More tests for repeating reminders
+
+**Why:** repeating reminders ("every weekday at 8 am", "every 30 minutes")
+are new (v0.1.20) and only lightly tested.
+
+**Files:** `tests/recurring-reminders.test.ts` (add tests here). Read the
+reminder code it imports to understand the behaviour, but **don't change
+source files**.
+
+**Do:** add tests for edge cases, for example:
+- "every 4 minutes" is refused (minimum is 5), "every 5 minutes" works,
+  "every 25 hours" is refused (maximum is 24 hours)
+- "every weekday at 8 am" set on a Friday evening next fires on Monday 8 am
+- "every Monday at 8 am" set on a Monday at 9 am fires next week
+- cancelling a repeat by name removes the whole series
+
+Set times and time zones the same way the existing tests in that file do.
+
+**Done when:** `npm run test:node` passes with the new tests. If a new test
+shows a real bug, keep that test but mark it with `test.skip` **and** a
+comment `// BUG: …`, and describe it in the report (this is the one allowed
+use of skip).
+
+---
+
+## D-07 — Hinglish and Banglish quick-start for testers
+
+**Why:** the first tester reads Hinglish and Banglish (Bengali in English
+letters) more comfortably than formal English.
+
+**Files:** create `docs/BETA_HINGLISH.md` and `docs/BETA_BANGLISH.md`.
+
+**Do:** short versions (about one screen each) of `docs/BETA.md`: what it
+is, what you need, install commands, the 3 known issues that matter most,
+the "What to try" list, how to report. Casual tone ("bhai", "tor/tera"), all
+in English letters (no Devanagari or Bengali script). Keep commands, file
+names and links exactly as in BETA.md. Add a link to both at the top of
+`docs/BETA.md`.
+
+**Done when:** both files exist, every command/link is copied exactly from
+BETA.md, and BETA.md has one new line linking them.
+
+---
+
+## D-08 — Turn tester feedback into issue drafts
+
+**Needs owner input:** the owner pastes the tester's feedback (WhatsApp
+messages, notes) into the session. Remove any phone numbers, emails or keys
+from what you write.
+
+**Do:** write `docs/beta-feedback/<YYYY-MM-DD>.md` with one section per
+problem or idea: short title, what happened, steps to reproduce (if known),
+expected result, which feature/doc it touches (file names if you can find
+them), and a label: `bug`, `setup`, `docs`, `idea`. Group duplicates. **Don't
+fix anything and don't create GitHub issues** — the owner does that.
+
+**Done when:** every point from the pasted feedback is in the file once.
