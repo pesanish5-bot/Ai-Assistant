@@ -8,6 +8,15 @@ change a card's status, after review.
 Status: `todo` → `in review` (branch exists) → `done` (merged) or `redo`
 (see review note).
 
+**Before every card:** work only in `F:\ultron\Ultron-DeepSeek` (never in
+`F:\ultron\Ai-Assistant`). Start from fresh code:
+
+```powershell
+git switch production-pass
+git pull
+git switch -c deepseek/<card-id>
+```
+
 | Card | Title | Kind | Status |
 | --- | --- | --- | --- |
 | D-01 | Voice tests use the same Python lookup as the launcher | PowerShell | done |
@@ -18,6 +27,10 @@ Status: `todo` → `in review` (branch exists) → `done` (merged) or `redo`
 | D-06 | More tests for repeating reminders | Tests only | done |
 | D-07 | Hinglish and Banglish quick-start for testers | Docs | done |
 | D-08 | Turn tester feedback into issue drafts | Docs | todo (needs owner input) |
+| D-09 | Bring README "Current capabilities" up to date | Docs | todo |
+| D-10 | CI uses Node 24 like the app | Config | todo |
+| D-11 | More tests for the command router | Tests only | todo |
+| D-12 | Fix tester docs after Codex batch 6 | Docs | blocked (wait until Codex batch 6 is merged) |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -185,3 +198,109 @@ them), and a label: `bug`, `setup`, `docs`, `idea`. Group duplicates. **Don't
 fix anything and don't create GitHub issues** — the owner does that.
 
 **Done when:** every point from the pasted feedback is in the file once.
+
+---
+
+## D-09 — Bring README "Current capabilities" up to date
+
+**Why:** the README list (lines 13–30) was written before v0.1.16. It says
+the voice is only "Michael", lists only Gemini or OpenAI, and leaves out
+features testers now use.
+
+**Files:** `README.md` only (the "Current capabilities" list and the line
+above it that says "Startup registration … not present"). Source of truth:
+`docs/USER_GUIDE.md`, `CHANGELOG.md`, `.env.example` (the `Providers:` line).
+
+**Do:**
+- Line 24: say Kokoro TTS with 12 English voices, plus Hindi voices with the
+  Kokoro v1.0 model (as in USER_GUIDE.md "Voice" bullets).
+- Line 18: list the providers exactly as `.env.example` names them.
+- Add short bullets, one each, for: timers and repeating reminders; voice
+  settings by voice ("speak faster", "change your voice to Onyx"); the four
+  approval-each-time computer actions (screenshot, window text, click/type,
+  clipboard) with the white Windows Yes/No box; Features panel and Test
+  checklist. Wording from USER_GUIDE.md/CHANGELOG.md, no new claims.
+- Check lines 21–22 ("no … other desktop control", "no window contents …
+  clicks"): if they now contradict the computer-actions bullet, reword them
+  to say those *specific* tools are read-only. Check "Startup registration …
+  not present" against `CHANGELOG.md` (opt-in autostart) and fix if wrong.
+
+**Done when:** every changed line matches USER_GUIDE.md, CHANGELOG.md or
+`.env.example` (say which in the report); only `README.md` changed.
+
+---
+
+## D-10 — CI uses Node 24 like the app
+
+**Why:** the app runs on Node 24, but `.github/workflows/ci.yml` line 18 sets
+`node-version: "22"`, so GitHub tests on a different Node than the PC.
+
+**Files:** `.github/workflows/ci.yml` only.
+
+**Do:** change `node-version` to `"24"`. Change nothing else in the file. In
+the report, list which npm scripts the workflow runs, and note anything in
+it that would fail on a fresh Windows runner (for example a step that needs
+`F:\` paths, a voice model or `.env.local`). Don't fix those; just list them.
+
+**Done when:** the diff is one line in `ci.yml`, and the report lists the
+workflow steps. No tests needed (CI only runs on GitHub after the owner
+pushes).
+
+---
+
+## D-11 — More tests for the command router
+
+**Why:** `core/skills/router.ts` decides which skill gets every message, but
+`tests/router.test.ts` has only 2 tests. It strips Hindi/Bengali vowel signs
+(`\p{M}`) before comparing, so two different Hindi words with the same
+consonants may match each other (for example "ताज बोलो" vs "तेज बोलो").
+
+**Files:** add tests to `tests/router.test.ts`. Read `core/skills/router.ts`
+and the skills you register, but **don't change source files**.
+
+**Do:** add tests for:
+- exact phrase vs phrase followed by more words ("slow down please" routes;
+  "slow cooker recipes" does not route to voice settings)
+- a phrase in the middle of a sentence does not route (prefix only)
+- punctuation and case: "SPEAK FASTER!!" routes like "speak faster"
+- when two skills match, the higher score wins, and ties are broken the same
+  way every time (look at the `sort` in `route()`)
+- Hindi/Bengali: "तेज़ बोलो" and "আস্তে বলো" route to `voice-settings`
+  (register `createVoiceSettingsSkill` like `tests/voice-settings-skill.test.ts`
+  does); "ताज बोलो" (a different word) should **not** route there
+- an empty or punctuation-only message returns `null`
+
+**Done when:** `npm run typecheck` and `npm run test:node` pass. If a test
+shows a real bug (the "ताज बोलो" case probably will), keep it with
+`test.skip` **and** a `// BUG: …` comment, and explain it in the report.
+
+---
+
+## D-12 — Fix tester docs after Codex batch 6
+
+**Blocked:** start only after Claude marks this card `todo` (Codex batch 6
+must be merged first; it edits `docs/BETA.md` and `docs/SETUP.md`).
+
+**Why:** D-04 found outdated statements that batch 6 may or may not fix.
+
+**Files:** `docs/BETA.md`, `docs/SETUP.md`, `docs/BETA_HINGLISH.md`,
+`docs/BETA_BANGLISH.md`.
+
+**Do:** for each statement below, check it against the code and fix it only
+if it is still wrong:
+- "the launcher has a fallback path that only exists on the owner's PC"
+  (BETA.md, both quick starts) and "`start-ultron.ps1` still has an
+  owner-specific `F:\ultron\python-env\python.exe` fallback" (SETUP.md
+  "Suggested follow-ups"). The truth is `Resolve-UltronVoicePython` in
+  `scripts/start-ultron.ps1`.
+- "Hindi/Bengali voice commands ("तेज़ बोलो") are not reliable yet" (BETA.md
+  known issues). They were fixed on 2026-11-29 (commit 05bddcb): typed
+  commands work in either script or English letters; spoken ones depend on
+  speech-to-text. Copy the wording from `docs/USER_GUIDE.md`.
+- "English voice only … setup does not download yet" (BETA.md and both quick
+  starts): check what batch 6 changed in `scripts/setup-ultron.ps1`.
+Keep the quick starts in step with BETA.md: same commands, same known issues.
+
+**Done when:** each item is fixed or confirmed still true (say which in the
+report), and every command/link in the quick starts is copied exactly from
+BETA.md.
