@@ -1,5 +1,7 @@
 # Ultron beta: start here
 
+Prefer Hinglish or Banglish? Start here: [Hinglish quick start](BETA_HINGLISH.md) · [Banglish quick start](BETA_BANGLISH.md).
+
 Welcome, and thanks for testing! This page is the one place that says what
 Ultron is, how to install it, what has been checked, what hasn't, and what
 comes next. It describes **v0.1.21** (2026-11-28).
