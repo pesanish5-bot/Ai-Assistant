@@ -10,14 +10,20 @@ Status: `todo` → `in review` (branch exists) → `done` (merged) or `redo`
 
 | Card | Title | Kind | Status |
 | --- | --- | --- | --- |
-| D-01 | Voice tests use the same Python lookup as the launcher | PowerShell | todo |
-| D-02 | Romanized Hindi/Bengali voice commands | TypeScript + tests | todo |
-| D-03 | Fix the out-of-date privacy section in TESTING.md | Docs | todo |
-| D-04 | Docs-vs-code check (report only) | Report | todo |
-| D-05 | Health check: typecheck and all tests (report only) | Report | todo |
-| D-06 | More tests for repeating reminders | Tests only | todo |
-| D-07 | Hinglish and Banglish quick-start for testers | Docs | todo |
+| D-01 | Voice tests use the same Python lookup as the launcher | PowerShell | done |
+| D-02 | Romanized Hindi/Bengali voice commands | TypeScript + tests | done |
+| D-03 | Fix the out-of-date privacy section in TESTING.md | Docs | done |
+| D-04 | Docs-vs-code check (report only) | Report | done |
+| D-05 | Health check: typecheck and all tests (report only) | Report | done |
+| D-06 | More tests for repeating reminders | Tests only | done |
+| D-07 | Hinglish and Banglish quick-start for testers | Docs | done |
 | D-08 | Turn tester feedback into issue drafts | Docs | todo (needs owner input) |
+
+Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
+Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
+D-03 called the computer actions "opt-in" (not in USER_GUIDE.md); D-07 left
+out the "some FAILs are normal" doctor note. Next time: work in
+`F:\ultron\Ultron-DeepSeek`, not the main checkout, and commit your report.
 
 ---
 

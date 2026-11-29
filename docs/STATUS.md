@@ -7,8 +7,8 @@ adding history (history lives in CHANGELOG.md and git).
 
 - **Daily copy:** v0.1.21 in `F:\ultron\Ultron-Release`.
 - **production-pass:** v0.1.21 + Codex batch 5 (start-up timing, `npm run
-  ultron:smoke`, Bengali TTS and wake-word research) + tester/helper docs.
-  Not tagged yet; next release would be v0.1.22.
+  ultron:smoke`, Bengali TTS and wake-word research) + tester/helper docs +
+  DeepSeek D-01–D-07 (merged 2026-11-29). Not tagged yet; next release would be v0.1.22.
 - **GitHub:** `production-pass` and tags v0.1.0–v0.1.21 pushed. `main` on
   GitHub is still the old Nov 9 version.
 
@@ -17,14 +17,20 @@ adding history (history lives in CHANGELOG.md and git).
 | Who | What | Where | State |
 | --- | --- | --- | --- |
 | Codex | Batch 6: Hindi model download option (23), clear "AI key missing/rejected" message (24), GitHub issue forms (25), doctor "next steps" (26) | `F:\ultron\codex-batch-6`, `tasks/codex-batch-6.md` | Briefed |
-| DeepSeek | Cards D-01–D-07 done on `deepseek/D-0x` branches; D-08 needs tester feedback | branches in the main checkout | **Not reviewed yet** |
+| DeepSeek | D-01–D-07 reviewed and merged (small review fixes in D-01, D-03, D-07); D-08 needs tester feedback | reports in `docs/agent-reports/` | Waiting for D-08 input |
 | Co-founder | First outside install from `docs/BETA.md`, reports as GitHub Issues | his PC | Starting |
 
 ## Next
 
-1. Review and merge DeepSeek branches D-01…D-07 (diff only, run tests).
+1. Fix Hindi/Bengali-script voice commands (found by D-02): `execute()` in
+   `core/skills/voiceSettingsSkill.ts` strips vowel signs (`\p{M}`), so
+   "तेज़ बोलो"/"আস্তে বলো" route but never change speed. Romanized ones work.
 2. Review and merge Codex batch 6, then tag v0.1.22 and `ultron:update`.
-3. Owner live test of the batch (voice ready time, smoke check, Hindi).
+3. Doc drift from D-04 after batch 6 lands: BETA.md L57–58 and SETUP.md
+   L202–205 still say the Python fallback is owner-only (also in
+   `BETA_HINGLISH.md`/`BETA_BANGLISH.md`); README L18 (providers list) and
+   L24 ("Michael voice") are outdated.
+4. Owner live test of the batch (voice ready time, smoke check, Hindi).
 
 ## Known gaps
 
@@ -32,8 +38,12 @@ adding history (history lives in CHANGELOG.md and git).
 - Setup downloads only the English voice model (fixed by batch 6 Task 23).
 - Fresh-PC install never tested before the co-founder's run.
 - CI (`.github/workflows/ci.yml`) uses Node 22; the app uses Node 24.
+- `npm run test:node` can crash whole test files with "VirtualAlloc failed"
+  when the PC is low on RAM; rerun those files with `--test-concurrency=1`.
 - DeepSeek worked in `F:\ultron\Ai-Assistant` instead of its own clone; it
-  should use `F:\ultron\Ultron-DeepSeek`.
+  should use `F:\ultron\Ultron-DeepSeek`. Its sandbox can't run
+  `test:launcher` (Start-Process denied) and needs `--test-concurrency=2`
+  for `test:node` when RAM is low.
 
 ## Owner decisions waiting
 
