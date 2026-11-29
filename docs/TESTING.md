@@ -22,7 +22,7 @@ Windows security or blindly allow an executable—ask the owner for help.
 
 ### What happens to your data
 
-- Wake detection, STT, Silero VAD and Michael TTS run locally. Voice capture
+- Wake detection, STT, Silero VAD and the local TTS (12 English voices plus Hindi) run locally. Voice capture
   uses temporary local audio; normal conversation does not permanently archive
   recordings or send audio to the conversational model. Camera frames, if
   gestures are explicitly enabled, are processed locally.
@@ -36,8 +36,9 @@ Windows security or blindly allow an executable—ask the owner for help.
   clears the current session, not saved Vault notes or all stored data.
 - Cloud sharing of protected read-tool context requires its scope-specific
   approval. Use Access to review/revoke saved grants. Reject unexpected actions.
-  There is no always-on screen monitoring; screenshot/clipboard drafts are not
-  registered in this checkout. Web lookup, if used, shares a query/URL with the
+  There is no always-on screen monitoring. Screen sharing, window text, click/type
+  and clipboard are opt-in and each need Yes in the white Windows box before anything
+  runs or is sent. Web lookup, if used, shares a query/URL with the
   configured service/site. It is not an offline-only product.
 - The report command below does not send or upload anything. You decide whether
   to share its ZIP after inspecting it.
@@ -132,8 +133,9 @@ does not certify beta readiness.
 See [CHANGELOG.md](../CHANGELOG.md). Its ~4.7-second speech-end-to-audio figure
 is an earlier owner-machine observation, **not** a measurement on your PC. The
 ten-turn live gate and a clean second-PC setup still need evidence. Wake/STT,
-Bluetooth playback and interruption depend on hardware/noise. Michael is
-English-oriented. The desktop island requires a separately approved Electron
+Bluetooth playback and interruption depend on hardware/noise. The 12 voices are
+English; Hindi replies use a separate Hindi voice (no Bengali voice yet).
+The desktop island requires a separately approved Electron
 download and can be blocked by antivirus; the browser HUD is separate. General
 email/WhatsApp sending, arbitrary computer control and arbitrary web fetching
 are not supported promises.
