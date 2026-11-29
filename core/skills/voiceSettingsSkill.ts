@@ -27,8 +27,17 @@ const VOICE = ["change your voice", "change voice", "switch your voice", "switch
 const WAIT_LONGER = ["wait longer", "don't cut me off", "dont cut me off", "give me more time", "wait a bit longer"];
 const WAIT_SHORTER = ["answer quicker", "answer faster", "wait less", "don't wait so long", "dont wait so long"];
 
+/**
+ * Lower-case, NFC, punctuation to spaces. Keeps combining marks (\p{M}):
+ * Hindi and Bengali vowel signs and the nukta are marks, so dropping them
+ * turned "तेज़ बोलो" into "त ज ब ल" and no Indic phrase ever matched.
+ */
+function normalizeCommand(value: string): string {
+  return value.normalize("NFC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s']/gu, " ").replace(/\s+/g, " ").trim();
+}
+
 function includesAny(text: string, phrases: string[]): boolean {
-  return phrases.some((phrase) => text.startsWith(phrase));
+  return phrases.some((phrase) => text.startsWith(normalizeCommand(phrase)));
 }
 
 function seconds(ms: number): string {
@@ -49,7 +58,7 @@ export function createVoiceSettingsSkill(path: () => string = () => voiceTuningP
     routes: [{ phrases: [...FASTER, ...SLOWER, ...NORMAL_SPEED, ...VOICE, ...WAIT_LONGER, ...WAIT_SHORTER], weight: 14 }],
     async execute(context): Promise<SkillResult<VoiceSettingsData>> {
       const file = path();
-      const text = context.message.toLowerCase().replace(/[^\p{L}\p{N}\s']/gu, " ").replace(/\s+/g, " ").trim();
+      const text = normalizeCommand(context.message);
       const current = readVoiceTuning(file);
       const speed = current.ttsSpeed ?? TTS_SPEED.default;
       const wait = current.endSilenceMs ?? END_SILENCE_MS.default;

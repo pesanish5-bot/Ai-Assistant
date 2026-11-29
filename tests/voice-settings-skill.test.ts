@@ -73,11 +73,30 @@ test("voice names, British, next voice, and unknown names", async () => {
   }
 });
 
-// The Romanized (Latin-script) variants change speed end to end. The Devanagari-script
-// additions ("तेज बोलो", "धीरे-धीरे बोलो") route correctly (see the routing test above) but
-// do not change speed here: execute() normalizes by stripping combining marks (vowel signs
-// are \p{M}, not \p{L}), so "तेज बोलो" becomes "त ज ब ल" and no phrase matches. This also
-// affects the pre-existing "तेज़ बोलो" and "धीरे बोलो"; left unchanged per D-02.
+// Devanagari and Bengali vowel signs and the nukta are combining marks (\p{M}). execute()
+// used to strip them, so "तेज़ बोलो" became "त ज ब ल" and never changed speed (found by D-02).
+test("Hindi and Bengali script speed phrases change speed, with or without nukta and punctuation", async () => {
+  const h = await harness();
+  try {
+    const tezPrecomposed = "तेज़ बोलो"; // तेज़ with U+095B
+    const tezDecomposed = "तेज़ बोलो"; // ज + nukta U+093C
+    for (const faster of [tezPrecomposed, tezDecomposed, "तेज बोलो", "थोड़ा तेज़ बोलो", "तेज़ बोलो।", "তাড়াতাড়ি বলো"]) {
+      assert.match(await h.say(faster), /faster/, faster);
+      assert.equal(readVoiceTuning(h.file).ttsSpeed, 1.1, `${faster} should raise speed by one step`);
+      await h.say("normal speed");
+    }
+    for (const slower of ["धीरे बोलो", "धीरे-धीरे बोलो", "आराम से बोलो", "আস্তে বলো", "আস্তে বলো!"]) {
+      assert.match(await h.say(slower), /slower/, slower);
+      assert.equal(readVoiceTuning(h.file).ttsSpeed, 0.9, `${slower} should lower speed by one step`);
+      await h.say("normal speed");
+    }
+    assert.doesNotMatch(await h.say("तेज़ हवा चल रही है"), /faster|slower/);
+    assert.equal(readVoiceTuning(h.file).ttsSpeed ?? 1, 1, "an unrelated Hindi sentence leaves the speed alone");
+  } finally {
+    await rm(h.dir, { recursive: true, force: true });
+  }
+});
+
 test("Romanized Hindi and Bengali speed phrases change speed in the right direction", async () => {
   const h = await harness();
   try {

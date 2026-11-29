@@ -21,9 +21,11 @@ check which version you are running. For installation, see [Setup](SETUP.md).
   model. Try **“Answer me in Hindi, in Devanagari.”**
 - You can also say or type **“Speak faster,” “Speak slower,” “Normal speed,”
   “Change your voice to Onyx,”** or **“Wait longer.”** These change the same
-  settings as the Voice panel. Hindi and Bengali phrases such as **“तेज़ बोलो”**
-  and **“আস্তে বলো”** are listed in the command set, but are not reliable
-  in this version. Use the English commands or the panel if they don't work.
+  settings as the Voice panel. Hindi and Bengali speed phrases work in either
+  script or English letters: **“तेज़ बोलो” / “tez bolo”**, **“धीरे बोलो” /
+  “dheere bolo”**, **“আস্তে বলো” / “aaste bolo”**. Spoken, they depend on
+  speech-to-text hearing them right; use the English commands or the panel
+  if they don't work.
 - Bengali replies appear as text. Instead of reading Bengali aloud, Ultron
   says **“I've written that in Bengali on screen.”**
 - **Reply time** shows the most recent reply and median for up to ten timed

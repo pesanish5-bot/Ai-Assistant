@@ -8,7 +8,8 @@ adding history (history lives in CHANGELOG.md and git).
 - **Daily copy:** v0.1.21 in `F:\ultron\Ultron-Release`.
 - **production-pass:** v0.1.21 + Codex batch 5 (start-up timing, `npm run
   ultron:smoke`, Bengali TTS and wake-word research) + tester/helper docs +
-  DeepSeek D-01–D-07 (merged 2026-11-29). Not tagged yet; next release would be v0.1.22.
+  DeepSeek D-01–D-07 (merged 2026-11-29) + fix: Hindi/Bengali-script speed
+  commands ("तेज़ बोलो") now change speed. Not tagged yet; next release would be v0.1.22.
 - **GitHub:** `production-pass` and tags v0.1.0–v0.1.21 pushed. `main` on
   GitHub is still the old Nov 9 version.
 
@@ -22,15 +23,14 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Next
 
-1. Fix Hindi/Bengali-script voice commands (found by D-02): `execute()` in
-   `core/skills/voiceSettingsSkill.ts` strips vowel signs (`\p{M}`), so
-   "तेज़ बोलो"/"আস্তে বলো" route but never change speed. Romanized ones work.
-2. Review and merge Codex batch 6, then tag v0.1.22 and `ultron:update`.
-3. Doc drift from D-04 after batch 6 lands: BETA.md L57–58 and SETUP.md
+1. Review and merge Codex batch 6, then tag v0.1.22 and `ultron:update`.
+2. Doc drift from D-04 after batch 6 lands: BETA.md L57–58 and SETUP.md
    L202–205 still say the Python fallback is owner-only (also in
-   `BETA_HINGLISH.md`/`BETA_BANGLISH.md`); README L18 (providers list) and
-   L24 ("Michael voice") are outdated.
-4. Owner live test of the batch (voice ready time, smoke check, Hindi).
+   `BETA_HINGLISH.md`/`BETA_BANGLISH.md`); BETA.md "Hindi/Bengali voice
+   commands are not reliable" is now outdated (fixed, see CHANGELOG at
+   release); README L18 (providers list) and L24 ("Michael voice").
+3. Owner live test of the batch (voice ready time, smoke check, Hindi, and
+   say "तेज़ बोलो"/"tez bolo" — Hindi/Bengali speed commands now work typed).
 
 ## Known gaps
 
