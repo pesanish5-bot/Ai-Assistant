@@ -10,7 +10,8 @@ adding history (history lives in CHANGELOG.md and git).
   ultron:smoke`, Bengali TTS and wake-word research) + tester/helper docs +
   DeepSeek D-01–D-07 (merged 2026-11-29) + fix: Hindi/Bengali-script speed
   commands ("तेज़ बोलो") now change speed. Not tagged yet; next release would be v0.1.22.
-- **GitHub:** `production-pass` and tags v0.1.0–v0.1.21 pushed. `main` on
+- **GitHub:** `production-pass` (up to 05bddcb, 2026-11-29) and tags
+  v0.1.0–v0.1.21 pushed. `main` on
   GitHub is still the old Nov 9 version.
 
 ## In progress
