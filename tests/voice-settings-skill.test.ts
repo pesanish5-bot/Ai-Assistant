@@ -23,10 +23,10 @@ test("voice-setting phrases route to the skill; unrelated requests do not", asyn
   const h = await harness();
   try {
     for (const yes of ["Speak faster", "talk slower please", "slow down", "change your voice to Onyx", "use a British voice",
-      "next voice", "wait longer", "don't cut me off", "normal speed", "धीरे बोलो", "আস্তে বলো"]) {
+      "next voice", "wait longer", "don't cut me off", "normal speed", "धीरे बोलो", "আস্তে বলো", "तेज बोलो", "tez bolo", "thoda tez bolo", "jaldi bolo", "taratari bolo", "धीरे-धीरे बोलो", "dheere bolo", "dhire bolo", "aaram se bolo", "aste bolo", "aaste bolo"]) {
       assert.equal(h.router.route(yes)?.target.id, "voice-settings", yes);
     }
-    for (const no of ["What time is it?", "Open notepad", "speak to me about planets", "use the browser", "slow cooker recipes"]) {
+    for (const no of ["What time is it?", "Open notepad", "speak to me about planets", "use the browser", "slow cooker recipes", "tez hawa chal rahi hai"]) {
       assert.notEqual(h.router.route(no)?.target.id, "voice-settings", no);
     }
   } finally {
@@ -68,6 +68,29 @@ test("voice names, British, next voice, and unknown names", async () => {
     assert.equal(readVoiceTuning(h.file).ttsVoice, "lewis", "unchanged");
     const stored = JSON.parse(await readFile(h.file, "utf8")) as Record<string, unknown>;
     assert.deepEqual(Object.keys(stored).sort(), ["ttsVoice", "updatedAt"].sort());
+  } finally {
+    await rm(h.dir, { recursive: true, force: true });
+  }
+});
+
+// The Romanized (Latin-script) variants change speed end to end. The Devanagari-script
+// additions ("तेज बोलो", "धीरे-धीरे बोलो") route correctly (see the routing test above) but
+// do not change speed here: execute() normalizes by stripping combining marks (vowel signs
+// are \p{M}, not \p{L}), so "तेज बोलो" becomes "त ज ब ल" and no phrase matches. This also
+// affects the pre-existing "तेज़ बोलो" and "धीरे बोलो"; left unchanged per D-02.
+test("Romanized Hindi and Bengali speed phrases change speed in the right direction", async () => {
+  const h = await harness();
+  try {
+    for (const faster of ["tez bolo", "thoda tez bolo", "jaldi bolo", "taratari bolo"]) {
+      assert.match(await h.say(faster), /faster/, faster);
+      assert.equal(readVoiceTuning(h.file).ttsSpeed, 1.1, `${faster} should raise speed by one step`);
+      await h.say("normal speed");
+    }
+    for (const slower of ["dheere bolo", "dhire bolo", "aaram se bolo", "aste bolo", "aaste bolo"]) {
+      assert.match(await h.say(slower), /slower/, slower);
+      assert.equal(readVoiceTuning(h.file).ttsSpeed, 0.9, `${slower} should lower speed by one step`);
+      await h.say("normal speed");
+    }
   } finally {
     await rm(h.dir, { recursive: true, force: true });
   }

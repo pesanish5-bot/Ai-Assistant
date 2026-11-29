@@ -19,8 +19,8 @@ export interface VoiceSettingsData {
 const SPEED_STEP = 0.1;
 const WAIT_STEP_MS = 200;
 
-const FASTER = ["speak faster", "talk faster", "speak a bit faster", "speak quicker", "speed up", "थोड़ा तेज़ बोलो", "तेज़ बोलो", "তাড়াতাড়ি বলো"];
-const SLOWER = ["speak slower", "talk slower", "speak more slowly", "speak a bit slower", "slow down", "धीरे बोलो", "आराम से बोलो", "আস্তে বলো"];
+const FASTER = ["speak faster", "talk faster", "speak a bit faster", "speak quicker", "speed up", "थोड़ा तेज़ बोलो", "तेज़ बोलो", "তাড়াতাড়ি বলো", "तेज बोलो", "tez bolo", "thoda tez bolo", "jaldi bolo", "taratari bolo"];
+const SLOWER = ["speak slower", "talk slower", "speak more slowly", "speak a bit slower", "slow down", "धीरे बोलो", "आराम से बोलो", "আস্তে বলো", "धीरे-धीरे बोलो", "dheere bolo", "dhire bolo", "aaram se bolo", "aste bolo", "aaste bolo"];
 const NORMAL_SPEED = ["normal speed", "reset your speed", "speak normally", "speak at normal speed"];
 const VOICE = ["change your voice", "change voice", "switch your voice", "switch voice", "use a british voice",
   "use the british voice", "use an american voice", "next voice", "different voice", "another voice"];
