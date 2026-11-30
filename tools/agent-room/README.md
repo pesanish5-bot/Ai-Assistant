@@ -189,7 +189,7 @@ yourself (the room never installs anything):
 
 ### The free local model (Ollama)
 
-**Local** runs on your own PC: free, works without internet, never hits a limit. It runs `qwen3.5:4b` (a 3.3 GB download). That model fits fully on the RTX 3050's 6 GB of graphics memory.
+**Local** uses Ollama on your own PC. The default is `gemma4:e2b` (about 4.6 GB). On the RTX 3050 with 6 GB of graphics memory, `ollama ps` reported 100% GPU for the comparison with the CUDA compatibility settings below.
 
 - **What it's for:** a free first pass, summaries, and being the **last backup** for every role when all the paid plans are resting. It's much weaker than Claude or Codex, so treat its answers as rough drafts.
 - **What it can't do:** it is text only and never edits files. It is never started as a worker for `/task`.
@@ -202,10 +202,12 @@ yourself (the room never installs anything):
 setx OLLAMA_MODELS "F:\ultron\models\ollama"
 $env:OLLAMA_MODELS = "F:\ultron\models\ollama"
 winget install --id Ollama.Ollama -e --location "F:\ultron\ollama"
-ollama pull qwen3.5:4b
+ollama pull gemma4:e2b
 ```
 
-Ollama runs in the tray. If `/status` says "Ollama is not running", start **Ollama** from the Start menu. To try another model, set `ULTRON_LOCAL_MODEL` (for example `qwen2.5-coder:7b`, 4.7 GB) and pull it first.
+Ollama runs in the tray. If `/status` says "Ollama is not running", start **Ollama** from the Start menu. To try another model, set `ULTRON_LOCAL_MODEL` (for example `qwen3.5:4b`, about 3.3 GB) and pull it first.
+
+If Gemma hits a CUDA PTX compilation error on this RTX 3050, start the Ollama server with `GGML_CUDA_PDL=0` and `OLLAMA_LLM_LIBRARY=cuda_v12` in its process environment. Keep `OLLAMA_MODELS` set to `F:\ultron\models\ollama`.
 
 After installing, close and reopen the room. `/status` should then say
 **ready**.

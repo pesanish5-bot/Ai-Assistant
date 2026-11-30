@@ -102,7 +102,7 @@ function discover({ env = process.env, exists = existsSync, nodePath = process.e
       id: 'local', name: 'Local', role: 'a free, quick first pass', color: 32,
       command: find.exe('ollama', 'F:\\ultron\\ollama\\ollama.exe', join(local, 'Programs', 'Ollama', 'ollama.exe')),
       prefix: [],
-      install: 'Ollama (see tools/agent-room/README.md: install on F:, then ollama pull qwen3.5:4b)',
+      install: 'Ollama (see tools/agent-room/README.md: install on F:, then ollama pull gemma4:e2b)',
       model: env.ULTRON_LOCAL_MODEL || defaultLocalModel,
       args: [],
       free: true,
@@ -115,7 +115,7 @@ function discover({ env = process.env, exists = existsSync, nodePath = process.e
 // ---- Local model through Ollama (free, offline, text only) ----
 
 const ollamaHost = 'http://127.0.0.1:11434'; // this PC only
-const defaultLocalModel = 'qwen3.5:4b';
+const defaultLocalModel = 'gemma4:e2b';
 
 async function ollamaChat({ model, prompt, signal, timeout = 240_000, fetchFn = globalThis.fetch, host = ollamaHost }) {
   const timer = AbortSignal.timeout(timeout);

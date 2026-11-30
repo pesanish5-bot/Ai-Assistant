@@ -15,28 +15,28 @@ const json = (status, body) => ({ ok: status < 400, status, json: async () => bo
 
 test('the local model is called on this PC only, text only, without thinking output', async () => {
   const calls = [];
-  const text = await ollamaChat({ model: 'qwen3.5:4b', prompt: 'Hi', fetchFn: async (url, init) => {
+  const text = await ollamaChat({ model: 'gemma4:e2b', prompt: 'Hi', fetchFn: async (url, init) => {
     calls.push({ url, body: JSON.parse(init.body) });
     return json(200, { message: { content: '<think>hmm</think>\nHello there' }, done: true });
   } });
   assert.equal(text, 'Hello there');
   assert.equal(calls[0].url, 'http://127.0.0.1:11434/api/chat');
-  assert.deepEqual({ ...calls[0].body, options: undefined }, { model: 'qwen3.5:4b', messages: [{ role: 'user', content: 'Hi' }], stream: false, think: false, options: undefined });
+  assert.deepEqual({ ...calls[0].body, options: undefined }, { model: 'gemma4:e2b', messages: [{ role: 'user', content: 'Hi' }], stream: false, think: false, options: undefined });
   assert.ok(!('tools' in calls[0].body), 'no tools are offered to the local model');
 });
 
 test('clear messages when Ollama is off or the model is missing', async () => {
   await assert.rejects(ollamaChat({ model: 'm', prompt: 'x', fetchFn: async () => { throw new TypeError('fetch failed'); } }), /Ollama is not running/);
   await assert.rejects(ollamaChat({ model: 'm', prompt: 'x', fetchFn: async () => json(404, { error: "model 'm' not found" }) }), /not downloaded\. Run: ollama pull m/);
-  assert.equal(await ollamaReadiness({ model: 'qwen3.5:4b', fetchFn: async () => json(200, { models: [{ name: 'qwen3.5:4b' }] }) }), undefined);
-  assert.match(await ollamaReadiness({ model: 'qwen3.5:4b', fetchFn: async () => json(200, { models: [] }) }), /ollama pull qwen3\.5:4b/);
+  assert.equal(await ollamaReadiness({ model: 'gemma4:e2b', fetchFn: async () => json(200, { models: [{ name: 'gemma4:e2b' }] }) }), undefined);
+  assert.match(await ollamaReadiness({ model: 'gemma4:e2b', fetchFn: async () => json(200, { models: [] }) }), /ollama pull gemma4:e2b/);
   assert.match(await ollamaReadiness({ model: 'x', fetchFn: async () => { throw new Error('ECONNREFUSED'); } }), /not running/);
 });
 
 test('Ollama is found on F: or on PATH; otherwise /status says how to get it', () => {
   const found = discover({ env: { PATH: '' }, exists: file => file === 'F:\\ultron\\ollama\\ollama.exe' }).find(p => p.id === 'local');
   assert.equal(found.command, 'F:\\ultron\\ollama\\ollama.exe');
-  assert.equal(found.model, 'qwen3.5:4b');
+  assert.equal(found.model, 'gemma4:e2b');
   const missing = discover({ env: { PATH: '' }, exists: () => false }).find(p => p.id === 'local');
   assert.match(describeProvider(missing), /Local\s+not installed — install with: Ollama/);
   assert.match(describeProvider({ ...found, notReady: 'Ollama is not running — start it from the Start menu' }), /Local\s+installed, Ollama is not running/);
@@ -45,13 +45,13 @@ test('Ollama is found on F: or on PATH; otherwise /status says how to get it', (
 test('the asker talks to the local model over its API, not a CLI', async () => {
   let cliCalls = 0;
   const ask = createAsker({ run: async () => { cliCalls++; return { code: 0, out: '', err: '' }; } });
-  const local = { id: 'local', name: 'Local', model: 'qwen3.5:4b', chat: async (p, prompt) => `${p.model}: ${prompt.length}` };
-  assert.equal(await ask(local, 'abcd'), 'qwen3.5:4b: 4');
+  const local = { id: 'local', name: 'Local', model: 'gemma4:e2b', chat: async (p, prompt) => `${p.model}: ${prompt.length}` };
+  assert.equal(await ask(local, 'abcd'), 'gemma4:e2b: 4');
   assert.equal(cliCalls, 0);
 });
 
 test('Local is the last backup for every role, so work continues when all plans are resting', () => {
-  for (const role of team.definitions) assert.deepEqual(role.backups.at(-1), { provider: 'local', model: 'qwen3.5:4b' }, role.id);
+  for (const role of team.definitions) assert.deepEqual(role.backups.at(-1), { provider: 'local', model: 'gemma4:e2b' }, role.id);
   const providers = discover({ env: { PATH: 'C:\\fake' }, exists: () => true });
   const all = new Set(['codex', 'claude', 'deepseek', 'agy', 'local']);
   const restingFor = id => (id === 'local' ? undefined : { until: '2999-01-01T00:00:00Z' });
@@ -59,7 +59,7 @@ test('Local is the last backup for every role, so work continues when all plans 
   assert.equal(roles.length, team.definitions.filter(r => !r.optional).length);
   for (const role of roles) {
     assert.equal(role.id, 'local');
-    assert.equal(role.model, 'qwen3.5:4b');
+    assert.equal(role.model, 'gemma4:e2b');
     assert.match(role.name, /\(Local standing in\)$/);
   }
   // Not downloaded / not running: Local is skipped like any unavailable helper.

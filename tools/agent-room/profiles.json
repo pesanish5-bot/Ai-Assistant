@@ -20,7 +20,7 @@
       },
       {
         "provider": "local",
-        "model": "qwen3.5:4b"
+        "model": "gemma4:e2b"
       }
     ],
     "role": "Break down the task, identify constraints, and propose the smallest coherent approach."
@@ -46,7 +46,7 @@
       },
       {
         "provider": "local",
-        "model": "qwen3.5:4b"
+        "model": "gemma4:e2b"
       }
     ],
     "role": "Design regression tests and concrete acceptance criteria."
@@ -71,7 +71,7 @@
       },
       {
         "provider": "local",
-        "model": "qwen3.5:4b"
+        "model": "gemma4:e2b"
       }
     ],
     "role": "Identify Windows-specific behavior and propose a reproducible CMD or terminal check."
@@ -91,7 +91,7 @@
       },
       {
         "provider": "local",
-        "model": "qwen3.5:4b"
+        "model": "gemma4:e2b"
       }
     ],
     "role": "Look for a simpler approach and explain its trade-offs."
@@ -117,7 +117,7 @@
       },
       {
         "provider": "local",
-        "model": "qwen3.5:4b"
+        "model": "gemma4:e2b"
       }
     ],
     "role": "Integrate the specialists’ findings into a coherent implementation."
@@ -143,7 +143,7 @@
       },
       {
         "provider": "local",
-        "model": "qwen3.5:4b"
+        "model": "gemma4:e2b"
       }
     ],
     "role": "Review correctness, regressions, and edge cases. Cite concrete evidence."
@@ -169,7 +169,7 @@
       },
       {
         "provider": "local",
-        "model": "qwen3.5:4b"
+        "model": "gemma4:e2b"
       }
     ],
     "role": "Compare the result with the requirements. Distinguish checks that ran from checks still needed."
