@@ -8,6 +8,17 @@
     "model": "sonnet",
     "effort": "medium",
     "why": "Good, quick breakdowns; saves Opus for the review gate.",
+    "backups": [
+      {
+        "provider": "agy",
+        "model": "gemini-4-hydrogen-medium"
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-6.2-sol",
+        "effort": "medium"
+      }
+    ],
     "role": "Break down the task, identify constraints, and propose the smallest coherent approach."
   },
   {
@@ -19,6 +30,17 @@
     "model": "gpt-6.2-sol",
     "effort": "medium",
     "why": "Fast coding model; tests need care, not the biggest brain.",
+    "backups": [
+      {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "medium"
+      },
+      {
+        "provider": "agy",
+        "model": "gemini-3.8-flash-high"
+      }
+    ],
     "role": "Design regression tests and concrete acceptance criteria."
   },
   {
@@ -29,6 +51,17 @@
     "lane": "wall-verify",
     "model": "gemini-3.8-flash-medium",
     "why": "Cheap, fast Gemini for practical Windows checks.",
+    "backups": [
+      {
+        "provider": "claude",
+        "model": "haiku"
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-6.1-terra",
+        "effort": "low"
+      }
+    ],
     "role": "Identify Windows-specific behavior and propose a reproducible CMD or terminal check."
   },
   {
@@ -38,8 +71,14 @@
     "stage": "prepare",
     "lane": "wall-tests",
     "why": "Free model; only joins with /team --deepseek.",
-    "role": "Look for a simpler approach and explain its trade-offs.",
-    "optional": true
+    "optional": true,
+    "backups": [
+      {
+        "provider": "agy",
+        "model": "gemini-3.8-flash-low"
+      }
+    ],
+    "role": "Look for a simpler approach and explain its trade-offs."
   },
   {
     "id": "codex-builder",
@@ -50,6 +89,17 @@
     "model": "gpt-6.2-astra",
     "effort": "high",
     "why": "Most capable Codex model: it writes the real change.",
+    "backups": [
+      {
+        "provider": "claude",
+        "model": "opus",
+        "effort": "high"
+      },
+      {
+        "provider": "agy",
+        "model": "gemini-4-hydrogen-high"
+      }
+    ],
     "role": "Integrate the specialists’ findings into a coherent implementation."
   },
   {
@@ -61,6 +111,17 @@
     "model": "opus",
     "effort": "high",
     "why": "Strongest Claude model guards what gets merged.",
+    "backups": [
+      {
+        "provider": "codex",
+        "model": "gpt-6.2-astra",
+        "effort": "high"
+      },
+      {
+        "provider": "agy",
+        "model": "gemini-4-hydrogen-high"
+      }
+    ],
     "role": "Review correctness, regressions, and edge cases. Cite concrete evidence."
   },
   {
@@ -71,6 +132,18 @@
     "lane": "wall-verify",
     "model": "gemini-4-hydrogen-high",
     "why": "Gemini 4 gives a second family's view of the result.",
+    "backups": [
+      {
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "medium"
+      },
+      {
+        "provider": "codex",
+        "model": "gpt-6.2-sol",
+        "effort": "medium"
+      }
+    ],
     "role": "Compare the result with the requirements. Distinguish checks that ran from checks still needed."
   }
 ]

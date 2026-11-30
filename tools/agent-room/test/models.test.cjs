@@ -50,7 +50,7 @@ test('/model changes one role, is saved, shows in /roles, and can be reset', asy
     const repoRoot = join(root, 'ultron', 'Ai-Assistant');
     mkdirSync(repoRoot, { recursive: true });
     const out = [];
-    const room = createRoom({ repoRoot, mainRepo: repoRoot, workRoot: join(root, 'ultron'), providers: providers(), ask: async () => 'x', print: t => out.push(String(t)) });
+    const room = createRoom({ repoRoot, mainRepo: repoRoot, workRoot: join(root, 'ultron'), providers: providers(), codexUsage: null, ask: async () => 'x', print: t => out.push(String(t)) });
     await room.handle('/roles');
     assert.match(out.join('\n'), /claude-reviewer\s+opus · high\s+ready/);
     await room.handle('/model claude-reviewer sonnet low');

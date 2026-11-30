@@ -80,6 +80,23 @@ Models available on this PC (November 2026):
 
 Opus and gpt-6.2-astra use your plan limits fastest. If you hit a limit, switch that role to a smaller model for a while, e.g. `/model claude-reviewer sonnet`.
 
+## Plan limits: resting and backups
+
+Every plan has a 5-hour limit and a weekly limit. When an agent runs out, the room doesn't stop. It does what a person would: the tired agent rests, and a friend takes over the same job.
+
+- **Spotting a limit.** When any agent answers "limit reached", "quota exceeded", "try again in 2 hours" or similar, the room marks it **resting** until the reset time it gave. If no time was given, the room guesses: 1 hour for a 5-hour limit, 6 hours for a weekly one, otherwise 30 min.
+- **Codex is the only one that tells its numbers ahead of time.** The room reads Codex's own 5-hour and weekly usage from its local log (`%USERPROFILE%\.codex\sessions`). At **95%** of either window, Codex counts as resting before it actually runs out. Claude shows its bars only inside Claude Code (`/usage`), and Antigravity shows none, so for those two the room only finds out when they refuse.
+- **Backups.** Each role in `profiles.json` has a backup list, e.g. Claude Planner → Antigravity (Gemini 4) → Codex (gpt-6.2-sol). While an agent rests, its roles go to the first free backup. That happens up front at the start of a `/team` run, and mid-run if the limit hits halfway. The feed shows `⇄ … handed to …`, and the wall column shows who took over.
+- **Building and tasks.** No backup builds code instead of Codex. If Codex is resting, `/team --work` and `/start` for a Codex task wait and tell you until when, and the task stays queued. If a worker stops because of its limit, the board notes it and the agent rests.
+- **Resting agents come back on their own** once the reset time passes.
+
+| Command | What it does |
+| --- | --- |
+| `/limits` | Who is ready, who is resting and until when, Codex's 5-hour/weekly bars, and which roles have a stand-in right now. |
+| `/limits clear claude` | Marks an agent ready again if you know its limit reset early. Use `/limits clear all` for everyone. |
+
+Resting times are kept in `tasks/board/limits.json` (local only).
+
 ## The wall (tmux)
 
 Start it with `npm --prefix F:\ultron\Ai-Assistant run agents:wall`. The five columns are Codex Lead, Claude Planner, Codex Tests, Antigravity Verify and Claude Review. Each column shows:

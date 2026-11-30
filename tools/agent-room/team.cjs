@@ -61,13 +61,53 @@ function modelLabel(profile) {
   return profile.effort ? `${model} · ${profile.effort}` : model;
 }
 
-function teamProfiles(providers, enabled, optional = new Set(), choices = {}) {
+const agentNames = { codex: 'Codex', claude: 'Claude', deepseek: 'DeepSeek', agy: 'Antigravity' };
+
+// Why an agent can't take a job right now (undefined = it can).
+function unavailable(provider, enabled, restingFor) {
+  if (!provider?.command) return 'not installed';
+  if (provider.signedIn === false) return 'not signed in';
+  if (!enabled.has(provider.id)) return 'switched off with /agents';
+  const rest = restingFor(provider.id);
+  if (rest) return `resting until ${new Date(rest.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+  return undefined;
+}
+
+// The role's own agent first, then its backups from profiles.json.
+function candidates(profile, choices) {
+  return [{ provider: profile.provider, ...resolveModel(profile, choices) },
+    ...(profile.backups ?? []).map(b => ({ provider: b.provider, model: b.model, effort: b.effort, chosen: false, backup: true }))];
+}
+
+// One runnable profile per role. When the role's own agent is resting, off or
+// missing, the first free backup stands in (like handing the job to a friend).
+function teamProfiles(providers, enabled, optional = new Set(), choices = {}, { restingFor = () => undefined } = {}) {
   return definitions.flatMap(profile => {
-    const provider = providers.find(candidate => candidate.id === profile.provider);
-    if (!provider?.command || provider.signedIn === false || !enabled.has(provider.id)) return [];
     if (profile.optional && !optional.has(profile.id)) return [];
-    const { model, effort, chosen } = resolveModel(profile, choices);
-    return [{ ...provider, ...profile, id: provider.id, profileId: profile.id, model, effort, chosenModel: chosen, args: modelArgs(provider, model, effort) }];
+    const skipped = [];
+    for (const c of candidates(profile, choices)) {
+      const provider = providers.find(p => p.id === c.provider);
+      const reason = unavailable(provider, enabled, restingFor);
+      if (reason) { skipped.push({ agent: c.provider, reason }); continue; }
+      const standIn = c.backup ? { for: profile.provider, reason: skipped.find(s => s.agent === profile.provider)?.reason } : undefined;
+      return [{
+        ...provider, ...profile, id: provider.id, profileId: profile.id,
+        name: standIn ? `${profile.name} (${provider.name} standing in)` : profile.name,
+        model: c.model, effort: c.effort, chosenModel: c.chosen, standIn,
+        args: modelArgs(provider, c.model, c.effort),
+      }];
+    }
+    return [];
+  });
+}
+
+// Who would do each role right now, and why (for /roles and /limits).
+function roleAssignments(providers, enabled, choices = {}, options = {}) {
+  const live = teamProfiles(providers, enabled, new Set(definitions.map(d => d.id)), choices, options);
+  return definitions.map(role => {
+    const runner = live.find(p => p.profileId === role.id);
+    const own = providers.find(p => p.id === role.provider);
+    return { role, runner, ownReason: unavailable(own, enabled, options.restingFor ?? (() => undefined)) };
   });
 }
 
@@ -153,4 +193,4 @@ async function runTeam({ task, files, projectStatus, profiles, invoke, cwd, sign
   }
 }
 
-module.exports = { definitions, teamProfiles, parseTeamRequest, runTeam, teamNotes, loadModelChoices, setModelChoice, resolveModel, modelArgs, modelLabel, efforts };
+module.exports = { definitions, teamProfiles, roleAssignments, unavailable, agentNames, parseTeamRequest, runTeam, teamNotes, loadModelChoices, setModelChoice, resolveModel, modelArgs, modelLabel, efforts };

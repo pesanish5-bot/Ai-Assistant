@@ -102,6 +102,13 @@ function wallSnapshot(boardDir, view, events, { width = 80, color = false, now =
   lines.push(s.dim('─'.repeat(Math.max(10, width))));
 
   if (!roles.length) lines.push('', s.dim(task ? 'Not needed in this run, or waiting…' : 'Waiting for /team in the shared feed.'));
+  // A plan limit was hit mid-run and a backup took the job over.
+  const names = { codex: 'Codex', claude: 'Claude', deepseek: 'DeepSeek', agy: 'Antigravity' };
+  for (const h of events.filter(e => e.event === 'handoff' && lane.roles.includes(e.role))) {
+    const until = new Date(h.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    lines.push('', `${s.on('1;38;5;214', '⇄')} ${s.bold(`${names[h.from] ?? h.from} hit its limit`)} ${s.dim(`(resting until ${until})`)}`,
+      ...wrapLine(`   ${plain(h.toName)} took over on ${plain(h.model)}`, width, '   '));
+  }
   for (const event of latest.values()) {
     const since = started.get(`${event.role}:${event.phase}`);
     const timing = event.status === 'working' && since ? `working ${seconds(now - since)}`

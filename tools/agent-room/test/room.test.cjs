@@ -25,7 +25,7 @@ function setup({ installed = ['codex', 'claude', 'deepseek', 'agy'], answers = [
   const spawns = [];
   const replies = [...answers];
   const room = createRoom({
-    repoRoot, mainRepo: repoRoot, workRoot, providers, runtime: root,
+    repoRoot, mainRepo: repoRoot, workRoot, providers, runtime: root, codexUsage: null,
     print: text => out.push(String(text)),
     confirm: async question => { questions.push(question); return replies.shift() ?? false; },
     ask: async (provider, prompt) => {
@@ -78,7 +78,7 @@ test('/status says when Claude is installed but not signed in', async () => {
   let checks = 0;
   ask.checkSignIn = async provider => { checks++; return provider.id !== 'claude'; };
   const out = [];
-  const room = createRoom({ repoRoot: tmpdir(), mainRepo: join(tmpdir(), 'none'), workRoot: join(tmpdir(), 'w'), providers, ask, print: t => out.push(t) });
+  const room = createRoom({ repoRoot: tmpdir(), mainRepo: join(tmpdir(), 'none'), workRoot: join(tmpdir(), 'w'), providers, ask, codexUsage: null, print: t => out.push(t) });
   await room.handle('/status');
   assert.match(out.join('\n'), /Claude\s+installed, not signed in — type \/login claude/);
   assert.equal(checks, 1, 'only Claude needs a sign-in check');
