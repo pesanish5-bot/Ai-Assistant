@@ -30,6 +30,8 @@
     "test:voice": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-voice.ps1",
     "test:launcher": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/launcher-scripts.test.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -File tests/release-scripts.test.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -File tests/setup-scripts.test.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -File tests/report-scripts.test.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -File tests/uninstall-scripts.test.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -File tests/autostart-scripts.test.ps1",
     "test:island": "node scripts/test-island-overlay.mjs",
+    "test:agents": "node --test \"tools/agent-room/test/*.test.cjs\"",
+    "agents:room": "node tools/agent-room/room.cjs",
     "test": "npm run test:node && npm run test:voice && npm run test:launcher",
     "verify:windows": "npm run typecheck && npm test && npm run build"
   },

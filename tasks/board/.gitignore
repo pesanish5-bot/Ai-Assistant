@@ -1,0 +1,7 @@
+# Agent Room runtime files: private, local to this PC (see tools/agent-room/README.md).
+board.md
+tasks.json
+inbox/
+reports/
+logs/
+discussions/
