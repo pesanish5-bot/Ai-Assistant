@@ -20,7 +20,7 @@ adding history (history lives in CHANGELOG.md and git).
 | --- | --- | --- | --- |
 | Codex | Batch 6: Hindi model download option (23), clear "AI key missing/rejected" message (24), GitHub issue forms (25), doctor "next steps" (26) | `F:\ultron\codex-batch-6`, `tasks/codex-batch-6.md` | Briefed |
 | DeepSeek | D-01–D-07 merged. New cards D-09 (README), D-10 (CI Node 24), D-11 (router tests) ready; D-12 waits for batch 6; D-08 needs tester feedback | `F:\ultron\Ultron-DeepSeek`, `docs/agent-tasks.md` | D-09–D-11 todo |
-| Claude + Codex | Agent Room: `/team` roles each on their own model (`/roles`, `/model`), tmux wall (`npm --prefix F:\ultron\Ai-Assistant run agents:wall`), `/task` board, `/review`, `/idea`, plan-limit resting + backups (`/limits`) + handover of half-done tasks (`/handover`); `tools/agent-room/README.md` | `production-pass` (step 2: `claude/agent-room-handover`) | Steps 1–2 built; local model (step 3) needs owner OK for Ollama + ~5 GB model |
+| Claude + Codex | Agent Room: `/team` roles each on their own model (`/roles`, `/model`), tmux wall (`npm --prefix F:\ultron\Ai-Assistant run agents:wall`), `/task` board, `/review`, `/idea`, plan-limit resting + backups (`/limits`) + handover of half-done tasks (`/handover`); `tools/agent-room/README.md` | `production-pass` | Steps 1–2 merged 2026-12-01; local model (step 3) needs owner OK for Ollama + ~5 GB model |
 | Co-founder | First outside install from `docs/BETA.md`, reports as GitHub Issues | his PC | Starting |
 
 ## Next
