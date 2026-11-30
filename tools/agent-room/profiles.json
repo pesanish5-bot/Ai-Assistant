@@ -17,6 +17,10 @@
         "provider": "codex",
         "model": "gpt-6.2-sol",
         "effort": "medium"
+      },
+      {
+        "provider": "local",
+        "model": "qwen3.5:4b"
       }
     ],
     "role": "Break down the task, identify constraints, and propose the smallest coherent approach."
@@ -39,6 +43,10 @@
       {
         "provider": "agy",
         "model": "gemini-3.8-flash-high"
+      },
+      {
+        "provider": "local",
+        "model": "qwen3.5:4b"
       }
     ],
     "role": "Design regression tests and concrete acceptance criteria."
@@ -60,6 +68,10 @@
         "provider": "codex",
         "model": "gpt-6.1-terra",
         "effort": "low"
+      },
+      {
+        "provider": "local",
+        "model": "qwen3.5:4b"
       }
     ],
     "role": "Identify Windows-specific behavior and propose a reproducible CMD or terminal check."
@@ -76,6 +88,10 @@
       {
         "provider": "agy",
         "model": "gemini-3.8-flash-low"
+      },
+      {
+        "provider": "local",
+        "model": "qwen3.5:4b"
       }
     ],
     "role": "Look for a simpler approach and explain its trade-offs."
@@ -98,6 +114,10 @@
       {
         "provider": "agy",
         "model": "gemini-4-hydrogen-high"
+      },
+      {
+        "provider": "local",
+        "model": "qwen3.5:4b"
       }
     ],
     "role": "Integrate the specialists’ findings into a coherent implementation."
@@ -120,6 +140,10 @@
       {
         "provider": "agy",
         "model": "gemini-4-hydrogen-high"
+      },
+      {
+        "provider": "local",
+        "model": "qwen3.5:4b"
       }
     ],
     "role": "Review correctness, regressions, and edge cases. Cite concrete evidence."
@@ -142,6 +166,10 @@
         "provider": "codex",
         "model": "gpt-6.2-sol",
         "effort": "medium"
+      },
+      {
+        "provider": "local",
+        "model": "qwen3.5:4b"
       }
     ],
     "role": "Compare the result with the requirements. Distinguish checks that ran from checks still needed."

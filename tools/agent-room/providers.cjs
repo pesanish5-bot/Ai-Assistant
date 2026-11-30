@@ -97,12 +97,58 @@ function discover({ env = process.env, exists = existsSync, nodePath = process.e
         return { text: result?.response, error: result?.error };
       },
     },
+    {
+      // Free and offline: Ollama on this PC (installed on F:, models in F:\ultron\models\ollama).
+      id: 'local', name: 'Local', role: 'a free, quick first pass', color: 32,
+      command: find.exe('ollama', 'F:\\ultron\\ollama\\ollama.exe', join(local, 'Programs', 'Ollama', 'ollama.exe')),
+      prefix: [],
+      install: 'Ollama (see tools/agent-room/README.md: install on F:, then ollama pull qwen3.5:4b)',
+      model: env.ULTRON_LOCAL_MODEL || defaultLocalModel,
+      args: [],
+      free: true,
+      chat: (provider, prompt, { signal, timeout } = {}) => ollamaChat({ model: provider.model ?? defaultLocalModel, prompt, signal, timeout }),
+    },
   ];
 }
 
 // One plain line per agent for /status and start-up.
+// ---- Local model through Ollama (free, offline, text only) ----
+
+const ollamaHost = 'http://127.0.0.1:11434'; // this PC only
+const defaultLocalModel = 'qwen3.5:4b';
+
+async function ollamaChat({ model, prompt, signal, timeout = 240_000, fetchFn = globalThis.fetch, host = ollamaHost }) {
+  const timer = AbortSignal.timeout(timeout);
+  const both = signal ? AbortSignal.any([signal, timer]) : timer;
+  let response;
+  try {
+    response = await fetchFn(`${host}/api/chat`, {
+      method: 'POST', signal: both, headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }], stream: false, think: false, options: { num_ctx: 8192 } }),
+    });
+  } catch (error) {
+    if (signal?.aborted) throw new Error('Cancelled.');
+    if (timer.aborted) throw new Error(`Local model timed out after ${timeout / 1000}s.`);
+    throw new Error('Ollama is not running. Start "Ollama" from the Start menu.');
+  }
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 404 || /not found/i.test(data.error ?? '')) throw new Error(`Local model ${model} is not downloaded. Run: ollama pull ${model}`);
+  if (!response.ok || data.error) throw new Error(`Local model error: ${String(data.error ?? response.status).slice(0, 200)}`);
+  return stripVTControlCharacters(String(data.message?.content ?? '')).replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+}
+
+// undefined = ready; otherwise a short reason.
+async function ollamaReadiness({ model, fetchFn = globalThis.fetch, host = ollamaHost } = {}) {
+  try {
+    const response = await fetchFn(`${host}/api/tags`, { signal: AbortSignal.timeout(3000) });
+    const names = ((await response.json()).models ?? []).map(m => m.name);
+    return names.some(name => name === model || name === `${model}:latest`) ? undefined : `model not downloaded — run: ollama pull ${model}`;
+  } catch { return 'Ollama is not running — start it from the Start menu'; }
+}
+
 function describeProvider(provider, enabled = true) {
   if (!provider.command) return `${provider.name.padEnd(12)} not installed — install with: ${provider.install}`;
+  if (provider.notReady) return `${provider.name.padEnd(12)} installed, ${provider.notReady}`;
   if (provider.signedIn === false) return `${provider.name.padEnd(12)} installed, not signed in — type /login ${provider.id}`;
   const where = provider.prefix?.[0] ?? provider.command;
   return `${provider.name.padEnd(12)} ${enabled ? 'ready' : 'off  '}  ${where}`;
@@ -145,4 +191,4 @@ function run(provider, { args = provider.args, input = '', cwd, signal, timeout 
   });
 }
 
-module.exports = { discover, describeProvider, run, jsonLines, defaultDeepSeekModel };
+module.exports = { discover, describeProvider, run, jsonLines, defaultDeepSeekModel, ollamaChat, ollamaReadiness, defaultLocalModel, ollamaHost };

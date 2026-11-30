@@ -61,12 +61,13 @@ function modelLabel(profile) {
   return profile.effort ? `${model} · ${profile.effort}` : model;
 }
 
-const agentNames = { codex: 'Codex', claude: 'Claude', deepseek: 'DeepSeek', agy: 'Antigravity' };
+const agentNames = { codex: 'Codex', claude: 'Claude', deepseek: 'DeepSeek', agy: 'Antigravity', local: 'Local' };
 
 // Why an agent can't take a job right now (undefined = it can).
 function unavailable(provider, enabled, restingFor) {
   if (!provider?.command) return 'not installed';
   if (provider.signedIn === false) return 'not signed in';
+  if (provider.notReady) return provider.notReady;
   if (!enabled.has(provider.id)) return 'switched off with /agents';
   const rest = restingFor(provider.id);
   if (rest) return `resting until ${new Date(rest.until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;

@@ -185,6 +185,27 @@ yourself (the room never installs anything):
 | Codex | `npm install -g @openai/codex` | `codex login` (uses your ChatGPT Plus plan) |
 | DeepSeek | `npm install -g opencode-ai` | no sign-in needed for the free model; `opencode auth login` for your own key |
 | GitHub (for `/idea`) | already installed (`gh`) | `gh auth login` |
+| Local (free, offline) | Ollama on **F:**, see below | none |
+
+### The free local model (Ollama)
+
+**Local** runs on your own PC: free, works without internet, never hits a limit. It runs `qwen3.5:4b` (a 3.3 GB download). That model fits fully on the RTX 3050's 6 GB of graphics memory.
+
+- **What it's for:** a free first pass, summaries, and being the **last backup** for every role when all the paid plans are resting. It's much weaker than Claude or Codex, so treat its answers as rough drafts.
+- **What it can't do:** it is text only and never edits files. It is never started as a worker for `/task`.
+- **Your PC only:** the room talks to it on `127.0.0.1` only. Nothing leaves your PC.
+- **To use only Local:** type `/agents local`, then ask your question. Type `/agents all` to bring everyone back.
+
+**Install it on F:.** C: is nearly full, and Ollama normally puts itself and its models on C:. Run these in PowerShell, once:
+
+```powershell
+setx OLLAMA_MODELS "F:\ultron\models\ollama"
+$env:OLLAMA_MODELS = "F:\ultron\models\ollama"
+winget install --id Ollama.Ollama -e --location "F:\ultron\ollama"
+ollama pull qwen3.5:4b
+```
+
+Ollama runs in the tray. If `/status` says "Ollama is not running", start **Ollama** from the Start menu. To try another model, set `ULTRON_LOCAL_MODEL` (for example `qwen2.5-coder:7b`, 4.7 GB) and pull it first.
 
 After installing, close and reopen the room. `/status` should then say
 **ready**.

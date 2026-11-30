@@ -36,6 +36,12 @@ function createAsker({ run = providersModule.run } = {}) {
   }
   async function ask(provider, prompt, cwd, signal, { timeout } = {}) {
     if (!await checkSignIn(provider, cwd, signal)) throw new Error(`${provider.name} is installed but not signed in. Type /login ${provider.id}.`);
+    // The local model is called over its HTTP API instead of a CLI.
+    if (provider.chat) {
+      const text = await provider.chat(provider, prompt, { signal, timeout });
+      if (!text) throw new Error('The local model returned no answer.');
+      return plain(text).trim();
+    }
     const input = provider.input?.(prompt) ?? `${prompt}\n`;
     let result = await run(provider, { input, cwd, signal, timeout });
     if (provider.id === 'deepseek' && result.err.includes('Standalone server exited before reporting readiness')) {

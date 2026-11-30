@@ -22,7 +22,7 @@ const { launchWall } = require('./tmux-wall.cjs');
 const { plain, excerpt, describeError } = discussion;
 const colorEnabled = process.stdout.isTTY && !process.env.NO_COLOR;
 const style = (code, text) => (colorEnabled ? `\x1b[${code}m${text}\x1b[0m` : text);
-const ids = ['codex', 'claude', 'deepseek', 'agy'];
+const ids = ['codex', 'claude', 'deepseek', 'agy', 'local'];
 
 const help = `Chat and teamwork:
   <question>                       Quick reply from one enabled provider
@@ -189,9 +189,13 @@ function createRoom(options) {
     for (const p of providers.filter(p => p.needsAuthCheck && p.command && p.signedIn !== true)) {
       try { p.signedIn = await ask.checkSignIn?.(p, runtime) ?? p.signedIn; } catch { p.signedIn = undefined; }
     }
+    // Local model: is Ollama running and is the model downloaded?
+    for (const p of providers.filter(p => p.chat && p.command)) {
+      p.notReady = await (options.localReadiness ?? (model => providersModule.ollamaReadiness({ model })))(p.model);
+    }
   }
 
-  const select = () => providers.filter(p => state.enabled.has(p.id) && p.command && p.signedIn !== false && !restingFor(p.id));
+  const select = () => providers.filter(p => state.enabled.has(p.id) && p.command && p.signedIn !== false && !p.notReady && !restingFor(p.id));
   const attachments = () => [...state.files].map(([name, text]) => ({ name, text }));
 
   async function chat(question) {
@@ -475,7 +479,7 @@ function createRoom(options) {
         const requested = rest.map(board.normalizeAgent);
         if (requested[0] === 'all' && requested.length === 1) state.enabled = new Set(ids.filter(id => byId(id)?.command));
         else if (requested.length && requested.every(id => ids.includes(id))) state.enabled = new Set(requested);
-        else throw new Error('Use /agents all or a list of codex, claude, deepseek, agy.');
+        else throw new Error('Use /agents all or a list of codex, claude, deepseek, agy, local.');
         for (const id of state.enabled) if (!byId(id)?.command) print(`${byId(id).name} is not installed — install with: ${byId(id).install}`);
         print(`Enabled  ${ids.filter(id => state.enabled.has(id)).join(', ') || 'none'}`);
         return;

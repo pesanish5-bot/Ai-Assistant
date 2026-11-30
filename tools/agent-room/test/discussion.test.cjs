@@ -8,7 +8,7 @@ const { join, basename } = require('node:path');
 const { conductTurn, readContext, createAsker, saveDiscussion, slugify, stamp } = require('../discussion.cjs');
 const { discover } = require('../providers.cjs');
 
-const providers = discover({ env: { PATH: 'C:\\fake' }, exists: () => true });
+const providers = discover({ env: { PATH: 'C:\\fake' }, exists: () => true }).filter(p => p.id !== 'local'); // the four cloud agents
 
 test('four drafts and four peer reviews run concurrently and the final answer receives all reviews', async () => {
   const calls = [];
