@@ -12,7 +12,9 @@ const maxNotesPerTask = 5;
 const header = '# Ultron team memory\n\nShort facts every agent gets with each task. Edit with /remember and /forget in the Agent Room.\n\n';
 
 const file = boardDir => join(boardDir, 'memory.md');
-const clean = text => String(text ?? '').replace(/\s+/g, ' ').trim();
+// This PC's date (not UTC), so a fact added at 1 a.m. in India shows today's date.
+const localDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const clean = text =>String(text ?? '').replace(/\s+/g, ' ').trim();
 
 function load(boardDir) {
   const path = file(boardDir);
@@ -41,7 +43,7 @@ function add(boardDir, texts, source, now = new Date()) {
     if (text.length > maxFactLength) text = `${text.slice(0, maxFactLength - 1)}…`;
     if (known.has(text.toLowerCase())) continue;
     known.add(text.toLowerCase());
-    facts.push({ text, source: `${source}, ${now.toISOString().slice(0, 10)}` });
+    facts.push({ text, source: `${source}, ${localDate(now)}` });
     added++;
   }
   const dropped = Math.max(0, facts.length - maxFacts);

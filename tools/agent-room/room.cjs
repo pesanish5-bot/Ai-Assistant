@@ -578,7 +578,7 @@ function createRoom(options) {
       case '/memory': {
         const facts = memory.load(boardDir);
         print(facts.length
-          ? facts.map((f, i) => `${String(i + 1).padStart(2)}. ${f.text}${f.source ? style(2, `  (${f.source})`) : ''}`).join('\n') + style(2, `\n${facts.length}/${memory.maxFacts} facts · /forget <number> removes one`)
+          ? facts.map((f, i) => `${String(i + 1).padStart(2)}. ${f.text}${f.source ? style(2, `  (${f.source})`) : ''}`).join('\n') + '\n' + style(2, `${facts.length}/${memory.maxFacts} facts · /forget <number> removes one`)
           : 'The team memory is empty. Add facts with /remember <fact>; finished tasks add theirs when you mark them /done.');
         return;
       }

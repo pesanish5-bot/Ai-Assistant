@@ -46,7 +46,7 @@ test('team memory adds, skips repeats, numbers, forgets and stays small', () => 
   const dir = mkdtempSync(join(tmpdir(), 'agent-room-mem-'));
   try {
     assert.equal(memory.render(dir), '');
-    assert.deepEqual(memory.add(dir, ['Kokoro runs on CPU', '  kokoro RUNS on cpu  ', ''], 'owner', new Date('2026-12-01T00:00:00Z')), { added: 1, dropped: 0 });
+    assert.deepEqual(memory.add(dir, ['Kokoro runs on CPU', '  kokoro RUNS on cpu  ', ''], 'owner', new Date(2026, 11, 1, 0, 30)), { added: 1, dropped: 0 });
     memory.add(dir, 'Benchmark: voice/benchmark.py', 'T-001');
     assert.equal(memory.render(dir), '1. Kokoro runs on CPU\n2. Benchmark: voice/benchmark.py');
     assert.match(readFileSync(memory.file(dir), 'utf8'), /- Kokoro runs on CPU _\(owner, 2026-12-01\)_/);
@@ -107,7 +107,7 @@ test('workers get the memory and must write notes; /done learns them; /memory an
 
     t.out.length = 0;
     await t.room.handle('/memory');
-    assert.match(t.out.join('\n'), / 1\. Use voice\/benchmark\.py for TTS timing[\s\S]* 2\. Kokoro threads are set by num_threads/);
+    assert.match(t.out.join('\n'), / 1\. Use voice\/benchmark\.py for TTS timing[\s\S]* 2\. Kokoro threads are set by num_threads[\s\S]*\n(\x1b\[2m)?2\/40 facts/);
     await t.room.handle('/forget 1');
     assert.equal(memory.load(t.boardDir).length, 1);
     await t.room.handle('/forget all'); // asks first; the fake answers no
