@@ -28,10 +28,14 @@ case "$1" in
 esac
 
 if mux has-session -t "=$session" 2>/dev/null; then
-  # A wall started from another checkout (or an older copy) is rebuilt with this one.
+  # A wall started from another checkout, or from older code, is rebuilt with this one.
   current=$(mux show-environment -t "=$session" ULTRON_ROOM_ENTRY 2>/dev/null || true)
+  version=$(mux show-environment -t "=$session" ULTRON_ROOM_VERSION 2>/dev/null || true)
   if [[ "${current#ULTRON_ROOM_ENTRY=}" != "$ULTRON_ROOM_ENTRY" ]]; then
     echo "Replacing the open wall (it was started from ${current#ULTRON_ROOM_ENTRY=})."
+    mux kill-session -t "=$session"
+  elif [[ "${version#ULTRON_ROOM_VERSION=}" != "${ULTRON_ROOM_VERSION:-}" ]]; then
+    echo "The Agent Room code was updated - restarting the wall with the new version."
     mux kill-session -t "=$session"
   fi
 fi
@@ -41,7 +45,7 @@ if mux has-session -t "=$session" 2>/dev/null; then
   done < <(mux list-panes -t "=$session" -F '#{pane_id} #{pane_dead}')
   exit
 fi
-first=$(mux new-session -d -x 180 -y 48 "${format[@]}" -s "$session" -n team -e "ULTRON_NODE_EXE=$ULTRON_NODE_EXE" -e "ULTRON_ROOM_ENTRY=$ULTRON_ROOM_ENTRY" -- bash "$script" --pane "${board[@]}" --watch wall-lead)
+first=$(mux new-session -d -x 180 -y 48 "${format[@]}" -s "$session" -n team -e "ULTRON_NODE_EXE=$ULTRON_NODE_EXE" -e "ULTRON_ROOM_ENTRY=$ULTRON_ROOM_ENTRY" -e "ULTRON_ROOM_VERSION=${ULTRON_ROOM_VERSION:-}" -- bash "$script" --pane "${board[@]}" --watch wall-lead)
 trap 'mux kill-session -t "=$session" 2>/dev/null || true' ERR
 mux set-option -t "$session" pane-border-status top
 mux set-option -t "$session" pane-border-format ' #{pane_title} '

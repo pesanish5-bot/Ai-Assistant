@@ -1,9 +1,20 @@
 'use strict';
 const { spawn, spawnSync } = require('node:child_process');
-const { existsSync } = require('node:fs');
+const { existsSync, readdirSync, readFileSync } = require('node:fs');
+const { createHash } = require('node:crypto');
 const { join } = require('node:path');
 
-function wallOptions(entry, shared, env = process.env) {
+// A short fingerprint of the room's own code. An open wall started from older code
+// is rebuilt on the next open, so updates show up without killing tmux by hand.
+function codeVersion(dir = __dirname) {
+  const hash = createHash('sha1');
+  for (const name of readdirSync(dir).filter(n => /\.(cjs|json|sh)$/.test(n)).sort()) {
+    hash.update(`${name}|`).update(readFileSync(join(dir, name))).update('|');
+  }
+  return hash.digest('hex').slice(0, 12);
+}
+
+function wallOptions(entry, shared, env = process.env, version = codeVersion()) {
   const portable = env.ULTRON_MSYS_ROOT || join(env.LOCALAPPDATA || '', 'UltronTmux');
   const bash = process.platform === 'win32' ? join(portable, 'usr', 'bin', 'bash.exe') : 'bash';
   const mintty = join(portable, 'usr', 'bin', 'mintty.exe');
@@ -11,7 +22,7 @@ function wallOptions(entry, shared, env = process.env) {
   return {
     bash, mintty, script,
     env: { ...env, MSYSTEM: 'MSYS', LANG: 'C.UTF-8', ULTRON_NODE_EXE: process.execPath,
-      ULTRON_ROOM_ENTRY: entry, ULTRON_SHARE_BOARD: shared ? '1' : '0' },
+      ULTRON_ROOM_ENTRY: entry, ULTRON_ROOM_VERSION: version, ULTRON_SHARE_BOARD: shared ? '1' : '0' },
   };
 }
 
@@ -37,4 +48,4 @@ async function launchWall(entry, { shared = false, mode = 'open' } = {}) {
   terminal.unref();
 }
 
-module.exports = { launchWall };
+module.exports = { launchWall, wallOptions, codeVersion };
