@@ -100,7 +100,7 @@ test('real discovery finds Claude and agy at their usual Windows paths and npm-i
 test('only installed agents join a discussion, and the discussion is saved to tasks/board/discussions', async () => {
   const t = setup({ installed: ['claude', 'agy'] });
   try {
-    await t.room.handle('How do we cut reply time?');
+    await t.room.handle('/discuss How do we cut reply time?');
     assert.deepEqual([...new Set(t.asked.map(a => a.name))].sort(), ['Antigravity', 'Claude']);
     assert.equal(t.asked.length, 5);
     const dir = join(t.repoRoot, 'tasks', 'board', 'discussions');
@@ -220,4 +220,66 @@ test('the OpenCode policy denies every tool in both documented forms', () => {
   for (const action of ['read', 'edit', 'shell', 'webfetch', 'websearch', 'external_directory']) {
     assert.ok(policy.permissions.some(rule => rule.action === action && rule.effect === 'deny'), action);
   }
+});
+
+test('greetings stay local and quick chat uses one provider with no automatic release context', async () => {
+  const t = setup();
+  try {
+    await t.room.handle('hi how are you');
+    assert.equal(t.asked.length, 0);
+    await t.room.handle('What is a pane?');
+    assert.equal(t.asked.length, 1);
+    assert.doesNotMatch(t.asked[0].prompt, /v0\.1\.21|statusExcerpt/);
+  } finally { t.done(); }
+});
+
+test('/team uses six named specialists, hands off their findings, and writes one live run', async () => {
+  const t = setup();
+  const activity = require('../activity.cjs');
+  try {
+    await t.room.handle('/team --status Plan the voice startup fix');
+    assert.equal(t.asked.length, 7);
+    assert.deepEqual(t.asked.slice(0, 3).map(a => a.name), ['Claude Planner', 'Codex Test Writer', 'Antigravity Windows Tester']);
+    assert.match(t.asked[3].prompt, /Claude Planner says hi/);
+    assert.match(t.asked[3].prompt, /v0\.1\.21/);
+    assert.match(t.asked[4].prompt, /Codex Builder says hi/);
+    assert.equal(t.asked[5].name, 'Antigravity Verifier');
+    assert.match(t.asked[6].prompt, /Claude Reviewer says hi/);
+    assert.doesNotMatch(t.asked.map(a => a.name).join(','), /DeepSeek/);
+    assert.match(activity.snapshot(t.room.boardDir, 'all'), /Team run finished/);
+    const role = activity.snapshot(t.room.boardDir, 'claude-planner');
+    assert.match(role, /Claude Planner says hi/);
+    assert.doesNotMatch(role, /Antigravity Verifier/);
+  } finally { t.done(); }
+});
+
+test('/team --work only starts after approval and forwards the committed diff for review', async () => {
+  const no = setup({ answers: [false] });
+  const yes = setup({ answers: [true] });
+  try {
+    await no.room.handle('/team --work Update startup diagnostics');
+    assert.equal(no.spawns.length, 0);
+    assert.equal(no.asked.length, 3);
+    assert.deepEqual(board.loadTasks(no.room.boardDir), []);
+    assert.match(no.out.join('\n'), /No build was approved/);
+
+    const execution = yes.room.handle('/team --work Update startup diagnostics');
+    await new Promise(resolve => setImmediate(resolve));
+    try {
+      assert.equal(yes.questions.length, 1);
+      assert.equal(yes.spawns.length, 1);
+      assert.match(yes.spawns[0].child.input, /Claude Planner says hi/);
+      assert.equal(yes.asked.length, 3, 'review waits for the worker');
+      const log = join(board.paths(yes.room.boardDir).logs, 'T-001.log');
+      writeFileSync(log, 'Worker log line');
+      assert.match(require('../activity.cjs').snapshot(yes.room.boardDir, 'worker'), /Worker log line/);
+    } finally {
+      yes.spawns[0]?.child.emit('exit', 0);
+    }
+    await execution;
+    assert.match(yes.asked[3].prompt, /\+new line/);
+    assert.match(yes.asked[4].prompt, /\+new line/);
+    assert.equal(board.loadTasks(yes.room.boardDir)[0].status, 'review');
+    assert.match(board.loadTasks(yes.room.boardDir)[0].note, /Team discussion/);
+  } finally { no.done(); yes.done(); }
 });

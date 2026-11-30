@@ -1,0 +1,52 @@
+[
+  {
+    "id": "claude-planner",
+    "provider": "claude",
+    "name": "Claude Planner",
+    "stage": "prepare",
+    "role": "Break down the task, identify constraints, and propose the smallest coherent approach."
+  },
+  {
+    "id": "codex-tests",
+    "provider": "codex",
+    "name": "Codex Test Writer",
+    "stage": "prepare",
+    "role": "Design regression tests and concrete acceptance criteria."
+  },
+  {
+    "id": "agy-windows",
+    "provider": "agy",
+    "name": "Antigravity Windows Tester",
+    "stage": "prepare",
+    "role": "Identify Windows-specific behavior and propose a reproducible CMD or terminal check."
+  },
+  {
+    "id": "deepseek-alternatives",
+    "provider": "deepseek",
+    "name": "DeepSeek Second Opinion",
+    "stage": "prepare",
+    "role": "Look for a simpler approach and explain its trade-offs.",
+    "optional": true
+  },
+  {
+    "id": "codex-builder",
+    "provider": "codex",
+    "name": "Codex Builder",
+    "stage": "build",
+    "role": "Integrate the specialists’ findings into a coherent implementation."
+  },
+  {
+    "id": "claude-reviewer",
+    "provider": "claude",
+    "name": "Claude Reviewer",
+    "stage": "review",
+    "role": "Review correctness, regressions, and edge cases. Cite concrete evidence."
+  },
+  {
+    "id": "agy-verifier",
+    "provider": "agy",
+    "name": "Antigravity Verifier",
+    "stage": "review",
+    "role": "Compare the result with the requirements. Distinguish checks that ran from checks still needed."
+  }
+]

@@ -7,10 +7,9 @@ One terminal where your AI helpers work together on Ultron:
 - **DeepSeek**: free helper through OpenCode, for small task cards
 - **Antigravity** (`agy`): Google's agent
 
-The agents don't chat with each other live, because that gets expensive.
-They coordinate through files: briefs in an inbox, a board, reports and saved
-discussions. Every agent works in its own folder and on its own branch.
-Nothing is merged until Claude has reviewed it, the tests pass and you say yes.
+The room passes findings between the specialists as each phase finishes. Work
+uses task briefs, a board, and reports. A builder writes in its own worktree
+and branch. Reviews and test results are available for your merge decision.
 
 It began as a copy of Codex's "Model Team Terminal". It uses plain Node.js and
 needs no extra npm packages.
@@ -25,14 +24,18 @@ npm run agents:room
 
 You can also double-click `tools\agent-room\Agent Room.cmd`.
 
-At start-up it lists each agent as **ready** or **not installed — install
-with …**. Type `/help` at any time.
+At start-up it lists each available CLI and Claude's sign-in state. Type `/help` at any time.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
-| *(any question)* | **Discussion.** Every ready agent writes a short draft. Then each one reads the others' drafts and reviews them, and one agent writes the joint answer. This mode is text only: no tools, no file access. The whole discussion is saved to `tasks/board/discussions/YYYY-MM-DD-HHMM-<topic>.md`. Ctrl+C cancels. |
+| *(any question)* | Quick chat uses one available provider. Short greetings are handled locally. |
+| `/team <task>` | Named specialists investigate in parallel, Codex Builder combines their findings into a proposal, and Claude Reviewer and Antigravity Verifier assess it. The discussion is saved locally. |
+| `/team --work <task>` | After the investigation, asks permission to start Codex Builder in its own worktree. Once it finishes, the review roles receive the committed diff and available report. |
+| `/team --status --deepseek <task>` | Add the project's status excerpt and an optional DeepSeek Second Opinion. The flags can be used independently. |
+| `/roles` | Show the role IDs and their availability. |
+| `/discuss <question>` | Original provider roundtable with drafts, peer review, and a joint answer. |
 | `/task <agent> <what to do>` | **Work.** Writes a brief to `tasks/board/inbox/<agent>.md` and adds a row to `tasks/board/board.md`. It then asks whether to start the agent now. Nothing starts unless you type `yes`. Agents: `codex`, `deepseek`, `agy`, `claude` (Claude only gets the brief; it is the reviewer). |
 | `/start <task-id>` | Starts a queued task (asks first). |
 | `/board` | Shows the board. Tasks go **queued → working → review → done**. When an agent finishes and wrote its report, the task moves to *review*. |
@@ -40,12 +43,32 @@ with …**. Type `/help` at any time.
 | `/done <task-id>` | Marks a task done after you merged it or dropped it. |
 | `/status` | Shows which agents are ready or not installed (with the install command), the DeepSeek model, and the first lines of `docs/STATUS.md`. |
 | `/idea <text>` | Turns an idea into a GitHub Issue labelled `idea`. It shows you the exact title and body first and posts only after you type `yes`. If the `idea` label doesn't exist yet, it asks again before creating it. |
-| `/agents claude agy` | Chooses who joins discussions. `/agents all` picks everyone installed. |
+| `/agents claude agy` | Select providers for quick chat, the team, and the roundtable. `/agents all` selects every installed provider. |
 | `/file <path>` | Shares a small text file (up to 12 KB) from the project with the next discussion. |
 | `/dir <folder>` / `/clear` | Changes the project folder used by `/file` / forgets shared files and the last answer. |
 | `/login claude` / `/login deepseek` | Signs in to Claude Code / connects a key in OpenCode. |
 | `/model <provider/model>` | Sets the DeepSeek model, e.g. `/model opencode/deepseek-v4.1-flash-free` (the default) or `/model deepseek/deepseek-flash` (uses your own DeepSeek balance). |
 | `/quit` | Exits. Agents you started keep working in the background. |
+
+## Dashboard on Windows or tmux
+
+Start the dashboard from the checkout.
+
+```powershell
+npm run agents:room -- --dashboard
+```
+
+The dashboard opens one interactive room plus read-only panes for team activity, the task board, and the Codex Builder log. It uses `psmux` or `tmux` when found, with Windows Terminal as the Windows fallback. Set `ULTRON_MUX` to the absolute executable path for a multiplexer outside PATH. The multiplexer launcher reattaches to its named session when it already exists.
+
+A separate pane can follow a specific role.
+
+```powershell
+npm run agents:room -- --watch claude-reviewer
+```
+
+Use `--watch all`, `--watch board`, or `--watch worker` for the other views. If the room runs from a worktree, pass `--shared-board` to the room and each observer to use the development checkout's existing task board. Dashboard arguments carry this setting to every pane. The board's ignored local `logs/team-runs` directory holds per-run activity.
+
+The role instructions live in `profiles.json`. Add a `model` string to a role to choose a model supported by that role's CLI. Each role uses its own call and can have different instructions even when it shares a provider or model with another role.
 
 ## Where agents work
 
@@ -87,19 +110,10 @@ yourself (the room never installs anything):
 After installing, close and reopen the room. `/status` should then say
 **ready**.
 
-The flags the room passes to Codex and OpenCode come from Codex's original
-terminal and from the public docs. They could not be tried here because
-neither CLI is installed. If one of them reports an unknown flag after you
-install it, tell Claude.
-
 ## Costs and limits
 
-- **One discussion with all four agents is about 9 AI calls**: 4 drafts, 4
-  peer reviews and 1 joint answer. With two agents it is 5 calls. Each call
-  counts against that service's plan limits (Claude Pro, ChatGPT Plus, the
-  Antigravity quota, or OpenCode's free model).
-- A `/task` run is one long agent session. It can use a big part of a
-  plan's limit, so start the big ones deliberately.
+- A complete `/team` proposal uses seven calls across six named roles. `--deepseek` adds one. `/discuss` uses about nine calls with all four providers. Quick chat uses one available provider. Each service applies its own plan limits.
+- An approved `/task` or `/team --work` builder is a separate agent session. Ctrl+C cancels the discussion and review. An approved worker can continue in the background, with status on `/board`.
 - A `/review` is one Claude call. The diff is cut to 60,000 characters.
 - Claude's sign-in is checked once per room session, not before every
   question.
@@ -110,7 +124,7 @@ install it, tell Claude.
 
 - **Nothing starts, posts or creates without your `yes`**: starting an agent,
   posting an `/idea` issue, creating the `idea` label.
-- Discussion mode is text only. Claude runs with no tools. Antigravity runs
+- Discussions and specialist reviews are text only. Claude runs with no tools. Antigravity runs
   in plan mode with file, command, web and MCP access denied. Codex runs
   read-only with no shell or web. OpenCode gets a deny-all policy file
   (`opencode.json`, in both the `policies` and `permissions` forms). The
@@ -132,6 +146,8 @@ install it, tell Claude.
 | --- | --- |
 | `room.cjs` | The terminal and its commands |
 | `discussion.cjs` | Draft → peer review → joint answer, and saving discussions |
+| `team.cjs` and `profiles.json` | Named specialist roles and their handoffs |
+| `activity.cjs` and `dashboard.cjs` | Shared activity and pane launchers |
 | `board.cjs` | Board, inbox briefs, reports and work-folder safety |
 | `workers.cjs` | Starting agents in their folders, and Claude reviews |
 | `idea.cjs` | `/idea` → GitHub Issue through `gh` |

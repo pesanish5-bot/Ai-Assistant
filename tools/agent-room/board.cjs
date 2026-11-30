@@ -134,7 +134,7 @@ function renderBrief(task, base) {
     '',
     `1. Run the checks your change needs (see AGENTS.md); report pass/fail counts, not logs.`,
     `2. Write your report to tasks/board/reports/${task.id}.md in your work folder: what changed (files), checks and results, what you were unsure about.`,
-    '3. Commit on your branch (code and report), message ending with a Co-Authored-By line for your agent.',
+    '3. Commit the code on your branch with a Co-Authored-By line for your agent. Keep the report in the local board folder.',
     '',
     '### Rules',
     '',
