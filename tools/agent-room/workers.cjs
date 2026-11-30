@@ -26,7 +26,7 @@ function workerCommand(task, provider, prompt) {
   const prefix = provider.prefix ?? [];
   switch (task.agent) {
     case 'codex':
-      return { args: [...prefix, 'exec', ...(provider.model ? ['-m', provider.model] : []), '--sandbox', 'workspace-write', '--skip-git-repo-check', '-C', task.folder, '-'], input: prompt };
+      return { args: [...prefix, 'exec', ...(provider.model ? ['-m', provider.model] : []), ...(provider.effort ? ['-c', `model_reasoning_effort="${provider.effort}"`] : []), '--sandbox', 'workspace-write', '--skip-git-repo-check', '-C', task.folder, '-'], input: prompt };
     case 'deepseek':
       return { args: [...prefix, 'run', '--model', provider.args.at(-1), prompt], input: '' };
     case 'agy':

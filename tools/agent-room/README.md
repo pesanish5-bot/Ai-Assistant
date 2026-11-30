@@ -16,13 +16,19 @@ needs no extra npm packages.
 
 ## Start it
 
-From `F:\ultron\Ai-Assistant` (the development checkout):
+These lines work from any folder, in Command Prompt or PowerShell:
 
 ```powershell
-npm run agents:room
+npm --prefix F:\ultron\Ai-Assistant run agents:wall
 ```
 
-You can also double-click `tools\agent-room\Agent Room.cmd`.
+That opens the **wall**: five agent columns plus the shared feed where you type. For the plain one-window room, use:
+
+```powershell
+npm --prefix F:\ultron\Ai-Assistant run agents:room
+```
+
+You can also double-click `tools\agent-room\Agent Wall.cmd` or `Agent Room.cmd`.
 
 At start-up it lists each available CLI and Claude's sign-in state. Type `/help` at any time.
 
@@ -34,7 +40,8 @@ At start-up it lists each available CLI and Claude's sign-in state. Type `/help`
 | `/team <task>` | Named specialists investigate in parallel, Codex Builder combines their findings into a proposal, and Claude Reviewer and Antigravity Verifier assess it. The discussion is saved locally. |
 | `/team --work <task>` | After the investigation, asks permission to start Codex Builder in its own worktree. Once it finishes, the review roles receive the committed diff and available report. |
 | `/team --status --deepseek <task>` | Add the project's status excerpt and an optional DeepSeek Second Opinion. The flags can be used independently. |
-| `/roles` | Show the role IDs and their availability. |
+| `/roles` | Shows who does which job, on which model and effort, and whether it is ready. |
+| `/model <role> <model> [effort]` | Changes one role's model, e.g. `/model claude-reviewer sonnet` or `/model codex-builder gpt-6.2-sol medium`. It is saved in `tasks/board/models.json` and stays until you reset it with `/model <role> default`. |
 | `/discuss <question>` | Original provider roundtable with drafts, peer review, and a joint answer. |
 | `/task <agent> <what to do>` | **Work.** Writes a brief to `tasks/board/inbox/<agent>.md` and adds a row to `tasks/board/board.md`. It then asks whether to start the agent now. Nothing starts unless you type `yes`. Agents: `codex`, `deepseek`, `agy`, `claude` (Claude only gets the brief; it is the reviewer). |
 | `/start <task-id>` | Starts a queued task (asks first). |
@@ -47,12 +54,40 @@ At start-up it lists each available CLI and Claude's sign-in state. Type `/help`
 | `/file <path>` | Shares a small text file (up to 12 KB) from the project with the next discussion. |
 | `/dir <folder>` / `/clear` | Changes the project folder used by `/file` / forgets shared files and the last answer. |
 | `/login claude` / `/login deepseek` | Signs in to Claude Code / connects a key in OpenCode. |
-| `/model <provider/model>` | Sets the DeepSeek model, e.g. `/model opencode/deepseek-v4.1-flash-free` (the default) or `/model deepseek/deepseek-flash` (uses your own DeepSeek balance). |
+| `/model <provider/model>` | (No role name.) Sets the DeepSeek model, e.g. `/model opencode/deepseek-v4.1-flash-free` (the default) or `/model deepseek/deepseek-flash` (uses your own DeepSeek balance). |
 | `/quit` | Exits. Agents you started keep working in the background. |
 
-## Photo-style tmux wall
+## Who does what (roles and models)
 
-Start the five-column wall with `npm run agents:room -- --wall --shared-board`. The columns show Codex Lead, Claude Planner, Codex Tests, Antigravity Verify, and Claude Review. The lower pane is the shared feed and accepts the room commands. The Tests column also shows an optional DeepSeek contribution. Antigravity Verify shows both Antigravity roles.
+`/team <task>` runs these roles in order: investigate → build → review → one team answer. Each job uses the model that suits it. The big models go where mistakes cost most (building and reviewing). The fast, cheap ones do the quick checks.
+
+| Stage | Role | Agent · model | Why |
+| --- | --- | --- | --- |
+| 1 investigate | `claude-planner` | Claude · sonnet, medium effort | Good, quick breakdowns; saves Opus for the review |
+| 1 investigate | `codex-tests` | Codex · gpt-6.2-sol, medium | Fast coding model for test ideas |
+| 1 investigate | `agy-windows` | Antigravity · gemini-3.8-flash-medium | Cheap, fast Windows checks |
+| 1 investigate | `deepseek-alternatives` | DeepSeek · free OpenCode model | Only with `/team --deepseek` |
+| 2 build | `codex-builder` | Codex · gpt-6.2-astra, high effort | Most capable Codex model writes the change |
+| 3 review | `claude-reviewer` | Claude · opus, high effort | Strongest Claude model guards what gets merged |
+| 3 review | `agy-verifier` | Antigravity · gemini-4-hydrogen-high | A second model family checks the result |
+
+Change any of them with `/model <role> <model> [effort]`. Defaults live in `tools/agent-room/profiles.json` (roles, lanes, models). Your own choices live in `tasks/board/models.json`.
+
+Models available on this PC (November 2026):
+- **Claude:** `opus`, `sonnet`, `haiku`. Effort: `low`, `medium`, `high`, `xhigh`, `max`.
+- **Codex:** `gpt-6.2-astra` (most capable), `gpt-6.2-sol` (fast), `gpt-6.1-terra` (efficient). Same effort levels.
+- **Antigravity:** run `agy models`. The effort is part of the name, e.g. `gemini-4-hydrogen-low` or `gemini-3.8-flash-high`.
+
+Opus and gpt-6.2-astra use your plan limits fastest. If you hit a limit, switch that role to a smaller model for a while, e.g. `/model claude-reviewer sonnet`.
+
+## The wall (tmux)
+
+Start it with `npm --prefix F:\ultron\Ai-Assistant run agents:wall`. The five columns are Codex Lead, Claude Planner, Codex Tests, Antigravity Verify and Claude Review. Each column shows:
+- its roles and the model each one runs on;
+- a ◐ while working (with a timer), a ✓ when done (with how long it took), or a ✗ on a problem;
+- the answers, wrapped to the column width, with bold text and `code` styled and no stray `**`.
+
+The lower pane is the shared feed, where you type the room commands. The Tests column also shows the optional DeepSeek role. Antigravity Verify shows both Antigravity roles.
 
 On Windows the wall uses upstream tmux inside portable MSYS2 and opens in mintty. Its default MSYS2 root is `%LOCALAPPDATA%\UltronTmux`. Set `ULTRON_MSYS_ROOT` for another MSYS2 installation with `tmux`, `winpty`, and `mintty`. On a Unix host, the launcher uses the available Bash and tmux. The wall has a dedicated tmux socket, and reopening it attaches to the existing session. Press Ctrl+B followed by Z to zoom the focused pane, or D to detach. You can click panes when mouse support is on.
 

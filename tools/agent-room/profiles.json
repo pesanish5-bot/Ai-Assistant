@@ -4,6 +4,10 @@
     "provider": "claude",
     "name": "Claude Planner",
     "stage": "prepare",
+    "lane": "wall-plan",
+    "model": "sonnet",
+    "effort": "medium",
+    "why": "Good, quick breakdowns; saves Opus for the review gate.",
     "role": "Break down the task, identify constraints, and propose the smallest coherent approach."
   },
   {
@@ -11,6 +15,10 @@
     "provider": "codex",
     "name": "Codex Test Writer",
     "stage": "prepare",
+    "lane": "wall-tests",
+    "model": "gpt-6.2-sol",
+    "effort": "medium",
+    "why": "Fast coding model; tests need care, not the biggest brain.",
     "role": "Design regression tests and concrete acceptance criteria."
   },
   {
@@ -18,6 +26,9 @@
     "provider": "agy",
     "name": "Antigravity Windows Tester",
     "stage": "prepare",
+    "lane": "wall-verify",
+    "model": "gemini-3.8-flash-medium",
+    "why": "Cheap, fast Gemini for practical Windows checks.",
     "role": "Identify Windows-specific behavior and propose a reproducible CMD or terminal check."
   },
   {
@@ -25,6 +36,8 @@
     "provider": "deepseek",
     "name": "DeepSeek Second Opinion",
     "stage": "prepare",
+    "lane": "wall-tests",
+    "why": "Free model; only joins with /team --deepseek.",
     "role": "Look for a simpler approach and explain its trade-offs.",
     "optional": true
   },
@@ -33,6 +46,10 @@
     "provider": "codex",
     "name": "Codex Builder",
     "stage": "build",
+    "lane": "wall-lead",
+    "model": "gpt-6.2-astra",
+    "effort": "high",
+    "why": "Most capable Codex model: it writes the real change.",
     "role": "Integrate the specialists’ findings into a coherent implementation."
   },
   {
@@ -40,6 +57,10 @@
     "provider": "claude",
     "name": "Claude Reviewer",
     "stage": "review",
+    "lane": "wall-review",
+    "model": "opus",
+    "effort": "high",
+    "why": "Strongest Claude model guards what gets merged.",
     "role": "Review correctness, regressions, and edge cases. Cite concrete evidence."
   },
   {
@@ -47,6 +68,9 @@
     "provider": "agy",
     "name": "Antigravity Verifier",
     "stage": "review",
+    "lane": "wall-verify",
+    "model": "gemini-4-hydrogen-high",
+    "why": "Gemini 4 gives a second family's view of the result.",
     "role": "Compare the result with the requirements. Distinguish checks that ran from checks still needed."
   }
 ]

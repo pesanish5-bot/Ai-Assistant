@@ -27,7 +27,9 @@ const help = `Chat and teamwork:
   /team [--work] [--status] [--deepseek] <task>
                                    Specialists investigate, then build and review.
                                    --work asks before starting a Codex worktree.
-  /roles                           Show specialist roles and the selected providers
+  /roles                           Who does which job, on which model
+  /model <role> <model> [effort]   Change a role's model (e.g. /model claude-reviewer sonnet)
+  /model <role> default            Back to the default model for that role
   /discuss <question>               Roundtable discussion using the enabled providers
                                    Team conversations are saved. Ctrl+C cancels.
   /agents codex claude deepseek agy  Choose who answers (or /agents all)
@@ -45,7 +47,7 @@ Other:
   /status                          Agents ready / not installed, and docs/STATUS.md
   /idea <text>                     Post a GitHub Issue labelled "idea" (asks first)
   /login claude | deepseek         Sign in to Claude Code or OpenCode
-  /model <provider/model>          DeepSeek model used through OpenCode
+  /model <provider/model>          DeepSeek model used through OpenCode (no role)
   /help, /quit`;
 
 function readStatus(repoRoot, lines = 14) {
@@ -85,6 +87,27 @@ function createRoom(options) {
   const byId = id => providers.find(p => p.id === id);
 
   const state = { enabled: new Set(ids.filter(id => byId(id)?.command)), files: new Map(), previous: undefined, project: options.project ?? repoRoot, active: undefined };
+
+  // /roles: who does which job, on which model, and whether it can run right now.
+  function rolesTable() {
+    const choices = team.loadModelChoices(boardDir);
+    const ready = new Set(team.teamProfiles(providers, state.enabled, new Set(['deepseek-alternatives']), choices).map(role => role.profileId));
+    const stages = { prepare: '1 investigate', build: '2 build', review: '3 review' };
+    const rows = team.definitions.map(role => {
+      const chosen = team.resolveModel(role, choices);
+      const provider = byId(role.provider);
+      const model = team.modelLabel({ ...role, ...chosen, args: provider?.args }) + (chosen.chosen ? ' *' : '');
+      const status = !provider?.command ? 'not installed' : provider.signedIn === false ? 'not signed in' : !ready.has(role.id) ? 'off' : role.optional ? 'ready (--deepseek)' : 'ready';
+      return [stages[role.stage] ?? role.stage, role.id, model, status, role.why ?? ''];
+    });
+    const width = i => Math.max(...rows.map(r => r[i].length));
+    const head = style('1;36', 'TEAM ROLES') + style(2, '   /team <task> runs them in order: investigate → build → review → one team answer');
+    const body = rows.map(r => `  ${style(2, r[0].padEnd(width(0)))}  ${style(1, r[1].padEnd(width(1)))}  ${style(33, r[2].padEnd(width(2)))}  ${style(r[3].startsWith('ready') ? 32 : 31, r[3].padEnd(width(3)))}${r[4] ? style(2, `  ${r[4]}`) : ''}`);
+    return [head, '', ...body, '',
+      style(2, '  * = your choice (tasks/board/models.json).  Change: /model <role> <model> [effort]   Reset: /model <role> default'),
+      style(2, '  Models: Claude opus | sonnet | haiku · Codex gpt-6.2-astra | gpt-6.2-sol | gpt-6.1-terra · Antigravity: agy models'),
+    ].join('\n');
+  }
 
   function agentLines() {
     return providers.map(p => providersModule.describeProvider(p, state.enabled.has(p.id)));
@@ -146,8 +169,9 @@ function createRoom(options) {
         events.push(event);
         const { phase, provider, status, answer, error } = event;
         run?.append('role', { phase, role: provider.profileId, name: provider.name, status,
+          model: provider.profileId ? team.modelLabel(provider) : undefined, at: Date.now(),
           answer: answer && excerpt(answer), error });
-        const label = style(provider.color, provider.name);
+        const label = style(provider.color, provider.name) + (provider.profileId ? style(2, ` (${team.modelLabel(provider)})`) : '');
         if (options.compact && status === 'done' && phase !== 'Team answer' && phase !== 'Final answer') {
           print(label + ' › ' + phase + ' · ' + plain(answer).split(/\r?\n/, 1)[0].slice(0, 170));
           return;
@@ -160,7 +184,7 @@ function createRoom(options) {
       const projectStatus = !flags || flags.has('--status') ? excerpt(readStatus(repoRoot, 40), 1500) : undefined;
       const result = flags
         ? await team.runTeam({ ...common, projectStatus, profiles: team.teamProfiles(providers, state.enabled,
-          new Set(flags.has('--deepseek') ? ['deepseek-alternatives'] : [])),
+          new Set(flags.has('--deepseek') ? ['deepseek-alternatives'] : []), team.loadModelChoices(boardDir)),
           execute: flags.has('--work') ? (profile, notes, signal) => executeBuild(question, profile, notes, signal,
             ({ taskId }) => {
               workerTaskId = taskId;
@@ -264,12 +288,7 @@ function createRoom(options) {
         if (!argument) throw new Error('Describe the question after /discuss.');
         await discuss(argument);
         return;
-      case '/roles': {
-        const available = new Set(team.teamProfiles(providers, state.enabled, new Set(['deepseek-alternatives'])).map(role => role.profileId));
-        for (const role of team.definitions) print(role.id + ' · ' + role.name + ' [' + role.stage + '] — ' + role.role
-          + (available.has(role.id) ? (role.optional ? ' (--deepseek)' : '') : ' (provider unavailable or off)'));
-        return;
-      }
+      case '/roles': print(rolesTable()); return;
       case '/status': {
         await checkSignIns();
         print(agentLines().join('\n'));
@@ -312,11 +331,21 @@ function createRoom(options) {
         await checkSignIns();
         print(agentLines().join('\n'));
         return;
-      case '/model': {
-        if (!/^[\w.-]+\/[\w./#-]+$/u.test(argument)) throw new Error('Use /model <provider/model> for DeepSeek.');
-        const deepseek = byId('deepseek');
-        deepseek.args[deepseek.args.length - 1] = argument;
-        print(`DeepSeek model  ${argument}`);
+      case '/model': case '/models': {
+        if (!argument) { print(rolesTable()); return; }
+        // Old form: /model <provider/model> sets the DeepSeek (OpenCode) model.
+        if (rest.length === 1 && /^[\w.-]+\/[\w./#-]+$/u.test(argument)) {
+          const deepseek = byId('deepseek');
+          deepseek.args[deepseek.args.length - 1] = argument;
+          print(`DeepSeek model  ${argument}`);
+          return;
+        }
+        const [roleId, model, effort] = rest;
+        const chosen = team.setModelChoice(boardDir, roleId, model, effort);
+        const role = team.definitions.find(d => d.id === roleId);
+        print(model === 'default' || !model
+          ? `${role.name} is back on its default model: ${team.modelLabel({ ...role, ...chosen })}.`
+          : `${role.name} now uses ${team.modelLabel({ ...role, ...chosen })}. Saved in ${join(boardDir, 'models.json')}.`);
         return;
       }
       case '/task': {

@@ -28,6 +28,14 @@ case "$1" in
 esac
 
 if mux has-session -t "=$session" 2>/dev/null; then
+  # A wall started from another checkout (or an older copy) is rebuilt with this one.
+  current=$(mux show-environment -t "=$session" ULTRON_ROOM_ENTRY 2>/dev/null || true)
+  if [[ "${current#ULTRON_ROOM_ENTRY=}" != "$ULTRON_ROOM_ENTRY" ]]; then
+    echo "Replacing the open wall (it was started from ${current#ULTRON_ROOM_ENTRY=})."
+    mux kill-session -t "=$session"
+  fi
+fi
+if mux has-session -t "=$session" 2>/dev/null; then
   while read -r pane dead; do
     if [[ "$dead" == 1 ]]; then mux respawn-pane -t "$pane"; fi
   done < <(mux list-panes -t "=$session" -F '#{pane_id} #{pane_dead}')
