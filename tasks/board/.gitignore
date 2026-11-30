@@ -9,3 +9,4 @@ models.json
 limits.json
 handovers/
 sweeper.pid
+memory.md

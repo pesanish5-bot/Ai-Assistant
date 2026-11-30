@@ -39,7 +39,7 @@ At start-up it lists each available CLI and Claude's sign-in state. Type `/help`
 | *(any question)* | Quick chat uses one available provider. Short greetings are handled locally. |
 | `/team <task>` | Named specialists investigate in parallel, Codex Builder combines their findings into a proposal, and Claude Reviewer and Antigravity Verifier assess it. The discussion is saved locally. |
 | `/team --work <task>` | After the investigation, asks permission to start Codex Builder in its own worktree. Once it finishes, the review roles receive the committed diff and available report. |
-| `/team --status --deepseek <task>` | Add the project's status excerpt and an optional DeepSeek Second Opinion. The flags can be used independently. |
+| `/team --deepseek <task>` | Adds an optional DeepSeek Second Opinion. (`--status` is still accepted but no longer needed: every team run gets the project context, see *What agents know* below.) |
 | `/roles` | Shows who does which job, on which model and effort, and whether it is ready. |
 | `/model <role> <model> [effort]` | Changes one role's model, e.g. `/model claude-reviewer sonnet` or `/model codex-builder gpt-6.2-sol medium`. It is saved in `tasks/board/models.json` and stays until you reset it with `/model <role> default`. |
 | `/discuss <question>` | Original provider roundtable with drafts, peer review, and a joint answer. |
@@ -47,8 +47,11 @@ At start-up it lists each available CLI and Claude's sign-in state. Type `/help`
 | `/start <task-id>` | Starts a queued task (asks first). |
 | `/board` | Shows the board. Tasks go **queued → working → review → done**. When an agent finishes and wrote its report, the task moves to *review*. |
 | `/review <task-id>` | Claude (text only) reads the agent's report and the branch's changes compared with `production-pass`, then gives a verdict: MERGE, FIX FIRST or REJECT. The review is saved to `tasks/board/reports/<id>-review.md`. **Merging stays your call.** |
-| `/done <task-id>` | Marks a task done after you merged it or dropped it. |
-| `/status` | Shows which agents are ready or not installed (with the install command), the DeepSeek model, and the first lines of `docs/STATUS.md`. |
+| `/done <task-id>` | Marks a task done after you merged it or dropped it. The facts in its report's *Notes for next time* join the team memory. |
+| `/memory` | Shows the team memory: short facts every agent gets with each task. |
+| `/remember <fact>` | Adds a fact, e.g. `/remember Kokoro TTS runs on CPU via sherpa-onnx in voice/local_conversation_audio.py`. |
+| `/forget <number>` / `/forget all` | Removes one fact (numbers from `/memory`) / all of them (asks first). |
+| `/status` | Shows which agents are ready or not installed (with the install command), the DeepSeek model, and the first lines of `docs/STATUS.md` (agents get the whole page). |
 | `/idea <text>` | Turns an idea into a GitHub Issue labelled `idea`. It shows you the exact title and body first and posts only after you type `yes`. If the `idea` label doesn't exist yet, it asks again before creating it. |
 | `/agents claude agy` | Select providers for quick chat, the team, and the roundtable. `/agents all` selects every installed provider. |
 | `/file <path>` | Shares a small text file (up to 12 KB) from the project with the next discussion. |
@@ -56,6 +59,13 @@ At start-up it lists each available CLI and Claude's sign-in state. Type `/help`
 | `/login claude` / `/login deepseek` | Signs in to Claude Code / connects a key in OpenCode. |
 | `/model <provider/model>` | (No role name.) Sets the DeepSeek model, e.g. `/model opencode/deepseek-v4.1-flash-free` (the default) or `/model deepseek/deepseek-flash` (uses your own DeepSeek balance). |
 | `/quit` | Exits. Agents you started keep working in the background. |
+
+## What agents know (and how they avoid guessing)
+
+- **Project context.** Every `/team` and `/discuss` agent, and the reviewer, gets the whole one-page `docs/STATUS.md` plus the **team memory**. The final summary step works from the others' notes, so the page isn't paid for twice.
+- **Team memory** (`tasks/board/memory.md`, private to this PC, at most 40 facts). Short, checked facts such as where code lives, how to run something, or a gotcha. Workers get it at the top of their brief and are told to start from it instead of re-reading the repo, which saves tokens. Facts come from you (`/remember`) or from a finished task's *Notes for next time*, learned only when **you** mark the task `/done`, so unchecked work never teaches the team.
+- **No guessing.** Every prompt says: state as fact only what the context, attached files or evidence say; label everything else *Assumption:* or *Not verified:*; never invent file names, functions, settings, numbers or test results; "I don't know" is fine. Workers must report only checks they really ran, and the reviewer flags any report claim the diff doesn't support.
+- **Text-only agents can't open files.** For a question about specific code, share it first with `/file <path>`. `/team --work` and `/task` agents work in a full copy of the project and can read the code themselves.
 
 ## Who does what (roles and models)
 

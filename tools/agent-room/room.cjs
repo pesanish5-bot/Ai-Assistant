@@ -15,6 +15,7 @@ const idea = require('./idea.cjs');
 const limits = require('./limits.cjs');
 const handover = require('./handover.cjs');
 const team = require('./team.cjs');
+const memory = require('./memory.cjs');
 const activity = require('./activity.cjs');
 const dashboard = require('./dashboard.cjs');
 const { launchWall } = require('./tmux-wall.cjs');
@@ -26,8 +27,9 @@ const ids = ['codex', 'claude', 'deepseek', 'agy', 'local'];
 
 const help = `Chat and teamwork:
   <question>                       Quick reply from one enabled provider
-  /team [--work] [--status] [--deepseek] <task>
+  /team [--work] [--deepseek] <task>
                                    Specialists investigate, then build and review.
+                                   Every agent gets docs/STATUS.md + the team memory.
                                    --work asks before starting a Codex worktree.
   /roles                           Who does which job, on which model
   /model <role> <model> [effort]   Change a role's model (e.g. /model claude-reviewer sonnet)
@@ -41,13 +43,18 @@ const help = `Chat and teamwork:
   /file <relative-path>            Share a small text file from the project folder
   /dir <folder>                    Change the project folder used by /file
   /clear                           Forget shared files and the last answer
+Team memory (facts every agent gets, so nobody re-reads the repo):
+  /memory                          Show what the team remembers
+  /remember <fact>                 Add a fact (e.g. where something lives, a gotcha)
+  /forget <number|all>             Remove a fact (all asks first)
 Work (files on the board, agents in their own folders):
   /task <agent> <description>      Write a brief to tasks/board/inbox/<agent>.md and
                                    add it to the board; asks before starting the agent
   /start <task-id>                 Start a queued task (asks first)
   /board                           Show tasks/board/board.md
   /review <task-id>                Claude reviews the branch diff + the agent's report
-  /done <task-id>                  Mark a task done after you merged or dropped it
+  /done <task-id>                  Mark a task done after you merged or dropped it;
+                                   its report's "Notes for next time" join the team memory
 Other:
   /status                          Agents ready / not installed, and docs/STATUS.md
   /idea <text>                     Post a GitHub Issue labelled "idea" (asks first)
@@ -125,6 +132,8 @@ function createRoom(options) {
   // ---- Plan limits ----
   const now = () => options.now?.() ?? new Date();
   const restingFor = id => limits.resting(boardDir, id, { now: now(), codexUsage: options.codexUsage });
+  // What every agent knows about the project: the whole one-page STATUS.md + the team memory.
+  const projectContext = () => discussion.projectContext({ status: excerpt(readStatus(repoRoot, 200), 8000), memory: memory.render(boardDir) });
 
   // Any call that hits a plan limit puts that agent to rest. In a team run the
   // role's first free backup takes the same job over straight away.
@@ -257,7 +266,7 @@ function createRoom(options) {
       };
       const invoke = limitAware(handoff => run?.append('handoff', handoff));
       const common = { task: question, files, cwd: runtime, signal: controller.signal, invoke, update };
-      const projectStatus = !flags || flags.has('--status') ? excerpt(readStatus(repoRoot, 40), 1500) : undefined;
+      const projectStatus = projectContext();
       const profiles = flags && team.teamProfiles(providers, state.enabled,
         new Set(flags.has('--deepseek') ? ['deepseek-alternatives'] : []), team.loadModelChoices(boardDir), { restingFor });
       for (const p of profiles || []) if (p.standIn) print(style(36, `⇄ ${p.name.replace(/ \(.*\)$/, '')}: ${team.agentNames[p.standIn.for]} is ${p.standIn.reason}; ${team.agentNames[p.id]} stands in on ${team.modelLabel(p)}`));
@@ -558,6 +567,36 @@ function createRoom(options) {
       case '/done': {
         const task = board.updateTask(boardDir, argument, { status: 'done', note: 'done' });
         print(`${task.id} marked done.`);
+        const report = board.collectReport(boardDir, task);
+        const notes = report ? memory.notesFromReport(readFileSync(report, 'utf8')) : [];
+        if (notes.length) {
+          const { added, dropped } = memory.add(boardDir, notes, task.id);
+          if (added) print(`Team memory: learned ${added} fact${added === 1 ? '' : 's'} from ${task.id}'s report. See /memory.${dropped ? ` (Dropped the ${dropped} oldest to stay under ${memory.maxFacts}.)` : ''}`);
+        }
+        return;
+      }
+      case '/memory': {
+        const facts = memory.load(boardDir);
+        print(facts.length
+          ? facts.map((f, i) => `${String(i + 1).padStart(2)}. ${f.text}${f.source ? style(2, `  (${f.source})`) : ''}`).join('\n') + style(2, `\n${facts.length}/${memory.maxFacts} facts · /forget <number> removes one`)
+          : 'The team memory is empty. Add facts with /remember <fact>; finished tasks add theirs when you mark them /done.');
+        return;
+      }
+      case '/remember': {
+        if (!argument) throw new Error('Write the fact after /remember, e.g. /remember Kokoro TTS runs on CPU via sherpa-onnx in voice/local_conversation_audio.py');
+        const { added, dropped } = memory.add(boardDir, argument, 'owner');
+        print(added ? `Remembered. Every agent gets this from now on.${dropped ? ` (Dropped the ${dropped} oldest to stay under ${memory.maxFacts}.)` : ''}` : 'Already remembered.');
+        return;
+      }
+      case '/forget': {
+        if (!argument) throw new Error('Use /forget <number> (see /memory) or /forget all.');
+        if (argument.toLowerCase() === 'all') {
+          if (!await confirm('Forget every fact in the team memory?')) { print('Kept the team memory.'); return; }
+          print(`Forgot ${memory.remove(boardDir, 'all')} facts.`);
+          return;
+        }
+        memory.remove(boardDir, argument);
+        print('Forgotten.');
         return;
       }
       case '/review': {
@@ -566,7 +605,7 @@ function createRoom(options) {
         const controller = new AbortController();
         state.active = controller;
         try {
-          const { answer, file } = await workers.reviewTask(argument, { boardDir, mainRepo, status: excerpt(readStatus(repoRoot, 40), 1500), claude, ask, runGit, cwd: runtime, signal: controller.signal });
+          const { answer, file } = await workers.reviewTask(argument, { boardDir, mainRepo, status: projectContext(), claude, ask, runGit, cwd: runtime, signal: controller.signal });
           print(`\n${answer}\n\n${style(2, `Saved ${file}`)}`);
         } finally { state.active = undefined; }
         return;

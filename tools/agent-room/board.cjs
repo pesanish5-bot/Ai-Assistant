@@ -114,7 +114,8 @@ function planFolder({ agent, id, description, workRoot }) {
 // The short rules every work prompt starts with (token saving, item 8).
 function workPreamble(agent) {
   return `Read docs/STATUS.md and your inbox tasks/board/inbox/${agent}.md first (your brief is also copied below). `
-    + 'Do not read the whole repo; open only the files this task needs. Follow AGENTS.md.';
+    + 'Start from the team memory below instead of re-exploring; do not read the whole repo; open only the files this task needs. Follow AGENTS.md. '
+    + 'Report only what you actually did and checked, with real pass/fail counts; never claim something works without checking it, and never invent files, functions or numbers.';
 }
 
 function renderBrief(task, base) {
@@ -133,7 +134,7 @@ function renderBrief(task, base) {
     '### When you finish',
     '',
     `1. Run the checks your change needs (see AGENTS.md); report pass/fail counts, not logs.`,
-    `2. Write your report to tasks/board/reports/${task.id}.md in your work folder: what changed (files), checks and results, what you were unsure about.`,
+    `2. Write your report to tasks/board/reports/${task.id}.md in your work folder: what changed (files), checks and results, what you were unsure about, and a "## Notes for next time" section: up to 5 short facts you checked about the code that would save the next agent time (where things live, how to run something, gotchas).`,
     '3. Commit the code on your branch with a Co-Authored-By line for your agent. Keep the report in the local board folder.',
     '',
     '### Rules',
