@@ -99,19 +99,22 @@ function newestFiles(root, depth = 3) {
     .map(path => ({ path, mtime: statSync(path).mtimeMs })).sort((a, b) => b.mtime - a.mtime).slice(0, 3);
 }
 
-function tail(path, bytes) {
+// The last `bytes` of a file, never reading before byte `from`.
+function tail(path, bytes, from = 0) {
   const fd = openSync(path, 'r');
   try {
     const { size } = fstatSync(fd);
-    const buffer = Buffer.alloc(Math.min(size, bytes));
-    readSync(fd, buffer, 0, buffer.length, size - buffer.length);
+    const start = Math.max(from, size - bytes, 0);
+    const buffer = Buffer.alloc(Math.max(0, size - start));
+    readSync(fd, buffer, 0, buffer.length, start);
     return buffer.toString('utf8');
   } finally { closeSync(fd); }
 }
 
-// A limit message near the end of a worker's log, if any.
-function detectInFile(path, now = new Date()) {
-  try { return detectLimit(tail(path, 4000).split(/\r?\n/).filter(line => limitPattern.test(line)).slice(-2).join(' '), now); } catch { return undefined; }
+// A limit message near the end of a worker's log, if any. `from` skips earlier
+// agents' output in the same log (a task's log is shared across handovers).
+function detectInFile(path, now = new Date(), from = 0) {
+  try { return detectLimit(tail(path, 4000, from).split(/\r?\n/).filter(line => limitPattern.test(line)).slice(-2).join(' '), now); } catch { return undefined; }
 }
 
 let usageCache ={ at: 0, value: undefined };

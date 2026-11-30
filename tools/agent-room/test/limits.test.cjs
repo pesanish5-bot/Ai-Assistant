@@ -182,8 +182,9 @@ test('a worker stopped by its plan limit marks its agent resting and notes it on
     assert.equal(t.spawns.length, 1);
     writeFileSync(join(t.boardDir, 'logs', 'T-001.log'), 'working...\nError: RESOURCE_EXHAUSTED quota exceeded, reset after 2h\n');
     t.spawns[0].child.emit('exit', 1);
-    const task = board.loadTasks(t.boardDir)[0];
-    assert.match(task.note, /stopped at Antigravity's plan limit; resting until/);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.match(t.out.join('\n'), /T-001: Antigravity hit its plan limit halfway — resting until/);
+    assert.match(board.loadTasks(t.boardDir)[0].history[0].reason, /^plan limit, resting until/);
     assert.equal(new Date(limits.load(t.boardDir).agy.until).getTime() - now.getTime(), 2 * 3_600_000);
     assert.equal(JSON.parse(readFileSync(join(t.boardDir, 'limits.json'), 'utf8')).agy.kind, 'limit');
   } finally { t.done(); }

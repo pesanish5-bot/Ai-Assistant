@@ -7,3 +7,5 @@ logs/
 discussions/
 models.json
 limits.json
+handovers/
+sweeper.pid

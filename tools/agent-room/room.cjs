@@ -3,7 +3,7 @@
 // Antigravity discuss (text only) and take tasks through a file board.
 // Started from Codex's Model Team Terminal; see README.md.
 const { spawn } = require('node:child_process');
-const { mkdtempSync, realpathSync, statSync, writeFileSync, existsSync, readFileSync, unlinkSync, rmdirSync } = require('node:fs');
+const { mkdtempSync, mkdirSync, realpathSync, statSync, writeFileSync, existsSync, readFileSync, unlinkSync, rmdirSync } = require('node:fs');
 const { basename, dirname, join, resolve } = require('node:path');
 const { tmpdir } = require('node:os');
 const { createInterface } = require('node:readline');
@@ -13,6 +13,7 @@ const board = require('./board.cjs');
 const workers = require('./workers.cjs');
 const idea = require('./idea.cjs');
 const limits = require('./limits.cjs');
+const handover = require('./handover.cjs');
 const team = require('./team.cjs');
 const activity = require('./activity.cjs');
 const dashboard = require('./dashboard.cjs');
@@ -33,6 +34,7 @@ const help = `Chat and teamwork:
   /model <role> default            Back to the default model for that role
   /limits                          Who is working, who is resting (plan limit) and until when
   /limits clear <agent|all>        Mark an agent ready again if its limit reset early
+  /handover <task-id> [agent]      Give a stopped task to another agent (same folder and branch)
   /discuss <question>               Roundtable discussion using the enabled providers
                                    Team conversations are saved. Ctrl+C cancels.
   /agents codex claude deepseek agy  Choose who answers (or /agents all)
@@ -286,7 +288,7 @@ function createRoom(options) {
     }
   }
 
-  async function start(task, { provider = byId(task.agent), approved = false, context, complete, onStarted } = {}) {
+  async function start(task, { provider = byId(task.agent), approved = false, context, handover: handoverNote, complete, onStarted } = {}) {
     if (!board.taskAgents[task.agent]?.canStart) {
       print(`${board.taskAgents[task.agent]?.name ?? task.agent} is not started from the room. Give it the brief in ${board.paths(boardDir).inbox} yourself.`);
       return false;
@@ -305,28 +307,97 @@ function createRoom(options) {
     const yes = approved || await confirm(`Start ${provider.name} on ${task.id} now?\n  Folder: ${task.folder}\n  Branch: ${task.branch}\n  It works on its own in that folder and uses ${provider.name}'s plan limits.`);
     if (!yes) { print(`Not started. Start it later with /start ${task.id}.`); return false; }
     const how = workers.prepareFolder(task, { mainRepo, workRoot, forbidden, runGit });
+    const logPath = join(board.paths(boardDir).logs, `${task.id}.log`);
+    const logStart = existsSync(logPath) ? statSync(logPath).size : 0; // this agent's output starts here
+    const previous = handoverNote ? task.history?.at(-1)?.agent : undefined;
     const { pid, logFile } = workers.startTask(task, provider, {
-      boardDir, spawnFn: options.spawnFn, context, wait: Boolean(complete),
+      boardDir, spawnFn: options.spawnFn, context, handover: handoverNote, wait: Boolean(complete),
       onExit(code, error) {
+        let handedOver = false;
         try {
           board.updateTask(boardDir, task.id, { exitCode: code });
           board.refreshTasks(boardDir, { alive: otherPid => otherPid !== pid && board.isAlive(otherPid) });
-          // Stopped by a plan limit? Mark the agent resting and say so on the board.
-          const limit = code !== 0 ? limits.detectInFile(logFile, now()) : undefined;
-          if (limit) {
-            const entry = limits.markResting(boardDir, task.agent, limit, now());
-            board.updateTask(boardDir, task.id, { note: `stopped at ${provider.name}'s plan limit; ${limits.restingText(entry, now())}` });
-          }
           const after = board.findTask(boardDir, task.id);
           print(`\n${task.id} (${provider.name}) finished: ${after.status}${after.note ? ` — ${after.note}` : ''}`);
+          handedOver = after.status !== 'review';
         } catch (updateError) { print(describeError(updateError)); }
-        finally { complete?.({ code, error }); }
+        finally {
+          // Stopped at a plan limit? The next free agent carries on (step 2).
+          const followUp = handedOver ? afterStop(task.id) : Promise.resolve(false);
+          followUp.catch(stopError => print(describeError(stopError))).finally(() => complete?.({ code, error }));
+        }
       },
     });
-    board.updateTask(boardDir, task.id, { status: 'working', pid, note: `started (${how}); log: logs/${task.id}.log` });
+    board.updateTask(boardDir, task.id, { status: 'working', pid, logStart, stopChecked: false, waiting: false,
+      note: `${previous ? `handed over from ${board.taskAgents[previous]?.name ?? previous}; ` : ''}started (${how}); log: logs/${task.id}.log` });
     print(`${provider.name} is working on ${task.id} in ${task.folder}.\nLog: ${logFile}\nWhen it finishes the board moves it to "review"; then type /review ${task.id}.`);
     onStarted?.({ taskId: task.id, logFile });
     return true;
+  }
+
+  // ---- Handover of half-done work (plan limits, step 2) ----
+
+  const workerFree = agent => {
+    const p = byId(agent);
+    return Boolean(board.taskAgents[agent]?.canStart && p?.command && p.signedIn !== false && !restingFor(agent));
+  };
+
+  // A worker stopped without finishing. If its log shows a plan limit, the agent
+  // rests and the task goes to the next free worker in the same folder.
+  async function afterStop(id) {
+    const task = board.findTask(boardDir, id);
+    if (task.stopChecked || task.status !== 'queued') return false;
+    board.updateTask(boardDir, id, { stopChecked: true });
+    const limit = limits.detectInFile(join(board.paths(boardDir).logs, `${id}.log`), now(), task.logStart ?? 0);
+    if (!limit) return false; // an ordinary failure: leave it for the owner
+    const entry = limits.markResting(boardDir, task.agent, limit, now());
+    const reason = `plan limit, ${limits.restingText(entry, now())}`;
+    board.updateTask(boardDir, id, { note: `stopped at ${board.taskAgents[task.agent]?.name}'s plan limit; ${limits.restingText(entry, now())}` });
+    print(style(33, `${task.id}: ${board.taskAgents[task.agent]?.name} hit its plan limit halfway — ${limits.restingText(entry, now())}.`));
+    return handOverTask(id, { reason });
+  }
+
+  async function handOverTask(id, { reason = 'handed over by the owner', to } = {}) {
+    const task = board.findTask(boardDir, id);
+    if (task.status === 'working') throw new Error(`${id} is still working.`);
+    if (task.status === 'done' || task.status === 'review') throw new Error(`${id} is already ${task.status}.`);
+    const count = task.handovers ?? 0;
+    if (count >= handover.maxHandovers) {
+      board.updateTask(boardDir, id, { waiting: false, note: `handed over ${count} times already; needs the owner` });
+      print(`${id} was already handed over ${count} times. Look at it yourself (/board), then /start or /handover it.`);
+      return false;
+    }
+    const next = to ?? handover.pickNext(task, { isFree: workerFree });
+    if (to && !workerFree(to)) throw new Error(`${board.taskAgents[to]?.name ?? to} can't take it now (${team.unavailable(byId(to), new Set(ids), restingFor) ?? 'not a worker'}).`);
+    if (!next) {
+      board.updateTask(boardDir, id, { waiting: true, waitingReason: reason, note: 'waiting: every helper is resting; carries on when one is back' });
+      print(`${id} waits: no other worker is free right now. The room hands it over as soon as one is back (while the room is open).`);
+      return false;
+    }
+    const from = task.agent;
+    const info = handover.gather(task, { runGit, boardDir });
+    const note = handover.writeNote(boardDir, task, { from, to: next, reason, info, n: count + 1, when: now() });
+    const history = [...(task.history ?? []), { agent: from, until: now().toISOString(), reason }];
+    const moved = board.updateTask(boardDir, id, { agent: next, history, handovers: count + 1, waiting: false, note: `handed over from ${board.taskAgents[from]?.name}` });
+    print(style(36, `⇄ ${id} handed from ${board.taskAgents[from]?.name} to ${board.taskAgents[next]?.name} — same folder ${task.folder}, branch ${task.branch}. Note: ${note.file}`));
+    return start(moved, { approved: true, handover: note.text });
+  }
+
+  // Catches workers that stopped while no room was watching, and resumes waiting tasks.
+  let sweeping = false;
+  async function sweep() {
+    if (sweeping) return;
+    sweeping = true;
+    try {
+      const working = new Set(board.loadTasks(boardDir).filter(t => t.status === 'working').map(t => t.id));
+      board.refreshTasks(boardDir);
+      for (const task of board.loadTasks(boardDir)) {
+        try {
+          if (working.has(task.id) && task.status === 'queued') await afterStop(task.id);
+          else if (task.status === 'queued' && task.waiting) await handOverTask(task.id, { reason: task.waitingReason ?? 'waiting for a free helper' });
+        } catch (error) { print(describeError(error)); }
+      }
+    } finally { sweeping = false; }
   }
 
   async function executeBuild(question, profile, notes, signal, onStarted) {
@@ -346,6 +417,11 @@ function createRoom(options) {
       const outcome = await finished;
       if (!outcome || signal.aborted) {
         print(task.id + ' may continue in the background. Use /board to check its state.');
+        return;
+      }
+      const latest = board.findTask(boardDir, task.id);
+      if (latest.agent !== 'codex' && (latest.status === 'working' || latest.waiting)) {
+        print(`${task.id}: Codex stopped at its plan limit; ${board.taskAgents[latest.agent]?.name ?? latest.agent} ${latest.waiting ? 'will carry on when free' : 'is carrying on'}. Check /board, then /review ${task.id}.`);
         return;
       }
       if (outcome.error || outcome.code !== 0) throw new Error(task.id + ' did not finish cleanly. See its worker log.');
@@ -456,8 +532,20 @@ function createRoom(options) {
         return;
       }
       case '/start': await start(board.findTask(boardDir, argument)); return;
+      case '/handover': {
+        const [id, agent] = rest;
+        if (!id) throw new Error('Use /handover <task-id> [codex|agy|deepseek].');
+        const target = agent ? board.normalizeAgent(agent) : undefined;
+        if (target && !handover.workerBackups[target]) throw new Error('Hand over to codex, agy or deepseek.');
+        const task = board.findTask(boardDir, id);
+        if (target === task.agent) throw new Error(`${task.id} is already ${board.taskAgents[target].name}'s.`);
+        const yes = await confirm(`Hand ${task.id} from ${board.taskAgents[task.agent]?.name} to ${target ? board.taskAgents[target].name : 'the next free agent'}? It carries on in ${task.folder} on ${task.branch}.`);
+        if (!yes) { print('Not handed over.'); return; }
+        await handOverTask(task.id, { to: target });
+        return;
+      }
       case '/board': {
-        board.refreshTasks(boardDir);
+        await sweep();
         const file = board.paths(boardDir).board;
         if (!existsSync(file)) board.saveTasks(boardDir, []);
         print(readFileSync(file, 'utf8'));
@@ -488,7 +576,7 @@ function createRoom(options) {
     }
   }
 
-  return { handle, state, providers, agentLines, checkSignIns, boardDir, forbidden, workRoot, mainRepo, cancel: () => state.active?.abort() };
+  return { handle, state, providers, agentLines, checkSignIns, sweep, afterStop, handOverTask, boardDir, forbidden, workRoot, mainRepo, cancel: () => state.active?.abort() };
 }
 
 async function main() {
@@ -576,6 +664,21 @@ async function main() {
 Type a question for a quick reply. /team runs the named specialists on one request.
 /task hands work to one agent in its own folder. /roles lists the specialists.
 Your questions, shared files and peer answers go to the enabled AI services. Type /help.\n`);
+  // One open room (the first) watches the board: every 5 minutes it hands
+  // stopped tasks on and resumes tasks waiting for a rested agent.
+  const lock = join(room.boardDir, 'sweeper.pid');
+  let sweeper;
+  try {
+    const holder = existsSync(lock) ? Number(readFileSync(lock, 'utf8')) : 0;
+    if (!holder || holder === process.pid || !board.isAlive(holder)) {
+      mkdirSync(room.boardDir, { recursive: true });
+      writeFileSync(lock, String(process.pid));
+      const tick = () => room.sweep().catch(error => console.log(describeError(error)));
+      tick();
+      sweeper = setInterval(tick, 5 * 60_000);
+      sweeper.unref();
+    }
+  } catch { /* another room keeps watch */ }
   try {
     for (;;) {
       if (!rl.closed) rl.prompt();
@@ -587,6 +690,7 @@ Your questions, shared files and peer answers go to the enabled AI services. Typ
     }
   } finally {
     room.cancel();
+    if (sweeper) { clearInterval(sweeper); try { unlinkSync(lock); } catch { /* already gone */ } }
     rl.close();
     unlinkSync(openCodeConfig);
     try { rmdirSync(runtime); } catch (error) { if (error.code !== 'ENOTEMPTY') throw error; }

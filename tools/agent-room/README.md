@@ -87,7 +87,8 @@ Every plan has a 5-hour limit and a weekly limit. When an agent runs out, the ro
 - **Spotting a limit.** When any agent answers "limit reached", "quota exceeded", "try again in 2 hours" or similar, the room marks it **resting** until the reset time it gave. If no time was given, the room guesses: 1 hour for a 5-hour limit, 6 hours for a weekly one, otherwise 30 min.
 - **Codex is the only one that tells its numbers ahead of time.** The room reads Codex's own 5-hour and weekly usage from its local log (`%USERPROFILE%\.codex\sessions`). At **95%** of either window, Codex counts as resting before it actually runs out. Claude shows its bars only inside Claude Code (`/usage`), and Antigravity shows none, so for those two the room only finds out when they refuse.
 - **Backups.** Each role in `profiles.json` has a backup list, e.g. Claude Planner → Antigravity (Gemini 4) → Codex (gpt-6.2-sol). While an agent rests, its roles go to the first free backup. That happens up front at the start of a `/team` run, and mid-run if the limit hits halfway. The feed shows `⇄ … handed to …`, and the wall column shows who took over.
-- **Building and tasks.** No backup builds code instead of Codex. If Codex is resting, `/team --work` and `/start` for a Codex task wait and tell you until when, and the task stays queued. If a worker stops because of its limit, the board notes it and the agent rests.
+- **Starting work.** A new `/team --work` build or `/start` waits while its agent rests, and tells you until when. The task stays queued.
+- **Half-done work is handed over** (see the next section).
 - **Resting agents come back on their own** once the reset time passes.
 
 | Command | What it does |
@@ -96,6 +97,26 @@ Every plan has a 5-hour limit and a weekly limit. When an agent runs out, the ro
 | `/limits clear claude` | Marks an agent ready again if you know its limit reset early. Use `/limits clear all` for everyone. |
 
 Resting times are kept in `tasks/board/limits.json` (local only).
+
+### Handing over half-done work
+
+When a worker started with `/task`, `/start` or `/team --work` stops halfway because of its plan limit:
+
+1. The agent rests until its reset time.
+2. The room writes a **handover note** to `tasks/board/handovers/<task-id>-<n>.md` and to the next agent's inbox. The note has the task, the commits already on the branch, the changes not yet committed, and the last lines of the log.
+3. The next free worker carries on **in the same folder and on the same branch**, with the note in its prompt. The order depends on who stopped: Codex → Antigravity → DeepSeek, Antigravity → Codex → DeepSeek, DeepSeek → Codex → Antigravity. You approved the task once, so the handover doesn't ask again.
+4. If every helper is resting, the task **waits**. An open room checks every 5 minutes and hands it over as soon as someone's limit resets. This also catches workers that stopped while no room was open.
+
+Safety catches:
+- Ordinary failures (a crash or an error that isn't a plan limit) are *not* handed over. They wait for you.
+- A task is handed over at most 3 times. After that it waits for you.
+- Claude is never started as a worker; it stays the reviewer.
+- `/board` shows who has each task now. Each task's history says who worked on it before.
+
+| Command | What it does |
+| --- | --- |
+| `/handover T-004` | Asks first, then gives a stopped task to the next free agent. |
+| `/handover T-004 deepseek` | Same, to a chosen agent (`codex`, `agy` or `deepseek`). Refused if that agent is resting. |
 
 ## The wall (tmux)
 
