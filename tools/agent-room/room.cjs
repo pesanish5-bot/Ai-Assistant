@@ -15,6 +15,7 @@ const idea = require('./idea.cjs');
 const team = require('./team.cjs');
 const activity = require('./activity.cjs');
 const dashboard = require('./dashboard.cjs');
+const { launchWall } = require('./tmux-wall.cjs');
 
 const { plain, excerpt, describeError } = discussion;
 const colorEnabled = process.stdout.isTTY && !process.env.NO_COLOR;
@@ -147,6 +148,10 @@ function createRoom(options) {
         run?.append('role', { phase, role: provider.profileId, name: provider.name, status,
           answer: answer && excerpt(answer), error });
         const label = style(provider.color, provider.name);
+        if (options.compact && status === 'done' && phase !== 'Team answer' && phase !== 'Final answer') {
+          print(label + ' › ' + phase + ' · ' + plain(answer).split(/\r?\n/, 1)[0].slice(0, 170));
+          return;
+        }
         if (status === 'working') print(`${style(2, phase)} · ${label} …`);
         else if (status === 'unavailable') print(`${phase} · ${label} unavailable\n  ${error}\n`);
         else print(`\n${style(1, phase)} · ${label}\n${answer}\n`);
@@ -362,15 +367,18 @@ function createRoom(options) {
 async function main() {
   const repoRoot = realpathSync(resolve(__dirname, '..', '..'));
   const args = process.argv.slice(2);
-  if (args.includes('--help')) return console.log('Ultron Agent Room\nUsage: npm run agents:room -- [--shared-board] [--dashboard | --watch <all|board|worker|role>]\n\n' + help);
+  if (args.includes('--help')) return console.log('Ultron Agent Room\nUsage: npm run agents:room -- [--shared-board] [--wall | --dashboard | --watch <view>]\n\n' + help);
   const shared = args.includes('--shared-board');
   const mainRepo = workers.findMainRepo(repoRoot);
   const boardDir = join(shared ? mainRepo : repoRoot, 'tasks', 'board');
+  if (args.includes('--wall')) return launchWall(__filename, { shared });
+  if (args.includes('--wall-inspect')) return launchWall(__filename, { shared, mode: 'inspect' });
+  if (args.includes('--wall-prepare')) return launchWall(__filename, { shared, mode: 'prepare' });
   if (args.includes('--dashboard')) return dashboard.launchDashboard({ entry: __filename, shared });
   const watchArg = args.indexOf('--watch');
   if (watchArg !== -1) {
     const view = args[watchArg + 1] ?? 'all';
-    if (!['all', 'board', 'worker', ...team.definitions.map(role => role.id)].includes(view)) {
+    if (!['all', 'board', 'worker', ...Object.keys(activity.wallLanes), ...team.definitions.map(role => role.id)].includes(view)) {
       throw new Error('Choose --watch all, board, worker, or a role ID from /roles.');
     }
     return activity.watch(boardDir, view);
@@ -415,7 +423,8 @@ async function main() {
     }
   }
 
-  room = createRoom({ repoRoot, mainRepo, boardDir, providers, runtime, confirm, login });
+  const compact = args.includes('--feed');
+  room = createRoom({ repoRoot, mainRepo, boardDir, providers, runtime, confirm, login, compact });
   rl.on('SIGINT', () => {
     if (room.state.active) {
       console.log('\nCancelling…');
@@ -426,7 +435,10 @@ async function main() {
   });
 
   await room.checkSignIns();
-  console.log(`\n${style('1;36', 'ULTRON AGENT ROOM')}\nRepo     ${repoRoot}\nBoard    ${room.boardDir}\n\n${room.agentLines().join('\n')}\n
+  if (compact) {
+    console.log(style('1;36', 'ULTRON · SHARED TEAM FEED'));
+    console.log('/team <task> · /team --work <task> · /roles · /help');
+  } else console.log(`\n${style('1;36', 'ULTRON AGENT ROOM')}\nRepo     ${repoRoot}\nBoard    ${room.boardDir}\n\n${room.agentLines().join('\n')}\n
 Type a question for a quick reply. /team runs the named specialists on one request.
 /task hands work to one agent in its own folder. /roles lists the specialists.
 Your questions, shared files and peer answers go to the enabled AI services. Type /help.\n`);

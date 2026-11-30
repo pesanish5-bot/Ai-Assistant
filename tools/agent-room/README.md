@@ -50,6 +50,12 @@ At start-up it lists each available CLI and Claude's sign-in state. Type `/help`
 | `/model <provider/model>` | Sets the DeepSeek model, e.g. `/model opencode/deepseek-v4.1-flash-free` (the default) or `/model deepseek/deepseek-flash` (uses your own DeepSeek balance). |
 | `/quit` | Exits. Agents you started keep working in the background. |
 
+## Photo-style tmux wall
+
+Start the five-column wall with `npm run agents:room -- --wall --shared-board`. The columns show Codex Lead, Claude Planner, Codex Tests, Antigravity Verify, and Claude Review. The lower pane is the shared feed and accepts the room commands. The Tests column also shows an optional DeepSeek contribution. Antigravity Verify shows both Antigravity roles.
+
+On Windows the wall uses upstream tmux inside portable MSYS2 and opens in mintty. Its default MSYS2 root is `%LOCALAPPDATA%\UltronTmux`. Set `ULTRON_MSYS_ROOT` for another MSYS2 installation with `tmux`, `winpty`, and `mintty`. On a Unix host, the launcher uses the available Bash and tmux. The wall has a dedicated tmux socket, and reopening it attaches to the existing session. Press Ctrl+B followed by Z to zoom the focused pane, or D to detach. You can click panes when mouse support is on.
+
 ## Dashboard on Windows or tmux
 
 Start the dashboard from the checkout.

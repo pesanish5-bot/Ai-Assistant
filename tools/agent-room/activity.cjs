@@ -6,6 +6,36 @@ const board = require('./board.cjs');
 const { plain, excerpt } = require('./discussion.cjs');
 
 const runDir = boardDir => join(board.paths(boardDir).logs, 'team-runs');
+const wallLanes = {
+  'wall-lead': { title: 'Codex · Lead', roles: ['codex-builder'], color: 81 },
+  'wall-plan': { title: 'Claude · Planner', roles: ['claude-planner'], color: 211 },
+  'wall-tests': { title: 'Codex · Tests', roles: ['codex-tests', 'deepseek-alternatives'], color: 85 },
+  'wall-verify': { title: 'Antigravity · Verify', roles: ['agy-windows', 'agy-verifier'], color: 183 },
+  'wall-review': { title: 'Claude · Review', roles: ['claude-reviewer'], color: 221 },
+};
+
+function wallSnapshot(boardDir, view, events) {
+  const lane = wallLanes[view];
+  const heading = process.stdout.isTTY ? '\x1b[1;38;5;' + lane.color + 'm' + lane.title + '\x1b[0m' : lane.title;
+  const stages = events.filter(event => event.event === 'role' && lane.roles.includes(event.role));
+  const latest = new Map(stages.map(event => [event.role + ':' + event.phase, event]));
+  const lines = [heading, ''];
+  for (const event of latest.values()) {
+    lines.push(plain((lane.roles.length > 1 ? event.name + '\n' : '') + event.phase + ' · ' + event.status));
+    const content = plain(event.answer ?? event.error ?? '');
+    if (content) lines.push(excerpt(content, 2000));
+    lines.push('');
+  }
+  if (!stages.length) lines.push('Waiting for /team in the shared feed.');
+  if (view === 'wall-lead') {
+    const worker = events.findLast(event => event.event === 'worker');
+    if (/^T-\d+$/.test(worker?.taskId ?? '')) {
+      const log = readTail(join(board.paths(boardDir).logs, worker.taskId + '.log'), 2000);
+      if (log) lines.push(worker.taskId + ' · worker log', log);
+    }
+  }
+  return lines.join('\n');
+}
 
 function startRun(boardDir, task) {
   const folder = runDir(boardDir);
@@ -48,6 +78,7 @@ function snapshot(boardDir, view) {
     ).join('\n') || 'No tasks yet.');
   }
   const events = latestEvents(boardDir);
+  if (Object.hasOwn(wallLanes, view)) return wallSnapshot(boardDir, view, events);
   if (view === 'worker') {
     const started = events.findLast(event => event.event === 'worker');
     if (!/^T-\d+$/.test(started?.taskId ?? '')) return 'ULTRON BUILDER LOG\n\nWaiting for an approved /team --work task.';
@@ -89,4 +120,4 @@ async function watch(boardDir, view) {
   });
 }
 
-module.exports = { startRun, latestEvents, snapshot, watch };
+module.exports = { startRun, latestEvents, snapshot, watch, wallLanes };

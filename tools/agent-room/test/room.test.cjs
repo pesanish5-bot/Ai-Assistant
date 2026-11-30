@@ -250,6 +250,10 @@ test('/team uses six named specialists, hands off their findings, and writes one
     const role = activity.snapshot(t.room.boardDir, 'claude-planner');
     assert.match(role, /Claude Planner says hi/);
     assert.doesNotMatch(role, /Antigravity Verifier/);
+    const wall = activity.snapshot(t.room.boardDir, 'wall-verify');
+    assert.match(wall, /Antigravity Windows Tester says hi/);
+    assert.match(wall, /Antigravity Verifier says hi/);
+    assert.doesNotMatch(wall, /Claude Reviewer/);
   } finally { t.done(); }
 });
 
