@@ -14,9 +14,9 @@ case "$1" in
   --pane)
     shift
     if [[ "$(uname -s)" == MSYS* ]]; then
-      exec winpty "$ULTRON_NODE_EXE" "$ULTRON_ROOM_ENTRY" "${board[@]}" "$@"
+      exec winpty "$ULTRON_NODE_EXE" "$ULTRON_ROOM_ENTRY" "$@"
     fi
-    exec "$ULTRON_NODE_EXE" "$ULTRON_ROOM_ENTRY" "${board[@]}" "$@"
+    exec "$ULTRON_NODE_EXE" "$ULTRON_ROOM_ENTRY" "$@"
     ;;
   --attach) exec tmux -L ultron-agent-wall attach-session -t "=$session" ;;
   --inspect)
@@ -33,7 +33,7 @@ if mux has-session -t "=$session" 2>/dev/null; then
   done < <(mux list-panes -t "=$session" -F '#{pane_id} #{pane_dead}')
   exit
 fi
-first=$(mux new-session -d -x 180 -y 48 "${format[@]}" -s "$session" -n team -- bash "$script" --pane --watch wall-lead)
+first=$(mux new-session -d -x 180 -y 48 "${format[@]}" -s "$session" -n team -e "ULTRON_NODE_EXE=$ULTRON_NODE_EXE" -e "ULTRON_ROOM_ENTRY=$ULTRON_ROOM_ENTRY" -- bash "$script" --pane "${board[@]}" --watch wall-lead)
 trap 'mux kill-session -t "=$session" 2>/dev/null || true' ERR
 mux set-option -t "$session" pane-border-status top
 mux set-option -t "$session" pane-border-format ' #{pane_title} '
@@ -47,7 +47,7 @@ mux set-option -t "$session" remain-on-exit on
 mux set-option -t "$session" focus-events on
 
 # Make the lower pane before dividing the top so the feed keeps the full width.
-feed=$(mux split-window -d -v -l 26% -t "$first" "${format[@]}" -- bash "$script" --pane --feed)
+feed=$(mux split-window -d -v -l 26% -t "$first" "${format[@]}" -- bash "$script" --pane "${board[@]}" --feed)
 mux select-pane -t "$feed" -T 'Shared feed  /  room>'
 mux select-pane -t "$feed" -P 'bg=#111827,fg=#e3edff'
 top="$first"
@@ -55,7 +55,7 @@ mux select-pane -t "$top" -T 'Codex | Lead'
 mux select-pane -t "$top" -P 'bg=#12253f,fg=#e5f0ff'
 for lane in '80|wall-plan|Claude|Planner|#3c202b' '75|wall-tests|Codex|Tests|#183a32' '66|wall-verify|Antigravity|Verify|#302543' '50|wall-review|Claude|Review|#40301d'; do
   IFS='|' read -r percent view vendor role background <<< "$lane"
-  next=$(mux split-window -d -h -l "$percent%" -t "$top" "${format[@]}" -- bash "$script" --pane --watch "$view")
+  next=$(mux split-window -d -h -l "$percent%" -t "$top" "${format[@]}" -- bash "$script" --pane "${board[@]}" --watch "$view")
   mux select-pane -t "$next" -T "$vendor · $role"
   mux select-pane -t "$next" -P "bg=$background,fg=#f4f5ff"
   top="$next"

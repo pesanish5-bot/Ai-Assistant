@@ -438,6 +438,13 @@ async function main() {
   if (compact) {
     console.log(style('1;36', 'ULTRON · SHARED TEAM FEED'));
     console.log('/team <task> · /team --work <task> · /roles · /help');
+    const lastRun = activity.latestEvents(boardDir);
+    const lastAnswer = lastRun.findLast(event => event.phase === 'Team answer' && event.status === 'done');
+    if (lastAnswer) {
+      const previousTask = lastRun.find(event => event.event === 'start')?.task;
+      console.log('\nPrevious team run · ' + plain(previousTask));
+      console.log(excerpt(plain(lastAnswer.answer), 1000));
+    }
   } else console.log(`\n${style('1;36', 'ULTRON AGENT ROOM')}\nRepo     ${repoRoot}\nBoard    ${room.boardDir}\n\n${room.agentLines().join('\n')}\n
 Type a question for a quick reply. /team runs the named specialists on one request.
 /task hands work to one agent in its own folder. /roles lists the specialists.
