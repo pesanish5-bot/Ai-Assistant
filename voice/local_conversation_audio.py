@@ -48,9 +48,14 @@ def default_voice_model_root() -> Path:
 
 
 def default_tts_threads() -> int:
-    """Use up to half the logical cores for Kokoro, leaving room for STT and games."""
+    """Use up to half the logical cores for Kokoro, at most 4.
+
+    Measured on the owner's i7-13650HX (20 logical cores, P- and E-cores), time to
+    first audio: 2 threads 3.36 s, 4 threads 1.95 s, 6 threads 1.94 s (less steady),
+    8 threads 2.66 s. Beyond 4 the extra threads land on slower cores and cost time.
+    """
     cores = os.cpu_count() or 4
-    return max(2, min(8, cores // 2))
+    return max(2, min(4, cores // 2))
 
 
 class SileroVadMicrophoneCapture:
