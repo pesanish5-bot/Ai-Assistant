@@ -16,6 +16,7 @@ const limits = require('./limits.cjs');
 const handover = require('./handover.cjs');
 const team = require('./team.cjs');
 const memory = require('./memory.cjs');
+const automerge = require('./automerge.cjs');
 const activity = require('./activity.cjs');
 const dashboard = require('./dashboard.cjs');
 const { launchWall } = require('./tmux-wall.cjs');
@@ -53,6 +54,9 @@ Work (files on the board, agents in their own folders):
   /start <task-id>                 Start a queued task (asks first)
   /board                           Show tasks/board/board.md
   /review <task-id>                Claude reviews the branch diff + the agent's report
+  /merge <task-id>                 Run the auto-merge checks now (asks before overriding a hold)
+  /automerge [on|off]              Finished tasks merge into production-pass by themselves
+                                   when review + tests pass (never pushes). Default: on
   /done <task-id>                  Mark a task done after you merged or dropped it;
                                    its report's "Notes for next time" join the team memory
 Other:
@@ -333,6 +337,7 @@ function createRoom(options) {
           const after = board.findTask(boardDir, task.id);
           print(`\n${task.id} (${provider.name}) finished: ${after.status}${after.note ? ` — ${after.note}` : ''}`);
           handedOver = after.status !== 'review';
+          if (!complete) maybeAutoMerge(task.id);
         } catch (updateError) { print(describeError(updateError)); }
         finally {
           // Stopped at a plan limit? The next free agent carries on (step 2).
@@ -408,9 +413,71 @@ function createRoom(options) {
         try {
           if (working.has(task.id) && task.status === 'queued') await afterStop(task.id);
           else if (task.status === 'queued' && task.waiting) await handOverTask(task.id, { reason: task.waitingReason ?? 'waiting for a free helper' });
+          else maybeAutoMerge(task.id);
         } catch (error) { print(describeError(error)); }
       }
     } finally { sweeping = false; }
+  }
+
+  // ---- Auto-merge: finished, reviewed, tested work lands on production-pass ----
+
+  // Marks the task done and teaches the team memory its "Notes for next time".
+  function finishTask(id, note = 'done') {
+    const task = board.updateTask(boardDir, id, { status: 'done', note });
+    const report = board.collectReport(boardDir, task);
+    const notes = report ? memory.notesFromReport(readFileSync(report, 'utf8')) : [];
+    if (!notes.length) return { task, added: 0, dropped: 0 };
+    return { task, ...memory.add(boardDir, notes, task.id) };
+  }
+
+  function markAuto(task) {
+    if (task.kind === 'worktree' && automerge.enabled(boardDir)) board.updateTask(boardDir, task.id, { auto: true });
+  }
+
+  // One merge at a time, so two tasks never race for production-pass.
+  let mergeChain = Promise.resolve();
+  function mergeTask(id, { force = false } = {}) {
+    const job = mergeChain.then(() => runMerge(id, { force }));
+    mergeChain = job.catch(() => {});
+    return job;
+  }
+
+  async function runMerge(id, { force }) {
+    const task = board.findTask(boardDir, id);
+    if (task.status !== 'review') throw new Error(`${id} is ${task.status}; /merge works on tasks in review.`);
+    board.updateTask(boardDir, id, { autoState: 'checking', autoStarted: now().toISOString(), note: 'auto-merge: checking …' });
+    const result = await automerge.tryMerge(task, {
+      mainRepo, base: task.base ?? base, runGit, print, force,
+      logDir: board.paths(boardDir).logs, runTests: options.runTests, linkModules: options.linkModules,
+      voicePython: [join(workRoot, 'python-env', 'python.exe')].find(existsSync),
+      review: async t => {
+        const rest = restingFor('claude');
+        if (rest) throw new Error(`Claude is ${limits.restingText(rest, now())}`);
+        return (await workers.reviewTask(t.id, { boardDir, mainRepo, status: projectContext(), claude: byId('claude'), ask, runGit, cwd: runtime })).answer;
+      },
+    });
+    if (result.merged) {
+      const { added } = finishTask(id, `auto-merged into ${task.base ?? base} (${result.sha}); not pushed`);
+      board.updateTask(boardDir, id, { autoState: 'merged' });
+      print(style(32, `✓ ${id} merged into ${task.base ?? base} (${result.sha})${result.tests.length ? ` after ${result.tests.join(', ')} passed` : ''}. Not pushed.${added ? ` Team memory learned ${added} fact${added === 1 ? '' : 's'}.` : ''}`));
+    } else {
+      board.updateTask(boardDir, id, { status: 'review', autoState: 'held', note: `waiting for you: ${result.reason}` });
+      print(style(33, `⏸ ${id} waits for you: ${result.reason}.\n  Look at it (/review ${id}, /board), then /merge ${id} to try again.`));
+    }
+    return result;
+  }
+
+  // Starts the auto-merge for a finished task once (also after the room was closed).
+  function maybeAutoMerge(id) {
+    let task;
+    try { task = board.findTask(boardDir, id); } catch { return; }
+    const stale = task.autoState === 'checking' && Date.parse(task.autoStarted ?? 0) < now().getTime() - 60 * 60_000;
+    if (!task.auto || task.status !== 'review' || (task.autoState && !stale) || !automerge.enabled(boardDir)) return;
+    board.updateTask(boardDir, id, { autoState: 'checking', autoStarted: now().toISOString() });
+    mergeTask(id).catch(error => {
+      board.updateTask(boardDir, id, { autoState: 'held', note: `waiting for you: ${describeError(error)}` });
+      print(describeError(error));
+    });
   }
 
   async function executeBuild(question, profile, notes, signal, onStarted) {
@@ -419,6 +486,7 @@ function createRoom(options) {
     const approved = await confirm('Start Codex Builder in its own Ultron worktree for this task? The branch will be reviewed after the worker finishes.');
     if (!approved || signal.aborted) return;
     const { task } = board.createTask({ boardDir, agent: 'codex', description: question, workRoot, forbidden, base, now: options.now?.() });
+    markAuto(task);
 
     let complete;
     const finished = new Promise(resolve => { complete = resolve; });
@@ -440,6 +508,7 @@ function createRoom(options) {
       if (outcome.error || outcome.code !== 0) throw new Error(task.id + ' did not finish cleanly. See its worker log.');
       const evidence = workers.teamEvidence(task, { boardDir, mainRepo, runGit });
       board.updateTask(boardDir, task.id, { status: 'review', note: 'Committed changes ready for review' });
+      maybeAutoMerge(task.id);
       return evidence;
     } finally {
       signal.removeEventListener('abort', onAbort);
@@ -540,6 +609,7 @@ function createRoom(options) {
         const description = unquote(line.slice(command.length).trim().slice((agent ?? '').length).trim());
         if (!agent || !words.length) throw new Error('Use /task <codex|deepseek|agy|claude> <what to do>.');
         const { task, inbox } = board.createTask({ boardDir, agent, description, workRoot, forbidden, base, now: options.now?.() });
+        markAuto(task);
         print(`${task.id} queued for ${board.taskAgents[task.agent].name}.\n  Brief:  ${inbox}\n  Folder: ${task.folder}\n  Branch: ${task.branch}\n  Board:  ${board.paths(boardDir).board}`);
         await start(task);
         return;
@@ -564,13 +634,28 @@ function createRoom(options) {
         print(readFileSync(file, 'utf8'));
         return;
       }
+      case '/merge': {
+        if (!argument) throw new Error('Use /merge <task-id> (see /board).');
+        const id = board.findTask(boardDir, argument).id;
+        const result = await mergeTask(id);
+        if (!result.merged && result.overridable && await confirm(`${id} is held: ${result.reason}.\nMerge it anyway? It still has to pass the tests and merge cleanly. Nothing is pushed.`)) {
+          await mergeTask(id, { force: true });
+        }
+        return;
+      }
+      case '/automerge': {
+        const choice = rest[0]?.toLowerCase();
+        if (choice === 'on' || choice === 'off') automerge.setEnabled(boardDir, choice === 'on');
+        else if (choice) throw new Error('Use /automerge on or /automerge off.');
+        print(automerge.enabled(boardDir)
+          ? `Auto-merge is ON: a finished task merges into ${base} by itself when Claude says MERGE and the room's own tests pass.\nIt waits for you if it touches security, approvals, keys, dependencies, CI or the Agent Room, is bigger than ${automerge.sizeLimits.files} files / ${automerge.sizeLimits.lines} lines, deletes tests, or conflicts. It never pushes.`
+          : 'Auto-merge is OFF: finished tasks wait in review for you (/review, /merge, /done).');
+        return;
+      }
       case '/done': {
-        const task = board.updateTask(boardDir, argument, { status: 'done', note: 'done' });
+        const { task, added, dropped } = finishTask(argument);
         print(`${task.id} marked done.`);
-        const report = board.collectReport(boardDir, task);
-        const notes = report ? memory.notesFromReport(readFileSync(report, 'utf8')) : [];
-        if (notes.length) {
-          const { added, dropped } = memory.add(boardDir, notes, task.id);
+        {
           if (added) print(`Team memory: learned ${added} fact${added === 1 ? '' : 's'} from ${task.id}'s report. See /memory.${dropped ? ` (Dropped the ${dropped} oldest to stay under ${memory.maxFacts}.)` : ''}`);
         }
         return;

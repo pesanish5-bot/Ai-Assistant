@@ -47,6 +47,8 @@ At start-up it lists each available CLI and Claude's sign-in state. Type `/help`
 | `/start <task-id>` | Starts a queued task (asks first). |
 | `/board` | Shows the board. Tasks go **queued → working → review → done**. When an agent finishes and wrote its report, the task moves to *review*. |
 | `/review <task-id>` | Claude (text only) reads the agent's report and the branch's changes compared with `production-pass`, then gives a verdict: MERGE, FIX FIRST or REJECT. The review is saved to `tasks/board/reports/<id>-review.md`. **Merging stays your call.** |
+| `/merge <task-id>` | Runs the auto-merge checks now. If the task is held only for a judgement call (protected files, size, or Claude's verdict), it asks whether to merge anyway; it still has to pass the tests. |
+| `/automerge on` · `/automerge off` | Shows or switches auto-merge (default **on**). |
 | `/done <task-id>` | Marks a task done after you merged it or dropped it. The facts in its report's *Notes for next time* join the team memory. |
 | `/memory` | Shows the team memory: short facts every agent gets with each task. |
 | `/remember <fact>` | Adds a fact, e.g. `/remember Kokoro TTS runs on CPU via sherpa-onnx in voice/local_conversation_audio.py`. |
@@ -59,6 +61,19 @@ At start-up it lists each available CLI and Claude's sign-in state. Type `/help`
 | `/login claude` / `/login deepseek` | Signs in to Claude Code / connects a key in OpenCode. |
 | `/model <provider/model>` | (No role name.) Sets the DeepSeek model, e.g. `/model opencode/deepseek-v4.1-flash-free` (the default) or `/model deepseek/deepseek-flash` (uses your own DeepSeek balance). |
 | `/quit` | Exits. Agents you started keep working in the background. |
+
+## Auto-merge: from task to merged without you
+
+When a `/task` or `/team --work` worker finishes, the room takes it the rest of the way by itself, cheapest checks first:
+
+1. The worker committed everything and there is something to merge.
+2. The change is **not** risky: it doesn't touch security or approvals (`core/localHttp.ts`, files named auth/approval/token/secret…), keys (`.env*`), dependencies (`package.json`, `requirements*.txt`), CI (`.github/`), agent rules (`AGENTS.md`, `CLAUDE.md`) or the Agent Room itself; it deletes no tests; and it's at most 15 files / 400 changed lines.
+3. The branch is brought up to date with `production-pass` in the task's own folder, so the tests check exactly what will land.
+4. Claude reviews the changes and must answer **VERDICT: MERGE**.
+5. The room runs the tests itself (it doesn't trust the worker's report): `test:voice` for voice/Python, `typecheck` + `test:node` for TypeScript, `test:launcher` for PowerShell; docs need none. A task folder borrows `node_modules` from the main folder through a link (nothing is installed).
+6. `production-pass` is fast-forwarded in the main folder, the task is marked **done**, and its *Notes for next time* join the team memory.
+
+If any step fails, the task stays in **review** with a plain reason ("waiting for you: …"). Look at it, then `/merge <id>`. Failed tests and merge conflicts can never be overridden. **Nothing is ever pushed to GitHub**: shipping stays your call. Merges run one at a time. If the room was closed when a worker finished, the next sweep (every 5 minutes, or `/board`) picks it up.
 
 ## What agents know (and how they avoid guessing)
 

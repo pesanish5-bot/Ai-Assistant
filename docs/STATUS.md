@@ -20,7 +20,7 @@ adding history (history lives in CHANGELOG.md and git).
 | --- | --- | --- | --- |
 | Codex | Batch 6: Hindi model download option (23), clear "AI key missing/rejected" message (24), GitHub issue forms (25), doctor "next steps" (26) | `F:\ultron\codex-batch-6`, `tasks/codex-batch-6.md` | Briefed |
 | DeepSeek | D-01–D-07 merged. New cards D-09 (README), D-10 (CI Node 24), D-11 (router tests) ready; D-12 waits for batch 6; D-08 needs tester feedback | `F:\ultron\Ultron-DeepSeek`, `docs/agent-tasks.md` | D-09–D-11 todo |
-| Claude + Codex | Agent Room: `/team` roles each on their own model (`/roles`, `/model`), tmux wall (`npm --prefix F:\ultron\Ai-Assistant run agents:wall`), `/task` board, `/review`, `/idea`, plan-limit resting + backups (`/limits`) + handover of half-done tasks (`/handover`) + free Local model (Ollama `gemma4:e2b`, last backup for every role); `tools/agent-room/README.md` | `production-pass` | Steps 1–3 merged 2026-12-01. Models in `F:\ultron\models\ollama`. Gemma's GPU fix (`GGML_CUDA_PDL=0`, `OLLAMA_LLM_LIBRARY=cuda_v12`) saved in HKCU\Environment with `OLLAMA_MODELS`. The wall rebuilds itself when the room code changes. Agents get the whole STATUS.md + a team memory (`/memory`, `/remember`; `/done` learns a task's "Notes for next time") and no-guessing rules. Open: C: down to ~1.5 GB free |
+| Claude + Codex | Agent Room: `/team` roles each on their own model (`/roles`, `/model`), tmux wall (`npm --prefix F:\ultron\Ai-Assistant run agents:wall`), `/task` board, `/review`, `/idea`, plan-limit resting + backups (`/limits`) + handover of half-done tasks (`/handover`) + free Local model (Ollama `gemma4:e2b`, last backup for every role); `tools/agent-room/README.md` | `production-pass` | Steps 1–3 merged 2026-12-01. Models in `F:\ultron\models\ollama`. Gemma's GPU fix (`GGML_CUDA_PDL=0`, `OLLAMA_LLM_LIBRARY=cuda_v12`) saved in HKCU\Environment with `OLLAMA_MODELS`. The wall rebuilds itself when the room code changes. Agents get the whole STATUS.md + a team memory (`/memory`, `/remember`; `/done` learns a task's "Notes for next time") and no-guessing rules. Auto-merge (`/automerge`, `/merge`): finished tasks fast-forward `production-pass` when Claude says MERGE and the room's own tests pass; risky changes wait; never pushes. Open: C: down to ~1.5 GB free |
 | Co-founder | First outside install from `docs/BETA.md`, reports as GitHub Issues | his PC | Starting |
 
 ## Next
@@ -37,6 +37,9 @@ adding history (history lives in CHANGELOG.md and git).
 ## Known gaps
 
 - Reply time ~3.4–3.7 s median (target 3.0); biggest part is Kokoro on CPU.
+  Kokoro now uses at most 4 threads (Agent Room T-001: 4 threads 1.95 s vs
+  8 threads 2.66 s to first audio on the owner's i7-13650HX); live reply time
+  not re-measured yet.
 - Setup downloads only the English voice model (fixed by batch 6 Task 23).
 - Fresh-PC install never tested before the co-founder's run.
 - CI (`.github/workflows/ci.yml`) uses Node 22; the app uses Node 24.
