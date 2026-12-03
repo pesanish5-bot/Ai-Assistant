@@ -52,6 +52,7 @@ Work (files on the board, agents in their own folders):
   /task <agent> <description>      Write a brief to tasks/board/inbox/<agent>.md and
                                    add it to the board; asks before starting the agent
   /start <task-id>                 Start a queued task (asks first)
+  /continue                       Resume one task or suggest the next ready card (asks first)
   /board                           Show tasks/board/board.md
   /review <task-id>                Claude reviews the branch diff + the agent's report
   /merge <task-id>                 Run the auto-merge checks now (asks before overriding a hold)
@@ -327,7 +328,7 @@ function createRoom(options) {
       if (busy) throw new Error(`This checkout is already in use by ${busy.id}. Let it finish before starting another task there.`);
     };
     checkFolderBusy();
-    const yes = approved || await confirm(`Start ${provider.name} on ${task.id} now?\n  Folder: ${task.folder}\n  Branch: ${task.branch}\n  It works on its own in that folder and uses ${provider.name}'s plan limits.`);
+    const yes = approved || await confirm(`Start ${provider.name} on ${task.id} now?\n  Task: ${excerpt(plain(task.task), 200)}\n  Folder: ${task.folder}\n  Branch: ${task.branch}\n  It works on its own in that folder and uses ${provider.name}'s plan limits.`);
     if (!yes) { print(`Not started. Start it later with /start ${task.id}.`); return false; }
     let how;
     try {
@@ -372,6 +373,45 @@ function createRoom(options) {
     const p = byId(agent);
     return Boolean(board.taskAgents[agent]?.canStart && p?.command && p.signedIn !== false && !restingFor(agent));
   };
+
+  async function continueWork() {
+    board.refreshTasks(boardDir);
+    const tasks = board.loadTasks(boardDir);
+    const active = tasks.find(task => task.status === 'working');
+    if (active) { print(`${active.id} is already working. See /board for its status.`); return; }
+    const review = tasks.find(task => task.status === 'review');
+    if (review) { print(`${review.id} is ready for review. Use /review ${review.id} before starting more work.`); return; }
+    const cardIds = description => [...String(description).toUpperCase().matchAll(/\bD-\d+\b/g)].map(match => match[0]);
+    const key = task => {
+      const cards = [...new Set(cardIds(task.task))];
+      return cards.length === 1 ? cards[0] : task.task.toLowerCase().replace(/\s+/g, ' ').trim();
+    };
+    const finished = new Set(tasks.filter(task => task.status === 'done').map(key));
+    const queued = tasks.find(task => task.status === 'queued' && !finished.has(key(task)));
+    if (queued?.waiting) { print(`${queued.id} is waiting for an available worker. See /board.`); return; }
+    if (queued) { await start(queued); return; }
+
+    const backlog = join(mainRepo, 'docs', 'agent-tasks.md');
+    const assigned = new Set(tasks.flatMap(task => cardIds(task.task)));
+    const cards = existsSync(backlog) ? readFileSync(backlog, 'utf8').matchAll(/^\|\s*(D-\d+)\s*\|\s*([^|]+)\|[^|]+\|\s*todo[ \t]*\|/gm) : [];
+    const next = [...cards].find(([, id]) => !assigned.has(id));
+    if (!next) { print('No ready task on the board or in the project backlog. Add a reviewed task card before continuing.'); return; }
+    const [, id, rawTitle] = next;
+    const title = excerpt(plain(rawTitle.trim()), 120);
+    if (!workerFree('codex')) { print(`Next ready card: ${id} — ${title}. Codex is unavailable; no task was created.`); return; }
+    if (!await confirm(`Queue and start Codex on ${id} — ${title}? Only this task card will run.`)) {
+      print('Not started. Nothing was added to the board.');
+      return;
+    }
+    if (JSON.stringify(board.loadTasks(boardDir)) !== JSON.stringify(tasks)) {
+      print('The board changed while waiting for your approval. Use /continue again to see the latest next task.');
+      return;
+    }
+    const description = `Complete only ${id} — ${title} — from docs/agent-tasks.md. Follow the card's scope and verification. Do not start another card.`;
+    const { task } = board.createTask({ boardDir, agent: 'codex', description, workRoot, forbidden, base, now: options.now?.() });
+    markAuto(task);
+    await start(task, { approved: true });
+  }
 
   // A worker stopped without finishing. If its log shows a plan limit, the agent
   // rests and the task goes to the next free worker in the same folder.
@@ -530,6 +570,7 @@ function createRoom(options) {
 
   async function handle(input) {
     const line = String(input ?? '').trim();
+    if (/^(?:continue|keep continuing|continue working)[.!]?$/i.test(line)) { await continueWork(); return; }
     const [command, ...rest] = line.split(/\s+/u);
     const argument = unquote(line.slice(command.length).trim());
     switch (command.toLowerCase()) {
@@ -628,6 +669,10 @@ function createRoom(options) {
         return;
       }
       case '/start': await start(board.findTask(boardDir, argument)); return;
+      case '/continue':
+        if (argument) throw new Error('Use /continue without a task description.');
+        await continueWork();
+        return;
       case '/handover': {
         const [id, agent] = rest;
         if (!id) throw new Error('Use /handover <task-id> [codex|agy|deepseek].');
