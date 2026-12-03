@@ -69,6 +69,14 @@ checkout. Never copy someone else's `.env.local`, Vault or biometric data.
    registries. `-DownloadModels` without `-Apply` does nothing. A final FAIL may
    require correcting settings or connecting hardware, not reinstalling.
 
+   English Kokoro (Michael) is the default. For Hindi and 12 English voice
+   choices, add `-MultiLangVoice` to the setup command with both
+   `-Apply -DownloadModels`. Preview with just `-MultiLangVoice`: it names
+   the optional 350 MB download and makes no changes. The archive is verified
+   before extraction. Setup does not replace an existing model directory;
+   if a partial bundle is already present, select a clean model directory
+   before retrying.
+
 5. When required checks pass, start the existing launcher:
 
    ```powershell

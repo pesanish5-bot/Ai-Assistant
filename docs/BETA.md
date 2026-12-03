@@ -58,10 +58,10 @@ Never share your `.env.local` or API key with anyone, including the owner.
 
 - **Voice Python path:** the launcher has a fallback path that only exists on
   the owner's PC. Set `ULTRON_VOICE_PYTHON` in `.env.local` explicitly.
-- **English voice only:** setup downloads the English Kokoro model (voice
-  Michael). The 12-voice list and Hindi voices need the larger Kokoro v1.0
-  multi-language model, which setup does not download yet. Hindi answers will
-  still appear as text.
+- **Voice defaults to English (Michael):** Hindi speech and 12 English
+  voice choices require the optional Kokoro v1.0 bundle. Add
+  `-MultiLangVoice` to setup with `-Apply -DownloadModels` (about 350 MB).
+  Without it, Hindi answers still appear as text.
 - **Speed:** a spoken answer takes about 3.5 s after you stop talking on the
   owner's PC (target 3 s). It may be slower on yours, especially without a GPU.
 - **Hindi/Bengali voice commands** ("तेज़ बोलो") are not reliable yet; use
@@ -156,6 +156,7 @@ More phrases: the **What can I say?** button, and [USER_GUIDE.md](USER_GUIDE.md)
 For each problem, write down: what you asked or clicked, what you expected,
 what appeared on screen, and what you heard. Then either open a GitHub Issue
 on this repo or send it on chat.
+Use the [tester issue forms](https://github.com/pesanish5-bot/Ai-Assistant/issues/new/choose) for a bug, setup problem, or idea.
 
 Helpful extras:
 - `npm run ultron:beta-report` — numbers only (reply times, approvals,

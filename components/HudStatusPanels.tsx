@@ -17,6 +17,7 @@ type Tone = "ok" | "warn" | "bad" | "live" | undefined;
 
 interface DiagnosticsSnapshot {
   version?: string | null;
+  providerKeyPresent?: boolean;
   brain: {
     configured: boolean;
     provider: string;
@@ -441,6 +442,11 @@ export default function HudStatusPanels() {
             value={brain?.configured === false ? "Not set up" : model ?? (provider ? sentence(provider) : "—")}
             tone={brain?.configured === false ? "warn" : undefined}
           />
+          {core === "online" && brain && brain.provider !== "local" && brain.provider !== "disabled" &&
+            typeof diagnostics?.providerKeyPresent === "boolean" && (
+            <Row label="AI key" value={diagnostics.providerKeyPresent ? "Set" : "Missing"}
+              tone={diagnostics.providerKeyPresent ? undefined : "warn"} hint="Presence only; does not verify the key." />
+          )}
           <Row label="First word" value={formatSeconds(latency)} tone={latency ? (latency < 2500 ? "ok" : "warn") : undefined} />
           <Row label="Last tools" value={tools.text} tone={tools.tone} />
           <Row

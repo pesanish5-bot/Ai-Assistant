@@ -3,7 +3,8 @@ param(
     [string]$DataRoot = '',
     [string]$PythonEnv = '',
     [switch]$Apply,
-    [switch]$DownloadModels
+    [switch]$DownloadModels,
+    [switch]$MultiLangVoice
 )
 
 . (Join-Path $PSScriptRoot 'ultron-doctor.ps1') -ProjectRoot $ProjectRoot -DataRoot $DataRoot
@@ -16,7 +17,7 @@ function Stop-UltronSetup {
 }
 
 function Invoke-UltronSetup {
-    param([string]$ProjectRoot, [string]$DataRoot = '', [string]$PythonEnv = '', [switch]$Apply, [switch]$DownloadModels, [hashtable]$Hooks = @{})
+    param([string]$ProjectRoot, [string]$DataRoot = '', [string]$PythonEnv = '', [switch]$Apply, [switch]$DownloadModels, [switch]$MultiLangVoice, [hashtable]$Hooks = @{})
     $ErrorActionPreference = 'Stop'
     $script:UltronSetupPublicError = ''
     if (Test-UltronSetupElevated $Hooks) { Stop-UltronSetup 'Do not run setup as administrator. Open a normal, non-elevated PowerShell window.' }
@@ -33,6 +34,14 @@ function Invoke-UltronSetup {
     if ('env' -in $failedNames) { Write-Output '3. Copy .env.example to .env.local only if missing. Fill settings privately afterward.' }
     if (-not (Test-Path -LiteralPath $context.Data -PathType Container)) { Write-Output '4. Create the configured data directory.' }
     if (@($failedNames | Where-Object { $_ -match '^(stt-model|silero|kokoro-)' }).Count) { Write-Output '5. Download missing voice models ONLY with -Apply -DownloadModels (several GB; network required).' }
+    if ($MultiLangVoice) {
+        Write-Output 'Optional voice download: kokoro-multi-lang-v1_0 (Hindi and extra voices, about 350 MB).'
+        if (-not ($Apply -and $DownloadModels)) {
+            Write-Output '-MultiLangVoice does nothing without BOTH -Apply and -DownloadModels.'
+            $script:UltronSetupExitCode = $report.exitCode
+            return
+        }
+    }
     Write-Output 'Manual: correct failed prerequisites, set ULTRON_VOICE_PYTHON and ULTRON_VOICE_MODEL_DIR, and fill the provider key in .env.local. Never share keys.'
     if (-not $Apply) {
         if ($DownloadModels) { Write-Output '-DownloadModels alone does nothing; -Apply is also required.' }
@@ -95,7 +104,13 @@ function Invoke-UltronSetup {
         if ($context.Model -notin @('base','small','medium','large-v3-turbo','distil-large-v3')) { Stop-UltronSetup 'Unsupported STT model; fix ULTRON_VOICE_STT_MODEL before downloading.' }
         # These modules need the reviewed repository on sys.path; -B still prevents pyc writes.
         if ('stt-model' -in $failedNames) { Run-SetupStep 'Downloading the selected faster-whisper model using the existing Ultron downloader.' $targetPython @('-B','-m','voice.stage2_stt_check','--download-only','--model',$context.Model,'--model-dir',$context.Models) 1800 }
-        if (@($failedNames | Where-Object { $_ -match '^(silero|kokoro-)' }).Count) { Run-SetupStep 'Downloading validated Silero/Kokoro assets using the existing Ultron downloader.' $targetPython @('-B','-m','voice.download_stage3_models','--model-dir',$context.Models) 1800 }
+        $needsStage3 = @($failedNames | Where-Object { $_ -match '^(silero|kokoro-)' }).Count -gt 0
+        $multilingualReady = ($report.checks | Where-Object name -eq 'kokoro-version').status -eq 'OK'
+        if ($needsStage3 -or ($MultiLangVoice -and -not $multilingualReady)) {
+            $stage3Args = @('-B','-m','voice.download_stage3_models','--model-dir',$context.Models)
+            if ($MultiLangVoice) { $stage3Args += @('--kokoro','multi-lang') }
+            Run-SetupStep 'Downloading validated Silero/Kokoro assets using the existing Ultron downloader.' $targetPython $stage3Args 1800
+        }
     } else { Write-Output 'Model downloads skipped: -DownloadModels was not supplied.' }
     Write-Output ('Privately set ULTRON_VOICE_PYTHON to the chosen environment Scripts\python.exe and ULTRON_VOICE_MODEL_DIR to the chosen model folder. Existing .env.local was not changed.')
     $finalReport = Get-UltronDoctorReport -ProjectRoot $context.Root -DataRoot $context.Data -Hooks $Hooks
@@ -105,7 +120,7 @@ function Invoke-UltronSetup {
 
 if ($MyInvocation.InvocationName -ne '.') {
     try {
-        Invoke-UltronSetup -ProjectRoot $ProjectRoot -DataRoot $DataRoot -PythonEnv $PythonEnv -Apply:$Apply -DownloadModels:$DownloadModels
+        Invoke-UltronSetup -ProjectRoot $ProjectRoot -DataRoot $DataRoot -PythonEnv $PythonEnv -Apply:$Apply -DownloadModels:$DownloadModels -MultiLangVoice:$MultiLangVoice
         exit $script:UltronSetupExitCode
     } catch {
         # Only fixed, authored errors above are displayed; no provider keys or native stderr.

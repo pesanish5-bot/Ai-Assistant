@@ -1,0 +1,60 @@
+name: Report a bug
+description: Something did not work as expected.
+title: "[Bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        GitHub issues are public. Never paste `.env.local`, API keys, or tokens.
+        Open and check the `npm run ultron:report` ZIP before attaching it; remove private details.
+  - type: input
+    id: ultron-version
+    attributes:
+      label: Ultron version
+      placeholder: v0.1.x
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you ask or click?
+      description: Use an example without personal data.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: screen
+    attributes:
+      label: What appeared on screen?
+      description: A short redacted message is enough.
+    validations:
+      required: true
+  - type: textarea
+    id: audio
+    attributes:
+      label: What did you hear?
+      description: If there was no audio or it was not applicable say so.
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: dropdown
+    id: gpu
+    attributes:
+      label: Dedicated GPU
+      options:
+        - "Yes"
+        - "No"
+        - Not sure
+    validations:
+      required: true

@@ -94,6 +94,41 @@ try {
     }
     $text = (Write-UltronDoctorReport -Report $healthy | Out-String)
     Assert-SetupTest (($json + $text) -notmatch 'test-secret-value-123') 'Doctor exposed a key.'
+    Assert-SetupTest ($text.TrimEnd().EndsWith('All required checks passed. Start Ultron with: npm run ultron:start')) 'Healthy doctor omitted the start instruction.'
+    function New-DoctorStepFixture($Name, $Fix, $Status = 'FAIL') {
+        [pscustomobject]@{name=$Name; status=$Status; message='Stubbed check'; fix=$Fix}
+    }
+    $nextStepsFixture = [pscustomobject]@{
+        checks = @(
+            (New-DoctorStepFixture microphone 'Connect a microphone.'),
+            (New-DoctorStepFixture speaker 'Connect a microphone.'),
+            (New-DoctorStepFixture silero 'Install the verified model.'),
+            (New-DoctorStepFixture stt-model 'Install the verified model.'),
+            (New-DoctorStepFixture env 'Fill the local configuration.'),
+            (New-DoctorStepFixture python-packages 'Install the pinned packages.'),
+            (New-DoctorStepFixture tailscale 'Ignore this optional fix.' WARN),
+            (New-DoctorStepFixture python 'Install Python. Optional detail remains in the full report.'),
+            (New-DoctorStepFixture node 'Install Node.js.')
+        )
+        exitCode = 1
+    }
+    $doctorText = @(Write-UltronDoctorReport $nextStepsFixture)
+    $expectedSteps = @(
+        'Next steps:',
+        '1. Install Node.js.',
+        '2. Install Python.',
+        '3. Install the pinned packages.',
+        '4. Fill the local configuration.',
+        '5. Install the verified model.',
+        'Then run: npm run ultron:start'
+    )
+    Assert-SetupTest (($doctorText[-7..-1] -join '|') -eq ($expectedSteps -join '|')) 'Doctor steps were out of order, duplicated, or not capped.'
+    $micOnly = [pscustomobject]@{ checks=@($nextStepsFixture.checks[0],$nextStepsFixture.checks[1],$nextStepsFixture.checks[6]); exitCode=1 }
+    $micText = @(Write-UltronDoctorReport $micOnly)
+    Assert-SetupTest (($micText[-3..-1] -join '|') -eq 'Next steps:|1. Connect a microphone.|Then run: npm run ultron:start') 'Doctor should group mic/speaker fixes and skip warnings.'
+    $otherFail = [pscustomobject]@{ checks=@((New-DoctorStepFixture port-3000 'Resolve the port conflict.')); exitCode=1 }
+    Assert-SetupTest (@(Write-UltronDoctorReport $otherFail)[-2] -eq '1. Resolve the port conflict.') 'Doctor omitted a required non-setup fix.'
+    Assert-SetupTest ((Write-UltronDoctorReport $nextStepsFixture -Json) -ceq ($nextStepsFixture | ConvertTo-Json -Depth 5)) 'Next steps changed the JSON format.'
     foreach ($case in @('env','key','node','python','model')) {
         $brokenHooks = $hooks.Clone()
         if ($case -eq 'env') { Move-Item -LiteralPath $envPath -Destination ($envPath + '.saved') }
@@ -160,6 +195,29 @@ try {
     Invoke-UltronSetup $project $data -PythonEnv (Split-Path (Split-Path $python)) -Apply -DownloadModels -Hooks $applyHooks | Out-Null
     Assert-SetupTest (@($script:setupCalls | Where-Object { $_.arguments -contains 'voice.stage2_stt_check' }).Count -eq 1) 'Explicit STT downloader not called exactly once.'
     Assert-SetupTest (@($script:setupCalls | Where-Object { $_.arguments -contains 'voice.download_stage3_models' }).Count -eq 1) 'Explicit VAD/TTS downloader not called exactly once.'
+    Assert-SetupTest (@($script:setupCalls | Where-Object { $_.arguments -contains 'multi-lang' }).Count -eq 0) 'Default setup opted into multilingual download.'
+    foreach ($switches in @(@{}, @{Apply=$true}, @{DownloadModels=$true})) {
+        $script:setupCalls.Clear()
+        $preview = Invoke-UltronSetup $project $data -PythonEnv (Split-Path (Split-Path $python)) -MultiLangVoice -Hooks $applyHooks @switches
+        Assert-SetupTest (($preview -join " ") -match 'kokoro-multi-lang-v1_0.*350 MB') 'Multilingual setup preview did not name the download and size.'
+        Assert-SetupTest (@($script:setupCalls | Where-Object { $_.arguments -contains '-m' }).Count -eq 0) 'Multilingual setup ran without both required switches.'
+    }
+    $script:setupCalls.Clear()
+    Invoke-UltronSetup $project $data -PythonEnv (Split-Path (Split-Path $python)) -Apply -DownloadModels -MultiLangVoice -Hooks $applyHooks | Out-Null
+    $multiCalls = @($script:setupCalls | Where-Object { $_.arguments -contains 'voice.download_stage3_models' })
+    Assert-SetupTest ($multiCalls.Count -eq 1 -and $multiCalls[0].arguments[-2] -eq '--kokoro' -and $multiCalls[0].arguments[-1] -eq 'multi-lang') 'Multilingual setup did not request the optional bundle exactly once.'
+    $englishHooks = $applyHooks.Clone()
+    $englishHooks.Model = { param($path) $path -notlike '*kokoro-multi-lang-v1_0*' }
+    $script:setupCalls.Clear()
+    $englishOutput = Invoke-UltronSetup $project $data -PythonEnv (Split-Path (Split-Path $python)) -Apply -DownloadModels -MultiLangVoice -Hooks $englishHooks
+    Assert-SetupTest (($englishOutput -join " ") -match 'Hindi and extra voices: not installed or incomplete') 'Doctor did not distinguish the English-only bundle.'
+    Assert-SetupTest (@($script:setupCalls | Where-Object { $_.arguments -contains 'multi-lang' }).Count -eq 1) 'Healthy English setup prevented the opted-in download.'
+    $script:setupCalls.Clear()
+    $installedHooks = $applyHooks.Clone()
+    $installedHooks.Model = $hooks.Model
+    $installedOutput = Invoke-UltronSetup $project $data -PythonEnv (Split-Path (Split-Path $python)) -Apply -DownloadModels -MultiLangVoice -Hooks $installedHooks
+    Assert-SetupTest (($installedOutput -join " ") -match 'Hindi and extra voices: installed') 'Doctor did not recognize installed multilingual voices.'
+    Assert-SetupTest (@($script:setupCalls | Where-Object { $_.arguments -contains 'voice.download_stage3_models' }).Count -eq 0) 'Setup downloaded an already installed multilingual bundle.'
     # Setup must not replace dependencies while an application is using them.
     $busyHooks = $applyHooks.Clone(); $busyHooks.Machine = { @{Port='ultron';PortKnown=$true;Antivirus=@()} }
     $blocked = $false

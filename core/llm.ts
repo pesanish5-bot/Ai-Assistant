@@ -206,6 +206,42 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }
 
+/** Gemini's 400 can mean an invalid key or an unrelated bad request. Read only bounded machine codes. */
+async function geminiErrorCode(response: Response): Promise<ModelProviderError["code"]> {
+  const code = statusToErrorCode(response.status);
+  if (response.status !== 400 || !response.body) {
+    await response.body?.cancel().catch(() => undefined);
+    return code;
+  }
+  const reader = response.body.getReader();
+  try {
+    const decoder = new TextDecoder();
+    let payload = "";
+    let bytes = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > 16_384) return code;
+      payload += decoder.decode(value, { stream: true });
+    }
+    const parsed = asRecord(JSON.parse(payload + decoder.decode()));
+    const error = asRecord(parsed?.error);
+    if (error?.status === "UNAUTHENTICATED") return "authentication";
+    if (Array.isArray(error?.details) && error.details.some((item: unknown) => {
+      const detail = asRecord(item);
+      return detail?.["@type"] === "type.googleapis.com/google.rpc.ErrorInfo"
+        && (detail.reason === "API_KEY_INVALID" || detail.reason === "API_KEY_EXPIRED" || detail.reason === "API_KEY_SERVICE_BLOCKED");
+    })) return "authentication";
+  } catch {
+    // Malformed or aborted error bodies never become user-visible.
+  } finally {
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+  return code;
+}
+
 function geminiParameters(schema: Record<string, unknown>): Record<string, unknown> {
   // Gemini's `parameters` schema does not accept additionalProperties. Ultron
   // still validates model-supplied arguments before invoking a local tool.
@@ -283,10 +319,7 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
     } catch (error) {
       throw new ModelProviderError(error instanceof Error && /Timeout|Abort/.test(error.name) ? "timeout" : "unavailable");
     }
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw new ModelProviderError(response.status === 401 || response.status === 403 ? "authentication" : response.status === 429 || response.status === 503 ? "rate_limit" : "unavailable");
-    }
+    if (!response.ok) throw new ModelProviderError(await geminiErrorCode(response));
     let payload: Record<string, unknown>;
     try { payload = await response.json(); } catch { throw new ModelProviderError("invalid_response"); }
     return parseGeminiResponse(payload, this.options.model);
@@ -311,10 +344,7 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
     } catch (error) {
       throw new ModelProviderError(error instanceof Error && /Timeout|Abort/.test(error.name) ? "timeout" : "unavailable");
     }
-    if (!response.ok) {
-      await response.body?.cancel();
-      throw new ModelProviderError(response.status === 401 || response.status === 403 ? "authentication" : response.status === 429 || response.status === 503 ? "rate_limit" : "unavailable");
-    }
+    if (!response.ok) throw new ModelProviderError(await geminiErrorCode(response));
     if (!response.body) throw new ModelProviderError("invalid_response");
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
