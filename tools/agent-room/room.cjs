@@ -349,7 +349,9 @@ function createRoom(options) {
           board.updateTask(boardDir, task.id, { exitCode: code });
           board.refreshTasks(boardDir, { alive: otherPid => otherPid !== pid && board.isAlive(otherPid) });
           const after = board.findTask(boardDir, task.id);
-          print(`\n${task.id} (${provider.name}) finished: ${after.status}${after.note ? ` — ${after.note}` : ''}`);
+          const ready = after.status === 'review';
+          print(style(ready ? '1;32' : '1;33', `\n${ready ? '✓' : '!'} ${task.id} (${provider.name}) finished: ${after.status}${after.note ? ` — ${after.note}` : ''}`));
+          if (process.stdout.isTTY) process.stdout.write('\x07'); // a ping, so the owner notices without watching
           handedOver = after.status !== 'review';
           if (!complete) maybeAutoMerge(task.id);
         } catch (updateError) { print(describeError(updateError)); }
@@ -361,6 +363,7 @@ function createRoom(options) {
       },
     });
     board.updateTask(boardDir, task.id, { status: 'working', pid, logStart, stopChecked: false, waiting: false, reviewed: undefined,
+      started: now().toISOString(), finished: undefined, agentName: provider.name,
       note: `${previous ? `handed over from ${board.taskAgents[previous]?.name ?? previous}; ` : ''}started (${how}); log: logs/${task.id}.log` });
     print(`${provider.name} is working on ${task.id} in ${task.folder}.\nLog: ${logFile}\nWhen it finishes the board moves it to "review"; then type /review ${task.id}.`);
     onStarted?.({ taskId: task.id, logFile });

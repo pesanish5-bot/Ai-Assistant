@@ -82,6 +82,34 @@ function seconds(ms) {
 
 const icons = { working: '◐', done: '✓', unavailable: '✗' };
 
+// Board tasks started with /continue or /start (not /team): who works now, with a
+// live timer and the last lines of its log, and what finished in the last 30 minutes.
+const recentMs = 30 * 60_000;
+function boardTaskLines(boardDir, { width, s, now }) {
+  const time = value => Date.parse(value ?? '') || undefined;
+  const tasks = board.loadTasks(boardDir);
+  const working = tasks.filter(task => task.status === 'working');
+  const finished = tasks.filter(task => task.status !== 'working' && task.finished && now - time(task.finished) < recentMs);
+  if (!working.length && !finished.length) return [];
+  const name = task => task.agentName ?? board.taskAgents[task.agent]?.name ?? task.agent;
+  const lines = [s.bold('BOARD TASKS')];
+  for (const task of working) {
+    const since = time(task.started ?? task.updated);
+    lines.push('', `${s.on('1;33', '◐')} ${s.bold(`${task.id} · ${name(task)}`)} ${s.dim(`· working${since ? ` ${seconds(now - since)}` : ''}`)}`,
+      ...wrapLine(s.dim(plain(task.task.split(/\r?\n/, 1)[0]).slice(0, 160)), width));
+    const log = readTail(join(board.paths(boardDir).logs, `${task.id}.log`), 1500).trim().split('\n').filter(l => l.trim()).slice(-8);
+    lines.push(...(log.length ? log.flatMap(l => wrapLine(l, width)) : [s.dim('(no output yet)')]));
+  }
+  for (const task of finished) {
+    const ready = task.status === 'review';
+    const next = ready ? `report ready — type /review ${task.id}` : (task.note ?? task.status);
+    lines.push('', `${s.on(ready ? '1;32' : '1;31', ready ? '✓' : '✗')} ${s.bold(`${task.id} · ${name(task)}`)} ${s.dim(`· finished ${seconds(now - time(task.finished))} ago`)}`,
+      ...wrapLine(plain(next), width));
+  }
+  lines.push(s.dim('─'.repeat(Math.max(10, width))));
+  return lines;
+}
+
 function wallSnapshot(boardDir, view, events, { width = 80, color = false, now = Date.now() } = {}) {
   const lane = wallLanes[view];
   const s = makeStyle(color);
@@ -100,8 +128,10 @@ function wallSnapshot(boardDir, view, events, { width = 80, color = false, now =
   }
   if (task) lines.push(s.dim(wrapLine(`Task: ${task}`, width)[0]));
   lines.push(s.dim('─'.repeat(Math.max(10, width))));
+  const boardLines = view === 'wall-lead' ? boardTaskLines(boardDir, { width, s, now }) : [];
+  lines.push(...boardLines);
 
-  if (!roles.length) lines.push('', s.dim(task ? 'Not needed in this run, or waiting…' : 'Waiting for /team in the shared feed.'));
+  if (!roles.length && !boardLines.length) lines.push('', s.dim(task ? 'Not needed in this run, or waiting…' : 'Waiting for /team or /continue in the shared feed.'));
   // A plan limit was hit mid-run and a backup took the job over.
   const names = { codex: 'Codex', claude: 'Claude', deepseek: 'DeepSeek', agy: 'Antigravity', local: 'Local' };
   for (const h of events.filter(e => e.event === 'handoff' && lane.roles.includes(e.role))) {
