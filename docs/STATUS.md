@@ -28,8 +28,11 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Next
 
-1. Push `production-pass` and tag v0.1.22 when the owner says (not pushed yet).
-   Brief Codex batch 7.
+1. Brief Codex batch 7. Since v0.1.22 (2026-12-03, not pushed): Agent Room
+   `/continue` + ready DeepSeek checkouts (Codex), auto-merge copies
+   `node_modules` on exFAT instead of failing, T-005 router tests merged, and
+   router fix: "ताज बोलो" no longer matches "तेज़ बोलो" (vowel signs kept, nukta
+   ignored).
 2. Doc drift from D-04 after batch 6 lands: BETA.md L57–58 and SETUP.md
    L202–205 still say the Python fallback is owner-only (also in
    `BETA_HINGLISH.md`/`BETA_BANGLISH.md`); BETA.md "Hindi/Bengali voice

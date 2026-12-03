@@ -122,10 +122,17 @@ test("Hindi and Bengali voice commands route to voice settings", () => {
   }
 });
 
-// BUG: Router normalization replaces vowel signs with spaces, so "ताज बोलो" matches "तेज़ बोलो".
-test.skip("an unrelated Hindi phrase does not route to voice settings", () => {
+// Vowel signs are kept, so "ताज बोलो" (say Taj) no longer matches "तेज़ बोलो" (speak faster).
+test("an unrelated Hindi phrase does not route to voice settings", () => {
   const router = createVoiceSettingsRouter();
   assert.equal(router.route("ताज बोलो"), null);
+});
+
+test("Hindi voice commands match with or without the nukta dot", () => {
+  const router = createVoiceSettingsRouter();
+  for (const phrase of ["तेज़ बोलो", "तेज बोलो", "तेज़ बोलो"]) {
+    assert.deepEqual(router.route(phrase)?.target, { type: "skill", id: "voice-settings" }, phrase);
+  }
 });
 
 test("empty and punctuation-only messages have no route", () => {

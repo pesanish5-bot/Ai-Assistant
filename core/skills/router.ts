@@ -19,9 +19,13 @@ interface RouteDefinition {
 
 function normalize(value: string): string {
   return value
+    .normalize("NFC")
     .toLowerCase()
-    // Keep letters from any script (Hindi/Bengali) plus Latin digits and apostrophes.
-    .replace(/[^\p{L}\p{N}\s'-]/gu, " ")
+    // The nukta dot is often missing in speech-to-text ("तेज" vs "तेज़"); ignore it.
+    .replace(/[़়]/gu, "")
+    // Keep letters and their vowel signs from any script (Hindi/Bengali), plus
+    // digits and apostrophes. Dropping vowel signs made "ताज" match "तेज़".
+    .replace(/[^\p{L}\p{M}\p{N}\s'-]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
