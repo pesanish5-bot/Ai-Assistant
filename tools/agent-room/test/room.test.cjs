@@ -58,6 +58,91 @@ function setup({ installed = ['codex', 'claude', 'deepseek', 'agy'], answers = [
   return { root, workRoot, repoRoot, room, out, questions, asked, gitCalls, ghCalls, spawns, done: () => rmSync(root, { recursive: true, force: true }) };
 }
 
+test('a second task cannot launch against a checkout already used by a worker', async () => {
+  const t = setup({ answers: [true] });
+  try {
+    const first = board.createTask({ boardDir: t.room.boardDir, workRoot: t.workRoot, forbidden: t.room.forbidden, agent: 'deepseek', description: 'First task' }).task;
+    board.updateTask(t.room.boardDir, first.id, { status: 'working', pid: process.pid });
+    const second = board.createTask({ boardDir: t.room.boardDir, workRoot: t.workRoot, forbidden: t.room.forbidden, agent: 'deepseek', description: 'Second task' }).task;
+    await assert.rejects(t.room.handle(`/start ${second.id}`), /checkout is already in use/i);
+    assert.equal(t.questions.length, 0);
+    assert.equal(t.spawns.length, 0);
+  } finally { t.done(); }
+});
+
+test('continue resumes an existing queued task only after approval, without creating another', async () => {
+  const t = setup({ answers: [false, true] });
+  try {
+    await t.room.handle('/task codex First approved scope');
+    await t.room.handle('keep continuing');
+    assert.deepEqual(board.loadTasks(t.room.boardDir).map(task => task.status), ['working']);
+    assert.equal(t.questions.length, 2);
+    assert.match(t.questions[1], /First approved scope/);
+    assert.equal(t.spawns.length, 1);
+  } finally { t.done(); }
+});
+
+test('continue reports a running task or pending review without starting another worker', async () => {
+  const t = setup({ answers: [false] });
+  try {
+    await t.room.handle('/task codex First task');
+    board.updateTask(t.room.boardDir, 'T-001', { status: 'working', pid: process.pid });
+    await t.room.handle('/continue');
+    assert.match(t.out.at(-1), /T-001.*working/i);
+    board.updateTask(t.room.boardDir, 'T-001', { status: 'review' });
+    await t.room.handle('/continue');
+    assert.match(t.out.at(-1), /\/review T-001/);
+    assert.equal(t.spawns.length, 0);
+    assert.equal(t.questions.length, 1);
+  } finally { t.done(); }
+});
+
+test('continue skips duplicate and blocked work and offers one task from the ready backlog', async () => {
+  const t = setup({ answers: [false, false, false, true] });
+  try {
+    await t.room.handle('/task codex Do D-09');
+    board.updateTask(t.room.boardDir, 'T-001', { status: 'done' });
+    await t.room.handle('/task codex Do D-09');
+    writeFileSync(join(t.repoRoot, 'docs', 'agent-tasks.md'), [
+      '| D-08 | Needs tester feedback | Docs | todo (needs owner input) |',
+      '| D-09 | Previously assigned | Docs | todo |',
+      '| D-10 | Align CI with Node 24 | Config | todo |',
+      '| D-11 | Still blocked | Tests | blocked |',
+    ].join('\n'));
+    await t.room.handle('/continue');
+    assert.match(t.questions.at(-1), /D-10.*Align CI with Node 24/);
+    assert.equal(board.loadTasks(t.room.boardDir).length, 2, 'declining must not add a task');
+    await t.room.handle('/continue');
+    const tasks = board.loadTasks(t.room.boardDir);
+    assert.equal(tasks.length, 3);
+    assert.match(tasks[2].task, /D-10/);
+    assert.equal(tasks[2].status, 'working');
+    assert.equal(t.spawns.length, 1);
+  } finally { t.done(); }
+});
+
+test('continue codex bypasses a stalled DeepSeek task without duplicating its card', async () => {
+  const t = setup({ answers: [true] });
+  try {
+    const stuck = board.createTask({ boardDir: t.room.boardDir, workRoot: t.workRoot, forbidden: t.room.forbidden, agent: 'deepseek', description: 'Do D-10' }).task;
+    board.updateTask(t.room.boardDir, stuck.id, { status: 'working', pid: process.pid });
+    writeFileSync(join(t.repoRoot, 'docs', 'agent-tasks.md'), [
+      '| D-10 | Align CI with Node 24 | Config | todo |',
+      '| D-11 | Cover routing | Tests | todo |',
+    ].join('\n'));
+    await t.room.handle('/continue codex');
+    const tasks = board.loadTasks(t.room.boardDir);
+    assert.equal(tasks.length, 2);
+    assert.equal(tasks[0].status, 'working');
+    assert.equal(tasks[0].agent, 'deepseek');
+    assert.match(tasks[1].task, /D-11/);
+    assert.equal(tasks[1].status, 'working');
+    assert.equal(tasks[1].agent, 'codex');
+    assert.equal(t.spawns.length, 1);
+    assert.match(t.questions[0], /Codex.*D-11/);
+  } finally { t.done(); }
+});
+
 test('/status says which CLIs are not installed and how to install them, and shows STATUS.md', async () => {
   const t = setup({ installed: ['claude', 'agy'] });
   try {
@@ -140,7 +225,7 @@ test('/task with confirmation starts the agent in its own worktree, never the ma
     assert.equal(opts.cwd, folder);
     assert.ok(args.includes(folder));
     assert.ok(!board.isInside(opts.cwd, t.repoRoot));
-    assert.match(child.input, /^Read docs\/STATUS\.md and your inbox tasks\/board\/inbox\/codex\.md first/);
+    assert.match(child.input, /^Read docs\/STATUS\.md and AGENTS\.md/);
     assert.deepEqual(t.gitCalls[0], ['-C', t.repoRoot, 'worktree', 'add', '-b', 'codex/t001-add-a-doctor-hint', folder, 'production-pass']);
     const boardDir = join(t.repoRoot, 'tasks', 'board');
     assert.equal(board.loadTasks(boardDir)[0].status, 'working');

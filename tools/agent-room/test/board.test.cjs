@@ -27,7 +27,7 @@ test('/task writes the inbox brief, tasks.json and a board.md row', () => {
     assert.equal(task.branch, 'codex/t001-add-a-pipe-safe-doctor-hint');
     const brief = readFileSync(inbox, 'utf8');
     assert.match(brief, /^# Inbox — Codex/);
-    assert.match(brief, /Read docs\/STATUS\.md and your inbox tasks\/board\/inbox\/codex\.md first/);
+    assert.match(brief, /Read docs\/STATUS\.md and AGENTS\.md/);
     assert.match(brief, /## T-001/);
     assert.match(brief, /tasks\/board\/reports\/T-001\.md/);
     const md = readFileSync(join(s.boardDir, 'board.md'), 'utf8');
@@ -111,6 +111,72 @@ test('worker commands run each agent in its own folder with the brief as prompt'
   assert.ok(agy.args.includes('accept-edits'));
   assert.equal(JSON.parse(agy.input).message.content, 'PROMPT');
   assert.throws(() => workers.workerCommand({ ...task, agent: 'claude' }, byId('claude'), 'PROMPT'), /not started from the room/);
+});
+
+test('a stale DeepSeek checkout starts its assigned branch at the local production tip', () => {
+  const s = sandbox();
+  try {
+    const { task } = board.createTask({ ...s, agent: 'deepseek', description: 'Update CI' });
+    mkdirSync(task.folder);
+    const commit = 'a'.repeat(40);
+    const calls = [];
+    const runGit = args => {
+      calls.push(args);
+      const cmd = args[2];
+      if (cmd === 'rev-parse') return { code: 0, out: args.includes('--show-toplevel') ? task.folder : commit };
+      if (cmd === 'branch') return { code: 0, out: 'deepseek/D-02' };
+      if (cmd === 'show-ref') return { code: 1, out: '' };
+      return { code: 0, out: '' };
+    };
+    assert.equal(workers.prepareFolder(task, { ...s, runGit }), 'ready clone');
+    assert.deepEqual(calls.find(args => args[2] === 'fetch'),
+      ['-C', task.folder, 'fetch', '--no-tags', '--no-recurse-submodules', '--', s.mainRepo, commit]);
+    assert.deepEqual(calls.find(args => args[2] === 'switch'),
+      ['-C', task.folder, 'switch', '-c', task.branch, commit]);
+    assert.doesNotMatch(board.workPrompt(task), /read.*tasks\/board\/inbox|git switch -c/i);
+  } finally { s.done(); }
+});
+
+test('a dirty checkout on the wrong branch is refused without switching or fetching', () => {
+  const s = sandbox();
+  try {
+    const { task } = board.createTask({ ...s, agent: 'deepseek', description: 'Update CI' });
+    mkdirSync(task.folder);
+    const calls = [];
+    const runGit = args => {
+      calls.push(args);
+      return { code: 0, out: args[2] === 'status' ? ' M other-work.ts' : args[2] === 'branch' ? 'deepseek/D-02' : task.folder };
+    };
+    assert.throws(() => workers.prepareFolder(task, { ...s, runGit }), /uncommitted changes/i);
+    assert.ok(!calls.some(args => ['fetch', 'switch'].includes(args[2])));
+  } finally { s.done(); }
+});
+
+test('DeepSeek preparation uses a newer local commit without changing the old branch', () => {
+  const s = sandbox();
+  const run = (...args) => {
+    const out = workers.git(args);
+    assert.equal(out.code, 0, out.err);
+    return out.out.trim();
+  };
+  const commit = (folder, message) => run('-C', folder, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+    '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-m', message);
+  try {
+    run('-C', s.mainRepo, 'init', '-b', 'production-pass');
+    commit(s.mainRepo, 'old baseline');
+    const { task } = board.createTask({ ...s, agent: 'deepseek', description: 'Update CI' });
+    run('clone', '--no-local', '--', s.mainRepo, task.folder);
+    const old = run('-C', task.folder, 'rev-parse', 'HEAD');
+    run('-C', task.folder, 'switch', '-c', 'deepseek/old');
+    commit(s.mainRepo, 'new baseline');
+    const tip = run('-C', s.mainRepo, 'rev-parse', 'HEAD');
+    assert.notEqual(old, tip);
+
+    assert.equal(workers.prepareFolder(task, s), 'ready clone');
+    assert.equal(run('-C', task.folder, 'branch', '--show-current'), task.branch);
+    assert.equal(run('-C', task.folder, 'rev-parse', 'HEAD'), tip);
+    assert.equal(run('-C', task.folder, 'rev-parse', 'deepseek/old'), old);
+  } finally { s.done(); }
 });
 
 test('finished tasks move to review when the agent wrote its report, else back to queued', () => {
