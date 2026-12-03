@@ -20,6 +20,7 @@ const automerge = require('./automerge.cjs');
 const activity = require('./activity.cjs');
 const dashboard = require('./dashboard.cjs');
 const { launchWall } = require('./tmux-wall.cjs');
+const cardPlanner = require('./cards.cjs');
 
 const { plain, excerpt, describeError } = discussion;
 const colorEnabled = process.stdout.isTTY && !process.env.NO_COLOR;
@@ -414,7 +415,9 @@ function createRoom(options) {
     if (!next) {
       const waiting = existsSync(backlog) ? [...readFileSync(backlog, 'utf8').matchAll(/^\|\s*(D-\d+)\s*\|[^|]+\|[^|]+\|\s*((?:todo|blocked)\b[^|]*?)\s*\|/gm)]
         .filter(([, id, state]) => !assigned.has(id) && state !== 'todo').map(([, id, state]) => `${id} (${state})`) : [];
-      print(`No ready task on the board or in the project backlog: every card in docs/agent-tasks.md is done${waiting.length ? ` or waiting on you: ${waiting.join(', ')}` : ''}. Add a new task card (or /task) before continuing.`);
+      print(`Every card in docs/agent-tasks.md is done${waiting.length ? ` or waiting on you: ${waiting.join(', ')}` : ''}.`);
+      // Think of the next cards instead of stopping. Added (and committed) only on a yes.
+      if (await proposeCards(backlog)) return continueWork(agent);
       return;
     }
     const [, id, rawTitle] = next;
@@ -434,6 +437,48 @@ function createRoom(options) {
     const { task } = board.createTask({ boardDir, agent: worker, description, workRoot, forbidden, base, now: options.now?.() });
     markAuto(task);
     await start(task, { approved: true });
+  }
+
+  // Claude proposes up to 3 new cards from STATUS.md and the card list. On the owner's
+  // yes they are added as `todo` and committed (workers read cards from production-pass).
+  // Returns true when cards were added.
+  async function proposeCards(backlog) {
+    const claude = byId('claude');
+    const rest = restingFor('claude');
+    if (!claude?.command || claude.signedIn === false || rest) {
+      print(`Claude can't plan new cards right now${rest ? ` (${limits.restingText(rest, now())})` : ''}. Add a card to docs/agent-tasks.md or use /task.`);
+      return false;
+    }
+    const relative = 'docs/agent-tasks.md';
+    const branch = runGit(['-C', mainRepo, 'branch', '--show-current']);
+    const dirty = runGit(['-C', mainRepo, 'status', '--porcelain', '--', relative]);
+    if (branch.code !== 0 || branch.out.trim() !== base || dirty.code !== 0 || dirty.out.trim()) {
+      print(`Can't add cards now: the main folder must be on ${base} with no unsaved changes to ${relative}. Add a card by hand or use /task.`);
+      return false;
+    }
+    print(style(36, 'Claude is thinking up the next cards from STATUS.md and the card list …'));
+    let answer;
+    try {
+      answer = await ask(claude, cardPlanner.proposalPrompt({ status: projectContext(), backlog: readFileSync(backlog, 'utf8') }), runtime, undefined, { timeout: 300_000 });
+    } catch (error) { print(`Claude couldn't plan new cards: ${describeError(error)}`); return false; }
+    const proposals = cardPlanner.parseProposals(answer);
+    if (!proposals.length) { print('Claude found no clear next card. Add one to docs/agent-tasks.md or use /task.'); return false; }
+    print(['', style(1, 'Proposed cards:'), ...proposals.flatMap((card, i) => [
+      '', `${i + 1}. ${card.title}  (${card.kind})`, `   Why: ${card.why}`, `   Do: ${card.do}`, `   Files: ${card.files}`, `   Done when: ${card.done}`]), ''].join('\n'));
+    if (!await confirm(`Add ${proposals.length === 1 ? 'this card' : `these ${proposals.length} cards`} to ${relative} (committed on ${base}, not pushed)?`)) {
+      print('Not added. Nothing changed.');
+      return false;
+    }
+    const before = readFileSync(backlog, 'utf8');
+    const ids = cardPlanner.appendCards(backlog, proposals);
+    const commit = runGit(['-C', mainRepo, 'commit', '-m', `cards: ${ids.join(', ')} proposed by Claude in the Agent Room, approved by the owner`, '--', relative]);
+    if (commit.code !== 0) {
+      writeFileSync(backlog, before, 'utf8');
+      print(`Couldn't commit the cards, so they were not added: ${describeError(new Error(plain(commit.err).trim().split(/\r?\n/).at(-1) || 'git commit failed'))}`);
+      return false;
+    }
+    print(style(32, `Added ${ids.join(', ')} (committed on ${base}, not pushed).`));
+    return true;
   }
 
   // A worker stopped without finishing. If its log shows a plan limit, the agent

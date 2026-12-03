@@ -10,7 +10,7 @@ const { createRoom, openCodePolicy } = require('../room.cjs');
 const { discover, describeProvider } = require('../providers.cjs');
 const board = require('../board.cjs');
 
-function setup({ installed = ['codex', 'claude', 'deepseek', 'agy'], answers = [], ghResults } = {}) {
+function setup({ installed = ['codex', 'claude', 'deepseek', 'agy'], answers = [], ghResults, plannerAnswer = '', gitReply } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'agent-room-room-'));
   const workRoot = join(root, 'ultron');
   const repoRoot = join(workRoot, 'Ai-Assistant');
@@ -31,11 +31,14 @@ function setup({ installed = ['codex', 'claude', 'deepseek', 'agy'], answers = [
     ask: async (provider, prompt) => {
       asked.push({ name: provider.name, prompt });
       if (prompt.includes('reviewer in the Ultron Agent Room')) return 'Looks fine.\nVERDICT: MERGE';
+      if (prompt.includes('planner in the Ultron Agent Room')) return plannerAnswer;
       if (prompt.includes('Answer the user directly')) return `${provider.name} joint answer`;
       return `${provider.name} says hi`;
     },
     runGit: args => {
       gitCalls.push(args);
+      const custom = gitReply?.(args);
+      if (custom) return custom;
       if (args.includes('--stat')) return { code: 0, out: ' file.ts | 2 +-', err: '' };
       if (args.includes('diff')) return { code: 0, out: 'diff --git a/file.ts b/file.ts\n+new line', err: '' };
       return { code: 0, out: '', err: '' };
@@ -131,8 +134,56 @@ test('continue starts the auto-merge of a finished task and explains an empty ba
     assert.ok(!t.out.some(line => /Use \/review T-001/.test(line)), 'no manual review asked for an auto task');
     board.updateTask(t.room.boardDir, 'T-001', { status: 'done' });
     await t.room.handle('/continue');
-    assert.match(t.out.at(-1), /every card in docs\/agent-tasks\.md is done or waiting on you: D-08 \(todo \(needs owner input\)\)/);
+    assert.ok(t.out.some(line => /Every card in docs\/agent-tasks\.md is done or waiting on you: D-08 \(todo \(needs owner input\)\)/.test(line)));
   } finally { t.done(); }
+});
+
+const proposals = [
+  'CARD: Fix the README voice line', 'KIND: Docs', 'FILES: README.md', 'WHY: STATUS says README L75 is out of date.',
+  'DO: Rewrite the one sentence.', 'DONE WHEN: Only that line changes.', '',
+  '**CARD:** Report why a test times out', 'KIND: Report', 'FILES: read only', 'WHY: Known gaps lists the timeouts.',
+  'DO: Run the file once and read the helper.', 'DONE WHEN: The report has counts | timings.', '',
+  'CARD: Missing fields are dropped', 'KIND: Docs',
+].join('\n');
+const doneBacklog = '| Card | Title | Kind | Status |\n| --- | --- | --- | --- |\n| D-01 | Old card | Docs | done |\n\n---\n\n## D-01 — Old card\n\nDone.\n';
+
+test('with every card done, continue asks Claude for new cards and adds them only on a yes', async () => {
+  const onBase = args => (args.includes('--show-current') ? { code: 0, out: 'production-pass\n', err: '' } : undefined);
+  const t = setup({ answers: [true, false], plannerAnswer: proposals, gitReply: onBase });
+  try {
+    const file = join(t.repoRoot, 'docs', 'agent-tasks.md');
+    writeFileSync(file, doneBacklog);
+    await t.room.handle('/continue');
+    assert.match(t.questions[0], /Add these 2 cards to docs\/agent-tasks\.md \(committed on production-pass, not pushed\)/);
+    const text = readFileSync(file, 'utf8');
+    assert.match(text, /^\| D-02 \| Fix the README voice line \| Docs \| todo \|$/m);
+    assert.match(text, /^\| D-03 \| Report why a test times out \| Report \| todo \|$/m);
+    assert.match(text, /## D-03 — Report why a test times out[\s\S]*\*\*Done when:\*\* The report has counts \/ timings\./);
+    assert.doesNotMatch(text, /Missing fields/);
+    const commit = t.gitCalls.find(args => args.includes('commit'));
+    assert.deepEqual(commit.slice(-2), ['--', 'docs/agent-tasks.md'], 'commits only the card list');
+    assert.match(t.questions[1], /D-02.*Fix the README voice line/, 'then offers to start the first new card');
+    assert.equal(t.spawns.length, 0, 'declined: nothing started');
+  } finally { t.done(); }
+});
+
+test('new cards are not added when the owner says no or the main folder is not ready', async () => {
+  const onBase = args => (args.includes('--show-current') ? { code: 0, out: 'production-pass\n', err: '' } : undefined);
+  for (const [options, expected] of [
+    [{ answers: [false], plannerAnswer: proposals, gitReply: onBase }, /Not added\. Nothing changed\./],
+    [{ answers: [true], plannerAnswer: proposals }, /main folder must be on production-pass/],
+    [{ answers: [true], plannerAnswer: 'I have no ideas.', gitReply: onBase }, /Claude found no clear next card/],
+  ]) {
+    const t = setup(options);
+    try {
+      const file = join(t.repoRoot, 'docs', 'agent-tasks.md');
+      writeFileSync(file, doneBacklog);
+      await t.room.handle('/continue');
+      assert.ok(t.out.some(line => expected.test(line)), String(expected));
+      assert.equal(readFileSync(file, 'utf8'), doneBacklog);
+      assert.ok(!t.gitCalls.some(args => args.includes('commit')));
+    } finally { t.done(); }
+  }
 });
 
 test('continue skips duplicate and blocked work and offers one task from the ready backlog', async () => {
