@@ -30,7 +30,7 @@ git switch -c deepseek/<card-id>
 | D-09 | Bring README "Current capabilities" up to date | Docs | done |
 | D-10 | CI uses Node 24 like the app | Config | done |
 | D-11 | More tests for the command router | Tests only | done |
-| D-12 | Fix tester docs after Codex batch 6 | Docs | todo |
+| D-12 | Fix tester docs after Codex batch 6 | Docs | done |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
