@@ -10,7 +10,7 @@
 //   5. the room runs the tests itself (it doesn't trust the worker's report)
 //   6. fast-forward production-pass in the main folder (only if it's on production-pass)
 const { spawn } = require('node:child_process');
-const { existsSync, mkdirSync, openSync, closeSync, readFileSync, writeFileSync, symlinkSync } = require('node:fs');
+const { cpSync, existsSync, mkdirSync, openSync, closeSync, readFileSync, rmSync, writeFileSync, symlinkSync } = require('node:fs');
 const { dirname, join } = require('node:path');
 
 const sizeLimits = { files: 15, lines: 400 };
@@ -84,12 +84,36 @@ function runNpmScript(folder, script, { logFile, timeout = 20 * 60_000, env = pr
   });
 }
 
+// Copies a folder with robocopy on Windows (fast, multi-threaded), else Node's cpSync.
+// Local copy only: no install, no download.
+function copyFolder(from, to) {
+  if (process.platform !== 'win32') { cpSync(from, to, { recursive: true }); return Promise.resolve(); }
+  return new Promise((resolve, reject) => {
+    const child = spawn('robocopy.exe', [from, to, '/E', '/MT:32', '/NFL', '/NDL', '/NJH', '/NJS', '/NP', '/R:1', '/W:1'], { stdio: 'ignore', windowsHide: true });
+    child.once('error', reject);
+    // robocopy: 0-7 mean success (files copied or nothing to copy), 8+ mean failure.
+    child.once('exit', code => (code !== null && code < 8 ? resolve() : reject(new Error(`robocopy exit ${code}`))));
+  });
+}
+
 // A git worktree has no node_modules; link the main folder's (no install, no download).
-function linkNodeModules(folder, mainRepo) {
+// exFAT (the owner's F:) supports neither junctions nor symlinks, so fall back to a copy.
+async function linkNodeModules(folder, mainRepo, { link: makeLink = symlinkSync, copy = copyFolder } = {}) {
   const target = join(mainRepo, 'node_modules');
   const link = join(folder, 'node_modules');
-  if (existsSync(link) || !existsSync(target)) return;
-  symlinkSync(target, link, 'junction');
+  if (existsSync(link) || !existsSync(target)) return 'present';
+  try {
+    makeLink(target, link, 'junction');
+    return 'linked';
+  } catch {
+    try {
+      await copy(target, link);
+    } catch (error) {
+      rmSync(link, { recursive: true, force: true });
+      throw error;
+    }
+    return 'copied';
+  }
 }
 
 // Runs the whole pipeline for one task. Returns { merged, sha?, reason? }.
@@ -135,7 +159,8 @@ async function tryMerge(task, deps) {
   const scripts = testsFor(changes.files);
   if (scripts.length) {
     if (scripts.some(s => s !== 'test:voice' && s !== 'test:launcher')) {
-      try { linkModules(task.folder, mainRepo); } catch (error) { return hold(`could not link node_modules: ${error.message}`); }
+      if (!existsSync(join(task.folder, 'node_modules'))) print(`${task.id}: preparing node_modules (a local copy on exFAT can take a few minutes) …`);
+      try { await linkModules(task.folder, mainRepo); } catch (error) { return hold(`could not link or copy node_modules: ${error.message}`); }
     }
     const logFile = join(logDir, `${task.id}-tests.log`);
     for (const script of scripts) {

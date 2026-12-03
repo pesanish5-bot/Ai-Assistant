@@ -204,3 +204,27 @@ test('failed tests can never be overridden', async () => {
     assert.equal(board.findTask(t.boardDir, task.id).status, 'review', 'no override offered for failing tests');
   } finally { t.done(); }
 });
+
+test('node_modules: link when the drive allows it, copy on exFAT, clean up a failed copy', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'agent-room-modules-'));
+  try {
+    const main = join(root, 'main');
+    mkdirSync(join(main, 'node_modules'), { recursive: true });
+    const folder = (name) => { const dir = join(root, name); mkdirSync(dir); return dir; };
+
+    const linked = [];
+    assert.equal(await automerge.linkNodeModules(folder('a'), main, { link: (...args) => linked.push(args), copy: () => assert.fail('no copy') }), 'linked');
+    assert.equal(linked.length, 1);
+
+    const exfat = () => { throw Object.assign(new Error('EPERM: operation not permitted, symlink'), { code: 'EPERM' }); };
+    const copied = [];
+    const b = folder('b');
+    assert.equal(await automerge.linkNodeModules(b, main, { link: exfat, copy: async (from, to) => { copied.push([from, to]); mkdirSync(to); } }), 'copied');
+    assert.deepEqual(copied, [[join(main, 'node_modules'), join(b, 'node_modules')]]);
+    assert.equal(await automerge.linkNodeModules(b, main, { link: () => assert.fail('already there'), copy: () => assert.fail('already there') }), 'present');
+
+    const c = folder('c');
+    await assert.rejects(automerge.linkNodeModules(c, main, { link: exfat, copy: async (from, to) => { mkdirSync(to); writeFileSync(join(to, 'half'), ''); throw new Error('robocopy exit 8'); } }), /robocopy exit 8/);
+    assert.equal(require('node:fs').existsSync(join(c, 'node_modules')), false, 'a half copy is removed so the next try starts clean');
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
