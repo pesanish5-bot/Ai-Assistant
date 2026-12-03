@@ -5,13 +5,14 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
 
-- **Daily copy:** v0.1.21 in `F:\ultron\Ultron-Release`.
+- **Daily copy:** v0.1.22 in `F:\ultron\Ultron-Release` (updated 2026-12-03;
+  smoke check 7/7 OK).
 - **production-pass:** v0.1.21 + Codex batch 5 (start-up timing, `npm run
   ultron:smoke`, Bengali TTS and wake-word research) + tester/helper docs +
   DeepSeek D-01–D-07 (merged 2026-11-29) + fix: Hindi/Bengali-script speed
   commands ("तेज़ बोलो") now change speed + Codex batch 6 (merged 2026-12-03:
   opt-in Hindi voice download `-MultiLangVoice`, clear AI-key messages, issue
-  forms, doctor next steps). Not tagged yet; next release would be v0.1.22.
+  forms, doctor next steps). Tagged **v0.1.22** (e2d7a64).
 - **GitHub:** `production-pass` (up to 05bddcb, 2026-11-29) and tags
   v0.1.0–v0.1.21 pushed. `main` on
   GitHub is still the old Nov 9 version.
@@ -27,7 +28,8 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Next
 
-1. Tag v0.1.22 and `ultron:update` (batch 6 merged; owner decides when).
+1. Push `production-pass` and tag v0.1.22 when the owner says (not pushed yet).
+   Brief Codex batch 7.
 2. Doc drift from D-04 after batch 6 lands: BETA.md L57–58 and SETUP.md
    L202–205 still say the Python fallback is owner-only (also in
    `BETA_HINGLISH.md`/`BETA_BANGLISH.md`); BETA.md "Hindi/Bengali voice
