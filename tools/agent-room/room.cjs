@@ -349,7 +349,9 @@ function createRoom(options) {
           board.updateTask(boardDir, task.id, { exitCode: code });
           board.refreshTasks(boardDir, { alive: otherPid => otherPid !== pid && board.isAlive(otherPid) });
           const after = board.findTask(boardDir, task.id);
-          print(`\n${task.id} (${provider.name}) finished: ${after.status}${after.note ? ` — ${after.note}` : ''}`);
+          const ready = after.status === 'review';
+          print(style(ready ? '1;32' : '1;33', `\n${ready ? '✓' : '!'} ${task.id} (${provider.name}) finished: ${after.status}${after.note ? ` — ${after.note}` : ''}`));
+          if (process.stdout.isTTY) process.stdout.write('\x07'); // a ping, so the owner notices without watching
           handedOver = after.status !== 'review';
           if (!complete) maybeAutoMerge(task.id);
         } catch (updateError) { print(describeError(updateError)); }
@@ -361,6 +363,7 @@ function createRoom(options) {
       },
     });
     board.updateTask(boardDir, task.id, { status: 'working', pid, logStart, stopChecked: false, waiting: false, reviewed: undefined,
+      started: now().toISOString(), finished: undefined, agentName: provider.name,
       note: `${previous ? `handed over from ${board.taskAgents[previous]?.name ?? previous}; ` : ''}started (${how}); log: logs/${task.id}.log` });
     print(`${provider.name} is working on ${task.id} in ${task.folder}.\nLog: ${logFile}\nWhen it finishes the board moves it to "review"; then type /review ${task.id}.`);
     onStarted?.({ taskId: task.id, logFile });
@@ -375,19 +378,24 @@ function createRoom(options) {
   };
 
   async function continueWork(agent) {
-    board.refreshTasks(boardDir);
+    // The same check the board watcher does every 5 minutes: finished workers move on and
+    // finished auto tasks start their auto-merge now, instead of waiting for the watcher.
+    await sweep();
     const tasks = board.loadTasks(boardDir);
     const candidates = agent ? tasks.filter(task => task.agent === agent) : tasks;
     const active = candidates.find(task => task.status === 'working');
     if (active) { print(`${active.id} is already working. See /board for its status.`); return; }
+    const merging = candidates.find(task => task.status === 'review' && task.autoState === 'checking');
+    if (merging) { print(`${merging.id} is finished and being auto-merged now (review, then tests). You'll see ✓ when it lands on production-pass; then /continue again.`); return; }
     // Reviewed (or auto-merge held) tasks wait for the owner's decision; they don't block new work.
     const waitsForOwner = task => Boolean(task.reviewed || task.autoState === 'held' || /^reviewed\b/.test(task.note ?? ''));
     const review = candidates.find(task => task.status === 'review' && !waitsForOwner(task));
     if (review) { print(`${review.id} is ready for review. Use /review ${review.id} before starting more work.`); return; }
     for (const task of candidates.filter(task => task.status === 'review')) {
       const verdict = task.reviewed ? ` (Claude: ${task.reviewed})` : '';
-      const merge = task.kind === 'clone' ? 'merge it by hand' : `/merge ${task.id}`;
-      print(`${task.id} is reviewed${verdict} and waits for you: read reports/${task.id}-review.md, then ${merge}, or /done ${task.id} once it's merged or dropped.`);
+      const merge = task.kind === 'clone' ? 'merge it by hand' : `type /merge ${task.id} to put it on production-pass`;
+      const why = task.autoState === 'held' && task.note ? ` (${task.note})` : '';
+      print(style(33, `${task.id} is reviewed${verdict} and waits for you${why}: ${merge}, or /done ${task.id} once it's merged or dropped. Review: reports/${task.id}-review.md`));
     }
     const cardIds = description => [...String(description).toUpperCase().matchAll(/\bD-\d+\b/g)].map(match => match[0]);
     const key = task => {
@@ -403,7 +411,12 @@ function createRoom(options) {
     const assigned = new Set(tasks.flatMap(task => cardIds(task.task)));
     const cards = existsSync(backlog) ? readFileSync(backlog, 'utf8').matchAll(/^\|\s*(D-\d+)\s*\|\s*([^|]+)\|[^|]+\|\s*todo[ \t]*\|/gm) : [];
     const next = [...cards].find(([, id]) => !assigned.has(id));
-    if (!next) { print('No ready task on the board or in the project backlog. Add a reviewed task card before continuing.'); return; }
+    if (!next) {
+      const waiting = existsSync(backlog) ? [...readFileSync(backlog, 'utf8').matchAll(/^\|\s*(D-\d+)\s*\|[^|]+\|[^|]+\|\s*((?:todo|blocked)\b[^|]*?)\s*\|/gm)]
+        .filter(([, id, state]) => !assigned.has(id) && state !== 'todo').map(([, id, state]) => `${id} (${state})`) : [];
+      print(`No ready task on the board or in the project backlog: every card in docs/agent-tasks.md is done${waiting.length ? ` or waiting on you: ${waiting.join(', ')}` : ''}. Add a new task card (or /task) before continuing.`);
+      return;
+    }
     const [, id, rawTitle] = next;
     const title = excerpt(plain(rawTitle.trim()), 120);
     const worker = agent ?? 'codex';

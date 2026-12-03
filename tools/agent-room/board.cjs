@@ -217,6 +217,7 @@ function refreshTasks(boardDir, { alive = isAlive, now = new Date() } = {}) {
     task.status = report ? 'review' : 'queued';
     task.note = report ? `report ready — /review ${task.id}` : `run ended without a report${task.exitCode != null ? ` (exit ${task.exitCode})` : ''}; see logs/${task.id}.log`;
     task.updated = now.toISOString();
+    task.finished = now.toISOString(); // the wall shows "finished 2m ago"
     delete task.pid;
     delete task.reviewed; // new work needs a new review
     changed = true;

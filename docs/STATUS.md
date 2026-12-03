@@ -32,7 +32,11 @@ adding history (history lives in CHANGELOG.md and git).
    `/continue` + ready DeepSeek checkouts (Codex), auto-merge copies
    `node_modules` on exFAT instead of failing, `/review` reads DeepSeek
    branches from its own clone, `/continue` moves past reviewed tasks (they
-   wait for `/merge`/`/done`), T-005 router tests merged, CI on Node 24
+   wait for `/merge`/`/done`), wall Lead pane shows board tasks (working
+   timer + log, "finished, /review T-x") and the feed pings on finish,
+   `/continue` starts the auto-merge of finished tasks itself (T-006/D-12
+   reviewed MERGE, waiting for it),
+   T-005 router tests merged, CI on Node 24
    (D-10), and
    router fix: "ताज बोलो" no longer matches "तेज़ बोलो" (vowel signs kept, nukta
    ignored).

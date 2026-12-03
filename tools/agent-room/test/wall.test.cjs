@@ -34,3 +34,40 @@ test('the wall gets the fingerprint and rebuilds an open wall started from older
   assert.match(script, /"\$\{version#ULTRON_ROOM_VERSION=\}" != "\$\{ULTRON_ROOM_VERSION:-\}"/);
   assert.match(script, /new-session [^\n]*-e "ULTRON_ROOM_VERSION=\$\{ULTRON_ROOM_VERSION:-\}"/);
 });
+
+test('the Lead pane shows board tasks: who is working (timer + log) and what just finished', () => {
+  const board = require('../board.cjs');
+  const activity = require('../activity.cjs');
+  const root = mkdtempSync(join(tmpdir(), 'agent-room-wall-'));
+  try {
+    const boardDir = join(root, 'tasks', 'board');
+    const workRoot = join(root, 'ultron');
+    const forbidden = [join(workRoot, 'Ai-Assistant')];
+    const now = Date.parse('2026-12-04T10:10:00Z');
+    const create = (agent, description) => board.createTask({ boardDir, workRoot, forbidden, agent, description }).task;
+    const a = create('codex', 'Complete only D-12 — Fix tester docs');
+    const b = create('deepseek', 'Update CI');
+    const c = create('codex', 'Old task');
+    board.updateTask(boardDir, a.id, { status: 'working', started: '2026-12-04T10:06:55Z', agentName: 'Codex' });
+    mkdirSync(board.paths(boardDir).logs, { recursive: true });
+    writeFileSync(join(board.paths(boardDir).logs, `${a.id}.log`), 'reading docs/BETA.md\nediting line 57\n');
+    board.updateTask(boardDir, b.id, { status: 'review', finished: '2026-12-04T10:08:00Z' });
+    board.updateTask(boardDir, c.id, { status: 'review', finished: '2026-12-04T08:00:00Z' });
+
+    const pane = activity.snapshot(boardDir, 'wall-lead', { width: 60, now });
+    assert.match(pane, /BOARD TASKS/);
+    assert.match(pane, new RegExp(`◐ ${a.id} · Codex · working 3m 05s`));
+    assert.match(pane, /editing line 57/);
+    assert.match(pane, new RegExp(`✓ ${b.id} · DeepSeek · finished 2m 00s ago`));
+    assert.match(pane, new RegExp(`type /review ${b.id}`));
+    assert.doesNotMatch(pane, new RegExp(`${c.id} ·`), 'older than 30 minutes is left out');
+    assert.doesNotMatch(pane, /Waiting for \/team/);
+    assert.doesNotMatch(activity.snapshot(boardDir, 'wall-review', { width: 60, now }), /BOARD TASKS/, 'only the Lead pane');
+    // A worker started by an earlier room (before the wall restarted) that has since exited.
+    board.updateTask(boardDir, a.id, { pid: 424242 });
+    const stopped = activity.snapshot(boardDir, 'wall-lead', { width: 60, now, alive: () => false });
+    assert.match(stopped, new RegExp(`■ ${a.id} · Codex · stopped`));
+    assert.match(stopped, /type \/continue or \/board/);
+    assert.match(activity.snapshot(boardDir, 'wall-lead', { width: 60, now, alive: () => true }), new RegExp(`◐ ${a.id} · Codex · working`));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});

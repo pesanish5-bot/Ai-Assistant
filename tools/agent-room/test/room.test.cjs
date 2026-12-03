@@ -101,7 +101,8 @@ test('continue moves on after a review: the reviewed task waits for the owner, n
   const t = setup({ answers: [false] });
   try {
     await t.room.handle('/task codex Do D-09');
-    board.updateTask(t.room.boardDir, 'T-001', { status: 'review' });
+    // A manual task (auto-merge off for it): after the review it waits for the owner.
+    board.updateTask(t.room.boardDir, 'T-001', { status: 'review', auto: false });
     writeFileSync(join(t.repoRoot, 'docs', 'agent-tasks.md'), '| D-10 | Align CI with Node 24 | Config | todo |\n');
     await t.room.handle('/review T-001');
     assert.equal(board.findTask(t.room.boardDir, 'T-001').reviewed, 'MERGE');
@@ -113,6 +114,24 @@ test('continue moves on after a review: the reviewed task waits for the owner, n
     board.updateTask(t.room.boardDir, 'T-001', { reviewed: undefined, note: 'reviewed — see reports/T-001-review.md' });
     await t.room.handle('/continue');
     assert.ok(!t.out.some(line => /Use \/review T-001/.test(line)));
+  } finally { t.done(); }
+});
+
+test('continue starts the auto-merge of a finished task and explains an empty backlog', async () => {
+  const t = setup();
+  try {
+    await t.room.handle('/task codex Complete only D-12 — docs');
+    board.updateTask(t.room.boardDir, 'T-001', { status: 'review', auto: true, note: 'report ready — /review T-001' });
+    writeFileSync(join(t.repoRoot, 'docs', 'agent-tasks.md'), [
+      '| D-08 | Turn tester feedback into issue drafts | Docs | todo (needs owner input) |',
+      '| D-12 | Fix tester docs | Docs | todo |',
+    ].join('\n'));
+    await t.room.handle('/continue');
+    assert.ok(['checking', 'held', 'merged'].includes(board.findTask(t.room.boardDir, 'T-001').autoState), 'auto-merge was started');
+    assert.ok(!t.out.some(line => /Use \/review T-001/.test(line)), 'no manual review asked for an auto task');
+    board.updateTask(t.room.boardDir, 'T-001', { status: 'done' });
+    await t.room.handle('/continue');
+    assert.match(t.out.at(-1), /every card in docs\/agent-tasks\.md is done or waiting on you: D-08 \(todo \(needs owner input\)\)/);
   } finally { t.done(); }
 });
 
