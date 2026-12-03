@@ -137,6 +137,32 @@ test('a stale DeepSeek checkout starts its assigned branch at the local producti
   } finally { s.done(); }
 });
 
+test('reviews read a DeepSeek branch from its own clone, against the local production tip', () => {
+  const s = sandbox();
+  try {
+    const { task } = board.createTask({ ...s, agent: 'deepseek', description: 'Update CI' });
+    mkdirSync(task.folder);
+    const commit = 'b'.repeat(40);
+    for (const hasBase of [true, false]) {
+      const calls = [];
+      const runGit = args => {
+        calls.push(args);
+        if (args[2] === 'rev-parse') return { code: 0, out: commit };
+        if (args[2] === 'cat-file') return { code: hasBase ? 0 : 1, out: '' };
+        return { code: 0, out: '' };
+      };
+      assert.deepEqual(workers.diffSource(task, { ...s, runGit }), { repo: task.folder, range: `${commit}...${task.branch}` });
+      assert.equal(calls.some(args => args[2] === 'fetch'), !hasBase);
+      assert.ok(calls.every(args => !['switch', 'reset', 'checkout', 'merge'].includes(args[2])));
+    }
+    const failFetch = args => (args[2] === 'rev-parse' ? { code: 0, out: commit } : { code: 1, out: '' });
+    assert.throws(() => workers.diffSource(task, { ...s, runGit: failFetch }), /Could not copy/);
+    const codex = board.createTask({ ...s, agent: 'codex', description: 'Fix it' }).task;
+    assert.deepEqual(workers.diffSource(codex, { ...s, runGit: () => assert.fail('no git for worktrees') }),
+      { repo: s.mainRepo, range: `production-pass...${codex.branch}` });
+  } finally { s.done(); }
+});
+
 test('a dirty checkout on the wrong branch is refused without switching or fetching', () => {
   const s = sandbox();
   try {

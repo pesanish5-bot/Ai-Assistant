@@ -30,7 +30,8 @@ adding history (history lives in CHANGELOG.md and git).
 
 1. Brief Codex batch 7. Since v0.1.22 (2026-12-03, not pushed): Agent Room
    `/continue` + ready DeepSeek checkouts (Codex), auto-merge copies
-   `node_modules` on exFAT instead of failing, T-005 router tests merged, and
+   `node_modules` on exFAT instead of failing, `/review` reads DeepSeek
+   branches from its own clone, T-005 router tests merged, and
    router fix: "ताज बोलो" no longer matches "तेज़ बोलो" (vowel signs kept, nukta
    ignored).
 2. Doc drift from D-04 after batch 6 lands: BETA.md L57–58 and SETUP.md

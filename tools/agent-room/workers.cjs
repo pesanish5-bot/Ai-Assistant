@@ -136,14 +136,32 @@ function reviewPrompt({ task, status, report, stat, diff }) {
   ].join('\n');
 }
 
+// Where to read a task's changes. Worktree branches live in the main repo. A DeepSeek
+// clone keeps its branch to itself and has no local production-pass, so copy the main
+// repo's baseline commit into the clone (local path, no remote, no ref changes) and diff there.
+function diffSource(task, { mainRepo, runGit = git }) {
+  const base = task.base ?? 'production-pass';
+  if (task.kind !== 'clone') return { repo: mainRepo, range: `${base}...${task.branch}` };
+  const head = runGit(['-C', mainRepo, 'rev-parse', '--verify', `refs/heads/${base}^{commit}`]);
+  const commit = head.out.trim();
+  if (head.code !== 0 || !/^[0-9a-f]{40}$/.test(commit)) throw new Error(`Could not find the local ${base} baseline.`);
+  if (runGit(['-C', task.folder, 'cat-file', '-e', `${commit}^{commit}`]).code !== 0
+    && runGit(['-C', task.folder, 'fetch', '--no-tags', '--no-recurse-submodules', '--', realpathSync(mainRepo), commit]).code !== 0) {
+    throw new Error(`Could not copy the local ${base} baseline into ${task.folder}.`);
+  }
+  return { repo: task.folder, range: `${commit}...${task.branch}` };
+}
+
+const gitError = err => { const lines = plain(err).trim().split(/\r?\n/); return lines.find(l => /^(fatal|error):/.test(l)) ?? lines.at(-1); };
+
 async function reviewTask(id, { boardDir, mainRepo, status, claude, ask, runGit = git, cwd, signal, now = new Date() }) {
   if (!claude?.command) throw new Error(`Claude is not installed. Install with: ${claude?.install ?? 'see README'}`);
   board.refreshTasks(boardDir);
   const task = board.findTask(boardDir, id);
-  const range = `${task.base ?? 'production-pass'}...${task.branch}`;
-  const stat = runGit(['-C', mainRepo, 'diff', '--stat', range]);
-  if (stat.code !== 0) throw new Error(`Could not read the diff for ${task.branch}: ${plain(stat.err).trim().split(/\r?\n/).at(-1)}`);
-  const diff = runGit(['-C', mainRepo, 'diff', range]);
+  const { repo, range } = diffSource(task, { mainRepo, runGit });
+  const stat = runGit(['-C', repo, 'diff', '--stat', range]);
+  if (stat.code !== 0) throw new Error(`Could not read the diff for ${task.branch}: ${gitError(stat.err)}`);
+  const diff = runGit(['-C', repo, 'diff', range]);
   if (!diff.out.trim()) throw new Error(`Branch ${task.branch} has no committed changes against ${task.base ?? 'production-pass'} yet.`);
   const reportFile = board.collectReport(boardDir, task);
   const report = reportFile ? excerpt(readFileSync(reportFile, 'utf8'), reportLimit) : undefined;
@@ -158,9 +176,9 @@ async function reviewTask(id, { boardDir, mainRepo, status, claude, ask, runGit 
 }
 
 function teamEvidence(task, { boardDir, mainRepo, runGit = git }) {
-  const range = (task.base ?? 'production-pass') + '...' + task.branch;
+  const { repo, range } = diffSource(task, { mainRepo, runGit });
   const scopedPaths = ['--', '.', ':(exclude,glob)**/.env*', ':(exclude,glob)**/*.key', ':(exclude,glob)**/*.pem', ':(exclude,glob)**/*.pfx', ':(exclude,glob)**/*.p12'];
-  const args = ['-C', mainRepo, 'diff', '--no-ext-diff', '--no-textconv'];
+  const args = ['-C', repo, 'diff', '--no-ext-diff', '--no-textconv'];
   const stat = runGit([...args, '--stat', range, ...scopedPaths]);
   const diff = runGit([...args, range, ...scopedPaths]);
   if (stat.code !== 0 || diff.code !== 0) throw new Error('Could not read the committed changes for ' + task.branch + '.');
@@ -170,4 +188,4 @@ function teamEvidence(task, { boardDir, mainRepo, runGit = git }) {
   return { id: task.id, branch: task.branch, stat: excerpt(stat.out.trim(), 2000), report, diff: excerpt(diff.out, diffLimit) };
 }
 
-module.exports = { git, findMainRepo, workerCommand, prepareFolder, startTask, reviewTask, reviewPrompt, teamEvidence };
+module.exports = { git, findMainRepo, workerCommand, prepareFolder, startTask, reviewTask, reviewPrompt, teamEvidence, diffSource };
