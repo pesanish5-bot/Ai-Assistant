@@ -4,7 +4,7 @@
 
 Ultron is a local-first personal AI orchestration layer. One core coordinates focused skills, permission-gated tools, a transparent Markdown Vault, and several interaction methods. The restored yellow/orange animated structure is Ultron's face; voice, hand gestures, and clap activation are inputs to the same system rather than separate assistants.
 
-This repository is an incremental foundation, not a claim that every integration is already connected. The browser HUD, face, gestures, skills, Vault, local speech pipeline, speaker enrollment, and a manually launched per-user activation host are present. The host shares one local microphone stream between clap detection and Silero/Whisper wake-word recognition. Startup registration and native Windows unlock are not present.
+This repository is an incremental foundation, not a claim that every integration is already connected. The browser HUD, face, gestures, skills, Vault, local speech pipeline, speaker enrollment, and a per-user activation host are present. The host shares one local microphone stream between clap detection and Silero/Whisper wake-word recognition. The daily release supports opt-in launch at Windows sign-in for your account; native Windows unlock is not supported.
 
 ## Current capabilities
 
@@ -15,13 +15,17 @@ This repository is an incremental foundation, not a claim that every integration
 - Natural-language routing to `inbox`, `metrics`, `trends`, `plan`, `vault`, or the local clock
 - A composed morning workflow for requests such as `Good morning`
 - Human-readable responses plus structured skill results
-- Optional Gemini or OpenAI conversational brain with temporary follow-up context, multilingual text, and email/WhatsApp drafts (not sending)
+- Configurable conversational brain: `gemini`, `openai`, `anthropic`, `openrouter`, `openai-compatible`, `local`, or `disabled`, with temporary follow-up context, multilingual text, and email/WhatsApp drafts (not sending)
 - Shared voice/text transcript, local dictation, copy controls, and clear-chat control
 - Private local Markdown Vault and permission-gated external tools
 - GitHub repository metrics with optional token authentication
-- Approval-gated, read-only outline of this ULTRON checkout (no file contents, command execution, or other desktop control)
-- Approval-gated, read-only names of visible Windows applications and Android ADB connection counts (no window contents, device IDs, clicks, pairing, installs, or phone control)
-- Local faster-whisper STT, Silero VAD, Kokoro TTS using the Michael voice, bounded voice follow-ups, and speaker verification
+- Approval-gated, read-only outline of this ULTRON checkout: this tool lists structure, not file contents, and does not run commands
+- Approval-gated, read-only inspection tools for visible Windows application names and Android ADB connection counts; these tools do not read window contents, reveal device IDs, click controls, pair devices, or install apps
+- Local faster-whisper STT, Silero VAD, Kokoro TTS, bounded voice follow-ups, and speaker verification. Installing the optional multilingual Kokoro v1.0 model enables a choice of 12 English voices and Hindi voices for replies in Devanagari
+- Timers and repeating reminders, with upcoming reminders in the **Today** panel
+- Voice settings you can change by saying or typing “Speak faster” or “Change your voice to Onyx”
+- On-demand screenshot, window text, click/type, and clipboard actions; each requires approval in the separate white Windows Yes/No box
+- **Features** panel to control those four capabilities and a **Test checklist** to record local beta checks
 - A composed `UltronActivationHost` for local wake word, two-clap activation by default, WTS session state, warm-HUD activation, and on-demand voice
 - A safe speaker/challenge/liveness authentication test that always stops before Windows unlock
 
