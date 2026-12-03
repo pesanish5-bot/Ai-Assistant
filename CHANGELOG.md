@@ -2,6 +2,27 @@
 
 Versions are git tags (`v0.1.0`). See [docs/RELEASES.md](docs/RELEASES.md).
 
+## v0.1.22 — Hindi voice download, clearer key messages, faster voice start (2026-12-03)
+
+From Codex, DeepSeek helpers and Claude, reviewed by Claude:
+- **Hindi and extra voices** can be added during setup with
+  `-MultiLangVoice` (with `-Apply -DownloadModels`, about 350 MB). The
+  download is checked against the official size and SHA-256 before use.
+- **Clear AI-key messages:** "No AI key is set" or "Your AI key was
+  rejected", with where to fix it. The key itself is never shown. The HUD
+  shows **AI key: Set / Missing**.
+- **Doctor "Next steps":** after the checks, up to five numbered fixes, or
+  "Start Ultron with: npm run ultron:start" when everything passed.
+- **Voice ready time:** the HUD shows "Voice ready in X s";
+  `npm run ultron:smoke` checks a running Ultron in seconds (read-only).
+- Hindi/Bengali-script speed commands ("तेज़ बोलो", "tez bolo") now change
+  speed; Romanized Hindi/Bengali command variants added.
+- Kokoro uses at most 4 CPU threads (faster first audio on this PC).
+- Tester docs: `docs/BETA.md`, Hinglish and Banglish quick starts, GitHub
+  issue forms that warn against pasting keys.
+- For the team: the Agent Room (`npm run agents:wall`, see
+  `tools/agent-room/README.md`).
+
 ## v0.1.21 — Features panel, Test checklist, voice restarts itself (2026-11-28)
 
 From Codex, reviewed by Claude:
