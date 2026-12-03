@@ -64,7 +64,7 @@ test('a worker stopped at its limit hands the task to the next agent in the same
     assert.equal(t.spawns[1].opts.cwd, folder, 'same folder');
     assert.ok(t.spawns[1].args.includes('accept-edits'), 'Antigravity runs as a worker');
     const prompt = JSON.parse(t.spawns[1].child.input).message.content;
-    assert.match(prompt, /^Read docs\/STATUS\.md and your inbox tasks\/board\/inbox\/agy\.md first/);
+    assert.match(prompt, /^Read docs\/STATUS\.md and AGENTS\.md/);
     assert.match(prompt, /YOU ARE TAKING OVER this task from another agent that hit its plan limit/);
     assert.match(prompt, /a1b2c3d add startup timing helper/);
     assert.match(prompt, /M voice\/host\.py/);

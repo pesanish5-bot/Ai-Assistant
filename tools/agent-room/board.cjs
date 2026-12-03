@@ -112,9 +112,9 @@ function planFolder({ agent, id, description, workRoot }) {
 }
 
 // The short rules every work prompt starts with (token saving, item 8).
-function workPreamble(agent) {
-  return `Read docs/STATUS.md and your inbox tasks/board/inbox/${agent}.md first (your brief is also copied below). `
-    + 'Start from the team memory below instead of re-exploring; do not read the whole repo; open only the files this task needs. Follow AGENTS.md. '
+function workPreamble() {
+  return 'Read docs/STATUS.md and AGENTS.md in your assigned checkout. Use the task brief below; do not look for the room inbox inside this checkout. '
+    + 'Start from the team memory below instead of re-exploring; do not read the whole repo; open only the files this task needs. '
     + 'Report only what you actually did and checked, with real pass/fail counts; never claim something works without checking it, and never invent files, functions or numbers.';
 }
 
@@ -124,7 +124,7 @@ function renderBrief(task, base) {
     '',
     `- Agent: ${taskAgents[task.agent]?.name ?? task.agent}`,
     `- Work folder: ${task.folder} (only here)`,
-    `- Branch: ${task.branch}${task.kind === 'clone' ? ` (create it from the latest ${base}: git switch -c ${task.branch} ${base})` : ` (from ${base})`}`,
+    `- Branch: ${task.branch} (prepared by the room from ${base})`,
     `- Created: ${task.created}`,
     '',
     '### Task',
@@ -148,7 +148,7 @@ function renderBrief(task, base) {
 }
 
 function workPrompt(task, base) {
-  return `${workPreamble(task.agent)}\n\n${renderBrief(task, base)}`;
+  return `${workPreamble()}\n\n${renderBrief(task, base)}`;
 }
 
 function createTask({ boardDir, agent, description, workRoot, forbidden, base = 'production-pass', now = new Date() }) {
@@ -166,7 +166,7 @@ function createTask({ boardDir, agent, description, workRoot, forbidden, base = 
   const p = paths(boardDir);
   mkdirSync(p.inbox, { recursive: true });
   const inbox = join(p.inbox, `${agent}.md`);
-  if (!existsSync(inbox)) writeFileSync(inbox, `# Inbox — ${taskAgents[agent].name}\n\n${workPreamble(agent)}\nNewest brief is at the bottom. Do only the task id you were given.\n\n`, 'utf8');
+  if (!existsSync(inbox)) writeFileSync(inbox, `# Inbox — ${taskAgents[agent].name}\n\n${workPreamble()}\nNewest brief is at the bottom. Do only the task id you were given.\n\n`, 'utf8');
   appendFileSync(inbox, `${renderBrief(task, base)}\n`, 'utf8');
   saveTasks(boardDir, [...tasks, task]);
   return { task, inbox };

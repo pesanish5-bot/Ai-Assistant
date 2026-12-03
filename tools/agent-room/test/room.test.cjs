@@ -58,6 +58,18 @@ function setup({ installed = ['codex', 'claude', 'deepseek', 'agy'], answers = [
   return { root, workRoot, repoRoot, room, out, questions, asked, gitCalls, ghCalls, spawns, done: () => rmSync(root, { recursive: true, force: true }) };
 }
 
+test('a second task cannot launch against a checkout already used by a worker', async () => {
+  const t = setup({ answers: [true] });
+  try {
+    const first = board.createTask({ boardDir: t.room.boardDir, workRoot: t.workRoot, forbidden: t.room.forbidden, agent: 'deepseek', description: 'First task' }).task;
+    board.updateTask(t.room.boardDir, first.id, { status: 'working', pid: process.pid });
+    const second = board.createTask({ boardDir: t.room.boardDir, workRoot: t.workRoot, forbidden: t.room.forbidden, agent: 'deepseek', description: 'Second task' }).task;
+    await assert.rejects(t.room.handle(`/start ${second.id}`), /checkout is already in use/i);
+    assert.equal(t.questions.length, 0);
+    assert.equal(t.spawns.length, 0);
+  } finally { t.done(); }
+});
+
 test('/status says which CLIs are not installed and how to install them, and shows STATUS.md', async () => {
   const t = setup({ installed: ['claude', 'agy'] });
   try {
@@ -140,7 +152,7 @@ test('/task with confirmation starts the agent in its own worktree, never the ma
     assert.equal(opts.cwd, folder);
     assert.ok(args.includes(folder));
     assert.ok(!board.isInside(opts.cwd, t.repoRoot));
-    assert.match(child.input, /^Read docs\/STATUS\.md and your inbox tasks\/board\/inbox\/codex\.md first/);
+    assert.match(child.input, /^Read docs\/STATUS\.md and AGENTS\.md/);
     assert.deepEqual(t.gitCalls[0], ['-C', t.repoRoot, 'worktree', 'add', '-b', 'codex/t001-add-a-doctor-hint', folder, 'production-pass']);
     const boardDir = join(t.repoRoot, 'tasks', 'board');
     assert.equal(board.loadTasks(boardDir)[0].status, 'working');

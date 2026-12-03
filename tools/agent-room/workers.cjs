@@ -1,7 +1,7 @@
 'use strict';
 // Starting agents on a task (only after the owner says yes) and Claude reviews.
 const { spawn, spawnSync } = require('node:child_process');
-const { existsSync, mkdirSync, openSync, closeSync, readFileSync, writeFileSync } = require('node:fs');
+const { existsSync, mkdirSync, openSync, closeSync, readFileSync, realpathSync, writeFileSync } = require('node:fs');
 const { dirname, join } = require('node:path');
 const board = require('./board.cjs');
 const { excerpt, plain, groundingRules } = require('./discussion.cjs');
@@ -45,7 +45,34 @@ function prepareFolder(task, { mainRepo, workRoot, forbidden, runGit = git, exis
   board.assertSafeWorkFolder(task.folder, { workRoot, forbidden });
   if (task.kind === 'clone') {
     if (!exists(task.folder)) throw new Error(`${task.folder} does not exist. Make the DeepSeek clone first (see docs/DEEPSEEK_RULES.md).`);
-    return 'existing clone';
+    const folder = realpathSync(task.folder);
+    board.assertSafeWorkFolder(folder, { workRoot, forbidden });
+    const inClone = (...args) => runGit(['-C', folder, ...args]);
+    const root = inClone('rev-parse', '--show-toplevel');
+    if (root.code !== 0 || !root.out.trim() || !board.isInside(folder, root.out.trim()) || !board.isInside(root.out.trim(), folder)) {
+      throw new Error('DeepSeek work folder is not the root of its own Git checkout.');
+    }
+    const current = inClone('branch', '--show-current');
+    if (current.code !== 0) throw new Error('Could not verify the current DeepSeek branch.');
+    if (current.out.trim() === task.branch) return 'ready clone';
+    const status = inClone('status', '--porcelain');
+    if (status.code !== 0) throw new Error('Could not verify whether the DeepSeek checkout is clean.');
+    if (status.out.trim()) throw new Error('DeepSeek has uncommitted changes on another branch. The room left them untouched.');
+    const existing = inClone('show-ref', '--verify', '--quiet', `refs/heads/${task.branch}`);
+    if (existing.code === 0) {
+      if (inClone('switch', '--no-guess', task.branch).code !== 0) throw new Error('Could not switch to the saved task branch.');
+    } else {
+      if (existing.code !== 1) throw new Error('Could not check for a saved task branch.');
+      const base = runGit(['-C', mainRepo, 'rev-parse', '--verify', `refs/heads/${task.base ?? 'production-pass'}^{commit}`]);
+      const commit = base.out.trim();
+      if (base.code !== 0 || !/^[0-9a-f]{40}$/.test(commit)) throw new Error('Could not find the local project baseline.');
+      // Copy only the pinned local Git commit. No remote pulls and no reset of existing work.
+      if (inClone('fetch', '--no-tags', '--no-recurse-submodules', '--', realpathSync(mainRepo), commit).code !== 0) {
+        throw new Error('Could not copy the local project baseline into DeepSeek’s checkout.');
+      }
+      if (inClone('switch', '-c', task.branch, commit).code !== 0) throw new Error('Could not create the assigned DeepSeek branch.');
+    }
+    return 'ready clone';
   }
   if (exists(task.folder)) return 'existing folder';
   const result = runGit(['-C', mainRepo, 'worktree', 'add', '-b', task.branch, task.folder, task.base ?? 'production-pass']);

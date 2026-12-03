@@ -321,9 +321,22 @@ function createRoom(options) {
       return false;
     }
     board.assertSafeWorkFolder(task.folder, { workRoot, forbidden });
+    const checkFolderBusy = () => {
+      const busy = board.loadTasks(boardDir).find(other => other.id !== task.id && other.status === 'working'
+        && board.isAlive(other.pid) && board.isInside(other.folder, task.folder) && board.isInside(task.folder, other.folder));
+      if (busy) throw new Error(`This checkout is already in use by ${busy.id}. Let it finish before starting another task there.`);
+    };
+    checkFolderBusy();
     const yes = approved || await confirm(`Start ${provider.name} on ${task.id} now?\n  Folder: ${task.folder}\n  Branch: ${task.branch}\n  It works on its own in that folder and uses ${provider.name}'s plan limits.`);
     if (!yes) { print(`Not started. Start it later with /start ${task.id}.`); return false; }
-    const how = workers.prepareFolder(task, { mainRepo, workRoot, forbidden, runGit });
+    let how;
+    try {
+      checkFolderBusy();
+      how = workers.prepareFolder(task, { mainRepo, workRoot, forbidden, runGit });
+    } catch (error) {
+      board.updateTask(boardDir, task.id, { note: `not started: ${describeError(error)}` });
+      throw error;
+    }
     const logPath = join(board.paths(boardDir).logs, `${task.id}.log`);
     const logStart = existsSync(logPath) ? statSync(logPath).size : 0; // this agent's output starts here
     const previous = handoverNote ? task.history?.at(-1)?.agent : undefined;
