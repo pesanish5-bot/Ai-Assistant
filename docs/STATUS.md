@@ -1,6 +1,6 @@
 # Ultron status — where we are
 
-Updated 2026-11-30. Keep this to one page; replace old lines instead of
+Updated 2026-12-03. Keep this to one page; replace old lines instead of
 adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
@@ -9,7 +9,9 @@ adding history (history lives in CHANGELOG.md and git).
 - **production-pass:** v0.1.21 + Codex batch 5 (start-up timing, `npm run
   ultron:smoke`, Bengali TTS and wake-word research) + tester/helper docs +
   DeepSeek D-01–D-07 (merged 2026-11-29) + fix: Hindi/Bengali-script speed
-  commands ("तेज़ बोलो") now change speed. Not tagged yet; next release would be v0.1.22.
+  commands ("तेज़ बोलो") now change speed + Codex batch 6 (merged 2026-12-03:
+  opt-in Hindi voice download `-MultiLangVoice`, clear AI-key messages, issue
+  forms, doctor next steps). Not tagged yet; next release would be v0.1.22.
 - **GitHub:** `production-pass` (up to 05bddcb, 2026-11-29) and tags
   v0.1.0–v0.1.21 pushed. `main` on
   GitHub is still the old Nov 9 version.
@@ -18,14 +20,14 @@ adding history (history lives in CHANGELOG.md and git).
 
 | Who | What | Where | State |
 | --- | --- | --- | --- |
-| Codex | Batch 6: Hindi model download option (23), clear "AI key missing/rejected" message (24), GitHub issue forms (25), doctor "next steps" (26) | `F:\ultron\codex-batch-6`, `tasks/codex-batch-6.md` | Briefed |
+| Codex | Batch 6: Hindi model download option (23), clear "AI key missing/rejected" message (24), GitHub issue forms (25), doctor "next steps" (26) | `tasks/codex-batch-6.md` | Merged 2026-12-03 (fb1ddfc); free for batch 7 |
 | DeepSeek | D-01–D-07 merged. New cards D-09 (README), D-10 (CI Node 24), D-11 (router tests) ready; D-12 waits for batch 6; D-08 needs tester feedback | `F:\ultron\Ultron-DeepSeek`, `docs/agent-tasks.md` | D-09–D-11 todo |
 | Claude + Codex | Agent Room: `/team` roles each on their own model (`/roles`, `/model`), tmux wall (`npm --prefix F:\ultron\Ai-Assistant run agents:wall`), `/task` board, `/review`, `/idea`, plan-limit resting + backups (`/limits`) + handover of half-done tasks (`/handover`) + free Local model (Ollama `gemma4:e2b`, last backup for every role); `tools/agent-room/README.md` | `production-pass` | Steps 1–3 merged 2026-12-01. Models in `F:\ultron\models\ollama`. Gemma's GPU fix (`GGML_CUDA_PDL=0`, `OLLAMA_LLM_LIBRARY=cuda_v12`) saved in HKCU\Environment with `OLLAMA_MODELS`. The wall rebuilds itself when the room code changes. Agents get the whole STATUS.md + a team memory (`/memory`, `/remember`; `/done` learns a task's "Notes for next time") and no-guessing rules. Auto-merge (`/automerge`, `/merge`): finished tasks fast-forward `production-pass` when Claude says MERGE and the room's own tests pass; risky changes wait; never pushes. Open: C: down to ~1.5 GB free |
 | Co-founder | First outside install from `docs/BETA.md`, reports as GitHub Issues | his PC | Starting |
 
 ## Next
 
-1. Review and merge Codex batch 6, then tag v0.1.22 and `ultron:update`.
+1. Tag v0.1.22 and `ultron:update` (batch 6 merged; owner decides when).
 2. Doc drift from D-04 after batch 6 lands: BETA.md L57–58 and SETUP.md
    L202–205 still say the Python fallback is owner-only (also in
    `BETA_HINGLISH.md`/`BETA_BANGLISH.md`); BETA.md "Hindi/Bengali voice
@@ -40,7 +42,10 @@ adding history (history lives in CHANGELOG.md and git).
   Kokoro now uses at most 4 threads (Agent Room T-001: 4 threads 1.95 s vs
   8 threads 2.66 s to first audio on the owner's i7-13650HX); live reply time
   not re-measured yet.
-- Setup downloads only the English voice model (fixed by batch 6 Task 23).
+- `tests/setup-scripts.test.ps1` and `tests/windows-helper.test.ts` fail on
+  this PC as of 2026-12-03 even without batch 6 (temp folder "in use",
+  PowerShell helper timeouts). Likely PC state (C: ~1.5 GB free, many agents
+  running); recheck after a reboot and clean-up.
 - Fresh-PC install never tested before the co-founder's run.
 - CI (`.github/workflows/ci.yml`) uses Node 22; the app uses Node 24.
 - `npm run test:node` can crash whole test files with "VirtualAlloc failed"
