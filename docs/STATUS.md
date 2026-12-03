@@ -22,7 +22,7 @@ adding history (history lives in CHANGELOG.md and git).
 | Who | What | Where | State |
 | --- | --- | --- | --- |
 | Codex | Batch 6: Hindi model download option (23), clear "AI key missing/rejected" message (24), GitHub issue forms (25), doctor "next steps" (26) | `tasks/codex-batch-6.md` | Merged 2026-12-03 (fb1ddfc); free for batch 7 |
-| DeepSeek | D-01–D-07, D-09–D-11 done (D-09/D-11 via Codex in the room; D-10 applied by hand from DeepSeek's T-003). D-12 done (Codex T-006, be5785a). Only D-08 left (needs tester feedback) | `F:\ultron\Ultron-DeepSeek`, `docs/agent-tasks.md` | Needs new cards |
+| DeepSeek | D-01–D-07, D-09–D-11 done (D-09/D-11 via Codex in the room; D-10 applied by hand from DeepSeek's T-003). D-12 done (Codex T-006, be5785a). D-13–D-16 ready; D-08 needs tester feedback | `F:\ultron\Ultron-DeepSeek`, `docs/agent-tasks.md` | D-13–D-16 todo |
 | Claude + Codex | Agent Room: `/team` roles each on their own model (`/roles`, `/model`), tmux wall (`npm --prefix F:\ultron\Ai-Assistant run agents:wall`), `/task` board, `/review`, `/idea`, plan-limit resting + backups (`/limits`) + handover of half-done tasks (`/handover`) + free Local model (Ollama `gemma4:e2b`, last backup for every role); `tools/agent-room/README.md` | `production-pass` | Steps 1–3 merged 2026-12-01. Models in `F:\ultron\models\ollama`. Gemma's GPU fix (`GGML_CUDA_PDL=0`, `OLLAMA_LLM_LIBRARY=cuda_v12`) saved in HKCU\Environment with `OLLAMA_MODELS`. The wall rebuilds itself when the room code changes. Agents get the whole STATUS.md + a team memory (`/memory`, `/remember`; `/done` learns a task's "Notes for next time") and no-guessing rules. Auto-merge (`/automerge`, `/merge`): finished tasks fast-forward `production-pass` when Claude says MERGE and the room's own tests pass; risky changes wait; never pushes. Open: C: down to ~1.5 GB free |
 | Co-founder | First outside install from `docs/BETA.md`, reports as GitHub Issues | his PC | Starting |
 
@@ -35,14 +35,16 @@ adding history (history lives in CHANGELOG.md and git).
    wait for `/merge`/`/done`), wall Lead pane shows board tasks (working
    timer + log, "finished, /review T-x") and the feed pings on finish,
    `/continue` starts the auto-merge of finished tasks itself (T-006/D-12
-   tester docs auto-merged be5785a),
+   tester docs auto-merged be5785a), when the cards run out `/continue` has
+   Claude propose new ones (added and committed only on the owner's yes),
+   new cards D-13–D-16,
    T-005 router tests merged, CI on Node 24
    (D-10), and
    router fix: "ताज बोलो" no longer matches "तेज़ बोलो" (vowel signs kept, nukta
    ignored).
-2. Write new room cards (backlog empty except D-08). Tester-doc drift is
-   fixed (D-12); README L18 (providers list) and L24 ("Michael voice") are
-   still out of date.
+2. Room cards D-13–D-16 ready (README voice line, why setup-scripts and
+   windows-helper tests fail on this PC, roadmap status). After those,
+   `/continue` proposes new cards itself.
 3. Owner live test of the batch (voice ready time, smoke check, Hindi, and
    say "तेज़ बोलो"/"tez bolo" — Hindi/Bengali speed commands now work typed).
 
