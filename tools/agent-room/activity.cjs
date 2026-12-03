@@ -85,7 +85,7 @@ const icons = { working: '◐', done: '✓', unavailable: '✗' };
 // Board tasks started with /continue or /start (not /team): who works now, with a
 // live timer and the last lines of its log, and what finished in the last 30 minutes.
 const recentMs = 30 * 60_000;
-function boardTaskLines(boardDir, { width, s, now }) {
+function boardTaskLines(boardDir, { width, s, now, alive = board.isAlive }) {
   const time = value => Date.parse(value ?? '') || undefined;
   const tasks = board.loadTasks(boardDir);
   const working = tasks.filter(task => task.status === 'working');
@@ -95,6 +95,13 @@ function boardTaskLines(boardDir, { width, s, now }) {
   const lines = [s.bold('BOARD TASKS')];
   for (const task of working) {
     const since = time(task.started ?? task.updated);
+    // Started by an earlier room (e.g. before the wall restarted): that room can't
+    // move it on, so say it stopped instead of showing "working" forever.
+    if (task.pid && !alive(task.pid)) {
+      lines.push('', `${s.on('1;32', '■')} ${s.bold(`${task.id} · ${name(task)}`)} ${s.dim('· stopped')}`,
+        ...wrapLine(`type /continue or /board to see its result`, width));
+      continue;
+    }
     lines.push('', `${s.on('1;33', '◐')} ${s.bold(`${task.id} · ${name(task)}`)} ${s.dim(`· working${since ? ` ${seconds(now - since)}` : ''}`)}`,
       ...wrapLine(s.dim(plain(task.task.split(/\r?\n/, 1)[0]).slice(0, 160)), width));
     const log = readTail(join(board.paths(boardDir).logs, `${task.id}.log`), 1500).trim().split('\n').filter(l => l.trim()).slice(-8);
@@ -110,7 +117,7 @@ function boardTaskLines(boardDir, { width, s, now }) {
   return lines;
 }
 
-function wallSnapshot(boardDir, view, events, { width = 80, color = false, now = Date.now() } = {}) {
+function wallSnapshot(boardDir, view, events, { width = 80, color = false, now = Date.now(), alive } = {}) {
   const lane = wallLanes[view];
   const s = makeStyle(color);
   const roles = events.filter(event => event.event === 'role' && lane.roles.includes(event.role));
@@ -128,7 +135,7 @@ function wallSnapshot(boardDir, view, events, { width = 80, color = false, now =
   }
   if (task) lines.push(s.dim(wrapLine(`Task: ${task}`, width)[0]));
   lines.push(s.dim('─'.repeat(Math.max(10, width))));
-  const boardLines = view === 'wall-lead' ? boardTaskLines(boardDir, { width, s, now }) : [];
+  const boardLines = view === 'wall-lead' ? boardTaskLines(boardDir, { width, s, now, ...(alive ? { alive } : {}) }) : [];
   lines.push(...boardLines);
 
   if (!roles.length && !boardLines.length) lines.push('', s.dim(task ? 'Not needed in this run, or waiting…' : 'Waiting for /team or /continue in the shared feed.'));

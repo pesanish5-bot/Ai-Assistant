@@ -63,5 +63,11 @@ test('the Lead pane shows board tasks: who is working (timer + log) and what jus
     assert.doesNotMatch(pane, new RegExp(`${c.id} ·`), 'older than 30 minutes is left out');
     assert.doesNotMatch(pane, /Waiting for \/team/);
     assert.doesNotMatch(activity.snapshot(boardDir, 'wall-review', { width: 60, now }), /BOARD TASKS/, 'only the Lead pane');
+    // A worker started by an earlier room (before the wall restarted) that has since exited.
+    board.updateTask(boardDir, a.id, { pid: 424242 });
+    const stopped = activity.snapshot(boardDir, 'wall-lead', { width: 60, now, alive: () => false });
+    assert.match(stopped, new RegExp(`■ ${a.id} · Codex · stopped`));
+    assert.match(stopped, /type \/continue or \/board/);
+    assert.match(activity.snapshot(boardDir, 'wall-lead', { width: 60, now, alive: () => true }), new RegExp(`◐ ${a.id} · Codex · working`));
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
