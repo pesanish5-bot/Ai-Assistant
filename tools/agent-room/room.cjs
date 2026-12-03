@@ -52,7 +52,7 @@ Work (files on the board, agents in their own folders):
   /task <agent> <description>      Write a brief to tasks/board/inbox/<agent>.md and
                                    add it to the board; asks before starting the agent
   /start <task-id>                 Start a queued task (asks first)
-  /continue                       Resume one task or suggest the next ready card (asks first)
+  /continue [codex|agy|deepseek]    Resume one task or suggest the next ready card (asks first)
   /board                           Show tasks/board/board.md
   /review <task-id>                Claude reviews the branch diff + the agent's report
   /merge <task-id>                 Run the auto-merge checks now (asks before overriding a hold)
@@ -374,20 +374,21 @@ function createRoom(options) {
     return Boolean(board.taskAgents[agent]?.canStart && p?.command && p.signedIn !== false && !restingFor(agent));
   };
 
-  async function continueWork() {
+  async function continueWork(agent) {
     board.refreshTasks(boardDir);
     const tasks = board.loadTasks(boardDir);
-    const active = tasks.find(task => task.status === 'working');
+    const candidates = agent ? tasks.filter(task => task.agent === agent) : tasks;
+    const active = candidates.find(task => task.status === 'working');
     if (active) { print(`${active.id} is already working. See /board for its status.`); return; }
-    const review = tasks.find(task => task.status === 'review');
+    const review = candidates.find(task => task.status === 'review');
     if (review) { print(`${review.id} is ready for review. Use /review ${review.id} before starting more work.`); return; }
     const cardIds = description => [...String(description).toUpperCase().matchAll(/\bD-\d+\b/g)].map(match => match[0]);
     const key = task => {
       const cards = [...new Set(cardIds(task.task))];
       return cards.length === 1 ? cards[0] : task.task.toLowerCase().replace(/\s+/g, ' ').trim();
     };
-    const finished = new Set(tasks.filter(task => task.status === 'done').map(key));
-    const queued = tasks.find(task => task.status === 'queued' && !finished.has(key(task)));
+    const occupied = new Set(tasks.filter(task => task.status !== 'queued').map(key));
+    const queued = candidates.find(task => task.status === 'queued' && !occupied.has(key(task)));
     if (queued?.waiting) { print(`${queued.id} is waiting for an available worker. See /board.`); return; }
     if (queued) { await start(queued); return; }
 
@@ -398,8 +399,10 @@ function createRoom(options) {
     if (!next) { print('No ready task on the board or in the project backlog. Add a reviewed task card before continuing.'); return; }
     const [, id, rawTitle] = next;
     const title = excerpt(plain(rawTitle.trim()), 120);
-    if (!workerFree('codex')) { print(`Next ready card: ${id} — ${title}. Codex is unavailable; no task was created.`); return; }
-    if (!await confirm(`Queue and start Codex on ${id} — ${title}? Only this task card will run.`)) {
+    const worker = agent ?? 'codex';
+    const workerName = board.taskAgents[worker].name;
+    if (!workerFree(worker)) { print(`Next ready card: ${id} — ${title}. ${workerName} is unavailable; no task was created.`); return; }
+    if (!await confirm(`Queue and start ${workerName} on ${id} — ${title}? Only this task card will run.`)) {
       print('Not started. Nothing was added to the board.');
       return;
     }
@@ -408,7 +411,7 @@ function createRoom(options) {
       return;
     }
     const description = `Complete only ${id} — ${title} — from docs/agent-tasks.md. Follow the card's scope and verification. Do not start another card.`;
-    const { task } = board.createTask({ boardDir, agent: 'codex', description, workRoot, forbidden, base, now: options.now?.() });
+    const { task } = board.createTask({ boardDir, agent: worker, description, workRoot, forbidden, base, now: options.now?.() });
     markAuto(task);
     await start(task, { approved: true });
   }
@@ -669,10 +672,12 @@ function createRoom(options) {
         return;
       }
       case '/start': await start(board.findTask(boardDir, argument)); return;
-      case '/continue':
-        if (argument) throw new Error('Use /continue without a task description.');
-        await continueWork();
+      case '/continue': {
+        const worker = argument ? board.normalizeAgent(argument) : undefined;
+        if (worker && !board.taskAgents[worker]?.canStart) throw new Error('Use /continue or /continue codex|agy|deepseek.');
+        await continueWork(worker);
         return;
+      }
       case '/handover': {
         const [id, agent] = rest;
         if (!id) throw new Error('Use /handover <task-id> [codex|agy|deepseek].');

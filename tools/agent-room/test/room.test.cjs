@@ -121,6 +121,28 @@ test('continue skips duplicate and blocked work and offers one task from the rea
   } finally { t.done(); }
 });
 
+test('continue codex bypasses a stalled DeepSeek task without duplicating its card', async () => {
+  const t = setup({ answers: [true] });
+  try {
+    const stuck = board.createTask({ boardDir: t.room.boardDir, workRoot: t.workRoot, forbidden: t.room.forbidden, agent: 'deepseek', description: 'Do D-10' }).task;
+    board.updateTask(t.room.boardDir, stuck.id, { status: 'working', pid: process.pid });
+    writeFileSync(join(t.repoRoot, 'docs', 'agent-tasks.md'), [
+      '| D-10 | Align CI with Node 24 | Config | todo |',
+      '| D-11 | Cover routing | Tests | todo |',
+    ].join('\n'));
+    await t.room.handle('/continue codex');
+    const tasks = board.loadTasks(t.room.boardDir);
+    assert.equal(tasks.length, 2);
+    assert.equal(tasks[0].status, 'working');
+    assert.equal(tasks[0].agent, 'deepseek');
+    assert.match(tasks[1].task, /D-11/);
+    assert.equal(tasks[1].status, 'working');
+    assert.equal(tasks[1].agent, 'codex');
+    assert.equal(t.spawns.length, 1);
+    assert.match(t.questions[0], /Codex.*D-11/);
+  } finally { t.done(); }
+});
+
 test('/status says which CLIs are not installed and how to install them, and shows STATUS.md', async () => {
   const t = setup({ installed: ['claude', 'agy'] });
   try {
