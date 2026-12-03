@@ -218,6 +218,7 @@ function refreshTasks(boardDir, { alive = isAlive, now = new Date() } = {}) {
     task.note = report ? `report ready — /review ${task.id}` : `run ended without a report${task.exitCode != null ? ` (exit ${task.exitCode})` : ''}; see logs/${task.id}.log`;
     task.updated = now.toISOString();
     delete task.pid;
+    delete task.reviewed; // new work needs a new review
     changed = true;
   }
   if (changed) saveTasks(boardDir, tasks);

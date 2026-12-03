@@ -360,7 +360,7 @@ function createRoom(options) {
         }
       },
     });
-    board.updateTask(boardDir, task.id, { status: 'working', pid, logStart, stopChecked: false, waiting: false,
+    board.updateTask(boardDir, task.id, { status: 'working', pid, logStart, stopChecked: false, waiting: false, reviewed: undefined,
       note: `${previous ? `handed over from ${board.taskAgents[previous]?.name ?? previous}; ` : ''}started (${how}); log: logs/${task.id}.log` });
     print(`${provider.name} is working on ${task.id} in ${task.folder}.\nLog: ${logFile}\nWhen it finishes the board moves it to "review"; then type /review ${task.id}.`);
     onStarted?.({ taskId: task.id, logFile });
@@ -380,8 +380,15 @@ function createRoom(options) {
     const candidates = agent ? tasks.filter(task => task.agent === agent) : tasks;
     const active = candidates.find(task => task.status === 'working');
     if (active) { print(`${active.id} is already working. See /board for its status.`); return; }
-    const review = candidates.find(task => task.status === 'review');
+    // Reviewed (or auto-merge held) tasks wait for the owner's decision; they don't block new work.
+    const waitsForOwner = task => Boolean(task.reviewed || task.autoState === 'held' || /^reviewed\b/.test(task.note ?? ''));
+    const review = candidates.find(task => task.status === 'review' && !waitsForOwner(task));
     if (review) { print(`${review.id} is ready for review. Use /review ${review.id} before starting more work.`); return; }
+    for (const task of candidates.filter(task => task.status === 'review')) {
+      const verdict = task.reviewed ? ` (Claude: ${task.reviewed})` : '';
+      const merge = task.kind === 'clone' ? 'merge it by hand' : `/merge ${task.id}`;
+      print(`${task.id} is reviewed${verdict} and waits for you: read reports/${task.id}-review.md, then ${merge}, or /done ${task.id} once it's merged or dropped.`);
+    }
     const cardIds = description => [...String(description).toUpperCase().matchAll(/\bD-\d+\b/g)].map(match => match[0]);
     const key = task => {
       const cards = [...new Set(cardIds(task.task))];

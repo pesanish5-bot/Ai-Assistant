@@ -6,6 +6,7 @@ const { dirname, join } = require('node:path');
 const board = require('./board.cjs');
 const { excerpt, plain, groundingRules } = require('./discussion.cjs');
 const memory = require('./memory.cjs');
+const { verdictOf } = require('./automerge.cjs');
 
 const diffLimit = 60_000;
 const reportLimit = 8_000;
@@ -171,7 +172,8 @@ async function reviewTask(id, { boardDir, mainRepo, status, claude, ask, runGit 
   mkdirSync(reports, { recursive: true });
   const file = join(reports, `${task.id}-review.md`);
   writeFileSync(file, `# Review of ${task.id} by Claude\n\n- When: ${now.toISOString()}\n- Branch: ${task.branch} vs ${task.base ?? 'production-pass'}\n- Report: ${reportFile ? 'yes' : 'none'}\n- Diff: ${diff.out.length > diffLimit ? `cut to ${diffLimit} characters` : 'complete'}\n\n${answer}\n`, 'utf8');
-  if (task.status !== 'done') board.updateTask(boardDir, task.id, { status: 'review', note: `reviewed — see reports/${task.id}-review.md` }, now);
+  // `reviewed` tells /continue the review is done and the task now waits for the owner.
+  if (task.status !== 'done') board.updateTask(boardDir, task.id, { status: 'review', reviewed: verdictOf(answer) ?? 'no verdict', note: `reviewed — see reports/${task.id}-review.md` }, now);
   return { answer, file };
 }
 

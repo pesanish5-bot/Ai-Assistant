@@ -97,6 +97,25 @@ test('continue reports a running task or pending review without starting another
   } finally { t.done(); }
 });
 
+test('continue moves on after a review: the reviewed task waits for the owner, not for another review', async () => {
+  const t = setup({ answers: [false] });
+  try {
+    await t.room.handle('/task codex Do D-09');
+    board.updateTask(t.room.boardDir, 'T-001', { status: 'review' });
+    writeFileSync(join(t.repoRoot, 'docs', 'agent-tasks.md'), '| D-10 | Align CI with Node 24 | Config | todo |\n');
+    await t.room.handle('/review T-001');
+    assert.equal(board.findTask(t.room.boardDir, 'T-001').reviewed, 'MERGE');
+    await t.room.handle('/continue');
+    assert.ok(t.out.some(line => /T-001 is reviewed \(Claude: MERGE\).*\/merge T-001.*\/done T-001/.test(line)));
+    assert.ok(!t.out.some(line => /Use \/review T-001/.test(line)));
+    assert.match(t.questions.at(-1), /D-10.*Align CI with Node 24/, 'continue offers the next card');
+    // An older board row reviewed before this field existed is recognised by its note.
+    board.updateTask(t.room.boardDir, 'T-001', { reviewed: undefined, note: 'reviewed — see reports/T-001-review.md' });
+    await t.room.handle('/continue');
+    assert.ok(!t.out.some(line => /Use \/review T-001/.test(line)));
+  } finally { t.done(); }
+});
+
 test('continue skips duplicate and blocked work and offers one task from the ready backlog', async () => {
   const t = setup({ answers: [false, false, false, true] });
   try {
