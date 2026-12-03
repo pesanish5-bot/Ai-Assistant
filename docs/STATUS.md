@@ -22,7 +22,7 @@ adding history (history lives in CHANGELOG.md and git).
 | Who | What | Where | State |
 | --- | --- | --- | --- |
 | Codex | Batch 6: Hindi model download option (23), clear "AI key missing/rejected" message (24), GitHub issue forms (25), doctor "next steps" (26) | `tasks/codex-batch-6.md` | Merged 2026-12-03 (fb1ddfc); free for batch 7 |
-| DeepSeek | D-01–D-07 merged. New cards D-09 (README), D-10 (CI Node 24), D-11 (router tests) ready; D-12 waits for batch 6; D-08 needs tester feedback | `F:\ultron\Ultron-DeepSeek`, `docs/agent-tasks.md` | D-09–D-11 todo |
+| DeepSeek | D-01–D-07, D-09–D-11 done (D-09/D-11 via Codex in the room; D-10 applied by hand from DeepSeek's T-003). D-12 (tester docs after batch 6) ready; D-08 needs tester feedback | `F:\ultron\Ultron-DeepSeek`, `docs/agent-tasks.md` | D-12 todo |
 | Claude + Codex | Agent Room: `/team` roles each on their own model (`/roles`, `/model`), tmux wall (`npm --prefix F:\ultron\Ai-Assistant run agents:wall`), `/task` board, `/review`, `/idea`, plan-limit resting + backups (`/limits`) + handover of half-done tasks (`/handover`) + free Local model (Ollama `gemma4:e2b`, last backup for every role); `tools/agent-room/README.md` | `production-pass` | Steps 1–3 merged 2026-12-01. Models in `F:\ultron\models\ollama`. Gemma's GPU fix (`GGML_CUDA_PDL=0`, `OLLAMA_LLM_LIBRARY=cuda_v12`) saved in HKCU\Environment with `OLLAMA_MODELS`. The wall rebuilds itself when the room code changes. Agents get the whole STATUS.md + a team memory (`/memory`, `/remember`; `/done` learns a task's "Notes for next time") and no-guessing rules. Auto-merge (`/automerge`, `/merge`): finished tasks fast-forward `production-pass` when Claude says MERGE and the room's own tests pass; risky changes wait; never pushes. Open: C: down to ~1.5 GB free |
 | Co-founder | First outside install from `docs/BETA.md`, reports as GitHub Issues | his PC | Starting |
 
@@ -32,7 +32,8 @@ adding history (history lives in CHANGELOG.md and git).
    `/continue` + ready DeepSeek checkouts (Codex), auto-merge copies
    `node_modules` on exFAT instead of failing, `/review` reads DeepSeek
    branches from its own clone, `/continue` moves past reviewed tasks (they
-   wait for `/merge`/`/done`), T-005 router tests merged, and
+   wait for `/merge`/`/done`), T-005 router tests merged, CI on Node 24
+   (D-10), and
    router fix: "ताज बोलो" no longer matches "तेज़ बोलो" (vowel signs kept, nukta
    ignored).
 2. Doc drift from D-04 after batch 6 lands: BETA.md L57–58 and SETUP.md
@@ -54,7 +55,8 @@ adding history (history lives in CHANGELOG.md and git).
   PowerShell helper timeouts). Likely PC state (C: ~1.5 GB free, many agents
   running); recheck after a reboot and clean-up.
 - Fresh-PC install never tested before the co-founder's run.
-- CI (`.github/workflows/ci.yml`) uses Node 22; the app uses Node 24.
+- CI (`.github/workflows/ci.yml`) runs only on pushes/PRs to `main`, which is
+  still the Nov 9 version, so it doesn't test `production-pass` yet.
 - `npm run test:node` can crash whole test files with "VirtualAlloc failed"
   when the PC is low on RAM; rerun those files with `--test-concurrency=1`.
 - DeepSeek worked in `F:\ultron\Ai-Assistant` instead of its own clone; it

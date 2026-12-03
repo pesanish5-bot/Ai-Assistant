@@ -27,10 +27,10 @@ git switch -c deepseek/<card-id>
 | D-06 | More tests for repeating reminders | Tests only | done |
 | D-07 | Hinglish and Banglish quick-start for testers | Docs | done |
 | D-08 | Turn tester feedback into issue drafts | Docs | todo (needs owner input) |
-| D-09 | Bring README "Current capabilities" up to date | Docs | todo |
-| D-10 | CI uses Node 24 like the app | Config | todo |
-| D-11 | More tests for the command router | Tests only | todo |
-| D-12 | Fix tester docs after Codex batch 6 | Docs | blocked (wait until Codex batch 6 is merged) |
+| D-09 | Bring README "Current capabilities" up to date | Docs | done |
+| D-10 | CI uses Node 24 like the app | Config | done |
+| D-11 | More tests for the command router | Tests only | done |
+| D-12 | Fix tester docs after Codex batch 6 | Docs | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
