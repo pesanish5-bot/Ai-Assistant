@@ -21,7 +21,8 @@ ja tumi khuje paabe.
 
 ## Install (chhoto version)
 
-PowerShell e, clone kora folder theke (Admin na):
+Puro steps ar troubleshooting [SETUP.md](SETUP.md) e ache. PowerShell e,
+clone kora folder theke (Admin na):
 
 1. `npm run ultron:doctor` (kichhu bodlay na; fresh PC te kichhu FAIL normal)
 2. Age preview, tarpor apply:
@@ -29,23 +30,39 @@ PowerShell e, clone kora folder theke (Admin na):
    .\scripts\setup-ultron.ps1 -DataRoot C:\UltronData\data -PythonEnv C:\UltronData\python-env
    .\scripts\setup-ultron.ps1 -DataRoot C:\UltronData\data -PythonEnv C:\UltronData\python-env -Apply
    ```
-3. `.env.local` kholo, path ar key set koro. **`ULTRON_VOICE_PYTHON` obosshoi set koro.**
-4. Voice model download koro:
+3. `.env.local` kholo ar [SETUP.md](SETUP.md) er step 3 onujayi path ar key set
+   koro. Python environment onno jaygay thakle `ULTRON_VOICE_PYTHON` set koro.
+4. Voice model download korte ekta command bechhe nao (koyek GB). Ditiyo
+   command ta Hindi speech ar aro English voice er jonno.
    ```powershell
    .\scripts\setup-ultron.ps1 -DataRoot C:\UltronData\data -PythonEnv C:\UltronData\python-env -Apply -DownloadModels
+   .\scripts\setup-ultron.ps1 -DataRoot C:\UltronData\data -PythonEnv C:\UltronData\python-env -Apply -DownloadModels -MultiLangVoice
    ```
 5. `npm run ultron:doctor` tarpor `npm run ultron:start`, ar http://localhost:3000 kholo.
+6. "open Notepad" er moto app action er jonno `config/computer-allowlist.example.json`
+   data folder e copy korte paro. Steps [TOOLS.md](TOOLS.md) e ache.
 
 `.env.local` ba API key kauke dio na — owner ke-o na.
 
-## 3 boro problem (age theke jana)
+## Shuru korar age ja jana dorkar
 
-- **Voice Python path:** launcher er ek fallback path shudhu owner er PC te
-  ache. `.env.local` e `ULTRON_VOICE_PYTHON` nije set koro.
-- **English voice only:** setup English Kokoro model download kore (voice
-  Michael). 12 voice ar Hindi er jonno boro Kokoro v1.0 model lagbe. Hindi
-  uttor text e ashe.
-- **Speed:** uttor ~3.5 second pore bole; GPU chara aro slow hote pare.
+- **Voice Python path.** launcher data folder er pashe `python-env\Scripts\python.exe`
+  khonje. Onno jaygay rakhle `.env.local` e `ULTRON_VOICE_PYTHON` oi Python
+  executable er path e set koro.
+- **Default English voice (Michael).** Hindi speech ar 12 ta English voice
+  choice er jonno optional Kokoro v1.0 bundle lage. Setup e `-Apply -DownloadModels`
+  er shathe `-MultiLangVoice` dao (pray 350 MB). Bundle chara Hindi uttor
+  text e ashe.
+- **Speed.** owner er PC te kotha shesh korar pray 3.5 second pore uttor
+  shona jay (target 3 s). GPU chara aro deri hote pare.
+- **Hindi/Bengali voice commands.** speed bodlate nijer lipi ba English
+  letters e type koro: **“तेज़ बोलो” / “tez bolo”**, **“धीरे बोलो” /
+  “dheere bolo”**, **“আস্তে বলো” / “aaste bolo”**. Mukhe bolle speech-to-text
+  thikmoto shunte hobe. Shomossha hole English commands ba Voice panel use koro.
+- **Desktop island (Electron)** optional. Setup Electron er binary download kore na.
+  Browser HUD-i main app.
+- Kichhu purono docs ([TESTING.md](TESTING.md) er kichhu angsho) code er cheye
+  pichhiye ache. Doc ar app alada hole app ke bishash koro ar amader janao.
 
 ## Ki try koro (~15 minute)
 
@@ -61,11 +78,15 @@ Voice On koro, ready howa wait koro, tarpor:
 8. Quiet Mode on koro, "Ultron" bolo (chup thaka uchit), tarpor Alt+Space.
 9. HUD e **Test checklist** kholo, pass/fail mark koro.
 
+Aro phrase **What can I say?** button ar [USER_GUIDE.md](USER_GUIDE.md) e ache.
+
 ## Report kivabe koro
 
 Prottek problem er jonno likho: ki bolecho ba click korecho, ki expect
-korechile, screen e ki elo, ar ki shunle. Tarpor GitHub Issue kholo ba chat e
-pathao. `npm run ultron:report` diagnostic ZIP dey — **share korar age khule
+korechile, screen e ki elo, ar ki shunle. Tarpor
+[tester issue forms](https://github.com/pesanish5-bot/Ai-Assistant/issues/new/choose)
+diye GitHub Issue kholo ba chat e pathao. `npm run ultron:beta-report` shudhu
+numbers dey. `npm run ultron:report` diagnostic ZIP dey — **share korar age khule
 check koro.**
 
 Ki bhalo laglo, ki confusing laglo, ar roj ki use korbe — bolo. Dhonnobad bhai!

@@ -56,6 +56,10 @@ checkout. Never copy someone else's `.env.local`, Vault or biometric data.
    documented in `.env.example`. A key-presence check does not prove the key is
    valid, rotated, or has quota. This doctor never contacts a provider.
 
+   The launcher and `scripts/voice-tool.ps1` both look for
+   `python-env\Scripts\python.exe` beside the data folder when `ULTRON_VOICE_PYTHON`
+   is blank. Set the executable explicitly if you put the environment elsewhere.
+
 4. Preview again, then explicitly authorize model downloads if needed:
 
    ```powershell
@@ -207,22 +211,18 @@ removed. The data folder, models,
 
 Existing files were intentionally not modified:
 
-1. `scripts/start-ultron.ps1` still has an owner-specific
-   `F:\ultron\python-env\python.exe` fallback; `scripts/voice-tool.ps1` also does
-   not discover setup's default venv automatically. Unify discovery in a later
-   reviewed change. For now set `ULTRON_VOICE_PYTHON` explicitly.
-2. `.gitignore` does not exclude the setup default `python-env/` if the default
+1. `.gitignore` does not exclude the setup default `python-env/` if the default
    data folder is inside the checkout. **Prefer the external paths above.**
    Add that ignore rule before anyone stages a default in-repo venv.
-3. `.env.example` defaults the Vault separately from a custom data folder. Set
+2. `.env.example` defaults the Vault separately from a custom data folder. Set
    both paths manually as above; setup must not silently rewrite preferences.
-4. Add these PowerShell checks to the existing CI/package scripts after review.
+3. Add these PowerShell checks to the existing CI/package scripts after review.
    No package manifest or pipeline was changed in this task.
-5. Check dependency version ranges/transitive integrity and the optional Electron
+4. Check dependency version ranges/transitive integrity and the optional Electron
    binary separately. Do not blanket-enable lifecycle scripts to hide a failure.
    Python requirements pin direct versions but are not a hashed transitive lock;
    a reproducible clean-machine installation remains a separate release gate.
-6. Port ownership verification requires the launcher's PID/start/executable
+5. Port ownership verification requires the launcher's PID/start/executable
    fingerprint for the same data folder. Manually started Next servers without
    that state report FAIL; any future adoption flow needs explicit trust.
 

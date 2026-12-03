@@ -22,7 +22,8 @@ bhi sakta hai — wahi sabse useful cheez hai jo aap dhoond sakte ho.
 
 ## Install (chhota version)
 
-PowerShell me, clone kiye folder se (Admin nahi):
+Poore steps aur troubleshooting [SETUP.md](SETUP.md) me hain. PowerShell me,
+clone kiye folder se (Admin nahi):
 
 1. `npm run ultron:doctor` (kuch nahi badalta; fresh PC pe kuch FAIL normal hai)
 2. Pehle preview, phir apply:
@@ -30,24 +31,39 @@ PowerShell me, clone kiye folder se (Admin nahi):
    .\scripts\setup-ultron.ps1 -DataRoot C:\UltronData\data -PythonEnv C:\UltronData\python-env
    .\scripts\setup-ultron.ps1 -DataRoot C:\UltronData\data -PythonEnv C:\UltronData\python-env -Apply
    ```
-3. `.env.local` kholo, paths aur key set karo. **`ULTRON_VOICE_PYTHON` zaroor set karo.**
-4. Voice models download karo:
+3. `.env.local` kholo aur [SETUP.md](SETUP.md) ke step 3 ke hisaab se paths aur
+   key set karo. Python environment alag jagah hai to `ULTRON_VOICE_PYTHON` set karo.
+4. Voice models download karne ke liye ek command chuno (several GB). Doosri
+   command Hindi speech aur zyada English voices ke liye hai.
    ```powershell
    .\scripts\setup-ultron.ps1 -DataRoot C:\UltronData\data -PythonEnv C:\UltronData\python-env -Apply -DownloadModels
+   .\scripts\setup-ultron.ps1 -DataRoot C:\UltronData\data -PythonEnv C:\UltronData\python-env -Apply -DownloadModels -MultiLangVoice
    ```
 5. `npm run ultron:doctor` phir `npm run ultron:start`, aur http://localhost:3000 kholo.
+6. "open Notepad" jaise app actions ke liye `config/computer-allowlist.example.json`
+   data folder me copy kar sakte ho. Steps [TOOLS.md](TOOLS.md) me hain.
 
 `.env.local` ya API key kabhi share mat karo — owner ke saath bhi nahi.
 
-## 3 badi problems (pehle se pata hai)
+## Shuru karne se pehle ki dikkatein
 
-- **Voice Python path:** launcher ka ek fallback path sirf owner ke PC pe hai.
-  `.env.local` me `ULTRON_VOICE_PYTHON` khud set karo.
-- **English voice only:** setup English Kokoro model download karta hai (voice
-  Michael). 12 voices aur Hindi ke liye bada Kokoro v1.0 model chahiye. Hindi
-  jawab text me aata hai.
-- **Speed:** spoken jawab ~3.5 second baad bolta hai; GPU ke bina aur slow ho
-  sakta hai.
+- **Voice Python path.** launcher data folder ke bagal me `python-env\Scripts\python.exe`
+  dhoondhta hai. Agar doosri jagah rakha hai, `.env.local` me
+  `ULTRON_VOICE_PYTHON` us Python executable par set karo.
+- **Default English voice (Michael).** Hindi speech aur 12 English voice
+  choices ke liye optional Kokoro v1.0 bundle chahiye. Setup me
+  `-Apply -DownloadModels` ke saath `-MultiLangVoice` lagao (lagbhag 350 MB).
+  Bundle ke bina Hindi jawab text me aata hai.
+- **Speed.** owner ke PC par aapke bolna band karne ke lagbhag 3.5 second baad
+  jawab sunai deta hai (target 3 s). GPU ke bina aur samay lag sakta hai.
+- **Hindi/Bengali voice commands.** speed badalne ke liye inhe apni script ya
+  English letters me type karo: **“तेज़ बोलो” / “tez bolo”**, **“धीरे बोलो” /
+  “dheere bolo”**, **“আস্তে বলো” / “aaste bolo”**. Bolne par speech-to-text ko
+  sahi sunna hoga. Dikkat aaye to English commands ya Voice panel use karo.
+- **Desktop island (Electron)** optional hai. Setup iska binary download nahi
+  karta. Browser HUD hi main app hai.
+- Kuch purane docs ([TESTING.md](TESTING.md) ke kuch hisse) code se peeche hain.
+  Doc aur app alag hon to app par bharosa karo aur hamein batao.
 
 ## Kya try karo (~15 minute)
 
@@ -63,10 +79,15 @@ Voice On karo, ready hone ka wait karo, phir:
 8. Quiet Mode on karo, "Ultron" bolo (chup rehna chahiye), phir Alt+Space.
 9. HUD me **Test checklist** kholo, pass/fail mark karo.
 
+Aur phrases **What can I say?** button aur [USER_GUIDE.md](USER_GUIDE.md) me hain.
+
 ## Report kaise karo
 
 Har problem ke liye likho: kya pucha ya click kiya, kya expect kiya, screen pe
-kya aaya, aur kya suna. Phir GitHub Issue kholo ya chat pe bhejo.
+kya aaya, aur kya suna. Phir
+[tester issue forms](https://github.com/pesanish5-bot/Ai-Assistant/issues/new/choose)
+se GitHub Issue kholo ya chat pe bhejo.
+`npm run ultron:beta-report` sirf numbers deta hai.
 `npm run ultron:report` se diagnostic ZIP milega — **share se pehle khol ke
 check karo.**
 

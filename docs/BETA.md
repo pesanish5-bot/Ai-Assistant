@@ -40,11 +40,14 @@ from the folder you cloned (not as Administrator):
    .\scripts\setup-ultron.ps1 -DataRoot C:\UltronData\data -PythonEnv C:\UltronData\python-env
    .\scripts\setup-ultron.ps1 -DataRoot C:\UltronData\data -PythonEnv C:\UltronData\python-env -Apply
    ```
-3. Open `.env.local` and set the paths and your key, as shown in SETUP.md
-   step 3. **Always set `ULTRON_VOICE_PYTHON`** (see known issues below).
-4. Download the voice models (several GB):
+3. Open `.env.local` and set the paths and your key as shown in
+   [SETUP.md](SETUP.md) step 3. Set `ULTRON_VOICE_PYTHON` if your Python
+   environment is outside the default location (see below).
+4. Choose one command to download the voice models (several GB). The second
+   opts in to Hindi speech and more English voices.
    ```powershell
    .\scripts\setup-ultron.ps1 -DataRoot C:\UltronData\data -PythonEnv C:\UltronData\python-env -Apply -DownloadModels
+   .\scripts\setup-ultron.ps1 -DataRoot C:\UltronData\data -PythonEnv C:\UltronData\python-env -Apply -DownloadModels -MultiLangVoice
    ```
 5. Run `npm run ultron:doctor` again, then `npm run ultron:start` and open
    http://localhost:3000.
@@ -56,16 +59,21 @@ Never share your `.env.local` or API key with anyone, including the owner.
 
 ## Known issues before you start
 
-- **Voice Python path:** the launcher has a fallback path that only exists on
-  the owner's PC. Set `ULTRON_VOICE_PYTHON` in `.env.local` explicitly.
+- **Voice Python path.** the launcher checks for `python-env\Scripts\python.exe`
+  beside the data folder. If you used a custom location, set
+  `ULTRON_VOICE_PYTHON` in `.env.local` to that Python executable.
 - **Voice defaults to English (Michael):** Hindi speech and 12 English
   voice choices require the optional Kokoro v1.0 bundle. Add
   `-MultiLangVoice` to setup with `-Apply -DownloadModels` (about 350 MB).
   Without it, Hindi answers still appear as text.
 - **Speed:** a spoken answer takes about 3.5 s after you stop talking on the
   owner's PC (target 3 s). It may be slower on yours, especially without a GPU.
-- **Hindi/Bengali voice commands** ("तेज़ बोलो") are not reliable yet; use
-  the English ones or the Voice panel.
+- **Hindi/Bengali voice commands.**
+  Hindi and Bengali speed phrases work in either
+  script or English letters: **“तेज़ बोलो” / “tez bolo”**, **“धीरे बोलो” /
+  “dheere bolo”**, **“আস্তে বলো” / “aaste bolo”**. Spoken, they depend on
+  speech-to-text hearing them right; use the English commands or the panel
+  if they don't work.
 - **Desktop island (Electron)** is optional and its binary is not downloaded
   by setup. You don't need it; the browser HUD is the main app.
 - Some older docs (parts of [TESTING.md](TESTING.md)) are behind the code.
@@ -170,7 +178,6 @@ would actually use every day.
 ## What's next
 
 Short term:
-- Setup downloads the Hindi/multi-voice model and finds Python by itself
 - Faster replies (target: under 3 s median)
 - Fixes from your test
 
