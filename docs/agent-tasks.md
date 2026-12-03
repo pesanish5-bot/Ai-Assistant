@@ -31,6 +31,10 @@ git switch -c deepseek/<card-id>
 | D-10 | CI uses Node 24 like the app | Config | done |
 | D-11 | More tests for the command router | Tests only | done |
 | D-12 | Fix tester docs after Codex batch 6 | Docs | done |
+| D-13 | README voice sentence after batch 6 | Docs | todo |
+| D-14 | Why the setup-scripts test fails to clean up (report only) | Report | todo |
+| D-15 | Why the PowerShell helper tests time out (report only) | Report | todo |
+| D-16 | Mark what the roadmap already has | Docs | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -304,3 +308,81 @@ Keep the quick starts in step with BETA.md: same commands, same known issues.
 **Done when:** each item is fixed or confirmed still true (say which in the
 report), and every command/link in the quick starts is copied exactly from
 BETA.md.
+
+---
+
+## D-13 — README voice sentence after batch 6
+
+**Why:** `README.md` line 75 says "the installed Michael TTS voice remains
+English-oriented; multilingual audio quality is not claimed". Batch 6 added
+an opt-in multilingual Kokoro model with Hindi voices (`-MultiLangVoice` in
+`scripts/setup-ultron.ps1`), and line 24 of the same README already says so.
+
+**Files:** `README.md` only.
+
+**Do:** rewrite that one sentence so it matches line 24 and `docs/BETA.md`
+("Voice defaults to English (Michael)…"): English by default, Hindi voices
+after the optional download, Bengali speech not available yet. Also check the
+provider list on line 18 against `core/llm.ts` and fix it only if a name is
+wrong. Change nothing else.
+
+**Done when:** the diff touches only those lines, and the report quotes the
+old and new sentence and names the code lines you checked.
+
+---
+
+## D-14 — Why the setup-scripts test fails to clean up (report only)
+
+**Why:** on the owner's PC `npm run test:launcher` fails in
+`tests/setup-scripts.test.ps1`: the `finally` block's `Remove-Item` on the
+`ultron-setup-test-<guid>` temp folder says the folder is "in use". It also
+failed before batch 6, so it is not a new bug in setup.
+
+**Files:** read `tests/setup-scripts.test.ps1` and the scripts it calls.
+**Don't change any file**; write only the report.
+
+**Do:** find what still holds the folder open when the `finally` runs (a
+child process, a `Start-Process`, an open file handle, the current
+directory). Quote the exact lines. Suggest the smallest safe fix (for
+example waiting for a process, or a short retry), but don't apply it.
+
+**Done when:** the report names the likely cause with line numbers, says how
+sure you are, and proposes one fix. No source or test changes.
+
+---
+
+## D-15 — Why the PowerShell helper tests time out (report only)
+
+**Why:** `tests/windows-helper.test.ts` has 2 tests that time out on the
+owner's PC (since 2026-12-03, also without batch 6). They start
+`powershell.exe` through the warm helper (`WaitOne(` timeouts, 20 s).
+
+**Files:** read `tests/windows-helper.test.ts` and the helper it tests.
+**Don't change any file**; write only the report.
+
+**Do:** run only that file (`node --test tests/windows-helper.test.ts`) once
+and report pass/fail counts and how long each test took. Then read the
+helper code and list what could make a first PowerShell start take longer
+than 20 s (antivirus, profile loading, low RAM, many agents running). Say
+whether the timeout is too tight or something waits forever.
+
+**Done when:** the report has the counts, timings and one suggested fix.
+No source or test changes.
+
+---
+
+## D-16 — Mark what the roadmap already has
+
+**Why:** `docs/ROADMAP.md` "Next increments" was written before the Hindi
+voice option (batch 6), the Agent Room and other recent work, so some items
+may be partly done.
+
+**Files:** `docs/ROADMAP.md` only.
+
+**Do:** for each of the 6 "Next increments", check `README.md`,
+`CHANGELOG.md` and the code, then add one short "Status:" line under it
+(done / partly done: what exists / not started). Don't rewrite the goals and
+don't add new items.
+
+**Done when:** each increment has a Status line backed by a file or
+CHANGELOG entry named in the report.
