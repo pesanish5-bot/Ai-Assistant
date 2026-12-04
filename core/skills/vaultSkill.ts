@@ -72,7 +72,7 @@ async function updateMatch(
   if (matches.length !== 1) {
     return result(
       context,
-      matches.length ? "Say the exact saved title so Ultron updates one record." : "No matching open record was found.",
+      matches.length ? "Say the exact saved title so Bakshi updates one record." : "No matching open record was found.",
       { action: matches.length ? "delete_candidates" : "needs_input", entries: matches.map(preview) },
     );
   }

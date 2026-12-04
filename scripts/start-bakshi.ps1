@@ -76,7 +76,7 @@ function Restore-DuplicateProcessEnvironmentKeys {
     }
 }
 
-function Invoke-UltronChildProcess {
+function Invoke-BakshiChildProcess {
     param(
         [Parameter(Mandatory = $true)][string]$FilePath,
         [Parameter(Mandatory = $true)][object[]]$ArgumentList,
@@ -90,7 +90,7 @@ function Invoke-UltronChildProcess {
     $withheld = @{}
     if ($WithoutCredentials) {
         foreach ($entry in @(Get-ChildItem Env:)) {
-            if (Test-UltronCredentialName -Name $entry.Name) {
+            if (Test-BakshiCredentialName -Name $entry.Name) {
                 $withheld[$entry.Name] = $entry.Value
                 Remove-Item -LiteralPath "Env:$($entry.Name)" -ErrorAction SilentlyContinue
             }
@@ -113,7 +113,7 @@ function Invoke-UltronChildProcess {
     }
 }
 
-function Get-UltronProcessFingerprint {
+function Get-BakshiProcessFingerprint {
     param(
         [Parameter(Mandatory = $true)]
         [System.Diagnostics.Process]$Process,
@@ -141,7 +141,7 @@ function Get-UltronProcessFingerprint {
     }
 }
 
-function Stop-NewUltronProcessTree {
+function Stop-NewBakshiProcessTree {
     param([System.Diagnostics.Process]$Process)
 
     if (-not $Process) { return }
@@ -152,7 +152,7 @@ function Stop-NewUltronProcessTree {
     try { $Process.WaitForExit(5000) | Out-Null } catch { }
 }
 
-function Get-UltronTailscaleIPv4 {
+function Get-BakshiTailscaleIPv4 {
     $tailscale = Get-Command tailscale.exe -ErrorAction SilentlyContinue
     if (-not $tailscale) {
         throw 'Tailscale is not installed or not on PATH. Install Tailscale on this PC and phone first.'
@@ -164,16 +164,16 @@ function Get-UltronTailscaleIPv4 {
     return $ip
 }
 
-function Test-UltronCredentialName {
+function Test-BakshiCredentialName {
     # Names that look like credentials. They are never copied from .env.local
     # into the launcher's environment (Next.js reads that file itself), and they
     # are withheld from the voice host, which has no use for cloud keys.
     param([Parameter(Mandatory = $true)][string]$Name)
-    if ($Name -eq 'ULTRON_LOCAL_EVENT_TOKEN') { return $false }
+    if ($Name -eq 'BAKSHI_LOCAL_EVENT_TOKEN') { return $false }
     return $Name -match '(?i)(API_?KEY|SECRET|PASSWORD|PASSWD|PRIVATE_KEY|ACCESS_KEY|CREDENTIAL|(^|_)TOKEN$)'
 }
 
-function Import-UltronLocalEnvironment {
+function Import-BakshiLocalEnvironment {
     param([Parameter(Mandatory = $true)][string]$ProjectRoot)
 
     $envPath = Join-Path $ProjectRoot '.env.local'
@@ -192,17 +192,17 @@ function Import-UltronLocalEnvironment {
             $value = $value.Substring(1, $value.Length - 2)
         }
         if ($name -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') { continue }
-        if (Test-UltronCredentialName -Name $name) { continue }
+        if (Test-BakshiCredentialName -Name $name) { continue }
         Set-Item -Path "Env:$name" -Value $value
     }
 }
 
-function Resolve-UltronDataDir {
+function Resolve-BakshiDataDir {
     param([Parameter(Mandatory = $true)][string]$ProjectRoot)
 
-    $configured = $env:ULTRON_DATA_DIR
+    $configured = $env:BAKSHI_DATA_DIR
     if (-not $configured -or -not $configured.Trim()) {
-        return (Join-Path $ProjectRoot '.ultron')
+        return (Join-Path $ProjectRoot '.bakshi')
     }
     $configured = $configured.Trim()
     if ([System.IO.Path]::IsPathRooted($configured)) {
@@ -211,7 +211,7 @@ function Resolve-UltronDataDir {
     return [System.IO.Path]::GetFullPath((Join-Path $ProjectRoot $configured))
 }
 
-function Resolve-UltronVoicePython {
+function Resolve-BakshiVoicePython {
     param(
         [Parameter(Mandatory = $true)][string]$ProjectRoot,
         [string]$UserProfile = $env:USERPROFILE,
@@ -219,28 +219,28 @@ function Resolve-UltronVoicePython {
     )
 
     $ProjectRoot = [IO.Path]::GetFullPath($ProjectRoot)
-    $configured = $env:ULTRON_VOICE_PYTHON
-    $dataSetting = $env:ULTRON_DATA_DIR
+    $configured = $env:BAKSHI_VOICE_PYTHON
+    $dataSetting = $env:BAKSHI_DATA_DIR
     $envFile = Join-Path $ProjectRoot '.env.local'
     if (Test-Path -LiteralPath $envFile -PathType Leaf) {
         foreach ($rawLine in [IO.File]::ReadAllLines($envFile)) {
             $pair = $rawLine -split '=', 2
             $name = $pair[0].Trim().TrimStart([char]0xFEFF)
-            if ($pair.Count -ne 2 -or $name -notin @('ULTRON_VOICE_PYTHON','ULTRON_DATA_DIR')) { continue }
+            if ($pair.Count -ne 2 -or $name -notin @('BAKSHI_VOICE_PYTHON','BAKSHI_DATA_DIR')) { continue }
             $value = $pair[1].Trim()
             if ($value.Length -ge 2 -and (($value.StartsWith('"') -and $value.EndsWith('"')) -or ($value.StartsWith("'") -and $value.EndsWith("'")))) { $value = $value.Substring(1, $value.Length - 2) }
-            if ($name -eq 'ULTRON_VOICE_PYTHON') { $configured = $value } else { $dataSetting = $value }
+            if ($name -eq 'BAKSHI_VOICE_PYTHON') { $configured = $value } else { $dataSetting = $value }
         }
     }
-    # Match Resolve-UltronDataDir without changing the caller's process environment.
-    if (-not $dataSetting -or -not $dataSetting.Trim()) { $data = Join-Path $ProjectRoot '.ultron' }
+    # Match Resolve-BakshiDataDir without changing the caller's process environment.
+    if (-not $dataSetting -or -not $dataSetting.Trim()) { $data = Join-Path $ProjectRoot '.bakshi' }
     elseif ([IO.Path]::IsPathRooted($dataSetting.Trim())) { $data = [IO.Path]::GetFullPath($dataSetting.Trim()) }
     else { $data = [IO.Path]::GetFullPath((Join-Path $ProjectRoot $dataSetting.Trim())) }
     if ($configured -and $configured.Trim()) {
         $configured = $configured.Trim()
         if (-not [IO.Path]::IsPathRooted($configured)) { $configured = Join-Path $ProjectRoot $configured }
         if (-not (Test-Path -LiteralPath $configured -PathType Leaf)) {
-            throw 'Configured Ultron voice Python is missing. Connect its drive or correct ULTRON_VOICE_PYTHON in .env.local.'
+            throw 'Configured Bakshi voice Python is missing. Connect its drive or correct BAKSHI_VOICE_PYTHON in .env.local.'
         }
         return [IO.Path]::GetFullPath($configured)
     }
@@ -249,7 +249,7 @@ function Resolve-UltronVoicePython {
         (Join-Path $parent 'python-env\Scripts\python.exe'),
         (Join-Path $parent 'python-env\python.exe')
     )
-    if ($UserProfile) { $candidates += Join-Path $UserProfile '.conda\envs\ultron-voice\python.exe' }
+    if ($UserProfile) { $candidates += Join-Path $UserProfile '.conda\envs\bakshi-voice\python.exe' }
     if (-not $PSBoundParameters.ContainsKey('PathPython')) {
         $command = Get-Command python.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($command) { $PathPython = $command.Source }
@@ -258,10 +258,10 @@ function Resolve-UltronVoicePython {
     foreach ($candidate in $candidates) {
         if (Test-Path -LiteralPath $candidate -PathType Leaf) { return [IO.Path]::GetFullPath($candidate) }
     }
-    throw 'Ultron voice Python was not found. Set ULTRON_VOICE_PYTHON in .env.local to the reviewed Python 3.12 environment executable; see docs/SETUP.md.'
+    throw 'Bakshi voice Python was not found. Set BAKSHI_VOICE_PYTHON in .env.local to the reviewed Python 3.12 environment executable; see docs/SETUP.md.'
 }
 
-function Start-Ultron {
+function Start-Bakshi {
     param(
         [ValidateRange(1, 65535)]
         [int]$Port = 3000,
@@ -277,14 +277,17 @@ function Start-Ultron {
 
     $ErrorActionPreference = 'Stop'
     $projectRoot = [System.IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot)).TrimEnd('\', '/')
-    Import-UltronLocalEnvironment -ProjectRoot $projectRoot
-    $dataDir = Resolve-UltronDataDir -ProjectRoot $projectRoot
+    # Settings or folders still under the product's old name would start Bakshi
+    # without its memory, keys or voice login; stop and say how to move them.
+    & { param($root) . (Join-Path $PSScriptRoot 'migrate-old-name.ps1'); Assert-NoOldNameLeftovers -ProjectRoot $root } $projectRoot
+    Import-BakshiLocalEnvironment -ProjectRoot $projectRoot
+    $dataDir = Resolve-BakshiDataDir -ProjectRoot $projectRoot
     $runtimeRoot = Join-Path $dataDir 'runtime'
     if ($dataDir -match '^([A-Za-z]):\\' -and -not (Test-Path -LiteralPath ($Matches[1] + ':\'))) {
-        throw "Ultron data drive is missing ($dataDir). Attach the Expansion SSD (or fix ULTRON_DATA_DIR) and retry."
+        throw "Bakshi data drive is missing ($dataDir). Attach the Expansion SSD (or fix BAKSHI_DATA_DIR) and retry."
     }
-    if ($env:ULTRON_VOICE_MODEL_DIR -and -not (Test-Path -LiteralPath $env:ULTRON_VOICE_MODEL_DIR)) {
-        throw "Ultron voice model directory is missing ($($env:ULTRON_VOICE_MODEL_DIR)). Attach Expansion or fix ULTRON_VOICE_MODEL_DIR."
+    if ($env:BAKSHI_VOICE_MODEL_DIR -and -not (Test-Path -LiteralPath $env:BAKSHI_VOICE_MODEL_DIR)) {
+        throw "Bakshi voice model directory is missing ($($env:BAKSHI_VOICE_MODEL_DIR)). Attach Expansion or fix BAKSHI_VOICE_MODEL_DIR."
     }
     $statePath = Join-Path $runtimeRoot 'processes.json'
     $lockPath = Join-Path $runtimeRoot 'launcher.lock'
@@ -299,7 +302,7 @@ function Start-Ultron {
         throw 'Node.js was not found on PATH.'
     }
 
-    $voicePython = Resolve-UltronVoicePython -ProjectRoot $projectRoot
+    $voicePython = Resolve-BakshiVoicePython -ProjectRoot $projectRoot
 
     New-Item -ItemType Directory -Path $runtimeRoot -Force | Out-Null
     try {
@@ -310,7 +313,7 @@ function Start-Ultron {
             [System.IO.FileShare]::None
         )
     } catch {
-        throw 'Another Ultron start or stop operation is already in progress.'
+        throw 'Another Bakshi start or stop operation is already in progress.'
     }
 
     $server = $null
@@ -320,26 +323,26 @@ function Start-Ultron {
     $stateTemporaryPath = $null
     $activationReadyPath = Join-Path $runtimeRoot ("activation-ready.{0}.signal" -f [Guid]::NewGuid().ToString('N'))
     $normalizedSpeakerName = $SpeakerName.Trim()
-    $hadPreviousToken = Test-Path Env:ULTRON_LOCAL_EVENT_TOKEN
-    $previousToken = $env:ULTRON_LOCAL_EVENT_TOKEN
-    $hadPreviousBaseUrl = Test-Path Env:ULTRON_LOCAL_BASE_URL
-    $previousBaseUrl = $env:ULTRON_LOCAL_BASE_URL
+    $hadPreviousToken = Test-Path Env:BAKSHI_LOCAL_EVENT_TOKEN
+    $previousToken = $env:BAKSHI_LOCAL_EVENT_TOKEN
+    $hadPreviousBaseUrl = Test-Path Env:BAKSHI_LOCAL_BASE_URL
+    $previousBaseUrl = $env:BAKSHI_LOCAL_BASE_URL
     $bindHost = 'localhost'
     if ($Tailscale) {
-        $bindHost = Get-UltronTailscaleIPv4
+        $bindHost = Get-BakshiTailscaleIPv4
     }
     $baseUrl = "http://${bindHost}:$Port"
-    $hadPreviousSpeakerName = Test-Path Env:ULTRON_SPEAKER_NAME
-    $previousSpeakerName = $env:ULTRON_SPEAKER_NAME
-    $hadPreviousReadyFile = Test-Path Env:ULTRON_ACTIVATION_READY_FILE
-    $previousReadyFile = $env:ULTRON_ACTIVATION_READY_FILE
+    $hadPreviousSpeakerName = Test-Path Env:BAKSHI_SPEAKER_NAME
+    $previousSpeakerName = $env:BAKSHI_SPEAKER_NAME
+    $hadPreviousReadyFile = Test-Path Env:BAKSHI_ACTIVATION_READY_FILE
+    $previousReadyFile = $env:BAKSHI_ACTIVATION_READY_FILE
 
     try {
         if (Test-Path -LiteralPath $statePath -PathType Leaf) {
             try {
                 $oldState = Get-Content -Raw -LiteralPath $statePath | ConvertFrom-Json
             } catch {
-                throw 'Ultron launcher state is malformed. Inspect it before starting another instance.'
+                throw 'Bakshi launcher state is malformed. Inspect it before starting another instance.'
             }
 
             $recordedPids = @()
@@ -351,7 +354,7 @@ function Start-Ultron {
                 $_ -gt 0 -and (Get-Process -Id $_ -ErrorAction SilentlyContinue)
             })
             if ($live.Count -gt 0) {
-                throw 'Ultron launcher state references a live process. Run scripts\stop-ultron.ps1 first.'
+                throw 'Bakshi launcher state references a live process. Run scripts\stop-bakshi.ps1 first.'
             }
             Remove-Item -LiteralPath $statePath -Force
         }
@@ -379,13 +382,13 @@ function Start-Ultron {
         $random = [System.Security.Cryptography.RandomNumberGenerator]::Create()
         try { $random.GetBytes($tokenBytes) } finally { $random.Dispose() }
         $eventToken = [Convert]::ToBase64String($tokenBytes)
-        $env:ULTRON_LOCAL_EVENT_TOKEN = $eventToken
-        $env:ULTRON_LOCAL_BASE_URL = $baseUrl
+        $env:BAKSHI_LOCAL_EVENT_TOKEN = $eventToken
+        $env:BAKSHI_LOCAL_BASE_URL = $baseUrl
 
         # Launch Node directly so the stored PID owns the complete Next.js tree,
         # rather than pointing at a short-lived next.cmd wrapper.
         # Hostname is localhost OR the Tailscale IPv4 — never 0.0.0.0.
-        $server = Invoke-UltronChildProcess `
+        $server = Invoke-BakshiChildProcess `
             -FilePath $nodeCommand.Source `
             -ArgumentList @("`"$nextCli`"", $nextCommand, '--hostname', $bindHost, '--port', $Port) `
             -WorkingDirectory $projectRoot `
@@ -395,7 +398,7 @@ function Start-Ultron {
         $ready = $false
         foreach ($attempt in 1..40) {
             $server.Refresh()
-            if ($server.HasExited) { throw 'Ultron HUD server exited during startup.' }
+            if ($server.HasExited) { throw 'Bakshi HUD server exited during startup.' }
             try {
                 $readyEvent = @{
                     name = 'voice.listening'
@@ -416,16 +419,16 @@ function Start-Ultron {
             }
         }
         if (-not $ready) {
-            throw 'Ultron HUD did not become ready with the launcher event token.'
+            throw 'Bakshi HUD did not become ready with the launcher event token.'
         }
 
         # Speaker identity and the readiness channel travel in the inherited
         # process environment. Start-Process joins ArgumentList strings, which
         # can split a multi-word identity or a repository path containing spaces.
         if ($normalizedSpeakerName) {
-            $env:ULTRON_SPEAKER_NAME = $normalizedSpeakerName
+            $env:BAKSHI_SPEAKER_NAME = $normalizedSpeakerName
         }
-        $env:ULTRON_ACTIVATION_READY_FILE = $activationReadyPath
+        $env:BAKSHI_ACTIVATION_READY_FILE = $activationReadyPath
 
         $supervisorStop = Join-Path $runtimeRoot 'voice-supervisor.stop'
         if (Test-Path -LiteralPath $supervisorStop) { Remove-Item -LiteralPath $supervisorStop -Force }
@@ -434,7 +437,7 @@ function Start-Ultron {
         if ($OutputDevice -ge 0) { $activationArguments += @('--output-device', $OutputDevice) }
         $activationArguments += @('--clap-count', $ClapCount)
         if ($OpenOnly) { $activationArguments += '--open-only' }
-        $activation = Invoke-UltronChildProcess `
+        $activation = Invoke-BakshiChildProcess `
             -FilePath $voicePython `
             -ArgumentList $activationArguments `
             -WorkingDirectory $projectRoot `
@@ -446,7 +449,7 @@ function Start-Ultron {
         foreach ($attempt in 1..80) {
             $activation.Refresh()
             if ($activation.HasExited) {
-                throw 'Ultron activation host exited before session and microphone readiness.'
+                throw 'Bakshi activation host exited before session and microphone readiness.'
             }
             if (Test-Path -LiteralPath $activationReadyPath -PathType Leaf) {
                 $activationReady = $true
@@ -455,14 +458,14 @@ function Start-Ultron {
             Start-Sleep -Milliseconds 250
         }
         if (-not $activationReady) {
-            throw 'Ultron activation host did not confirm session and microphone readiness.'
+            throw 'Bakshi activation host did not confirm session and microphone readiness.'
         }
 
         # Catch a detector that fails immediately after opening the device.
         Start-Sleep -Milliseconds 200
         $activation.Refresh()
         if ($activation.HasExited -or -not (Test-Path -LiteralPath $activationReadyPath -PathType Leaf)) {
-            throw 'Ultron activation host exited immediately after becoming ready.'
+            throw 'Bakshi activation host exited immediately after becoming ready.'
         }
         Remove-Item -LiteralPath $activationReadyPath -Force
 
@@ -471,9 +474,9 @@ function Start-Ultron {
             project_root = $projectRoot
             base_url = $baseUrl
             started_at = [DateTimeOffset]::Now.ToString('o')
-            server = Get-UltronProcessFingerprint -Process $server -Role 'hud_server'
+            server = Get-BakshiProcessFingerprint -Process $server -Role 'hud_server'
             # The verified activation process owns the replaceable voice workers.
-            activation = Get-UltronProcessFingerprint -Process $activation -Role 'activation_host'
+            activation = Get-BakshiProcessFingerprint -Process $activation -Role 'activation_host'
             # Retained for concise status inspection and old tooling compatibility.
             server_pid = $server.Id
             activation_pid = $activation.Id
@@ -483,7 +486,7 @@ function Start-Ultron {
         Move-Item -LiteralPath $stateTemporaryPath -Destination $statePath
         $stateTemporaryPath = $null
 
-        Write-Host "Ultron is running at $baseUrl"
+        Write-Host "Bakshi is running at $baseUrl"
         Write-Host "HUD server PID: $($server.Id); activation host PID: $($activation.Id)"
         if ($Tailscale) {
             try {
@@ -501,41 +504,41 @@ function Start-Ultron {
                 Write-Host '=== DEVICE TOKEN (shown once; store on the phone) ==='
                 Write-Host $minted.token
                 Write-Host "Open $baseUrl on the phone browser and paste the token."
-                Write-Host 'Ultron stores only a hash of this token.'
+                Write-Host 'Bakshi stores only a hash of this token.'
                 Write-Host '====================================================='
             } catch {
                 Write-Host 'Tailscale HUD is up, but the device token could not be minted automatically. Use POST /api/remote/device-token from the PC.'
             }
         }
         Write-Host 'No Windows startup entry, service, or credential provider was installed.'
-        Write-Host 'Run scripts\stop-ultron.ps1 to stop both process trees.'
+        Write-Host 'Run scripts\stop-bakshi.ps1 to stop both process trees.'
     } catch {
-        Stop-NewUltronProcessTree -Process $activation
-        Stop-NewUltronProcessTree -Process $server
+        Stop-NewBakshiProcessTree -Process $activation
+        Stop-NewBakshiProcessTree -Process $server
         if ($stateTemporaryPath -and (Test-Path -LiteralPath $stateTemporaryPath -PathType Leaf)) {
             Remove-Item -LiteralPath $stateTemporaryPath -Force -ErrorAction SilentlyContinue
         }
         throw
     } finally {
         if ($hadPreviousBaseUrl) {
-            $env:ULTRON_LOCAL_BASE_URL = $previousBaseUrl
+            $env:BAKSHI_LOCAL_BASE_URL = $previousBaseUrl
         } else {
-            Remove-Item Env:ULTRON_LOCAL_BASE_URL -ErrorAction SilentlyContinue
+            Remove-Item Env:BAKSHI_LOCAL_BASE_URL -ErrorAction SilentlyContinue
         }
         if ($hadPreviousToken) {
-            $env:ULTRON_LOCAL_EVENT_TOKEN = $previousToken
+            $env:BAKSHI_LOCAL_EVENT_TOKEN = $previousToken
         } else {
-            Remove-Item Env:ULTRON_LOCAL_EVENT_TOKEN -ErrorAction SilentlyContinue
+            Remove-Item Env:BAKSHI_LOCAL_EVENT_TOKEN -ErrorAction SilentlyContinue
         }
         if ($hadPreviousSpeakerName) {
-            $env:ULTRON_SPEAKER_NAME = $previousSpeakerName
+            $env:BAKSHI_SPEAKER_NAME = $previousSpeakerName
         } else {
-            Remove-Item Env:ULTRON_SPEAKER_NAME -ErrorAction SilentlyContinue
+            Remove-Item Env:BAKSHI_SPEAKER_NAME -ErrorAction SilentlyContinue
         }
         if ($hadPreviousReadyFile) {
-            $env:ULTRON_ACTIVATION_READY_FILE = $previousReadyFile
+            $env:BAKSHI_ACTIVATION_READY_FILE = $previousReadyFile
         } else {
-            Remove-Item Env:ULTRON_ACTIVATION_READY_FILE -ErrorAction SilentlyContinue
+            Remove-Item Env:BAKSHI_ACTIVATION_READY_FILE -ErrorAction SilentlyContinue
         }
         if ($activationReadyPath -and (Test-Path -LiteralPath $activationReadyPath -PathType Leaf)) {
             Remove-Item -LiteralPath $activationReadyPath -Force -ErrorAction SilentlyContinue
@@ -548,5 +551,5 @@ function Start-Ultron {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-    Start-Ultron @PSBoundParameters
+    Start-Bakshi @PSBoundParameters
 }

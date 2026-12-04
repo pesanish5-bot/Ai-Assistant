@@ -5,11 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .paths import ultron_data_dir
+from .paths import bakshi_data_dir
 
 
 def quiet_mode_path() -> Path:
-    return ultron_data_dir() / "state" / "quiet-mode.json"
+    return bakshi_data_dir() / "state" / "quiet-mode.json"
 
 
 def quiet_mode_enabled(path: Path | None = None) -> bool:

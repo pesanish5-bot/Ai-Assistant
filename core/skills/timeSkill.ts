@@ -11,7 +11,7 @@ export function createTimeSkill(): SkillDefinition<TimeSkillData> {
   return {
     id: "time",
     name: "Local time",
-    description: "Read the current time in Ultron's configured time zone.",
+    description: "Read the current time in Bakshi's configured time zone.",
     priority: 8,
     routes: [
       {

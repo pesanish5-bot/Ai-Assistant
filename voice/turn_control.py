@@ -8,11 +8,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from .paths import ultron_runtime_dir
+from .paths import bakshi_runtime_dir
 
 
 def voice_interrupt_path() -> Path:
-    return ultron_runtime_dir() / "voice-interrupt.json"
+    return bakshi_runtime_dir() / "voice-interrupt.json"
 
 
 def clear_voice_interrupt(path: Path | None = None) -> None:

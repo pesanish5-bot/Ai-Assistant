@@ -42,7 +42,7 @@ export function bindFaceRenderer(scene: OrbSceneApi): () => void {
       faceController.setState(payload.active ? "listening" : "idle");
     }),
     interactionEventBus.on("voice.audio_level", ({ payload }) => {
-      // Listening: the user's microphone. Speaking: Ultron's own voice (spins the orb).
+      // Listening: the user's microphone. Speaking: Bakshi's own voice (spins the orb).
       if (faceController.getState() === "listening" || faceController.getState() === "speaking") {
         faceController.setSignals({ audioLevel: payload.level });
       }

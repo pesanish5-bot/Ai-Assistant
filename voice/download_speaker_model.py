@@ -1,4 +1,4 @@
-"""Download and verify Ultron's local English CAM++ speaker model."""
+"""Download and verify Bakshi's local English CAM++ speaker model."""
 
 from __future__ import annotations
 

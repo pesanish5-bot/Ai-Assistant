@@ -112,7 +112,7 @@ class ApprovalFollower:
         self.cancel()
         stop = threading.Event()
         thread = threading.Thread(
-            target=self._run, args=(challenge_id, since_ms, stop), name="UltronApprovalFollower", daemon=True,
+            target=self._run, args=(challenge_id, since_ms, stop), name="BakshiApprovalFollower", daemon=True,
         )
         with self._lock:
             self._stop, self._thread = stop, thread

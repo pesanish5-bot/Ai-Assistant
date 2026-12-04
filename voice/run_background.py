@@ -1,4 +1,4 @@
-"""Run Ultron's ordinary per-user local activation host.
+"""Run Bakshi's ordinary per-user local activation host.
 
 This command creates no service, scheduled task, registry entry, startup
 shortcut, or Windows credential provider. It must be started explicitly.
@@ -43,7 +43,7 @@ from .local_conversation_audio import (
     default_voice_model_root,
 )
 from .local_endpoint import load_project_env
-from .paths import ultron_runtime_dir
+from .paths import bakshi_runtime_dir
 from .state import StateChange, VoiceState, VoiceStateMachine, VoiceStatusFile
 from .wake_word import (
     BoundedWakeTranscriber,
@@ -77,11 +77,11 @@ class BestEffortHudSink:
         try:
             self.adapter.publish(event)
             if self.last_error is not None:
-                print("ultron.hud.event_delivery recovered=true", flush=True)
+                print("bakshi.hud.event_delivery recovered=true", flush=True)
             self.last_error = None
         except Exception as error:
             if self.last_error is None:
-                print(f"ultron.hud.event_delivery failure={type(error).__name__}", flush=True)
+                print(f"bakshi.hud.event_delivery failure={type(error).__name__}", flush=True)
             self.last_error = error
 
 
@@ -97,14 +97,14 @@ class FanoutEventSink:
 def publish_outcome(outcome: ActivationOutcome, hud: BestEffortHudSink) -> None:
     method = "wake_word" if outcome.routed_event.source == "wake-word-router" else "clap"
     print(
-        f"ultron.voice.activation method={method} listening_started={outcome.listening_started} "
+        f"bakshi.voice.activation method={method} listening_started={outcome.listening_started} "
         f"hud_ready={outcome.hud.ready if outcome.hud else False} "
         f"foreground={outcome.hud.foreground_acquired if outcome.hud else False} "
         f"visibility_fallback={outcome.hud.fallback_used if outcome.hud else False}",
         flush=True,
     )
     if outcome.failure_reason:
-        print(f"ultron.voice.activation failure={outcome.failure_reason}", flush=True)
+        print(f"bakshi.voice.activation failure={outcome.failure_reason}", flush=True)
     for event in outcome.emitted_events:
         if event.name is EventName.AUTH_THROTTLED:
             hud.publish(
@@ -137,7 +137,7 @@ def write_ready_marker(path: Path) -> None:
 
 def stage_logger(directory: Path) -> logging.Logger:
     # Only emit fixed stage labels and elapsed milliseconds. Do not attach to root.
-    logger = logging.Logger("ultron.voice.timings")
+    logger = logging.Logger("bakshi.voice.timings")
     logger.propagate = False
     handler = RotatingFileHandler(directory / "voice-timings.log", maxBytes=512 * 1024,
                                   backupCount=3, encoding="utf-8", delay=True)
@@ -157,11 +157,11 @@ def build_activation_host(
     process_started: float | None = None,
 ) -> PerUserActivationHost:
     if len(hud_token) < 32:
-        raise ValueError("ULTRON_LOCAL_EVENT_TOKEN must contain at least 32 characters")
+        raise ValueError("BAKSHI_LOCAL_EVENT_TOKEN must contain at least 32 characters")
 
     # Every voice setting is validated here, once, before any hardware is touched.
     settings = VoiceSettings.from_env()
-    timings = stage_logger(ultron_runtime_dir())
+    timings = stage_logger(bakshi_runtime_dir())
     if process_started is not None:
         timings.info("stage=startup_process_start duration_ms=0")
     if microphone_device is None:
@@ -171,7 +171,7 @@ def build_activation_host(
     follow_up_turns = settings.follow_up_turns
 
     status_file = VoiceStatusFile(
-        ultron_runtime_dir() / "voice-status.json",
+        bakshi_runtime_dir() / "voice-status.json",
         static={"settings": settings.describe()},
     )
 
@@ -180,7 +180,7 @@ def build_activation_host(
 
     def on_state_change(change: StateChange) -> None:
         print(
-            f"ultron.voice.state from={change.previous.value} to={change.current.value} "
+            f"bakshi.voice.state from={change.previous.value} to={change.current.value} "
             f"reason={change.reason or 'none'}" + ("" if change.valid else " unexpected=true"),
             flush=True,
         )
@@ -196,7 +196,7 @@ def build_activation_host(
     state_machine = VoiceStateMachine(on_change=on_state_change)
 
     def on_stt_device(model: str, device: str) -> None:
-        print(f"ultron.voice.stt model={model} device={device}", flush=True)
+        print(f"bakshi.voice.stt model={model} device={device}", flush=True)
         status_file.update(sttActiveModel=model, sttActiveDevice=device)
 
     tts_gate = TtsPlaybackGate(post_playback_ms=650)
@@ -258,7 +258,7 @@ def build_activation_host(
     session_observer = WindowsSessionObserver()
     def take_pending_wake_transcript(timestamp: float) -> str | None:
         transcript = wake_worker.take_pending_transcript(timestamp)
-        print(f"ultron.voice.handoff preheard={bool(transcript)}", flush=True)
+        print(f"bakshi.voice.handoff preheard={bool(transcript)}", flush=True)
         return transcript
 
     pipeline = build_local_conversation_pipeline(
@@ -302,10 +302,10 @@ def build_activation_host(
             try:
                 load_ms = adapter.prewarm()
             except Exception as error:
-                print(f"ultron.voice.stage stage={stage} failure={type(error).__name__}", flush=True)
+                print(f"bakshi.voice.stage stage={stage} failure={type(error).__name__}", flush=True)
                 state_machine.to(VoiceState.ERROR, stage + "_failed")
                 return False
-            print(f"ultron.voice.stage stage={stage} duration_ms={round((time.perf_counter() - started) * 1000)}", flush=True)
+            print(f"bakshi.voice.stage stage={stage} duration_ms={round((time.perf_counter() - started) * 1000)}", flush=True)
             if process_started is not None and type(load_ms) is int:
                 load_stage = "startup_stt_load" if stage == "stt_warmup" else "startup_tts_load"
                 timings.info("stage=%s duration_ms=%d", load_stage, load_ms)
@@ -321,12 +321,12 @@ def build_activation_host(
         status_file.update(modelsReady=True, bargeIn=described, startupReadyMs=ready_ms)
         models_ready.set()
         state_machine.to(resting_state(), "models_ready")
-        print("ultron.voice.stage stage=models_ready", flush=True)
+        print("bakshi.voice.stage stage=models_ready", flush=True)
         try:
             # Load the hidden drop-down panel now so the first activation is instant.
-            print(f"ultron.voice.hud mini_prewarmed={hud_window.prewarm()}", flush=True)
+            print(f"bakshi.voice.hud mini_prewarmed={hud_window.prewarm()}", flush=True)
         except Exception as error:
-            print(f"ultron.voice.hud mini_prewarm_failure={type(error).__name__}", flush=True)
+            print(f"bakshi.voice.hud mini_prewarm_failure={type(error).__name__}", flush=True)
         return True
 
     def create_authentication_workflow():
@@ -341,7 +341,7 @@ def build_activation_host(
         )
 
     # Adaptive: drop down the non-focus-stealing mini panel unless the full HUD
-    # is already the active window. ULTRON_HUD_MODE=full restores the old behaviour.
+    # is already the active window. BAKSHI_HUD_MODE=full restores the old behaviour.
     hud_window = build_adaptive_hud()
     controller = WindowsActivationController(
         session_observer,
@@ -397,13 +397,13 @@ def main() -> int:
     parser.add_argument("--ready-file", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     load_project_env(Path(__file__).resolve().parents[1] / ".env.local")
-    token = os.environ.get("ULTRON_LOCAL_EVENT_TOKEN", "")
+    token = os.environ.get("BAKSHI_LOCAL_EVENT_TOKEN", "")
     if len(token) < 32:
-        print("Ultron activation refused: set an ephemeral ULTRON_LOCAL_EVENT_TOKEN (32+ characters).")
+        print("Bakshi activation refused: set an ephemeral BAKSHI_LOCAL_EVENT_TOKEN (32+ characters).")
         return 2
 
-    speaker_name = args.speaker_name or os.environ.get("ULTRON_SPEAKER_NAME")
-    ready_value = args.ready_file or os.environ.get("ULTRON_ACTIVATION_READY_FILE")
+    speaker_name = args.speaker_name or os.environ.get("BAKSHI_SPEAKER_NAME")
+    ready_value = args.ready_file or os.environ.get("BAKSHI_ACTIVATION_READY_FILE")
     ready_file = Path(ready_value) if ready_value else None
     try:
         host = build_activation_host(
@@ -418,10 +418,10 @@ def main() -> int:
     except Exception as error:
         # Configuration messages name the setting and its range; they contain no secrets.
         detail = f" {error}" if isinstance(error, ValueError) else ""
-        print(f"Ultron activation initialization failed: {type(error).__name__}.{detail}")
+        print(f"Bakshi activation initialization failed: {type(error).__name__}.{detail}")
         return 1
     stop = threading.Event()
-    print("UltronActivationHost is running for this user session.")
+    print("BakshiActivationHost is running for this user session.")
     print("Responsibilities: local clap detection, WTS lock state, HUD activation, and on-demand local voice.")
     print("No Windows startup entry or unlock credential provider has been registered. Press Ctrl+C to stop.")
     try:
@@ -433,9 +433,9 @@ def main() -> int:
         stop.set()
         return 0
     except Exception as error:
-        print(f"Ultron activation stopped: {type(error).__name__}.")
+        print(f"Bakshi activation stopped: {type(error).__name__}.")
         return 1
-    print("Ultron activation stopped unexpectedly.")
+    print("Bakshi activation stopped unexpectedly.")
     return 1
 
 

@@ -936,7 +936,7 @@ export function createOrbScene(container: HTMLElement, options: OrbSceneOptions 
       appliedBlueMix = blueMix;
     }
 
-    // While Ultron speaks, the whole orb turns as if flicked by hand, faster on
+    // While Bakshi speaks, the whole orb turns as if flicked by hand, faster on
     // louder words, and coasts to a stop afterwards. Off with reduced motion.
     const dt = timer.getDelta();
     const spinning = faceState === "speaking" && !reducedMotion?.matches;

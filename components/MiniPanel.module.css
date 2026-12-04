@@ -1,5 +1,5 @@
 /*
- * Ultron drop-down: only the orb and a caption bubble float on the desktop.
+ * Bakshi drop-down: only the orb and a caption bubble float on the desktop.
  * The voice host cuts the window to exactly two shapes (voice/mini_hud.py):
  * the orb circle, centre (150, 110) radius 100, and the caption bubble
  * (10, 226)–(290, 290) radius 18, in CSS px of this 300x300 box. Everything

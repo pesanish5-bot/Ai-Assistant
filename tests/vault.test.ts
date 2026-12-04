@@ -6,7 +6,7 @@ import path from "node:path";
 import { calendarDate, MarkdownVault, parseVaultMarkdown, VaultValidationError } from "../core/vault.ts";
 
 test("Markdown Vault initializes, validates, searches, indexes, and preserves history", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "ultron-markdown-vault-"));
+  const directory = await mkdtemp(path.join(tmpdir(), "bakshi-markdown-vault-"));
   let now = new Date("2026-08-11T08:00:00.000Z");
   const vault = new MarkdownVault(directory, { now: () => new Date(now), timezone: "UTC" });
 
@@ -29,9 +29,9 @@ test("Markdown Vault initializes, validates, searches, indexes, and preserves hi
     const created = await vault.upsertWiki({
       slug: "memory-design",
       title: "Memory Design",
-      summary: "Human-readable persistence architecture for Ultron.",
+      summary: "Human-readable persistence architecture for Bakshi.",
       content: "The Markdown Vault is canonical.",
-      tags: ["ultron", "memory"],
+      tags: ["bakshi", "memory"],
       wikilinks: [raw.slug],
       data: { status: "active" },
     });
@@ -42,9 +42,9 @@ test("Markdown Vault initializes, validates, searches, indexes, and preserves hi
     const updated = await vault.upsertWiki({
       slug: "memory-design",
       title: "Memory Design",
-      summary: "Human-readable persistence architecture for Ultron.",
+      summary: "Human-readable persistence architecture for Bakshi.",
       content: "The Markdown Vault is canonical and Git-friendly.",
-      tags: ["ultron", "memory", "architecture"],
+      tags: ["bakshi", "memory", "architecture"],
       wikilinks: [raw.slug],
       data: { status: "active" },
     });
@@ -57,9 +57,9 @@ test("Markdown Vault initializes, validates, searches, indexes, and preserves hi
     const unchanged = await vault.upsertWiki({
       slug: "memory-design",
       title: "Memory Design",
-      summary: "Human-readable persistence architecture for Ultron.",
+      summary: "Human-readable persistence architecture for Bakshi.",
       content: "The Markdown Vault is canonical and Git-friendly.",
-      tags: ["ultron", "memory", "architecture"],
+      tags: ["bakshi", "memory", "architecture"],
       wikilinks: [raw.slug],
       data: { status: "active" },
     });

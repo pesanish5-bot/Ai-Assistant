@@ -104,7 +104,7 @@ test("each readiness target is inclusive and flips independently when missed", (
 });
 
 test("reader joins adjacent rotations in order and reports only aggregate, allowlisted data", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "ultron-beta-report-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "bakshi-beta-report-"));
   try {
     const voice = path.join(dir, "runtime");
     const state = path.join(dir, "state");
@@ -148,13 +148,13 @@ test("reader joins adjacent rotations in order and reports only aggregate, allow
 });
 
 test("CLI validates the reporting window and exits successfully without creating a missing data dir", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "ultron-beta-cli-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "bakshi-beta-cli-"));
   const missing = path.join(dir, "not-created");
   const { readdir } = await import("node:fs/promises");
   const cli = fileURLToPath(new URL("../scripts/beta-report.ts", import.meta.url));
   const exec = promisify(execFile);
   const run = (...args: string[]) => exec(process.execPath, [cli, ...args], {
-    env: { ...process.env, ULTRON_DATA_DIR: missing }, timeout: 15000,
+    env: { ...process.env, BAKSHI_DATA_DIR: missing }, timeout: 15000,
   });
   try {
     for (const args of [[], ["--days", "1"], ["--days", "90"]]) {

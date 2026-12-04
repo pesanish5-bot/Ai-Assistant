@@ -16,7 +16,7 @@ test("Tailscale CGNAT detection and device token hashing", () => {
 });
 
 test("device token store verifies hashes only", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "ultron-device-"));
+  const directory = await mkdtemp(path.join(tmpdir(), "bakshi-device-"));
   try {
     const store = new DeviceTokenStore(directory);
     const minted = await store.register("phone");
@@ -32,10 +32,10 @@ test("device token store verifies hashes only", async () => {
 });
 
 test("authorizeRuntimeRequest accepts loopback and rejects plain LAN", async () => {
-  const loopback = await authorizeRuntimeRequest(new Request("http://localhost:3000/api/ultron"));
+  const loopback = await authorizeRuntimeRequest(new Request("http://localhost:3000/api/bakshi"));
   assert.equal(loopback.ok, true);
   if (loopback.ok) assert.equal(loopback.remote, false);
 
-  const lan = await authorizeRuntimeRequest(new Request("http://192.168.1.20:3000/api/ultron"));
+  const lan = await authorizeRuntimeRequest(new Request("http://192.168.1.20:3000/api/bakshi"));
   assert.equal(lan.ok, false);
 });

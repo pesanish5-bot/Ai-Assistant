@@ -2,7 +2,7 @@
 
 The pipeline previously implied its state through a scattering of HUD events.
 This module names the states, lists the transitions that are allowed, and
-records every change with a reason, so "what was Ultron doing when it went
+records every change with a reason, so "what was Bakshi doing when it went
 quiet?" has a direct answer in the log and in the status file.
 """
 

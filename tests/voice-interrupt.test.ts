@@ -10,7 +10,7 @@ import {
 } from "../core/voiceInterrupt.ts";
 
 test("voice interrupt stamps are observed only after the turn start watermark", () => {
-  const directory = mkdtempSync(join(tmpdir(), "ultron-voice-interrupt-"));
+  const directory = mkdtempSync(join(tmpdir(), "bakshi-voice-interrupt-"));
   const path = join(directory, "voice-interrupt.json");
   try {
     assert.equal(voiceInterruptRequested(0, path), false);

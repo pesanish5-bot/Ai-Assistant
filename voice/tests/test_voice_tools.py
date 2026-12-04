@@ -60,10 +60,10 @@ class FakeSoundDevice:
 
 class DoctorTests(unittest.TestCase):
     def test_bad_setting_is_reported_as_a_failure_naming_the_variable(self) -> None:
-        settings, check = doctor.check_settings({"ULTRON_VOICE_STT_BEAM": "fast"})
+        settings, check = doctor.check_settings({"BAKSHI_VOICE_STT_BEAM": "fast"})
         self.assertIsNone(settings)
         self.assertEqual(check.level, doctor.FAIL)
-        self.assertIn("ULTRON_VOICE_STT_BEAM", check.detail)
+        self.assertIn("BAKSHI_VOICE_STT_BEAM", check.detail)
 
     def test_healthy_model_folder_passes(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -133,12 +133,12 @@ class DoctorTests(unittest.TestCase):
         self.assertEqual([check.level for check in checks], [doctor.FAIL, doctor.FAIL])
 
     def test_server_that_is_not_running_is_a_warning_not_a_failure(self) -> None:
-        with mock.patch.dict(os.environ, {"ULTRON_LOCAL_BASE_URL": "http://127.0.0.1:9"}):
+        with mock.patch.dict(os.environ, {"BAKSHI_LOCAL_BASE_URL": "http://127.0.0.1:9"}):
             check = doctor.check_core(timeout_seconds=0.5)
         self.assertEqual(check.level, doctor.WARN)
 
     def test_non_loopback_server_address_is_refused(self) -> None:
-        with mock.patch.dict(os.environ, {"ULTRON_LOCAL_BASE_URL": "http://example.com"}):
+        with mock.patch.dict(os.environ, {"BAKSHI_LOCAL_BASE_URL": "http://example.com"}):
             self.assertEqual(doctor.check_core().level, doctor.FAIL)
 
 
@@ -225,13 +225,13 @@ class BargeInCheckTests(unittest.TestCase):
 
         outcome, advice = verdict([quiet, fired, quiet], [fired] * 2, 2.2)
         self.assertEqual(outcome, "self_triggers")
-        self.assertTrue(any("ULTRON_VOICE_BARGE_IN_MARGIN=3.3" in line for line in advice))
+        self.assertTrue(any("BAKSHI_VOICE_BARGE_IN_MARGIN=3.3" in line for line in advice))
         # At the ceiling there is no higher margin to suggest.
         self.assertFalse(any("MARGIN=" in line for line in verdict([fired], [fired], 6.0)[1]))
 
         outcome, advice = verdict([quiet] * 3, [fired, quiet], 2.0)
         self.assertEqual(outcome, "misses")
-        self.assertTrue(any("ULTRON_VOICE_BARGE_IN_MARGIN=1.5" in line for line in advice))
+        self.assertTrue(any("BAKSHI_VOICE_BARGE_IN_MARGIN=1.5" in line for line in advice))
         self.assertFalse(any("MARGIN=" in line for line in verdict([quiet], [quiet], 1.3)[1]))
 
         broken = PassageResult(False, None, None, "PortAudioError")

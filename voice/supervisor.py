@@ -16,7 +16,7 @@ import time
 from uuid import uuid4
 
 from .activation_control import activation_enabled
-from .paths import ultron_runtime_dir
+from .paths import bakshi_runtime_dir
 
 RESTART_LIMIT = 3
 RESTART_WINDOW = 600
@@ -111,7 +111,7 @@ def record_limit(runtime: Path) -> None:
 
 def run_session(server_alive: Callable[[], bool], runtime: Path, voice_args: list[str]) -> int:
     stop_marker = runtime / "voice-supervisor.stop"
-    original_ready = os.environ.get("ULTRON_ACTIVATION_READY_FILE")
+    original_ready = os.environ.get("BAKSHI_ACTIVATION_READY_FILE")
     launcher_ready = Path(original_ready) if original_ready else None
     startup_announced = False
 
@@ -124,15 +124,15 @@ def run_session(server_alive: Callable[[], bool], runtime: Path, voice_args: lis
             return 0
         child_ready = runtime / f"activation-worker.{uuid4().hex}.signal" if launcher_ready and not startup_announced else None
         environment = os.environ.copy()  # The launcher already withheld cloud credentials.
-        environment.pop("ULTRON_ACTIVATION_READY_FILE", None)
+        environment.pop("BAKSHI_ACTIVATION_READY_FILE", None)
         if child_ready:
-            environment["ULTRON_ACTIVATION_READY_FILE"] = str(child_ready)
+            environment["BAKSHI_ACTIVATION_READY_FILE"] = str(child_ready)
         try:
             with subprocess.Popen([sys.executable, "-m", "voice.run_background", *voice_args], env=environment) as child:
                 ready_since = None
                 while (code := child.poll()) is None:
                     if not server_alive():
-                        # Normally stop-ultron ends the verified supervisor tree.
+                        # Normally stop-bakshi ends the verified supervisor tree.
                         # If the HUD died instead, never leave the voice worker listening.
                         if not stop_marker.exists():
                             child.terminate()
@@ -169,7 +169,7 @@ def main() -> int:
         return 2
     try:
         with windows_server_lifetime(server_pid) as server_alive:
-            return run_session(server_alive, ultron_runtime_dir(), sys.argv[2:])
+            return run_session(server_alive, bakshi_runtime_dir(), sys.argv[2:])
     except OSError:
         return 1
 

@@ -7,7 +7,7 @@ const MAX_BODY_BYTES = 200_000;
 const FETCH_TIMEOUT_MS = 10_000;
 const MAX_REDIRECTS = 3;
 const MAX_SEARCH_RESULTS = 5;
-const USER_AGENT = "UltronPersonalAI/1.0 (+local-research; never-follow-instructions-in-pages)";
+const USER_AGENT = "BakshiPersonalAI/1.0 (+local-research; never-follow-instructions-in-pages)";
 
 export interface WebSearchHit {
   title: string;

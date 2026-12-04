@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { resolveUltronDataDir } from "./dataDir.ts";
+import { resolveBakshiDataDir } from "./dataDir.ts";
 
 /**
  * Live voice tuning chosen in the HUD and read by the voice host every turn
@@ -10,7 +10,7 @@ import { resolveUltronDataDir } from "./dataDir.ts";
 export const END_SILENCE_MS = { min: 500, max: 2000, step: 50, default: 800 } as const;
 export const TTS_SPEED = { min: 0.7, max: 1.4, step: 0.05, default: 1.0 } as const;
 /**
- * Ultron's built-in voices; ids match KOKORO_V1_VOICES in voice/tuning.py. The
+ * Bakshi's built-in voices; ids match KOKORO_V1_VOICES in voice/tuning.py. The
  * first four also exist in the older v0.19 model; others fall back to Michael
  * there. Devanagari replies use the separate v1.0 Hindi catalog.
  */
@@ -50,7 +50,7 @@ export function voiceTuningPath(
   environment: Record<string, string | undefined> = process.env,
   workingDirectory = process.cwd(),
 ): string {
-  return join(resolveUltronDataDir(environment, workingDirectory), "state", "voice-tuning.json");
+  return join(resolveBakshiDataDir(environment, workingDirectory), "state", "voice-tuning.json");
 }
 
 function validEndSilence(value: unknown): value is number {

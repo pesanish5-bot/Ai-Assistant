@@ -41,7 +41,7 @@ function bearerToken(request: Request): string | null {
 }
 
 function matchesLauncherToken(provided: string | null): boolean {
-  const expected = process.env.ULTRON_LOCAL_EVENT_TOKEN;
+  const expected = process.env.BAKSHI_LOCAL_EVENT_TOKEN;
   if (!provided || !expected || expected.length < 32) return false;
   try {
     const left = Buffer.from(provided);
@@ -89,7 +89,7 @@ export async function authorizeRuntimeRequest(request: Request): Promise<
     return { ok: false, response: localOnlyResponse() };
   }
 
-  const token = bearerToken(request) ?? request.headers.get("x-ultron-device-token");
+  const token = bearerToken(request) ?? request.headers.get("x-bakshi-device-token");
   // Launcher token may call the Tailscale-bound host from the PC (minting, readiness).
   if (matchesLauncherToken(token)) {
     return { ok: true, remote: false };
@@ -110,7 +110,7 @@ export async function authorizeRuntimeRequest(request: Request): Promise<
 
 export function localOnlyResponse(): Response {
   return Response.json(
-    { error: "Ultron's runtime accepts requests only from this computer or an authenticated Tailscale device." },
+    { error: "Bakshi's runtime accepts requests only from this computer or an authenticated Tailscale device." },
     { status: 403 },
   );
 }

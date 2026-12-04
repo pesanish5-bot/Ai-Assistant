@@ -61,7 +61,7 @@ export function createProfileSkill(): SkillDefinition<ProfileSkillData> {
   return {
     id: "profile",
     name: "Companion profile",
-    description: "Show or edit Ultron's local companion tone, humor, coaching, quiet hours, and quiet mode.",
+    description: "Show or edit Bakshi's local companion tone, humor, coaching, quiet hours, and quiet mode.",
     priority: 9,
     routes: [
       {

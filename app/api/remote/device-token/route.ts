@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   }
   const authorization = request.headers.get("authorization");
   const provided = authorization?.startsWith("Bearer ") ? authorization.slice(7) : null;
-  if (!isAuthorizedInteractionToken(provided, process.env.ULTRON_LOCAL_EVENT_TOKEN)) {
+  if (!isAuthorizedInteractionToken(provided, process.env.BAKSHI_LOCAL_EVENT_TOKEN)) {
     return Response.json({ error: "Minting a device token requires the launcher event bearer token." }, { status: 401 });
   }
 
@@ -32,7 +32,7 @@ export async function POST(request: Request) {
     id: minted.id,
     label: minted.label,
     token: minted.token,
-    notice: "Store this token on the phone now. Ultron keeps only a hash and will not show the raw token again.",
+    notice: "Store this token on the phone now. Bakshi keeps only a hash and will not show the raw token again.",
   }, { headers: { "Cache-Control": "no-store" } });
 }
 
@@ -54,7 +54,7 @@ export async function DELETE(request: Request) {
   }
   const authorization = request.headers.get("authorization");
   const provided = authorization?.startsWith("Bearer ") ? authorization.slice(7) : null;
-  if (!isAuthorizedInteractionToken(provided, process.env.ULTRON_LOCAL_EVENT_TOKEN)) {
+  if (!isAuthorizedInteractionToken(provided, process.env.BAKSHI_LOCAL_EVENT_TOKEN)) {
     return Response.json({ error: "Revoking a device token requires the launcher event bearer token." }, { status: 401 });
   }
   const id = new URL(request.url).searchParams.get("id") ?? "";

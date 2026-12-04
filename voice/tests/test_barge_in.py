@@ -186,7 +186,7 @@ class BargeInPolicyTests(unittest.TestCase):
 
 class TextGuardTests(unittest.TestCase):
     def test_stop_phrases(self) -> None:
-        for phrase in ["stop", "Stop.", "Ultron, stop", "okay stop", "wait", "hold on", "that's enough", "be quiet please", "never mind"]:
+        for phrase in ["stop", "Stop.", "Bakshi, stop", "okay stop", "wait", "hold on", "that's enough", "be quiet please", "never mind"]:
             self.assertTrue(is_stop_phrase(phrase), phrase)
         for phrase in ["stop the build and run the tests", "wait for the download then open it", "what is a stop codon", ""]:
             self.assertFalse(is_stop_phrase(phrase), phrase)
@@ -439,7 +439,7 @@ def build(*, stt: ScriptedStt, capture: HandoffCapture | None = None, policy: Ba
 class PipelineBargeInTests(unittest.TestCase):
     def test_interrupting_a_reply_stops_it_and_the_next_request_comes_from_the_same_audio(self) -> None:
         core = Core()
-        pipeline, tts, machine = build(stt=ScriptedStt("Ultron, run the tests", "open notepad instead"), core=core)
+        pipeline, tts, machine = build(stt=ScriptedStt("Bakshi, run the tests", "open notepad instead"), core=core)
         tts.interrupt_on = {0}
 
         first = pipeline.run_once(ConversationMode.WAKE_WORD)
@@ -458,9 +458,9 @@ class PipelineBargeInTests(unittest.TestCase):
         self.assertEqual(pipeline.barge_in.total_false, 0)
         self.assertEqual(machine.invalid_transitions, 0)
 
-    def test_saying_stop_just_silences_ultron_without_a_new_model_request(self) -> None:
+    def test_saying_stop_just_silences_bakshi_without_a_new_model_request(self) -> None:
         core = Core()
-        pipeline, tts, _ = build(stt=ScriptedStt("Ultron, explain the fallback chain", "Ultron, stop."), core=core)
+        pipeline, tts, _ = build(stt=ScriptedStt("Bakshi, explain the fallback chain", "Bakshi, stop."), core=core)
         tts.interrupt_on = {0}
         pipeline.run_once(ConversationMode.WAKE_WORD)
         spoken_before = len(tts.spoken)
@@ -471,10 +471,10 @@ class PipelineBargeInTests(unittest.TestCase):
         self.assertEqual(core.messages, ["explain the fallback chain"])
         self.assertEqual(len(tts.spoken), spoken_before)
 
-    def test_ultrons_own_echo_is_discarded_and_listening_continues_normally(self) -> None:
+    def test_bakshis_own_echo_is_discarded_and_listening_continues_normally(self) -> None:
         core = Core("The tests finished with two failures in the voice module.")
         pipeline, tts, _ = build(
-            stt=ScriptedStt("Ultron, run the tests", "two failures in the voice module", "thanks"),
+            stt=ScriptedStt("Bakshi, run the tests", "two failures in the voice module", "thanks"),
             core=core,
         )
         tts.interrupt_on = {0}
@@ -490,7 +490,7 @@ class PipelineBargeInTests(unittest.TestCase):
     def test_two_false_triggers_in_a_row_switch_barge_in_off(self) -> None:
         capture = HandoffCapture(handoff_error=UtteranceTimeoutError("silence"))
         pipeline, tts, _ = build(
-            stt=ScriptedStt("Ultron, one", "two", "three", "four"),
+            stt=ScriptedStt("Bakshi, one", "two", "three", "four"),
             capture=capture,
         )
         tts.interrupt_on = {0, 1}
@@ -503,17 +503,17 @@ class PipelineBargeInTests(unittest.TestCase):
         self.assertEqual(len(tts.monitors), monitors_before, "no monitor is started once disabled")
 
     def test_no_monitor_without_an_echo_reference_or_when_configured_off(self) -> None:
-        pipeline, tts, _ = build(stt=ScriptedStt("Ultron, hello"), policy=BargeInPolicy(mode="off"))
+        pipeline, tts, _ = build(stt=ScriptedStt("Bakshi, hello"), policy=BargeInPolicy(mode="off"))
         pipeline.run_once(ConversationMode.WAKE_WORD)
         self.assertEqual(tts.monitors, [])
 
-        pipeline, tts, _ = build(stt=ScriptedStt("Ultron, hello"))
+        pipeline, tts, _ = build(stt=ScriptedStt("Bakshi, hello"))
         del tts.on_playback_level
         pipeline.run_once(ConversationMode.WAKE_WORD)
         self.assertEqual(tts.monitors, [])
 
     def test_uninterrupted_reply_closes_the_monitor_and_ends_in_speaking_state(self) -> None:
-        pipeline, tts, machine = build(stt=ScriptedStt("Ultron, hello"))
+        pipeline, tts, machine = build(stt=ScriptedStt("Bakshi, hello"))
         result = pipeline.run_once(ConversationMode.WAKE_WORD)
         self.assertFalse(result.barge_in)
         self.assertTrue(tts.monitors[0].started)
@@ -528,7 +528,7 @@ class PipelineBargeInTests(unittest.TestCase):
 
     def test_session_listens_immediately_after_an_interruption_and_does_not_spend_a_follow_up(self) -> None:
         pipeline, tts, machine = build(
-            stt=ScriptedStt("Ultron, run the tests", "what failed", "goodbye"),
+            stt=ScriptedStt("Bakshi, run the tests", "what failed", "goodbye"),
         )
         tts.interrupt_on = {0}
         sleeps: list[float] = []
@@ -542,7 +542,7 @@ class PipelineBargeInTests(unittest.TestCase):
         self.assertEqual(machine.invalid_transitions, 0)
 
     def test_session_end_releases_a_pending_hand_off(self) -> None:
-        pipeline, tts, _ = build(stt=ScriptedStt("Ultron, run the tests"))
+        pipeline, tts, _ = build(stt=ScriptedStt("Bakshi, run the tests"))
         tts.interrupt_on = {0}
         session = DoubleClapListeningSession(pipeline, max_follow_ups=0, sleeper=lambda _: None)
         # With no follow-ups allowed the interruption still gets one listen; make it silent.

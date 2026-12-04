@@ -255,9 +255,9 @@ test("configuration selects providers by environment and fails safe on optional 
   assert.deepEqual(gemini.memory, { journalEnabled: true, journalContent: false, journalRetentionDays: 30 });
 
   const withFallback = loadConfig({
-    GEMINI_API_KEY: "g", ULTRON_LLM_PROVIDER: "gemini",
-    ULTRON_LLM_FALLBACK_PROVIDER: "local", ULTRON_LLM_FALLBACK_MODEL: "qwen3:4b",
-    ULTRON_LLM_REASONING_PROVIDER: "anthropic", ULTRON_LLM_REASONING_MODEL: "claude-test", ANTHROPIC_API_KEY: "a",
+    GEMINI_API_KEY: "g", BAKSHI_LLM_PROVIDER: "gemini",
+    BAKSHI_LLM_FALLBACK_PROVIDER: "local", BAKSHI_LLM_FALLBACK_MODEL: "qwen3:4b",
+    BAKSHI_LLM_REASONING_PROVIDER: "anthropic", BAKSHI_LLM_REASONING_MODEL: "claude-test", ANTHROPIC_API_KEY: "a",
   });
   assert.equal(withFallback.brainFallback?.provider, "local");
   assert.equal(withFallback.brainFallback?.baseUrl, "http://127.0.0.1:11434/v1");
@@ -265,14 +265,14 @@ test("configuration selects providers by environment and fails safe on optional 
   assert.ok((withFallback.brainTiers?.reasoning?.timeoutMs ?? 0) >= 60_000);
 
   // A fallback without its key is skipped with a warning instead of breaking the primary brain.
-  const skipped = loadConfig({ GEMINI_API_KEY: "g", ULTRON_LLM_FALLBACK_PROVIDER: "openrouter", ULTRON_LLM_FALLBACK_MODEL: "vendor/model" });
+  const skipped = loadConfig({ GEMINI_API_KEY: "g", BAKSHI_LLM_FALLBACK_PROVIDER: "openrouter", BAKSHI_LLM_FALLBACK_MODEL: "vendor/model" });
   assert.equal(skipped.brainFallback, undefined);
   assert.match(skipped.warnings?.join(" ") ?? "", /OPENROUTER_API_KEY/);
 
-  assert.throws(() => loadConfig({ ULTRON_LLM_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "a" }), /ULTRON_LLM_MODEL is required/);
-  assert.throws(() => loadConfig({ GEMINI_API_KEY: "g", ULTRON_LLM_FALLBACK_PROVIDER: "nonsense" }), /must be one of/);
-  assert.throws(() => loadConfig({ GEMINI_API_KEY: "g", ULTRON_MAX_AGENT_STEPS: "50" }), /ULTRON_MAX_AGENT_STEPS/);
-  assert.equal(loadConfig({ GEMINI_API_KEY: "g", ULTRON_MEMORY_JOURNAL: "off" }).memory?.journalEnabled, false);
+  assert.throws(() => loadConfig({ BAKSHI_LLM_PROVIDER: "anthropic", ANTHROPIC_API_KEY: "a" }), /BAKSHI_LLM_MODEL is required/);
+  assert.throws(() => loadConfig({ GEMINI_API_KEY: "g", BAKSHI_LLM_FALLBACK_PROVIDER: "nonsense" }), /must be one of/);
+  assert.throws(() => loadConfig({ GEMINI_API_KEY: "g", BAKSHI_MAX_AGENT_STEPS: "50" }), /BAKSHI_MAX_AGENT_STEPS/);
+  assert.equal(loadConfig({ GEMINI_API_KEY: "g", BAKSHI_MEMORY_JOURNAL: "off" }).memory?.journalEnabled, false);
 });
 
 test("model endpoints must be https unless they are on this computer", () => {
@@ -285,8 +285,8 @@ test("model endpoints must be https unless they are on this computer", () => {
 
 test("the configured stack falls back from Gemini to a local model and reports who answered", async () => {
   const config = loadConfig({
-    GEMINI_API_KEY: "g", ULTRON_LLM_PROVIDER: "gemini", ULTRON_LLM_MODEL: "gemini-test",
-    ULTRON_LLM_FALLBACK_PROVIDER: "local", ULTRON_LLM_FALLBACK_MODEL: "qwen3:4b",
+    GEMINI_API_KEY: "g", BAKSHI_LLM_PROVIDER: "gemini", BAKSHI_LLM_MODEL: "gemini-test",
+    BAKSHI_LLM_FALLBACK_PROVIDER: "local", BAKSHI_LLM_FALLBACK_MODEL: "qwen3:4b",
   });
   const urls: string[] = [];
   const stack = createBrainProviderStack(config, {
@@ -308,8 +308,8 @@ test("the configured stack falls back from Gemini to a local model and reports w
   assert.deepEqual(stack.lastServed(), { provider: "local", model: "qwen3:4b" });
   assert.equal(urls.length, 2);
 
-  assert.equal(createBrainProviderStack(loadConfig({ ULTRON_LLM_PROVIDER: "disabled" })), undefined);
-  assert.equal(createBrainProviderStack(loadConfig({ ULTRON_LLM_PROVIDER: "gemini" })), undefined);
+  assert.equal(createBrainProviderStack(loadConfig({ BAKSHI_LLM_PROVIDER: "disabled" })), undefined);
+  assert.equal(createBrainProviderStack(loadConfig({ BAKSHI_LLM_PROVIDER: "gemini" })), undefined);
 });
 
 test("HTTP transport fails over after a real 503 without forwarding the primary credential", async () => {
@@ -330,10 +330,10 @@ test("HTTP transport fails over after a real 503 without forwarding the primary 
   try {
     const base = "http://127.0.0.1:" + (server.address() as AddressInfo).port;
     const stack = createBrainProviderStack(loadConfig({
-      ULTRON_LLM_PROVIDER: "openai-compatible", ULTRON_LLM_MODEL: "primary",
-      ULTRON_LLM_BASE_URL: base + "/primary", ULTRON_LLM_COMPAT_API_KEY: "dummy-primary",
-      ULTRON_LLM_FALLBACK_PROVIDER: "local", ULTRON_LLM_FALLBACK_MODEL: "test-local",
-      ULTRON_LLM_FALLBACK_BASE_URL: base + "/fallback",
+      BAKSHI_LLM_PROVIDER: "openai-compatible", BAKSHI_LLM_MODEL: "primary",
+      BAKSHI_LLM_BASE_URL: base + "/primary", BAKSHI_LLM_COMPAT_API_KEY: "dummy-primary",
+      BAKSHI_LLM_FALLBACK_PROVIDER: "local", BAKSHI_LLM_FALLBACK_MODEL: "test-local",
+      BAKSHI_LLM_FALLBACK_BASE_URL: base + "/fallback",
     }));
     assert.ok(stack);
     assert.equal((await stack.provider.generate(prompt)).text, "fixture reply");
@@ -347,7 +347,7 @@ test("HTTP transport fails over after a real 503 without forwarding the primary 
 
 test("health checks probe without sending user text and report missing credentials", async () => {
   const seen: Array<{ url: string; method: string; body: unknown }> = [];
-  const config = loadConfig({ GEMINI_API_KEY: "g", ULTRON_LLM_MODEL: "gemini-test", ULTRON_LLM_FALLBACK_PROVIDER: "local", ULTRON_LLM_FALLBACK_MODEL: "qwen" });
+  const config = loadConfig({ GEMINI_API_KEY: "g", BAKSHI_LLM_MODEL: "gemini-test", BAKSHI_LLM_FALLBACK_PROVIDER: "local", BAKSHI_LLM_FALLBACK_MODEL: "qwen" });
   const stack = createBrainProviderStack(config, {
     fetcher: (async (url, init) => {
       seen.push({ url: String(url), method: init?.method ?? "GET", body: init?.body });

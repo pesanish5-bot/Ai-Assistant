@@ -6,16 +6,16 @@ const fs = require('node:fs');
 const net = require('node:net');
 const { overlayUrl, parseCommand, windowBounds, allowedRequest, buttonRects, hitTest, pipeName } = require('./policy.cjs');
 
-const pipe = pipeName(process.env.ULTRON_ISLAND_PIPE);
+const pipe = pipeName(process.env.BAKSHI_ISLAND_PIPE);
 
-const url = overlayUrl(process.env.ULTRON_LOCAL_BASE_URL || 'http://localhost:3000');
+const url = overlayUrl(process.env.BAKSHI_LOCAL_BASE_URL || 'http://localhost:3000');
 const origin = new URL(url).origin;
-const data = process.env.ULTRON_DATA_DIR;
+const data = process.env.BAKSHI_DATA_DIR;
 if (!data || !path.isAbsolute(data)) throw new Error('Overlay needs an absolute private data directory');
 fs.mkdirSync(path.join(data, 'island-electron', 'session'), { recursive: true });
 app.setPath('userData', path.join(data, 'island-electron'));
 app.setPath('sessionData', path.join(data, 'island-electron', 'session'));
-app.setName('Ultron Island');
+app.setName('Bakshi Island');
 app.commandLine.appendSwitch('disable-http-cache');
 app.enableSandbox();
 
@@ -80,7 +80,7 @@ const connectTimer = setTimeout(() => { if (!client) app.quit(); }, 30_000);
 server.listen(pipe, () => report('listening'));
 
 app.whenReady().then(async () => {
-  const isolated = session.fromPartition('ultron-island'); // Memory-only cookies/cache.
+  const isolated = session.fromPartition('bakshi-island'); // Memory-only cookies/cache.
   isolated.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   isolated.setPermissionCheckHandler(() => false);
   isolated.on('will-download', event => event.preventDefault());
@@ -89,7 +89,7 @@ app.whenReady().then(async () => {
     width: 520, height: 220, show: false, frame: false, transparent: true,
     backgroundColor: '#00000000', focusable: false, skipTaskbar: true,
     alwaysOnTop: true, hasShadow: false, resizable: false, maximizable: false,
-    fullscreenable: false, title: 'Ultron Island [Local]',
+    fullscreenable: false, title: 'Bakshi Island [Local]',
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), session: isolated,
       sandbox: true, contextIsolation: true, nodeIntegration: false,
       webSecurity: true, backgroundThrottling: false, devTools: false },

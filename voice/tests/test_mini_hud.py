@@ -15,7 +15,7 @@ from voice.mini_hud import (
 )
 from voice.windows_hud import HWND_TOPMOST, HudOpenResult
 
-FULL_TITLE = "Ultron HUD [Local]"
+FULL_TITLE = "Bakshi HUD [Local]"
 
 
 class FakeApi:
@@ -327,13 +327,13 @@ class MiniHudTests(unittest.TestCase):
         self.assertEqual(panel_rect((0, 0, 300, 200))[2], 276)
         from voice.mini_hud import titlebar_dip
         self.assertEqual(titlebar_dip({}), 30.4)
-        self.assertEqual(titlebar_dip({"ULTRON_MINI_TITLEBAR_DIP": "32"}), 32.0)
-        self.assertEqual(titlebar_dip({"ULTRON_MINI_TITLEBAR_DIP": "999"}), 30.4)
-        self.assertEqual(titlebar_dip({"ULTRON_MINI_TITLEBAR_DIP": "tall"}), 30.4)
+        self.assertEqual(titlebar_dip({"BAKSHI_MINI_TITLEBAR_DIP": "32"}), 32.0)
+        self.assertEqual(titlebar_dip({"BAKSHI_MINI_TITLEBAR_DIP": "999"}), 30.4)
+        self.assertEqual(titlebar_dip({"BAKSHI_MINI_TITLEBAR_DIP": "tall"}), 30.4)
         self.assertEqual(hud_mode_from_env({}), "adaptive")
-        self.assertEqual(hud_mode_from_env({"ULTRON_HUD_MODE": " FULL "}), "full")
+        self.assertEqual(hud_mode_from_env({"BAKSHI_HUD_MODE": " FULL "}), "full")
         with self.assertRaises(ValueError):
-            hud_mode_from_env({"ULTRON_HUD_MODE": "tiny"})
+            hud_mode_from_env({"BAKSHI_HUD_MODE": "tiny"})
         with self.assertRaises(ValueError):
             EdgeMiniHudController(api=FakeApi(), hud_url="https://evil.example/mini")
 

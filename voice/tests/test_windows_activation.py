@@ -325,7 +325,7 @@ class HudControllerTests(unittest.TestCase):
             def find_window(self, process_id: int | None, title_hint: str) -> int | None:
                 self.searches += 1
                 # Model the Win32 adapter contract: an unrelated Edge window
-                # sharing the launched PID is not returned for Ultron's title.
+                # sharing the launched PID is not returned for Bakshi's title.
                 return None
 
         windows = TitleAwareWindows()

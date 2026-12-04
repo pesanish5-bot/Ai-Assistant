@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { UltronConfig } from "./config.ts";
+import type { BakshiConfig } from "./config.ts";
 
 export const FEATURE_KEYS = ["screenShare", "windowRead", "uiAction", "clipboardRead"] as const;
 export type FeatureKey = (typeof FEATURE_KEYS)[number];
@@ -32,7 +32,7 @@ function readOverrides(dataDir: string): FeatureOverrides {
   return { screenShare: false, windowRead: false, uiAction: false, clipboardRead: false };
 }
 
-export function featureAvailability(config: UltronConfig): Record<FeatureKey, boolean> {
+export function featureAvailability(config: BakshiConfig): Record<FeatureKey, boolean> {
   return {
     screenShare: Boolean(config.screenShare),
     windowRead: config.windowReadEnabled === true,
@@ -41,7 +41,7 @@ export function featureAvailability(config: UltronConfig): Record<FeatureKey, bo
   };
 }
 
-export function readFeatures(config: UltronConfig): FeatureState {
+export function readFeatures(config: BakshiConfig): FeatureState {
   const available = featureAvailability(config);
   const overrides = readOverrides(config.dataDir);
   const setting = (key: FeatureKey) => ({ available: available[key], enabled: available[key] && overrides[key] !== false });

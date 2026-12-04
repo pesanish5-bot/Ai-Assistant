@@ -28,7 +28,7 @@ test('protected files, deleted tests and big changes are held; docs need no test
 
   assert.deepEqual(automerge.testsFor(['docs/STATUS.md', 'README.md']), []);
   assert.deepEqual(automerge.testsFor(['voice/a.py']), ['test:voice']);
-  assert.deepEqual(automerge.testsFor(['scripts/start-ultron.ps1', 'core/router.ts']), ['typecheck', 'test:node', 'test:launcher']);
+  assert.deepEqual(automerge.testsFor(['scripts/start-bakshi.ps1', 'core/router.ts']), ['typecheck', 'test:node', 'test:launcher']);
   assert.equal(automerge.verdictOf('Fine.\n**VERDICT: MERGE**'), 'MERGE');
   assert.equal(automerge.verdictOf('VERDICT: FIX FIRST'), 'FIX FIRST');
   assert.equal(automerge.verdictOf('no verdict'), undefined);
@@ -78,9 +78,9 @@ test('a clean, reviewed, tested change is fast-forwarded into production-pass an
 
 test('voice tests are pointed at the voice Python, because a task folder has no .env.local', async () => {
   const seen = [];
-  const { result } = await merge({}, { voicePython: 'F:/ultron/python-env/python.exe', runTests: async (dir, script, opts) => { seen.push(opts.env.ULTRON_VOICE_PYTHON); return { code: 0 }; } });
+  const { result } = await merge({}, { voicePython: 'F:/ultron/python-env/python.exe', runTests: async (dir, script, opts) => { seen.push(opts.env.BAKSHI_VOICE_PYTHON); return { code: 0 }; } });
   assert.equal(result.merged, true);
-  assert.deepEqual(seen, [process.env.ULTRON_VOICE_PYTHON || 'F:/ultron/python-env/python.exe']);
+  assert.deepEqual(seen, [process.env.BAKSHI_VOICE_PYTHON || 'F:/ultron/python-env/python.exe']);
 });
 
 test('every failed check holds the task with a reason; only owner-judgement holds can be overridden', async () => {
@@ -117,7 +117,7 @@ test('every failed check holds the task with a reason; only owner-judgement hold
 
 function room({ answers = [], review = 'VERDICT: MERGE', testCode = 0 } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'agent-room-amroom-'));
-  const workRoot = join(root, 'ultron');
+  const workRoot = join(root, 'bakshi');
   const repoRoot = join(workRoot, 'Ai-Assistant');
   mkdirSync(join(repoRoot, 'docs'), { recursive: true });
   writeFileSync(join(repoRoot, 'docs', 'STATUS.md'), '# Status\n');

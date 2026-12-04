@@ -1,7 +1,7 @@
 """Check everything the voice host needs, without recording or playing anything.
 
 The doctor reads settings, looks for packages and model files, asks the GPU
-runtime and Windows which devices exist, and checks whether Ultron's local
+runtime and Windows which devices exist, and checks whether Bakshi's local
 server answers. It never opens a microphone or speaker stream.
 
     python -m voice.doctor            # health report; exit code 1 if something is broken
@@ -25,7 +25,7 @@ from pathlib import Path
 from .config import VoiceConfigError, VoiceSettings
 from .local_conversation_audio import SUPPORTED_STT_MODELS, default_voice_model_root
 from .local_endpoint import load_project_env, local_base_url
-from .paths import ultron_data_dir, ultron_runtime_dir
+from .paths import bakshi_data_dir, bakshi_runtime_dir
 
 OK, WARN, FAIL = "ok", "warn", "fail"
 _LABEL = {OK: "[ OK ]", WARN: "[WARN]", FAIL: "[FAIL]"}
@@ -146,7 +146,7 @@ def check_models(model_root: Path, settings: VoiceSettings, *, all_models: bool 
 def check_gpu(settings: VoiceSettings) -> Check:
     wanted = settings.stt_device
     if wanted == "cpu":
-        return Check(OK, "GPU", "not used (ULTRON_VOICE_STT_DEVICE=cpu)")
+        return Check(OK, "GPU", "not used (BAKSHI_VOICE_STT_DEVICE=cpu)")
     problem: str | None = None
     try:
         import ctranslate2
@@ -163,7 +163,7 @@ def check_gpu(settings: VoiceSettings) -> Check:
     if problem is None:
         return Check(OK, "GPU", "CUDA is available for speech recognition")
     if wanted == "cuda":
-        return Check(FAIL, "GPU", f"{problem}, and ULTRON_VOICE_STT_DEVICE=cuda forbids the CPU fallback")
+        return Check(FAIL, "GPU", f"{problem}, and BAKSHI_VOICE_STT_DEVICE=cuda forbids the CPU fallback")
     return Check(WARN, "GPU", f"{problem}; speech recognition will run on the CPU, which is several times slower")
 
 
@@ -192,7 +192,7 @@ def check_audio_devices(settings: VoiceSettings, sounddevice: object | None = No
         if microphone is None or not 0 <= microphone < len(devices) or int(devices[microphone]["max_input_channels"]) < 1:
             raise ValueError("no usable input device")
         sounddevice.check_input_settings(device=microphone, channels=1, samplerate=16_000, dtype="float32")  # type: ignore[union-attr]
-        source = "ULTRON_VOICE_MIC_DEVICE" if settings.microphone_device is not None else "Windows default"
+        source = "BAKSHI_VOICE_MIC_DEVICE" if settings.microphone_device is not None else "Windows default"
         checks.append(Check(OK, "microphone", f"[{microphone}] {_device_name(devices, microphone)} ({source})"))
     except Exception as error:
         checks.append(Check(FAIL, "microphone", f"no microphone accepts 16 kHz mono capture ({type(error).__name__}: {error})"))
@@ -200,13 +200,13 @@ def check_audio_devices(settings: VoiceSettings, sounddevice: object | None = No
     try:
         speaker = selected_output_device(sounddevice, settings.speaker_device)
         name = _device_name(devices, speaker)
-        source = "ULTRON_VOICE_SPEAKER_DEVICE" if settings.speaker_device is not None else "Windows default"
+        source = "BAKSHI_VOICE_SPEAKER_DEVICE" if settings.speaker_device is not None else "Windows default"
         checks.append(Check(OK, "speaker", f"[{speaker}] {name} ({source})"))
         lowered = name.casefold()
         if settings.barge_in != "off" and any(word in lowered for word in ("bluetooth", "echo dot", "hands-free", "soundbar")):
             checks.append(Check(
                 WARN, "interruption",
-                "the speaker looks wireless; its delay makes talking over Ultron less reliable. "
+                "the speaker looks wireless; its delay makes talking over Bakshi less reliable. "
                 "Run: python -m voice.barge_in_check",
             ))
     except Exception as error:
@@ -229,11 +229,11 @@ def list_audio_devices(sounddevice: object | None = None) -> list[str]:
 
 
 def check_data_dir() -> list[Check]:
-    data = ultron_data_dir()
+    data = bakshi_data_dir()
     if not data.is_dir():
         return [Check(FAIL, "data folder", f"{data} does not exist (is the Expansion drive attached?)")]
     checks = [Check(OK, "data folder", str(data))]
-    status_path = ultron_runtime_dir() / "voice-status.json"
+    status_path = bakshi_runtime_dir() / "voice-status.json"
     try:
         status = json.loads(status_path.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -277,20 +277,20 @@ def check_core(timeout_seconds: float = 2.0) -> Check:
     try:
         base = local_base_url()
     except ValueError as error:
-        return Check(FAIL, "Ultron server", str(error))
+        return Check(FAIL, "Bakshi server", str(error))
     started = time.perf_counter()
     try:
-        with urllib.request.urlopen(f"{base}/api/ultron", timeout=timeout_seconds) as response:  # noqa: S310 - loopback only
+        with urllib.request.urlopen(f"{base}/api/bakshi", timeout=timeout_seconds) as response:  # noqa: S310 - loopback only
             status = response.status
     except urllib.error.HTTPError as error:
         status = error.code
     except Exception:
-        return Check(WARN, "Ultron server", f"nothing answers at {base}; start it with scripts\\start-ultron.ps1")
+        return Check(WARN, "Bakshi server", f"nothing answers at {base}; start it with scripts\\start-bakshi.ps1")
     elapsed = round((time.perf_counter() - started) * 1000)
     # 401 is the expected answer here: the doctor does not hold the launcher's token.
     if status in {200, 401, 403}:
-        return Check(OK, "Ultron server", f"answering at {base} ({elapsed} ms)")
-    return Check(WARN, "Ultron server", f"{base} answered HTTP {status}")
+        return Check(OK, "Bakshi server", f"answering at {base} ({elapsed} ms)")
+    return Check(WARN, "Bakshi server", f"{base} answered HTTP {status}")
 
 
 def run_checks(*, all_models: bool = False) -> list[Check]:
@@ -326,7 +326,7 @@ def main() -> int:
         for check in checks:
             print(check.line())
         if args.devices:
-            print("\nAudio devices (use the index for ULTRON_VOICE_MIC_DEVICE / ULTRON_VOICE_SPEAKER_DEVICE):")
+            print("\nAudio devices (use the index for BAKSHI_VOICE_MIC_DEVICE / BAKSHI_VOICE_SPEAKER_DEVICE):")
             try:
                 print("\n".join(list_audio_devices()))
             except Exception as error:

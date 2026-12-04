@@ -1,4 +1,4 @@
-import type { UltronConfig } from "../config.ts";
+import type { BakshiConfig } from "../config.ts";
 import type { ToolDefinition } from "../tools.ts";
 
 export interface GitHubRepositoryMetric {
@@ -47,10 +47,10 @@ interface GitHubRepositoryResponse {
   updated_at: string;
 }
 
-function githubHeaders(config: UltronConfig): Record<string, string> {
+function githubHeaders(config: BakshiConfig): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",
-    "User-Agent": "ultron-personal-ai-os",
+    "User-Agent": "bakshi-personal-ai-os",
     "X-GitHub-Api-Version": "2022-11-28",
   };
   if (config.github.token) headers.Authorization = `Bearer ${config.github.token}`;
@@ -85,7 +85,7 @@ function textField(value: unknown, max: number): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
-export function createGitHubMetricsTool(config: UltronConfig): ToolDefinition<GitHubMetricsInput, GitHubMetricsOutput> {
+export function createGitHubMetricsTool(config: BakshiConfig): ToolDefinition<GitHubMetricsInput, GitHubMetricsOutput> {
   return {
     name: "github.repository.metrics",
     description: "Read public activity and health metrics for configured GitHub repositories.",
@@ -114,7 +114,7 @@ export function createGitHubMetricsTool(config: UltronConfig): ToolDefinition<Gi
   };
 }
 
-export function createGitHubActivityTool(config: UltronConfig): ToolDefinition<GitHubMetricsInput, GitHubActivityOutput> {
+export function createGitHubActivityTool(config: BakshiConfig): ToolDefinition<GitHubMetricsInput, GitHubActivityOutput> {
   return {
     name: "github.repository.activity",
     description: "Read recent commits and open issues or pull requests for configured GitHub repositories.",

@@ -128,7 +128,7 @@ export function formatBetaReport(summary: ReturnType<typeof summarizeBeta>): str
   const durationLine = (label: string, stats: typeof slowTurns.withFiller, unit = "turn(s)") =>
     "- " + label + ": " + stats.count + " " + unit + ", median " + seconds(stats.medianMs) + ", p95 " + seconds(stats.p95Ms);
   return [
-    "# Ultron beta usage report", "",
+    "# Bakshi beta usage report", "",
     `Period: ${period.from} through ${period.to} (local dates)`,
     `Active voice days: ${activeDays} · Sessions: ${sessions} (gaps > 30 min)`,
     ...(!voice.count && !tools.length ? ["", "No data yet in this period."] : []),

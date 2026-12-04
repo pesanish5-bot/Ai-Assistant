@@ -52,7 +52,7 @@ def idle_ticks(chunks: Iterator[str], idle_seconds: float) -> Iterator[str]:
         except BaseException as error:  # re-raised on the consumer's thread
             items.put(("error", error))
 
-    threading.Thread(target=read, name="UltronStreamReader", daemon=True).start()
+    threading.Thread(target=read, name="BakshiStreamReader", daemon=True).start()
     while True:
         try:
             kind, value = items.get(timeout=idle_seconds)

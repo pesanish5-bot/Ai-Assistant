@@ -35,10 +35,10 @@ export async function POST(request: Request) {
   }
   const authorization = request.headers.get("authorization");
   const provided = authorization?.startsWith("Bearer ") ? authorization.slice(7) : null;
-  if (!process.env.ULTRON_LOCAL_EVENT_TOKEN) {
+  if (!process.env.BAKSHI_LOCAL_EVENT_TOKEN) {
     return Response.json({ error: "Local interaction bridge is not enabled." }, { status: 503 });
   }
-  if (!isAuthorizedInteractionToken(provided, process.env.ULTRON_LOCAL_EVENT_TOKEN)) {
+  if (!isAuthorizedInteractionToken(provided, process.env.BAKSHI_LOCAL_EVENT_TOKEN)) {
     return Response.json({ error: "Local interaction event was not authorized." }, { status: 401 });
   }
 

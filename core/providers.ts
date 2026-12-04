@@ -1,4 +1,4 @@
-import type { BrainEndpointConfig, UltronConfig } from "./config.ts";
+import type { BrainEndpointConfig, BakshiConfig } from "./config.ts";
 import {
   GeminiGenerateProvider,
   ModelProviderError,
@@ -563,7 +563,7 @@ export function createEndpointProvider(
         id: "openrouter",
         baseUrl: "https://openrouter.ai/api/v1",
         apiKey: endpoint.apiKey,
-        extraHeaders: { "X-Title": "Ultron" },
+        extraHeaders: { "X-Title": "Bakshi" },
       }, fetcher);
     case "openai-compatible":
     case "local":
@@ -597,7 +597,7 @@ export interface BrainProviderStack {
  * to the everyday model instead of failing the turn.
  */
 export function createBrainProviderStack(
-  config: UltronConfig,
+  config: BakshiConfig,
   options: { logger?: Logger; fetcher?: typeof fetch } = {},
 ): BrainProviderStack | undefined {
   const brain = config.brain;

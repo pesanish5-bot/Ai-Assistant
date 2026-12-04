@@ -3,13 +3,13 @@ import test from "node:test";
 import { isAllowedLocalHttpRequest, isTailscaleCgNatAddress } from "../core/localHttp.ts";
 
 test("local runtime accepts loopback requests and rejects LAN or remote origins", () => {
-  assert.equal(isAllowedLocalHttpRequest(new Request("http://localhost:3000/api/ultron")), true);
-  assert.equal(isAllowedLocalHttpRequest(new Request("http://127.0.0.1:3000/api/ultron")), true);
-  assert.equal(isAllowedLocalHttpRequest(new Request("http://[::1]:3000/api/ultron")), true);
+  assert.equal(isAllowedLocalHttpRequest(new Request("http://localhost:3000/api/bakshi")), true);
+  assert.equal(isAllowedLocalHttpRequest(new Request("http://127.0.0.1:3000/api/bakshi")), true);
+  assert.equal(isAllowedLocalHttpRequest(new Request("http://[::1]:3000/api/bakshi")), true);
 
   assert.equal(
     isAllowedLocalHttpRequest(
-      new Request("http://localhost:3000/api/ultron", {
+      new Request("http://localhost:3000/api/bakshi", {
         headers: { origin: "http://localhost:3000" },
       }),
     ),
@@ -20,11 +20,11 @@ test("local runtime accepts loopback requests and rejects LAN or remote origins"
     { origin: "http://localhost:3010" },
     { "sec-fetch-site": "same-site" },
     { "sec-fetch-site": "cross-site" },
-  ] as Record<string, string>[]) assert.equal(isAllowedLocalHttpRequest(new Request("http://localhost:3000/api/ultron", { headers })), false);
-  assert.equal(isAllowedLocalHttpRequest(new Request("http://192.168.1.20:3000/api/ultron")), false);
+  ] as Record<string, string>[]) assert.equal(isAllowedLocalHttpRequest(new Request("http://localhost:3000/api/bakshi", { headers })), false);
+  assert.equal(isAllowedLocalHttpRequest(new Request("http://192.168.1.20:3000/api/bakshi")), false);
   assert.equal(
     isAllowedLocalHttpRequest(
-      new Request("http://localhost:3000/api/ultron", {
+      new Request("http://localhost:3000/api/bakshi", {
         headers: { origin: "http://192.168.1.20:3000" },
       }),
     ),
@@ -33,7 +33,7 @@ test("local runtime accepts loopback requests and rejects LAN or remote origins"
   assert.equal(isTailscaleCgNatAddress("100.100.10.1"), true);
   assert.equal(
     isAllowedLocalHttpRequest(
-      new Request("http://100.100.10.1:3000/api/ultron", {
+      new Request("http://100.100.10.1:3000/api/bakshi", {
         headers: { origin: "http://100.100.10.1:3000" },
       }),
     ),

@@ -18,12 +18,12 @@ test("battery dump parser extracts level and charging without serials", () => {
 });
 
 test("Android action tools validate allowlist and key codes", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "ultron-adb-"));
-  const previous = process.env.ULTRON_ADB_PATH;
+  const directory = await mkdtemp(path.join(tmpdir(), "bakshi-adb-"));
+  const previous = process.env.BAKSHI_ADB_PATH;
   try {
     const adbPath = path.join(directory, "adb.exe");
     await writeFile(adbPath, "");
-    process.env.ULTRON_ADB_PATH = adbPath;
+    process.env.BAKSHI_ADB_PATH = adbPath;
 
     const allowlist = parseComputerAllowlist({
       apps: [],
@@ -43,7 +43,7 @@ test("Android action tools validate allowlist and key codes", async () => {
     assert.equal(status.levelPercent, 50);
     assert.equal(status.charging, false);
 
-    const open = createAndroidAppOpenTool(".ultron", { loadAllowlist: async () => allowlist, run });
+    const open = createAndroidAppOpenTool(".bakshi", { loadAllowlist: async () => allowlist, run });
     const opened = await open.execute({ packageId: "youtube" }, { requestId: "t", logger: {} as never });
     assert.equal(opened.packageName, "com.google.android.youtube");
     assert.ok(opened.note.includes("unlocked"));
@@ -54,8 +54,8 @@ test("Android action tools validate allowlist and key codes", async () => {
     assert.equal(keyed.keyCode, 85);
     await assert.rejects(open.execute({ packageId: "instagram" }, { requestId: "t", logger: {} as never }), /allowlist/);
   } finally {
-    if (previous === undefined) delete process.env.ULTRON_ADB_PATH;
-    else process.env.ULTRON_ADB_PATH = previous;
+    if (previous === undefined) delete process.env.BAKSHI_ADB_PATH;
+    else process.env.BAKSHI_ADB_PATH = previous;
     await rm(directory, { recursive: true, force: true });
   }
 });

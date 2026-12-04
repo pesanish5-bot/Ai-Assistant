@@ -48,7 +48,7 @@ async function safeRunningVersion(response: Response | undefined): Promise<strin
 }
 
 /** Fixed, credential-free loopback GETs. Prints only the version and check outcomes. */
-export async function runUltronSmoke({
+export async function runBakshiSmoke({
   fetcher = fetch, port = 3000, print = console.log,
 }: { fetcher?: typeof fetch; port?: number; print?: (line: string) => void } = {}): Promise<0 | 1> {
   if (!Number.isInteger(port) || port < 1 || port > 65_535) {
@@ -91,5 +91,5 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   const args = process.argv.slice(2);
   const port = args.length === 0 ? 3000
     : args.length === 2 && args[0] === "--port" && /^\d{1,5}$/.test(args[1]) ? Number(args[1]) : 0;
-  process.exitCode = await runUltronSmoke({ port });
+  process.exitCode = await runBakshiSmoke({ port });
 }

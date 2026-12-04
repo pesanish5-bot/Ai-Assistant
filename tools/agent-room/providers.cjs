@@ -103,7 +103,7 @@ function discover({ env = process.env, exists = existsSync, nodePath = process.e
       command: find.exe('ollama', 'F:\\ultron\\ollama\\ollama.exe', join(local, 'Programs', 'Ollama', 'ollama.exe')),
       prefix: [],
       install: 'Ollama (see tools/agent-room/README.md: install on F:, then ollama pull gemma4:e2b)',
-      model: env.ULTRON_LOCAL_MODEL || defaultLocalModel,
+      model: env.BAKSHI_LOCAL_MODEL || defaultLocalModel,
       args: [],
       free: true,
       chat: (provider, prompt, { signal, timeout } = {}) => ollamaChat({ model: provider.model ?? defaultLocalModel, prompt, signal, timeout }),

@@ -1,4 +1,4 @@
-/* Ultron HUD — "Ember" (approved 2026-11-22 from /design/hud look A).
+/* Bakshi HUD — "Ember" (approved 2026-11-22 from /design/hud look A).
    Molten orb centre stage on warm black, amber glow, chamfered panels;
    readable type, one state line under the orb, one dock, colour-coded health. */
 
@@ -282,7 +282,7 @@
   max-width: 62ch;
 }
 
-.message[data-role="ultron"] .body {
+.message[data-role="bakshi"] .body {
   padding-left: 12px;
   border-left: 2px solid rgba(var(--accent-rgb), 0.55);
 }

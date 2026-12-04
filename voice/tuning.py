@@ -11,11 +11,11 @@ import json
 import threading
 from pathlib import Path
 
-from .paths import ultron_data_dir
+from .paths import bakshi_data_dir
 
 END_SILENCE_MS_RANGE = (500, 2000)
 TTS_SPEED_RANGE = (0.7, 1.4)
-#: Ultron's built-in voices (Kokoro en v0.19 speaker ids). Keep in sync with
+#: Bakshi's built-in voices (Kokoro en v0.19 speaker ids). Keep in sync with
 #: TTS_VOICES in core/voiceTuning.ts.
 KOKORO_VOICES: dict[str, int] = {"michael": 6, "adam": 5, "george": 9, "lewis": 10}
 #: The same names (and more) in Kokoro v1.0 multi-language (different speaker ids).
@@ -28,7 +28,7 @@ KOKORO_HINDI_VOICES: dict[str, int] = {"omega": 33, "psi": 34, "alpha": 31, "bet
 
 
 def voice_tuning_path() -> Path:
-    return ultron_data_dir() / "state" / "voice-tuning.json"
+    return bakshi_data_dir() / "state" / "voice-tuning.json"
 
 
 class VoiceTuningFile:

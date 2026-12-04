@@ -3,17 +3,17 @@ import test from "node:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { UltronConfig } from "../core/config.ts";
+import type { BakshiConfig } from "../core/config.ts";
 import { openConversation } from "../core/conversationStore.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
-import { UltronRuntime } from "../core/runtime.ts";
+import { BakshiRuntime } from "../core/runtime.ts";
 import { calendarDate, MarkdownVault } from "../core/vault.ts";
 
 test("initial skills route, cooperate, persist, and degrade gracefully", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "ultron-runtime-test-"));
+  const directory = await mkdtemp(path.join(tmpdir(), "bakshi-runtime-test-"));
   try {
-    const config: UltronConfig = {
+    const config: BakshiConfig = {
       dataDir: directory,
       vaultDir: path.join(directory, "vault"),
       timezone: "UTC",
@@ -21,7 +21,7 @@ test("initial skills route, cooperate, persist, and degrade gracefully", async (
     };
     const vault = new MarkdownVault(config.vaultDir);
     await vault.initialize();
-    const runtime = new UltronRuntime({
+    const runtime = new BakshiRuntime({
       config,
       vault,
       permissions: new PermissionService(new MemoryPermissionGrantStore()),
@@ -122,16 +122,16 @@ test("initial skills route, cooperate, persist, and degrade gracefully", async (
 });
 
 test("chat commands can create the task, project, and inbox records plan and inbox read", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "ultron-runtime-records-"));
+  const directory = await mkdtemp(path.join(tmpdir(), "bakshi-runtime-records-"));
   try {
-    const config: UltronConfig = {
+    const config: BakshiConfig = {
       dataDir: directory,
       vaultDir: path.join(directory, "vault"),
       timezone: "Asia/Kolkata",
       github: { repositories: [] },
     };
     const vault = new MarkdownVault(config.vaultDir, { timezone: config.timezone });
-    const runtime = new UltronRuntime({
+    const runtime = new BakshiRuntime({
       config,
       vault,
       permissions: new PermissionService(new MemoryPermissionGrantStore()),
@@ -139,7 +139,7 @@ test("chat commands can create the task, project, and inbox records plan and inb
     });
 
     assert.equal((await runtime.execute({ message: "Add task Finish the voice setup due tomorrow" })).status, "ok");
-    assert.equal((await runtime.execute({ message: "Add project Ultron: Make the morning brief useful" })).status, "ok");
+    assert.equal((await runtime.execute({ message: "Add project Bakshi: Make the morning brief useful" })).status, "ok");
     assert.equal((await runtime.execute({ message: "Add inbox Review the college notice" })).status, "ok");
     const today = calendarDate(new Date(), "Asia/Kolkata");
     const [year, month, day] = today.split("-").map(Number);
@@ -147,7 +147,7 @@ test("chat commands can create the task, project, and inbox records plan and inb
     assert.equal((await vault.search({ kind: "task" }))[0]?.data.dueAt, tomorrow);
     assert.equal((await runtime.execute({ message: "Done task Finish the voice setup" })).status, "ok");
     assert.equal((await vault.search({ kind: "task" }))[0]?.data.status, "done");
-    assert.equal((await runtime.execute({ message: "Block project Ultron: waiting on calendar" })).status, "ok");
+    assert.equal((await runtime.execute({ message: "Block project Bakshi: waiting on calendar" })).status, "ok");
     assert.equal((await vault.search({ kind: "project" }))[0]?.data.blocker, "waiting on calendar");
     assert.equal((await vault.search({ kind: "project" })).length, 1);
     assert.equal((await vault.search({ kind: "inbox_item" })).length, 1);
@@ -170,7 +170,7 @@ test("chat commands can create the task, project, and inbox records plan and inb
 });
 
 test("GitHub activity feeds trends and inbox after one remembered approval", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "ultron-runtime-activity-"));
+  const directory = await mkdtemp(path.join(tmpdir(), "bakshi-runtime-activity-"));
   const originalFetch = globalThis.fetch;
   try {
     globalThis.fetch = async (input) => {
@@ -183,13 +183,13 @@ test("GitHub activity feeds trends and inbox after one remembered approval", asy
       }
       return new Response("{}", { status: 404 });
     };
-    const config: UltronConfig = {
+    const config: BakshiConfig = {
       dataDir: directory,
       vaultDir: path.join(directory, "vault"),
       timezone: "UTC",
       github: { repositories: ["example/project"] },
     };
-    const runtime = new UltronRuntime({
+    const runtime = new BakshiRuntime({
       config,
       vault: new MarkdownVault(config.vaultDir),
       permissions: new PermissionService(new MemoryPermissionGrantStore()),
@@ -211,22 +211,22 @@ test("GitHub activity feeds trends and inbox after one remembered approval", asy
 });
 
 test("a restarted runtime keeps the recent conversation", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "ultron-runtime-memory-"));
+  const directory = await mkdtemp(path.join(tmpdir(), "bakshi-runtime-memory-"));
   try {
-    const config: UltronConfig = {
+    const config: BakshiConfig = {
       dataDir: directory,
       vaultDir: path.join(directory, "vault"),
       timezone: "UTC",
       github: { repositories: [] },
     };
-    const first = new UltronRuntime({
+    const first = new BakshiRuntime({
       config,
       vault: new MarkdownVault(config.vaultDir),
       permissions: new PermissionService(new MemoryPermissionGrantStore()),
       logger: new MemoryLogger(),
     });
     await first.execute({ message: "Remember that the desk lamp is warm" });
-    const second = new UltronRuntime({
+    const second = new BakshiRuntime({
       config,
       vault: new MarkdownVault(config.vaultDir),
       permissions: new PermissionService(new MemoryPermissionGrantStore()),
@@ -239,7 +239,7 @@ test("a restarted runtime keeps the recent conversation", async () => {
 });
 
 test("expired conversation text is removed from local state when reopened", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "ultron-runtime-expired-"));
+  const directory = await mkdtemp(path.join(tmpdir(), "bakshi-runtime-expired-"));
   const stateFile = path.join(directory, "state", "conversations.json");
   try {
     await mkdir(path.dirname(stateFile), { recursive: true });
@@ -267,15 +267,15 @@ test("expired conversation text is removed from local state when reopened", asyn
 });
 
 test("production runtime does not register unsafe early computer and web actions", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "ultron-runtime-tools-"));
+  const directory = await mkdtemp(path.join(tmpdir(), "bakshi-runtime-tools-"));
   try {
-    const config: UltronConfig = {
+    const config: BakshiConfig = {
       dataDir: directory,
       vaultDir: path.join(directory, "vault"),
       timezone: "UTC",
       github: { repositories: [] },
     };
-    const runtime = new UltronRuntime({
+    const runtime = new BakshiRuntime({
       config,
       vault: new MarkdownVault(config.vaultDir),
       permissions: new PermissionService(new MemoryPermissionGrantStore()),
@@ -293,7 +293,7 @@ test("production runtime does not register unsafe early computer and web actions
 });
 
 test("runtime cannot apply a read confirmation to a different natural-language request", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "ultron-runtime-permission-test-"));
+  const directory = await mkdtemp(path.join(tmpdir(), "bakshi-runtime-permission-test-"));
   const originalFetch = globalThis.fetch;
   try {
     globalThis.fetch = async () =>
@@ -310,13 +310,13 @@ test("runtime cannot apply a read confirmation to a different natural-language r
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
-    const config: UltronConfig = {
+    const config: BakshiConfig = {
       dataDir: directory,
       vaultDir: path.join(directory, "vault"),
       timezone: "UTC",
       github: { repositories: ["example/project"] },
     };
-    const runtime = new UltronRuntime({
+    const runtime = new BakshiRuntime({
       config,
       vault: new MarkdownVault(config.vaultDir),
       permissions: new PermissionService(new MemoryPermissionGrantStore()),

@@ -47,11 +47,11 @@ export function windowTextScript(processName: string): string {
   return [
     "$ErrorActionPreference = 'Stop'",
     "Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes",
-    "Add-Type -Namespace UltronRead -Name Native -MemberDefinition '[DllImport(\"user32.dll\")] public static extern IntPtr GetForegroundWindow();'",
+    "Add-Type -Namespace BakshiRead -Name Native -MemberDefinition '[DllImport(\"user32.dll\")] public static extern IntPtr GetForegroundWindow();'",
     "$maxElements = 400; $maxDepth = 12; $maxChars = 8000; $deadline = (Get-Date).AddSeconds(10)",
     `$procs = @(Get-Process -Name ${powershellSingleQuoted(processName)} -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 })`,
     "if (-not $procs.Count) { Write-Output '{\"error\":\"no_window\"}'; exit 0 }",
-    "$fg = [UltronRead.Native]::GetForegroundWindow()",
+    "$fg = [BakshiRead.Native]::GetForegroundWindow()",
     "$pick = $procs | Where-Object { $_.MainWindowHandle -eq $fg } | Select-Object -First 1",
     "if (-not $pick) { $pick = $procs[0] }",
     "$root = [System.Windows.Automation.AutomationElement]::FromHandle($pick.MainWindowHandle)",
@@ -199,8 +199,8 @@ export function createWindowTextShare(options: {
       risk: "consequential_write",
       permissionScope: (input) => `computer:window:read:${typeof input?.appId === "string" && /^[a-z][a-z0-9_-]{0,39}$/.test(input.appId) ? input.appId : "unknown"}`,
       approvalSummary: (input) =>
-        `Send the visible text of your ${String(input?.appId ?? "app").slice(0, 40)} window to Ultron's cloud AI model. `
-        + "Check the text shown in the Ultron window contains nothing private.",
+        `Send the visible text of your ${String(input?.appId ?? "app").slice(0, 40)} window to Bakshi's cloud AI model. `
+        + "Check the text shown in the Bakshi window contains nothing private.",
       async execute(input) {
         const id = typeof input?.readId === "string" && READ_ID.test(input.readId) ? input.readId : "";
         sweep();

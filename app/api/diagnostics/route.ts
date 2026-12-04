@@ -1,4 +1,4 @@
-import { getUltronRuntime } from "@/core/runtime";
+import { getBakshiRuntime } from "@/core/runtime";
 import { authorizeRuntimeRequest } from "@/core/localHttp";
 import { acquireDiagnosticsBudget } from "@/core/requestLimit";
 
@@ -18,6 +18,6 @@ export async function GET(request: Request) {
     );
   }
 
-  const body = await getUltronRuntime().diagnostics();
+  const body = await getBakshiRuntime().diagnostics();
   return Response.json(body, { headers: { "Cache-Control": "no-store" } });
 }

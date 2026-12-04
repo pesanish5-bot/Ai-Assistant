@@ -11,11 +11,11 @@ export const dynamic = "force-dynamic";
 async function isTrustedQuietMutation(request: Request, remote: boolean): Promise<boolean> {
   const authorization = request.headers.get("authorization");
   const provided = authorization?.startsWith("Bearer ") ? authorization.slice(7) : null;
-  if (isAuthorizedInteractionToken(provided, process.env.ULTRON_LOCAL_EVENT_TOKEN)) {
+  if (isAuthorizedInteractionToken(provided, process.env.BAKSHI_LOCAL_EVENT_TOKEN)) {
     return true;
   }
   if (remote) {
-    const deviceToken = provided ?? request.headers.get("x-ultron-device-token");
+    const deviceToken = provided ?? request.headers.get("x-bakshi-device-token");
     return getDeviceTokenStore(loadConfig().dataDir).verify(deviceToken);
   }
   const origin = request.headers.get("origin");
@@ -55,7 +55,7 @@ export async function POST(request: Request) {
   const auth = await authorizeRuntimeRequest(request);
   if (!auth.ok) return auth.response;
   if (!(await isTrustedQuietMutation(request, auth.remote))) {
-    return Response.json({ error: "Quiet mode changes require the local event token, a device token, or the Ultron HUD." }, { status: 401 });
+    return Response.json({ error: "Quiet mode changes require the local event token, a device token, or the Bakshi HUD." }, { status: 401 });
   }
   try {
     const body: unknown = await request.json();

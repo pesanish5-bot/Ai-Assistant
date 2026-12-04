@@ -183,7 +183,7 @@ function editFile(bytes: Buffer, file: string, edits: unknown): { replacement: B
 
 async function atomicReplace(target: string, bytes: Buffer, mode: number, verify: () => Promise<void>): Promise<void> {
   noLinks(target);
-  const temporary = path.join(path.dirname(target), ".ultron-patch-" + randomUUID() + ".tmp");
+  const temporary = path.join(path.dirname(target), ".bakshi-patch-" + randomUUID() + ".tmp");
   let created = false;
   try {
     const handle = await open(temporary, "wx", mode);

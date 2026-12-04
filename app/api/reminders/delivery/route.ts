@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   if (auth.remote) return Response.json({ error: "Local voice host only." }, { status: 403 });
   const token = request.headers.get("authorization")?.replace(/^Bearer /, "");
   if (!request.headers.get("authorization")?.startsWith("Bearer ") ||
-      !isAuthorizedInteractionToken(token ?? null, process.env.ULTRON_LOCAL_EVENT_TOKEN)) {
+      !isAuthorizedInteractionToken(token ?? null, process.env.BAKSHI_LOCAL_EVENT_TOKEN)) {
     return Response.json({ error: "Voice host authentication required." }, { status: 401 });
   }
   const raw = await request.text();

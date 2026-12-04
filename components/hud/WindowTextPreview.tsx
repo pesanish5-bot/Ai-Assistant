@@ -9,7 +9,7 @@ export default function WindowTextPreview({ preview }: { preview: unknown }) {
     <figure className={s.preview}>
       <pre className={s.text} role="region" aria-label={`Text read from ${preview.app}`} tabIndex={0}>{preview.text}</pre>
       <figcaption className={s.caption}>
-        This exact text from {preview.app} (read {time}) goes to Ultron&apos;s cloud AI model only if you click Yes in
+        This exact text from {preview.app} (read {time}) goes to Bakshi&apos;s cloud AI model only if you click Yes in
         the Windows dialog. Check it shows nothing private.
       </figcaption>
     </figure>

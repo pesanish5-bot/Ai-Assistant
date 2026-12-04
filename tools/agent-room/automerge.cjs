@@ -167,7 +167,7 @@ async function tryMerge(task, deps) {
     for (const script of scripts) {
       print(`${task.id}: running npm run ${script} …`);
       // A task folder has no .env.local, so tell the voice tests where the voice Python is.
-      const env = voicePython && !process.env.ULTRON_VOICE_PYTHON ? { ...process.env, ULTRON_VOICE_PYTHON: voicePython } : process.env;
+      const env = voicePython && !process.env.BAKSHI_VOICE_PYTHON ? { ...process.env, BAKSHI_VOICE_PYTHON: voicePython } : process.env;
       const result = await runTests(task.folder, script, { logFile, env });
       if (result.code !== 0) return hold(`npm run ${script} failed (logs/${task.id}-tests.log)`);
     }

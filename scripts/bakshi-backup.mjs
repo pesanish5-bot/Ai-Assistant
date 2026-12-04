@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// Encrypted backup of Ultron's private data, code history and checkpoints.
+// Encrypted backup of Bakshi's private data, code history and checkpoints.
 //
-//   npm run ultron:backup                      back up to E:\UltronBackups
-//   npm run ultron:backup -- --dry-run         show what would be saved
-//   npm run ultron:backup -- --dest D:\Backups --keep 5
-//   npm run ultron:restore -- <file.ultbk>     decrypt into a NEW folder
+//   npm run bakshi:backup                      back up to E:\BakshiBackups
+//   npm run bakshi:backup -- --dry-run         show what would be saved
+//   npm run bakshi:backup -- --dest D:\Backups --keep 5
+//   npm run bakshi:restore -- <file.ultbk>     decrypt into a NEW folder
 //
 // Format: "ULTBK1\0\0" | scrypt logN (1 byte) | salt (16) | IV (12) |
 // AES-256-GCM ciphertext of a .tar.gz | GCM tag (16). The header is
@@ -26,7 +26,7 @@ export const MAGIC = Buffer.from("ULTBK1\0\0", "latin1");
 export const HEADER_LENGTH = MAGIC.length + 1 + 16 + 12;
 const TAG_LENGTH = 16;
 const DEFAULT_LOG_N = 17;
-const BACKUP_NAME = /^ultron-backup-\d{8}-\d{6}\.ultbk$/;
+const BACKUP_NAME = /^bakshi-backup-\d{8}-\d{6}\.ultbk$/;
 
 /** @param {string} password @param {Buffer} salt @param {number} logN @returns {Promise<Buffer>} */
 export function deriveKey(password, salt, logN) {
@@ -71,7 +71,7 @@ export async function encryptToFile(source, password, outFile, logN = DEFAULT_LO
  */
 export async function decryptToStream(inFile, password, destination) {
   const size = statSync(inFile).size;
-  if (size < HEADER_LENGTH + TAG_LENGTH) throw new Error("This is not an Ultron backup file.");
+  if (size < HEADER_LENGTH + TAG_LENGTH) throw new Error("This is not a Bakshi backup file.");
   const fd = openSync(inFile, "r");
   const header = Buffer.alloc(HEADER_LENGTH);
   const tag = Buffer.alloc(TAG_LENGTH);
@@ -81,7 +81,7 @@ export async function decryptToStream(inFile, password, destination) {
   } finally {
     closeSync(fd);
   }
-  if (!header.subarray(0, MAGIC.length).equals(MAGIC)) throw new Error("This is not an Ultron backup file.");
+  if (!header.subarray(0, MAGIC.length).equals(MAGIC)) throw new Error("This is not a Bakshi backup file.");
   const logN = header[MAGIC.length];
   const salt = header.subarray(MAGIC.length + 1, MAGIC.length + 17);
   const iv = header.subarray(MAGIC.length + 17, HEADER_LENGTH);
@@ -145,7 +145,7 @@ function promptHidden(question) {
 }
 
 function parseArgs(argv) {
-  const options = { dest: process.env.ULTRON_BACKUP_DEST || "E:\\UltronBackups", keep: 10, dryRun: false, restore: null, into: null };
+  const options = { dest: process.env.BAKSHI_BACKUP_DEST || "E:\\BakshiBackups", keep: 10, dryRun: false, restore: null, into: null };
   for (let index = 0; index < argv.length; index += 1) {
     const argument = argv[index];
     const next = () => {
@@ -204,7 +204,7 @@ async function askNewPassword() {
 
 async function backup(options, repoDir, root) {
   const sources = ["data", "checkpoints"].filter((name) => existsSync(path.join(root, name)));
-  console.log(`Ultron folder: ${root}`);
+  console.log(`Bakshi folder: ${root}`);
   for (const name of sources) {
     const { total, files } = folderSize(path.join(root, name));
     console.log(`  include ${name}: ${files} files, ${(total / 1024 / 1024).toFixed(1)} MB`);
@@ -223,13 +223,13 @@ async function backup(options, repoDir, root) {
   const staging = path.join(root, "cache", `backup-staging-${stamp}`);
   mkdirSync(staging, { recursive: true });
   mkdirSync(options.dest, { recursive: true });
-  const finalFile = path.join(options.dest, `ultron-backup-${stamp}.ultbk`);
+  const finalFile = path.join(options.dest, `bakshi-backup-${stamp}.ultbk`);
   const partial = `${finalFile}.partial`;
   try {
     execFileSync("git", ["-c", `safe.directory=${repoDir.replaceAll("\\", "/")}`, "-C", repoDir,
-      "bundle", "create", path.join(staging, "ultron-repo.bundle"), "--all"], { stdio: ["ignore", "ignore", "pipe"] });
+      "bundle", "create", path.join(staging, "bakshi-repo.bundle"), "--all"], { stdio: ["ignore", "ignore", "pipe"] });
     const { child, exited } = runTar(
-      ["-czf", "-", "-C", root, ...sources, "-C", staging, "ultron-repo.bundle"], true);
+      ["-czf", "-", "-C", root, ...sources, "-C", staging, "bakshi-repo.bundle"], true);
     await Promise.all([encryptToFile(child.stdout, password, partial), exited]);
     console.log("Encrypted. Verifying the backup can be decrypted...");
     await decryptToStream(partial, password, new Writable({ write(_chunk, _encoding, callback) { callback(); } }));
@@ -263,8 +263,8 @@ async function restore(options, root) {
   await runTar(["-xzf", archive, "-C", target], false).exited;
   rmSync(archive);
   console.log(`Restored into ${target}`);
-  console.log("Nothing live was changed. Review it, then copy data\\ back yourself with Ultron stopped.");
-  console.log(`Code history: git clone "${path.join(target, "ultron-repo.bundle")}" Ai-Assistant-restored`);
+  console.log("Nothing live was changed. Review it, then copy data\\ back yourself with Bakshi stopped.");
+  console.log(`Code history: git clone "${path.join(target, "bakshi-repo.bundle")}" Ai-Assistant-restored`);
 }
 
 async function main() {
@@ -279,7 +279,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   // Exit explicitly once all work has settled so a lingering stdin/child handle
   // can never leave the command hanging after success or failure.
   main().then(() => process.exit(0), (error) => {
-    console.error(`Ultron backup failed: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(`Bakshi backup failed: ${error instanceof Error ? error.message : String(error)}`);
     process.exit(1);
   });
 }

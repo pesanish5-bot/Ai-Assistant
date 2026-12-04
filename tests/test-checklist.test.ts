@@ -8,9 +8,9 @@ import { formatBetaReport, readBetaReport } from "../core/betaReport.ts";
 import { TEST_CHECKS } from "../lib/testChecklist.ts";
 
 test("checklist writes require HUD trust, allow only known checks, and save or reset the owner note", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "ultron-checklist-"));
-  const old = process.env.ULTRON_DATA_DIR;
-  process.env.ULTRON_DATA_DIR = dir;
+  const dir = await mkdtemp(join(tmpdir(), "bakshi-checklist-"));
+  const old = process.env.BAKSHI_DATA_DIR;
+  process.env.BAKSHI_DATA_DIR = dir;
   const url = "http://localhost:3000/api/test-checklist";
   const hud = { Origin: "http://localhost:3000", "Sec-Fetch-Site": "same-origin" };
   const post = (body: unknown, headers: Record<string, string> = hud) =>
@@ -48,7 +48,7 @@ test("checklist writes require HUD trust, allow only known checks, and save or r
     assert.equal(reset.status, 200);
     assert.equal("speaking-orb" in (await reset.json()).checks, false);
   } finally {
-    if (old === undefined) delete process.env.ULTRON_DATA_DIR; else process.env.ULTRON_DATA_DIR = old;
+    if (old === undefined) delete process.env.BAKSHI_DATA_DIR; else process.env.BAKSHI_DATA_DIR = old;
     await rm(dir, { recursive: true, force: true });
   }
 });

@@ -40,7 +40,7 @@ class PushToTalkHotkey:
             return
         stop = threading.Event()
         self._stop = stop
-        thread = threading.Thread(target=self._run, args=(stop,), name="UltronPushToTalk", daemon=True)
+        thread = threading.Thread(target=self._run, args=(stop,), name="BakshiPushToTalk", daemon=True)
         self._thread = thread
         thread.start()
 
@@ -59,9 +59,9 @@ class PushToTalkHotkey:
         user32 = self.user32 or ctypes.windll.user32
         if not user32.RegisterHotKey(None, HOTKEY_ID, MOD_ALT | MOD_NOREPEAT, VK_SPACE):
             self.on_status(False)
-            print("ultron.voice.hotkey failure=RegisterHotKey", flush=True)
+            print("bakshi.voice.hotkey failure=RegisterHotKey", flush=True)
             return
-        print("ultron.voice.hotkey registered=Alt+Space", flush=True)
+        print("bakshi.voice.hotkey registered=Alt+Space", flush=True)
         try:
             self._report_status(True)
             msg = wintypes.MSG()
@@ -93,10 +93,10 @@ class PushToTalkHotkey:
                     )
                 )
         except Exception as error:
-            print(f"ultron.voice.hotkey press_failure={type(error).__name__}", flush=True)
+            print(f"bakshi.voice.hotkey press_failure={type(error).__name__}", flush=True)
 
     def _report_status(self, registered: bool) -> None:
         try:
             self.on_status(registered)
         except Exception as error:
-            print(f"ultron.voice.hotkey status_failure={type(error).__name__}", flush=True)
+            print(f"bakshi.voice.hotkey status_failure={type(error).__name__}", flush=True)

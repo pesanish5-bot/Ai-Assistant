@@ -3,7 +3,7 @@ import { clampFaceSignal, type FaceState } from "../../lib/faceState";
 
 let currentState: FaceState = "idle";
 
-/** The single state-writing boundary for every Ultron interaction adapter. */
+/** The single state-writing boundary for every Bakshi interaction adapter. */
 export const faceController = {
   getState(): FaceState {
     return currentState;

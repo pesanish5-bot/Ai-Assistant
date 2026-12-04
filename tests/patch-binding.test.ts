@@ -10,7 +10,7 @@ import type { LanguageModelProvider, LanguageModelRequest, ModelToolCall } from 
 import { ConversationMemory } from "../core/conversationMemory.ts";
 import type { PermissionPreview } from "../core/permissions.ts";
 import { loadConfig } from "../core/config.ts";
-import { UltronRuntime } from "../core/runtime.ts";
+import { BakshiRuntime } from "../core/runtime.ts";
 import { MarkdownVault } from "../core/vault.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionRequiredError, PermissionService } from "../core/permissions.ts";
@@ -187,7 +187,7 @@ test("oversized diffs, cleared sessions and forged extra fields cannot reach app
 });
 
 test("real runtime + Git proposal -> confirmation_required preview -> trusted apply -> trusted undo", async () => {
-  const temporary = await mkdtemp(path.join(tmpdir(), "ultron-patch-binding-"));
+  const temporary = await mkdtemp(path.join(tmpdir(), "bakshi-patch-binding-"));
   const root = path.join(temporary, "project");
   const data = path.join(temporary, "private");
   const exec = promisify(execFile);
@@ -220,9 +220,9 @@ test("real runtime + Git proposal -> confirmation_required preview -> trusted ap
       else return { model: "test", text: "Undone." };
       return { model: "test", text: "", toolCalls: [next], output: [{ type: "function_call", ...next }] };
     } };
-    const config = loadConfig({ ULTRON_DATA_DIR: data, ULTRON_ENABLE_PATCH_TOOLS: "1", ULTRON_LLM_PROVIDER: "disabled", ULTRON_MEMORY_JOURNAL: "0" }, root);
+    const config = loadConfig({ BAKSHI_DATA_DIR: data, BAKSHI_ENABLE_PATCH_TOOLS: "1", BAKSHI_LLM_PROVIDER: "disabled", BAKSHI_MEMORY_JOURNAL: "0" }, root);
     const vault = new MarkdownVault(config.vaultDir); await vault.initialize();
-    const runtime = new UltronRuntime({ config, vault, permissions, provider, logger: new MemoryLogger() });
+    const runtime = new BakshiRuntime({ config, vault, permissions, provider, logger: new MemoryLogger() });
     const pending = await runtime.execute({ message: invocation.message, sessionId: "a" });
     assert.equal(pending.status, "confirmation_required");
     if (pending.status !== "confirmation_required") assert.fail("missing write approval");

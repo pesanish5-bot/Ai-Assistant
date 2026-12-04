@@ -9,7 +9,7 @@ import path from "node:path";
 import { createPatchTools } from "../core/integrations/patches.ts";
 import type { ComputerAllowlist } from "../core/integrations/allowlist.ts";
 import { loadConfig } from "../core/config.ts";
-import { UltronRuntime } from "../core/runtime.ts";
+import { BakshiRuntime } from "../core/runtime.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionRequiredError, PermissionService } from "../core/permissions.ts";
 import { formatNativeWriteApproval } from "../core/nativeWritePrompt.ts";
@@ -21,7 +21,7 @@ const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 const input = { project: "sample", file: "core/example.ts", edits: [{ before: "const value = 1;", after: "const value = 2;" }] };
 
 async function fixture(eol = "\n", bom = false) {
-  const temporary = await mkdtemp(path.join(tmpdir(), "ultron-patches-"));
+  const temporary = await mkdtemp(path.join(tmpdir(), "bakshi-patches-"));
   const root = path.join(temporary, "project with spaces");
   const dataDir = path.join(temporary, "private-data");
   await mkdir(path.join(root, "core"), { recursive: true });
@@ -172,11 +172,11 @@ test("real permissions require trusted UI approval, bind the proposal, and never
 });
 
 test("runtime registers patch tools only for the exact opt-in setting", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "ultron-patch-config-"));
+  const directory = await mkdtemp(path.join(tmpdir(), "bakshi-patch-config-"));
   try {
     for (const setting of [undefined, "0", "true", "1"]) {
-      const config = loadConfig({ ULTRON_DATA_DIR: directory, ULTRON_LLM_PROVIDER: "disabled", ULTRON_ENABLE_PATCH_TOOLS: setting, ULTRON_MEMORY_JOURNAL: "0" }, directory);
-      const runtime = new UltronRuntime({ config, logger: new MemoryLogger(), permissions: new PermissionService(new MemoryPermissionGrantStore()) });
+      const config = loadConfig({ BAKSHI_DATA_DIR: directory, BAKSHI_LLM_PROVIDER: "disabled", BAKSHI_ENABLE_PATCH_TOOLS: setting, BAKSHI_MEMORY_JOURNAL: "0" }, directory);
+      const runtime = new BakshiRuntime({ config, logger: new MemoryLogger(), permissions: new PermissionService(new MemoryPermissionGrantStore()) });
       assert.deepEqual(runtime.tools.list().filter((tool) => tool.name.startsWith("dev.patch.")).map((tool) => tool.name).sort(), setting === "1" ? ["dev.patch.apply", "dev.patch.propose", "dev.patch.undo"] : []);
     }
   } finally { await rm(directory, { recursive: true, force: true }); }
@@ -200,7 +200,7 @@ test("multiple edits and deletions preserve final-newline policy without modifyi
 test("backups cannot be written into the repository and corrupted backups cannot overwrite source", async () => {
   const f = await fixture();
   try {
-    const unsafe = createPatchTools(path.join(f.root, ".ultron"), { loadAllowlist: async () => f.allowlist });
+    const unsafe = createPatchTools(path.join(f.root, ".bakshi"), { loadAllowlist: async () => f.allowlist });
     const proposal = await unsafe.propose.execute(input, context);
     await assert.rejects(unsafe.apply.execute({ proposalId: proposal.proposalId }, context), /outside.*repository/i);
     assert.deepEqual(await readFile(path.join(f.root, input.file)), f.original);

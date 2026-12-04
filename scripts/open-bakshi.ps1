@@ -1,5 +1,5 @@
 <#
-Desktop entry point: start Ultron from this folder if it is not running, then
+Desktop entry point: start Bakshi from this folder if it is not running, then
 open the HUD in its own Edge app window (no address bar, no typing localhost).
 Uses production mode when this folder has a build (the release copy), else dev.
 Errors are shown in a message box because the shortcut runs without a console.
@@ -9,7 +9,7 @@ param(
     [int]$Port = 3000
 )
 
-function Test-UltronHudResponding {
+function Test-BakshiHudResponding {
     param([int]$Port = 3000, [int]$TimeoutSec = 2)
     try {
         $response = Invoke-WebRequest -Uri "http://localhost:$Port/api/activation" -UseBasicParsing -TimeoutSec $TimeoutSec
@@ -19,7 +19,7 @@ function Test-UltronHudResponding {
     }
 }
 
-function Find-UltronEdge {
+function Find-BakshiEdge {
     $candidates = @()
     foreach ($root in @(${env:ProgramFiles(x86)}, $env:ProgramFiles, $env:LOCALAPPDATA)) {
         if ($root) { $candidates += (Join-Path $root 'Microsoft\Edge\Application\msedge.exe') }
@@ -29,38 +29,38 @@ function Find-UltronEdge {
     return $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
 }
 
-function Show-UltronError {
+function Show-BakshiError {
     param([Parameter(Mandatory = $true)][string]$Message)
     try {
         Add-Type -AssemblyName System.Windows.Forms
-        [System.Windows.Forms.MessageBox]::Show($Message, 'Ultron', 'OK', 'Error') | Out-Null
+        [System.Windows.Forms.MessageBox]::Show($Message, 'Bakshi', 'OK', 'Error') | Out-Null
     } catch {
         Write-Error $Message
     }
 }
 
-function Open-Ultron {
+function Open-Bakshi {
     param([int]$Port = 3000)
     $ErrorActionPreference = 'Stop'
     $root = [System.IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot)).TrimEnd('\', '/')
     try {
-        if (-not (Test-UltronHudResponding -Port $Port)) {
-            $startArguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $root 'scripts\start-ultron.ps1'), '-Port', $Port)
+        if (-not (Test-BakshiHudResponding -Port $Port)) {
+            $startArguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $root 'scripts\start-bakshi.ps1'), '-Port', $Port)
             if (Test-Path -LiteralPath (Join-Path $root '.next\BUILD_ID') -PathType Leaf) { $startArguments += '-Production' }
             $output = & powershell @startArguments 2>&1
-            if ($LASTEXITCODE -ne 0 -or -not (Test-UltronHudResponding -Port $Port -TimeoutSec 10)) {
-                throw "Ultron could not start.`n`n$(($output | Select-Object -Last 4) -join "`n")"
+            if ($LASTEXITCODE -ne 0 -or -not (Test-BakshiHudResponding -Port $Port -TimeoutSec 10)) {
+                throw "Bakshi could not start.`n`n$(($output | Select-Object -Last 4) -join "`n")"
             }
         }
-        $edge = Find-UltronEdge
-        if (-not $edge) { throw 'Microsoft Edge was not found, so the Ultron window cannot open. Ultron is running at http://localhost:' + $Port }
+        $edge = Find-BakshiEdge
+        if (-not $edge) { throw 'Microsoft Edge was not found, so the Bakshi window cannot open. Bakshi is running at http://localhost:' + $Port }
         Start-Process -FilePath $edge -ArgumentList @("--app=http://localhost:$Port/", '--new-window', '--no-first-run') | Out-Null
     } catch {
-        Show-UltronError -Message $_.Exception.Message
+        Show-BakshiError -Message $_.Exception.Message
         exit 1
     }
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-    Open-Ultron @PSBoundParameters
+    Open-Bakshi @PSBoundParameters
 }

@@ -77,9 +77,9 @@ class ApprovalFollowerTests(unittest.TestCase):
         self.assertEqual(self.spoken, ["A delayed answer."])
 
     def test_consequential_approval_names_the_white_box(self) -> None:
-        from voice.adapters import LocalUltronHttpAdapter
+        from voice.adapters import LocalBakshiHttpAdapter
 
-        result = LocalUltronHttpAdapter._result_from_payload({
+        result = LocalBakshiHttpAdapter._result_from_payload({
             "status": "confirmation_required",
             "confirmation": {"id": "test", "risk": "consequential_write", "scope": "test", "description": "Share."},
         }, original_message="Test")

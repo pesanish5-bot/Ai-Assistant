@@ -147,7 +147,7 @@ export function createPlanSkill(): SkillDefinition<PlanSkillData> {
       const date = calendarDate(context.now, context.config.timezone);
       const warnings: string[] = [];
       if (priorities.length < 3) {
-        warnings.push(`Only ${priorities.length} grounded priorit${priorities.length === 1 ? "y was" : "ies were"} available; Ultron did not invent filler work.`);
+        warnings.push(`Only ${priorities.length} grounded priorit${priorities.length === 1 ? "y was" : "ies were"} available; Bakshi did not invent filler work.`);
       }
 
       const planData = { date, priorities };

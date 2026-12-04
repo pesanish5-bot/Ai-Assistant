@@ -26,13 +26,13 @@ type Look = "ember" | "iron" | "midnight";
 
 const LOOKS: Array<{ id: Look; label: string; hint: string }> = [
   { id: "ember", label: "A Ember", hint: "The refined current HUD: amber on warm black" },
-  { id: "iron", label: "B Iron", hint: "Ultron's own colours: gunmetal, chrome and a red core" },
+  { id: "iron", label: "B Iron", hint: "Bakshi's own colours: gunmetal, chrome and a red core" },
   { id: "midnight", label: "C Midnight", hint: "Night-blue sky, orb takes the stage, conversation floats below" },
 ];
 
 interface Message {
   id: number;
-  role: "user" | "ultron";
+  role: "user" | "bakshi";
   text: string;
   voice?: boolean;
   time: string;
@@ -42,21 +42,21 @@ const MESSAGES: Message[] = [
   { id: 1, role: "user", voice: true, time: "22:31", text: "What's on my plate this evening?" },
   {
     id: 2,
-    role: "ultron",
+    role: "bakshi",
     time: "22:31",
     text: "Two things. The physics worksheet is due tomorrow morning, and you asked me to remind you to call Riya at 9. Want a focus timer for the worksheet?",
   },
   { id: 3, role: "user", voice: true, time: "22:32", text: "Yeah, 25 minutes." },
   {
     id: 4,
-    role: "ultron",
+    role: "bakshi",
     time: "22:32",
     text: "Focus timer started for 25 minutes. I'll stay quiet until it ends unless you call me.",
   },
   { id: 5, role: "user", time: "22:38", text: "Draft a short message to Riya saying I'll call at 9:30 instead." },
   {
     id: 6,
-    role: "ultron",
+    role: "bakshi",
     time: "22:38",
     text: "\"Hey Riya, running a bit behind tonight. I'll call you at 9:30 instead of 9. Talk soon!\"\n\nCopy it, or tell me to change the tone.",
   },
@@ -109,7 +109,7 @@ function StageLine({ state, thinkingMs }: { state: PreviewState; thinkingMs: num
         <>
           <p className={s.stateWord}>Ready</p>
           <p className={s.stateDetail}>
-            Say &ldquo;Hey Ultron&rdquo;, clap twice, or press <Key>Alt</Key>+<Key>Space</Key>
+            Say &ldquo;Hey Bakshi&rdquo;, clap twice, or press <Key>Alt</Key>+<Key>Space</Key>
           </p>
         </>
       );
@@ -147,7 +147,7 @@ function StageLine({ state, thinkingMs }: { state: PreviewState; thinkingMs: num
       return (
         <>
           <p className={s.stateWord}>Waiting for you</p>
-          <p className={s.stateDetail}>Ultron wants to read your calendar. Choose in the console.</p>
+          <p className={s.stateDetail}>Bakshi wants to read your calendar. Choose in the console.</p>
         </>
       );
     case "error":
@@ -257,7 +257,7 @@ export default function RefinedHudPreview() {
       {/* ——— Console ——— */}
       <aside className={s.console} aria-label="Conversation">
         <header className={s.consoleHead}>
-          <h1 className={s.wordmark}>Ultron</h1>
+          <h1 className={s.wordmark}>Bakshi</h1>
           <span className={s.status} data-tone={statusTone}>
             <span className={s.dot} />
             {statusWord}
@@ -275,7 +275,7 @@ export default function RefinedHudPreview() {
           {MESSAGES.map((message) => (
             <li key={message.id} className={s.message} data-role={message.role}>
               <p className={s.meta}>
-                <span>{message.role === "user" ? "You" : "Ultron"}</span>
+                <span>{message.role === "user" ? "You" : "Bakshi"}</span>
                 {message.voice && (
                   <svg className={s.micIcon} viewBox="0 0 16 16" aria-label="by voice" role="img">
                     <rect x="5.5" y="1.5" width="5" height="8.5" rx="2.5" />
@@ -285,7 +285,7 @@ export default function RefinedHudPreview() {
                 <time>{message.time}</time>
               </p>
               <p className={s.body}>{message.text}</p>
-              {message.role === "ultron" && (
+              {message.role === "bakshi" && (
                 <button type="button" className={s.copy}>
                   Copy
                 </button>
@@ -293,12 +293,12 @@ export default function RefinedHudPreview() {
             </li>
           ))}
           {state === "thinking" && (
-            <li className={s.message} data-role="ultron">
+            <li className={s.message} data-role="bakshi">
               <p className={s.meta}>
-                <span>Ultron</span>
+                <span>Bakshi</span>
               </p>
               <p className={s.body}>
-                <span className={s.typing} aria-label="Ultron is thinking">
+                <span className={s.typing} aria-label="Bakshi is thinking">
                   <i />
                   <i />
                   <i />
@@ -311,7 +311,7 @@ export default function RefinedHudPreview() {
         {state === "approval" && (
           <section className={s.approval} aria-label="Approval needed">
             <h2>Read your calendar?</h2>
-            <p>Ultron wants to read today&rsquo;s events to plan your evening. It can&rsquo;t change anything.</p>
+            <p>Bakshi wants to read today&rsquo;s events to plan your evening. It can&rsquo;t change anything.</p>
             <div className={s.approvalActions}>
               <button type="button" className={s.primary}>
                 Allow once
@@ -325,7 +325,7 @@ export default function RefinedHudPreview() {
 
         <form className={s.composer} onSubmit={(event) => event.preventDefault()}>
           <label htmlFor="preview-command" className={s.srOnly}>
-            Message Ultron
+            Message Bakshi
           </label>
           <textarea
             id="preview-command"
@@ -345,13 +345,13 @@ export default function RefinedHudPreview() {
         </form>
       </aside>
 
-      {/* ——— Stage: what Ultron is doing right now ——— */}
+      {/* ——— Stage: what Bakshi is doing right now ——— */}
       <section className={s.stage} aria-live="polite">
         <div className={s.stateBlock} data-state={state}>
           <StageLine state={state} thinkingMs={thinkingMs} />
         </div>
 
-        <div className={s.dock} role="toolbar" aria-label="Ultron controls">
+        <div className={s.dock} role="toolbar" aria-label="Bakshi controls">
           <button
             type="button"
             className={s.voiceToggle}

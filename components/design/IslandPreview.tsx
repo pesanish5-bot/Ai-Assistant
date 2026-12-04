@@ -9,7 +9,7 @@ import { bindFaceRenderer } from "@/interaction/face/bindFaceRenderer";
 import s from "./Island.module.css";
 
 /**
- * Design preview: Ultron's drop-down as a black island flush with the top of
+ * Design preview: Bakshi's drop-down as a black island flush with the top of
  * the screen. The orb drops out of it while listening, tucks inside while
  * thinking, and the island grows into a reply panel. Defaults to sample content;
  * /island passes live data using the same shape, springs and renderer.
@@ -300,7 +300,7 @@ export default function IslandPreview({ live }: { live?: LiveIsland }) {
 
           <div className={s.layer} data-for="reply" data-on={state === "reply"} inert={state !== "reply"} style={{ width: SHAPES.reply.w, height: SHAPES.reply.h }}>
             <div className={s.panelHead}>
-              <span className={s.name}>Ultron</span>
+              <span className={s.name}>Bakshi</span>
               <Wave bars={12} live={live ? live.face === "speaking" : state === "reply"} />
               <time className={s.time}>{time}</time>
               {live?.face === "speaking" && <button data-overlay-action type="button" className={s.stop} onClick={live.onStop} disabled={live.stopping}>Stop</button>}
@@ -315,7 +315,7 @@ export default function IslandPreview({ live }: { live?: LiveIsland }) {
               <span className={s.name}>{live ? live.approval?.title ?? "Permission needed" : "Read your calendar?"}</span>
               <time className={s.time}>{time}</time>
             </div>
-            <p className={s.caption}>{live ? live.approval?.description ?? "" : <>To plan your evening. Ultron can&rsquo;t change anything.</>}</p>
+            <p className={s.caption}>{live ? live.approval?.description ?? "" : <>To plan your evening. Bakshi can&rsquo;t change anything.</>}</p>
             <div className={s.actions}>
               <button data-overlay-action type="button" className={s.allow} tabIndex={state === "approval" ? 0 : -1} onClick={live?.approval?.onAllow} disabled={live?.approval?.disabled}>
                 {live?.approval?.allowLabel ?? "Allow once"}

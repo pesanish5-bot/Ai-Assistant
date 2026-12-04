@@ -206,7 +206,7 @@ function snapshot(boardDir, view, options = {}) {
   if (view === 'board') {
     const tasks = board.loadTasks(boardDir);
     const colors = { queued: 33, working: 36, review: 35, done: 32 };
-    return `${s.bold('ULTRON TASK BOARD')}\n\n${tasks.slice(-15).map(task =>
+    return `${s.bold('BAKSHI TASK BOARD')}\n\n${tasks.slice(-15).map(task =>
       `${s.bold(task.id)}  ${s.on(colors[task.status] ?? 0, task.status.padEnd(8))}  ${task.agent.padEnd(8)}  ${plain(task.task.split(/\r?\n/, 1)[0]).slice(0, Math.max(20, (options.width ?? 110) - 32))}`,
     ).join('\n') || s.dim('No tasks yet.')}`;
   }
@@ -214,11 +214,11 @@ function snapshot(boardDir, view, options = {}) {
   if (Object.hasOwn(wallLanes, view)) return wallSnapshot(boardDir, view, events, options);
   if (view === 'worker') {
     const started = events.findLast(event => event.event === 'worker');
-    if (!/^T-\d+$/.test(started?.taskId ?? '')) return 'ULTRON BUILDER LOG\n\nWaiting for an approved /team --work task.';
+    if (!/^T-\d+$/.test(started?.taskId ?? '')) return 'BAKSHI BUILDER LOG\n\nWaiting for an approved /team --work task.';
     const file = join(board.paths(boardDir).logs, `${started.taskId}.log`);
-    return `ULTRON BUILDER LOG  ${started.taskId}\n\n${readTail(file) || 'Waiting for worker output.'}`;
+    return `BAKSHI BUILDER LOG  ${started.taskId}\n\n${readTail(file) || 'Waiting for worker output.'}`;
   }
-  if (!events.length) return 'ULTRON TEAM ACTIVITY\n\nWaiting for a /team request.';
+  if (!events.length) return 'BAKSHI TEAM ACTIVITY\n\nWaiting for a /team request.';
   const title = plain(events.find(event => event.event === 'start')?.task);
   const roles = events.filter(event => event.event === 'role' && (view === 'all' || view === event.role));
   const lines = roles.map(event => {
@@ -228,7 +228,7 @@ function snapshot(boardDir, view, options = {}) {
     return `${label}\n  ${view === 'all' ? excerpt(detail.split('\n', 1)[0], 125) : detail}`;
   });
   const finish = events.findLast(event => event.event === 'finish');
-  return [`ULTRON TEAM ACTIVITY${view === 'all' ? '' : `  ${view}`}`, title, '', ...lines,
+  return [`BAKSHI TEAM ACTIVITY${view === 'all' ? '' : `  ${view}`}`, title, '', ...lines,
     finish ? `\n${plain(finish.status)}` : ''].join('\n');
 }
 

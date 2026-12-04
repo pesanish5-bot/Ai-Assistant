@@ -39,7 +39,7 @@ export async function reviewPatch({ root, file, before, after, confirm, reverse 
   // Do not let Git clean/smudge filters or autocrlf rewrite unrelated lines.
   const replacement = source.split(/(?<=\n)/).map((line, index) => index === i ? to + line.slice(from.length) : line).join("");
   if (await realpath(target) !== target) throw Error("Linked paths are not eligible.");
-  const temporary = path.join(path.dirname(target), ".ultron-review-" + randomUUID() + ".tmp");
+  const temporary = path.join(path.dirname(target), ".bakshi-review-" + randomUUID() + ".tmp");
   const stat = await lstat(target);
   await writeFile(temporary, replacement, {flag: "wx", mode: stat.mode});
   try {
@@ -55,7 +55,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const [projectId, file, mode = "preview"] = process.argv.slice(2);
     if (!["preview", "apply", "revert"].includes(mode) || !process.stdin.isTTY) throw Error("Use an interactive terminal with PROJECT FILE [preview|apply|revert].");
-    const data = process.env.ULTRON_DATA_DIR || ".ultron";
+    const data = process.env.BAKSHI_DATA_DIR || ".bakshi";
     const project = resolveAllowlistedProject(await loadComputerAllowlist(data), projectId);
     const ui = createInterface({ input: process.stdin, output: process.stdout });
     try {

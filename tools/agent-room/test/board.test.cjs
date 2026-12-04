@@ -10,7 +10,7 @@ const { discover } = require('../providers.cjs');
 
 function sandbox() {
   const root = mkdtempSync(join(tmpdir(), 'agent-room-board-'));
-  const workRoot = join(root, 'ultron');
+  const workRoot = join(root, 'bakshi');
   const mainRepo = join(workRoot, 'Ai-Assistant');
   const forbidden = [mainRepo, join(workRoot, 'Ultron-Release'), join(workRoot, 'data')];
   mkdirSync(mainRepo, { recursive: true });

@@ -16,13 +16,13 @@ const mono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Ultron HUD preview",
-  description: "Design preview of the refined Ultron HUD with sample data.",
+  title: "Bakshi HUD preview",
+  description: "Design preview of the refined Bakshi HUD with sample data.",
 };
 
 /** Design preview only: sample data, no live runtime calls. Hidden in production builds. */
 export default function HudDesignPreviewPage() {
-  if (process.env.NODE_ENV === "production" && process.env.ULTRON_DESIGN_PREVIEW !== "1") notFound();
+  if (process.env.NODE_ENV === "production" && process.env.BAKSHI_DESIGN_PREVIEW !== "1") notFound();
   return (
     <div className={`${display.variable} ${mono.variable}`}>
       <RefinedHudPreview />

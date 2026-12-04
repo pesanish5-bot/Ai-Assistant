@@ -28,7 +28,7 @@ export function createActivityRecallTool(
 ): ToolDefinition<{ query: string; period: JournalPeriod }, ActivityRecallResult> {
   return {
     name: "memory.recall",
-    description: "Share up to twelve matching entries from the local activity journal (what was asked and what Ultron did) with the configured AI model.",
+    description: "Share up to twelve matching entries from the local activity journal (what was asked and what Bakshi did) with the configured AI model.",
     risk: "read",
     permissionScope: "cloud.context.activity",
     async execute(input): Promise<ActivityRecallResult> {

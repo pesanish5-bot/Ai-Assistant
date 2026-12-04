@@ -13,9 +13,9 @@ function chooseTerminal({ env = process.env, platform = process.platform, exists
   const path = (env.PATH || '').split(delimiter).filter(Boolean);
   const find = name => path.map(folder => join(folder, name)).find(exists)
     || (platform === 'win32' ? alias(name) : undefined);
-  const native = env.ULTRON_MUX;
+  const native = env.BAKSHI_MUX;
   if (native) {
-    if (!exists(native)) throw new Error('ULTRON_MUX must point to an installed tmux or psmux executable.');
+    if (!exists(native)) throw new Error('BAKSHI_MUX must point to an installed tmux or psmux executable.');
     return { kind: 'mux', command: native };
   }
   const mux = platform === 'win32' ? find('psmux.exe') || find('tmux.exe') : find('tmux');
@@ -26,7 +26,7 @@ function chooseTerminal({ env = process.env, platform = process.platform, exists
 
 function launchDashboard({ terminal = chooseTerminal(), entry, node = process.execPath, shared = false, run = spawnSync }) {
   if (!terminal) throw new Error('No tmux, psmux or Windows Terminal executable was found. Open Agent Room normally and run a separate room --watch command.');
-  const session = shared ? 'ultron-agent-room' : 'ultron-agent-room-local';
+  const session = shared ? 'bakshi-agent-room' : 'bakshi-agent-room-local';
   const room = [node, entry, ...(shared ? ['--shared-board'] : [])];
   const pane = view => [...room, '--watch', view];
 
@@ -41,7 +41,7 @@ function launchDashboard({ terminal = chooseTerminal(), entry, node = process.ex
 
   if (terminal.kind === 'wt') {
     return command([
-      '-M', '-w', 'new', 'new-tab', '--title', 'Ultron Agent Room', ...room,
+      '-M', '-w', 'new', 'new-tab', '--title', 'Bakshi Agent Room', ...room,
       ';', 'split-pane', '-V', '--title', 'Team Activity', ...pane('all'),
       ';', 'split-pane', '-H', '--title', 'Task Board', ...pane('board'),
       ';', 'move-focus', 'left',

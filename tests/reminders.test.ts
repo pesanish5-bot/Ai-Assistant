@@ -6,11 +6,11 @@ import path from 'node:path';
 import { createFileReminderStore, parseRelativeDelay, parseAbsoluteReminder } from '../core/reminders.ts';
 import { POST } from '../app/api/reminders/delivery/route.ts';
 import { GET as listUpcoming } from '../app/api/reminders/route.ts';
-import { UltronRuntime } from '../core/runtime.ts';
+import { BakshiRuntime } from '../core/runtime.ts';
 import { MemoryLogger } from '../core/observability.ts';
 
 test('reminders preserve concurrent creates, overdue items, and pending capacity', async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'ultron-reminders-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'bakshi-reminders-'));
   try {
     const store = createFileReminderStore(dir);
     const fireAt = new Date(Date.now() + 10000);
@@ -34,7 +34,7 @@ test('reminders preserve concurrent creates, overdue items, and pending capacity
 });
 
 test('damaged reminder file is not silently replaced by an empty schedule', async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'ultron-reminders-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'bakshi-reminders-'));
   try {
     await mkdir(path.join(dir, 'state'));
     const file = path.join(dir, 'state/reminders.json');
@@ -56,7 +56,7 @@ test('timer parser supports spoken forms and rejects unsafe or missing durations
 });
 
 test('active reminders are never evicted to make space for a new timer', async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'ultron-capacity-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'bakshi-capacity-'));
   try {
     const store = createFileReminderStore(dir);
     const row = await store.create({ kind: 'timer', text: 'existing', fireAt: new Date(Date.now() + 10000) });
@@ -68,11 +68,11 @@ test('active reminders are never evicted to make space for a new timer', async (
 });
 
 test('native reminder bridge rejects browser calls and binds delivery acknowledgements', async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'ultron-delivery-'));
-  const oldDir = process.env.ULTRON_DATA_DIR;
-  const oldToken = process.env.ULTRON_LOCAL_EVENT_TOKEN;
-  process.env.ULTRON_DATA_DIR = dir;
-  process.env.ULTRON_LOCAL_EVENT_TOKEN = 'test-only-native-reminder-token-12345';
+  const dir = await mkdtemp(path.join(tmpdir(), 'bakshi-delivery-'));
+  const oldDir = process.env.BAKSHI_DATA_DIR;
+  const oldToken = process.env.BAKSHI_LOCAL_EVENT_TOKEN;
+  process.env.BAKSHI_DATA_DIR = dir;
+  process.env.BAKSHI_LOCAL_EVENT_TOKEN = 'test-only-native-reminder-token-12345';
   const request = (body: object, token?: string, origin?: string) => new Request('http://localhost:3000/api/reminders/delivery', {
     method: 'POST', body: JSON.stringify(body), headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(origin ? { Origin: origin } : {}),
@@ -81,33 +81,33 @@ test('native reminder bridge rejects browser calls and binds delivery acknowledg
   try {
     assert.equal((await POST(request({ action: 'claim' }))).status, 401);
     assert.equal((await POST(request({ action: 'claim' }, 'wrong'))).status, 401);
-    assert.equal((await POST(request({ action: 'claim' }, process.env.ULTRON_LOCAL_EVENT_TOKEN, 'https://untrusted.example'))).status, 403);
-    assert.equal((await POST(request({ action: 'finish', id: '../../secret' }, process.env.ULTRON_LOCAL_EVENT_TOKEN))).status, 400);
+    assert.equal((await POST(request({ action: 'claim' }, process.env.BAKSHI_LOCAL_EVENT_TOKEN, 'https://untrusted.example'))).status, 403);
+    assert.equal((await POST(request({ action: 'finish', id: '../../secret' }, process.env.BAKSHI_LOCAL_EVENT_TOKEN))).status, 400);
     const store = createFileReminderStore(dir);
     const item = await store.create({ kind: 'timer', text: 'private-local-text', fireAt: new Date(Date.now() + 10000) });
     const file = path.join(dir, 'state/reminders.json');
     const doc = JSON.parse(await readFile(file, 'utf8'));
     doc.reminders[0].fireAt = new Date(Date.now() - 1000).toISOString();
     await writeFile(file, JSON.stringify(doc));
-    const claims = await Promise.all([1, 2].map(() => POST(request({ action: 'claim' }, process.env.ULTRON_LOCAL_EVENT_TOKEN))));
+    const claims = await Promise.all([1, 2].map(() => POST(request({ action: 'claim' }, process.env.BAKSHI_LOCAL_EVENT_TOKEN))));
     const values = await Promise.all(claims.map((r) => r.json()));
     assert.equal(values.filter((v) => v.reminder).length, 1);
     const claimed = values.find((v) => v.reminder)!.reminder;
     assert.equal(claimed.id, item.id);
-    const ack = await POST(request({ action: 'finish', id: item.id, deliveryId: claimed.deliveryId, spoken: true }, process.env.ULTRON_LOCAL_EVENT_TOKEN));
+    const ack = await POST(request({ action: 'finish', id: item.id, deliveryId: claimed.deliveryId, spoken: true }, process.env.BAKSHI_LOCAL_EVENT_TOKEN));
     assert.equal(ack.status, 200);
     assert.equal((await store.list()).length, 0);
   } finally {
-    if (oldDir === undefined) delete process.env.ULTRON_DATA_DIR; else process.env.ULTRON_DATA_DIR = oldDir;
-    if (oldToken === undefined) delete process.env.ULTRON_LOCAL_EVENT_TOKEN; else process.env.ULTRON_LOCAL_EVENT_TOKEN = oldToken;
+    if (oldDir === undefined) delete process.env.BAKSHI_DATA_DIR; else process.env.BAKSHI_DATA_DIR = oldDir;
+    if (oldToken === undefined) delete process.env.BAKSHI_LOCAL_EVENT_TOKEN; else process.env.BAKSHI_LOCAL_EVENT_TOKEN = oldToken;
     await rm(dir, { recursive: true, force: true });
   }
 });
 
 test('timer chat routes locally, persists, lists and cancels without an LLM', async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'ultron-timer-chat-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'bakshi-timer-chat-'));
   try {
-    const runtime = new UltronRuntime({ config: { dataDir: dir, vaultDir: path.join(dir, 'vault'), timezone: 'Asia/Kolkata', github: { repositories: [] } }, logger: new MemoryLogger() });
+    const runtime = new BakshiRuntime({ config: { dataDir: dir, vaultDir: path.join(dir, 'vault'), timezone: 'Asia/Kolkata', github: { repositories: [] } }, logger: new MemoryLogger() });
     const result = await runtime.execute({ message: 'set a timer for 5 minutes', sessionId: 'test' });
     assert.match(JSON.stringify(result), /Timer finished/);
     assert.equal((await createFileReminderStore(dir).list()).length, 1);
@@ -118,9 +118,9 @@ test('timer chat routes locally, persists, lists and cancels without an LLM', as
 });
 
 test('HUD reminder list is same-origin only, sorted, and hides delivery leases', async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'ultron-upcoming-'));
-  const oldDir = process.env.ULTRON_DATA_DIR;
-  process.env.ULTRON_DATA_DIR = dir;
+  const dir = await mkdtemp(path.join(tmpdir(), 'bakshi-upcoming-'));
+  const oldDir = process.env.BAKSHI_DATA_DIR;
+  process.env.BAKSHI_DATA_DIR = dir;
   const get = (origin?: string) => listUpcoming(new Request('http://localhost:3000/api/reminders', {
     headers: origin ? { Origin: origin } : {},
   }));
@@ -137,7 +137,7 @@ test('HUD reminder list is same-origin only, sorted, and hides delivery leases',
     assert.deepEqual(body.upcoming.map((r: { id: string }) => r.id), [soon.id, later.id]);
     assert.deepEqual(Object.keys(body.upcoming[0]).sort(), ['fireAt', 'id', 'kind', 'text']);
   } finally {
-    if (oldDir === undefined) delete process.env.ULTRON_DATA_DIR; else process.env.ULTRON_DATA_DIR = oldDir;
+    if (oldDir === undefined) delete process.env.BAKSHI_DATA_DIR; else process.env.BAKSHI_DATA_DIR = oldDir;
     await rm(dir, { recursive: true, force: true });
   }
 });

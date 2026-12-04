@@ -28,7 +28,7 @@ export function createReminderSkill(storeFactory?: (dataDir: string) => Reminder
   return {
     id: "reminders",
     name: "Reminders",
-    description: "Set, list, and cancel local timers and reminders that Ultron speaks when due.",
+    description: "Set, list, and cancel local timers and reminders that Bakshi speaks when due.",
     priority: 7,
     routes: [
       {
@@ -87,7 +87,7 @@ export function createReminderSkill(storeFactory?: (dataDir: string) => Reminder
             skill: "reminders",
             timestamp: context.now.toISOString(),
             summary: matches.length
-              ? "Say cancel reminder plus the exact text so Ultron cancels one."
+              ? "Say cancel reminder plus the exact text so Bakshi cancels one."
               : "No matching upcoming reminder was found.",
             sections: matches.length
               ? [{ title: "Candidates", items: matches.map((item) => summarize(item, timeZone)) }]
@@ -135,7 +135,7 @@ export function createReminderSkill(storeFactory?: (dataDir: string) => Reminder
       return {
         skill: "reminders",
         timestamp: context.now.toISOString(),
-        summary: `Okay — ${summarize(created, timeZone)}. I'll announce it while Ultron is running, Voice is On, Quiet Mode is Off and the PC is unlocked. Otherwise it stays pending.`,
+        summary: `Okay — ${summarize(created, timeZone)}. I'll announce it while Bakshi is running, Voice is On, Quiet Mode is Off and the PC is unlocked. Otherwise it stays pending.`,
         sections: [],
         data: {
           action: "created",

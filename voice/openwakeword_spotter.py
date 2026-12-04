@@ -1,7 +1,7 @@
 """Optional OpenWakeWord adapter for the shared mic stream.
 
-Default Ultron still uses Silero VAD + Whisper. When
-``ULTRON_VOICE_WAKE_ENGINE=openwakeword`` and the ``openwakeword`` package is
+Default Bakshi still uses Silero VAD + Whisper. When
+``BAKSHI_VOICE_WAKE_ENGINE=openwakeword`` and the ``openwakeword`` package is
 installed, this spotter can emit wake events with far less CPU. Missing
 packages fail closed back to the Whisper path.
 """

@@ -70,12 +70,12 @@ test('Local is the last backup for every role, so work continues when all plans 
 test('in the room: Local shows its state, joins chat last, and is never started as a worker', async () => {
   const root = mkdtempSync(join(tmpdir(), 'agent-room-local-'));
   try {
-    const repoRoot = join(root, 'ultron', 'Ai-Assistant');
+    const repoRoot = join(root, 'bakshi', 'Ai-Assistant');
     mkdirSync(repoRoot, { recursive: true });
     const out = [], asked = [];
     let readiness = 'Ollama is not running — start it from the Start menu';
     const room = createRoom({
-      repoRoot, mainRepo: repoRoot, workRoot: join(root, 'ultron'), codexUsage: null,
+      repoRoot, mainRepo: repoRoot, workRoot: join(root, 'bakshi'), codexUsage: null,
       providers: discover({ env: { PATH: 'C:\\fake' }, exists: () => true }),
       localReadiness: async () => readiness,
       ask: async provider => { asked.push(provider.id); if (provider.id !== 'local') throw new Error('Offline'); return 'local answer'; },

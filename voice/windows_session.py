@@ -45,7 +45,7 @@ def state_from_session_flags(
         return SessionState.UNKNOWN
 
     # Microsoft documents that Windows 7 / Server 2008 R2 reversed these two
-    # flags.  Ultron targets newer Windows, but keeping the mapping explicit
+    # flags.  Bakshi targets newer Windows, but keeping the mapping explicit
     # avoids silently interpreting the old result with the wrong authority.
     windows_7 = windows_version == (6, 1)
     locked_flag = WTS_SESSIONSTATE_UNLOCK if windows_7 else WTS_SESSIONSTATE_LOCK
@@ -217,7 +217,7 @@ class CtypesWtsSessionBackend:
         get_module.argtypes = [wintypes.LPCWSTR]
         get_module.restype = wintypes.HMODULE
         instance = get_module(None)
-        class_name = f"UltronWtsSessionObserver_{id(self):x}"
+        class_name = f"BakshiWtsSessionObserver_{id(self):x}"
         window_class = WndClass(
             0,
             window_proc,
@@ -257,7 +257,7 @@ class CtypesWtsSessionBackend:
         hwnd = user32.CreateWindowExW(
             0,
             class_name,
-            "Ultron WTS Session Observer",
+            "Bakshi WTS Session Observer",
             0,
             0,
             0,
@@ -359,7 +359,7 @@ class WindowsSessionObserver:
 
         self._thread = threading.Thread(
             target=self._watch,
-            name="UltronWtsSessionObserver",
+            name="BakshiWtsSessionObserver",
             daemon=True,
         )
         self._thread.start()

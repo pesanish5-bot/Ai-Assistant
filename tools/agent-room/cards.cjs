@@ -38,7 +38,7 @@ function recentResults(reportsDir, { count = 6, chars = 900 } = {}) {
 
 function proposalPrompt({ status, backlog, recent = [], onBoard = {} }) {
   return [
-    'You are Claude, the planner in the Ultron Agent Room. Text only, no tools.',
+    'You are Claude, the planner in the Bakshi Agent Room. Text only, no tools.',
     'Every task card in docs/agent-tasks.md is done or waits for the owner. Propose the next 1 to 3 small cards a helper agent can finish alone in one session.',
     'Pick them only from problems the project context or the card list below actually names (Next, Known gaps, review notes). ' + groundingRules,
     'Each card: one clear outcome; at most a few files and about 200 changed lines; no installs or downloads; no pushes; no new dependencies;',

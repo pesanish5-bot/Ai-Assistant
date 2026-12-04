@@ -21,9 +21,9 @@ test("native approval states the exact requested action", () => {
   assert.match(body ?? "", /computer\.app\.open/);
 });
 
-test("the Windows dialog stays on top of the Ultron window and defaults to No", () => {
+test("the Windows dialog stays on top of the Bakshi window and defaults to No", () => {
   // Live 2026-11-28: the dialog opened behind the HUD, so "Continue" was pressed first.
-  const script = nativeApprovalScript("Send it? It's 'quoted'", "Ultron approval");
+  const script = nativeApprovalScript("Send it? It's 'quoted'", "Bakshi approval");
   assert.match(script, /\.TopMost = \$true/);
   assert.match(script, /MessageBox\]::Show\(\$owner,/);
   assert.match(script, /'YesNo', 'Warning', 'Button2'/, "No is the default button");

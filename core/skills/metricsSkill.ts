@@ -93,7 +93,7 @@ export function createMetricsSkill(): SkillDefinition<MetricsSkillData> {
         );
         repositories = output.repositories;
       } else {
-        warnings.push("No GitHub repositories are configured in ULTRON_GITHUB_REPOSITORIES.");
+        warnings.push("No GitHub repositories are configured in BAKSHI_GITHUB_REPOSITORIES.");
       }
 
       const changes: string[] = [];

@@ -9,12 +9,12 @@ export function formatNativeWriteApproval(challenge: PermissionChallenge): strin
   // A generic tool description is not sufficient to approve a write.
   if (!summary || summary.length > 700 || /[\u0000-\u001f]/u.test(summary)) return null;
   return [
-    "Ultron wants to do this, once:",
+    "Bakshi wants to do this, once:",
     "",
     summary,
     "",
     "Yes = allow it once.   No = cancel.",
-    "(This box is the real approval; the card in the Ultron window only shows what will happen.)",
+    "(This box is the real approval; the card in the Bakshi window only shows what will happen.)",
     "",
     `Tool: ${challenge.toolName} · Risk: ${challenge.risk}`,
   ].join("\n");
@@ -22,7 +22,7 @@ export function formatNativeWriteApproval(challenge: PermissionChallenge): strin
 
 /**
  * A Yes/No MessageBox owned by an invisible topmost form, so it opens above the
- * Ultron window instead of behind it; No is the default button.
+ * Bakshi window instead of behind it; No is the default button.
  */
 export function nativeApprovalScript(body: string, title: string): string {
   const quote = (value: string) => `'${value.replace(/'/g, "''")}'`;
@@ -44,7 +44,7 @@ export function nativeApprovalScript(body: string, title: string): string {
 export async function promptNativeWriteApproval(challenge: PermissionChallenge): Promise<boolean> {
   if (process.platform !== "win32") return false;
 
-  const title = "Ultron approval";
+  const title = "Bakshi approval";
   const body = formatNativeWriteApproval(challenge);
   if (!body) return false;
   const script = nativeApprovalScript(body, title);

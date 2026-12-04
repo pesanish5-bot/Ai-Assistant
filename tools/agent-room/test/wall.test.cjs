@@ -27,12 +27,12 @@ test('the code fingerprint changes when room code changes, not for other files',
 
 test('the wall gets the fingerprint and rebuilds an open wall started from older code', () => {
   const { env } = wallOptions('F:/x/room.cjs', true, { LOCALAPPDATA: 'C:/L' }, 'abc123def456');
-  assert.equal(env.ULTRON_ROOM_VERSION, 'abc123def456');
-  assert.equal(wallOptions('F:/x/room.cjs', true, {}).env.ULTRON_ROOM_VERSION, codeVersion());
+  assert.equal(env.BAKSHI_ROOM_VERSION, 'abc123def456');
+  assert.equal(wallOptions('F:/x/room.cjs', true, {}).env.BAKSHI_ROOM_VERSION, codeVersion());
   const script = readFileSync(join(__dirname, '..', 'tmux-wall.sh'), 'utf8');
-  assert.match(script, /show-environment -t "=\$session" ULTRON_ROOM_VERSION/);
-  assert.match(script, /"\$\{version#ULTRON_ROOM_VERSION=\}" != "\$\{ULTRON_ROOM_VERSION:-\}"/);
-  assert.match(script, /new-session [^\n]*-e "ULTRON_ROOM_VERSION=\$\{ULTRON_ROOM_VERSION:-\}"/);
+  assert.match(script, /show-environment -t "=\$session" BAKSHI_ROOM_VERSION/);
+  assert.match(script, /"\$\{version#BAKSHI_ROOM_VERSION=\}" != "\$\{BAKSHI_ROOM_VERSION:-\}"/);
+  assert.match(script, /new-session [^\n]*-e "BAKSHI_ROOM_VERSION=\$\{BAKSHI_ROOM_VERSION:-\}"/);
 });
 
 test('the Lead pane shows board tasks: who is working (timer + log) and what just finished', () => {
@@ -41,7 +41,7 @@ test('the Lead pane shows board tasks: who is working (timer + log) and what jus
   const root = mkdtempSync(join(tmpdir(), 'agent-room-wall-'));
   try {
     const boardDir = join(root, 'tasks', 'board');
-    const workRoot = join(root, 'ultron');
+    const workRoot = join(root, 'bakshi');
     const forbidden = [join(workRoot, 'Ai-Assistant')];
     const now = Date.parse('2026-12-04T10:10:00Z');
     const create = (agent, description) => board.createTask({ boardDir, workRoot, forbidden, agent, description }).task;

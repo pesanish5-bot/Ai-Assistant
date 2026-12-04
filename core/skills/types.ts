@@ -1,4 +1,4 @@
-import type { UltronConfig } from "../config.ts";
+import type { BakshiConfig } from "../config.ts";
 import type { Logger } from "../observability.ts";
 import type { ToolRegistry } from "../tools.ts";
 import type { Vault } from "../vault.ts";
@@ -23,7 +23,7 @@ export interface SkillExecutionContext {
   confirmationId?: string;
   rememberPermission?: boolean;
   now: Date;
-  config: UltronConfig;
+  config: BakshiConfig;
   vault: Vault;
   tools: ToolRegistry;
   logger: Logger;

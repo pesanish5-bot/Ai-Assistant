@@ -101,8 +101,8 @@ test("failed, contradictory or unverified action results still go to the model; 
 
 test("read results still get a synthesis call", async () => {
   const { requests, reply } = await exercise({
-    tool: "computer.workspace.inspect", binding: "inspect_ultron_workspace", message: "Inspect the Ultron source tree",
-    input: { workspace: "ultron" }, result: { verified: true, label: "Fixture", text: "first entry" },
+    tool: "computer.workspace.inspect", binding: "inspect_bakshi_workspace", message: "Inspect the Bakshi source tree",
+    input: { workspace: "bakshi" }, result: { verified: true, label: "Fixture", text: "first entry" },
   });
   assert.equal(requests.length, 2);
   assert.equal(reply, "Model explains the result.");

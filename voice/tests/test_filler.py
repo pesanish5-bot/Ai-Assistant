@@ -9,7 +9,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from voice.adapters import LocalUltronHttpAdapter
+from voice.adapters import LocalBakshiHttpAdapter
 from voice.config import VoiceConfigError, VoiceSettings
 from voice.conversation import FILLER_TEXT, LocalConversationalVoicePipeline
 from voice.interaction import EventName, TtsPlaybackGate
@@ -50,7 +50,7 @@ def pipeline_with(core, *, filler_after: float, control: TurnControl | None = No
 
 class FillerTests(unittest.TestCase):
     def test_working_frames_call_the_callback_once_and_are_never_spoken_as_text(self) -> None:
-        adapter = LocalUltronHttpAdapter()
+        adapter = LocalBakshiHttpAdapter()
         response = io.BytesIO(
             b'{"type":"status","status":"working"}\n'
             b'{"type":"status","status":"working"}\n'
@@ -147,11 +147,11 @@ class FillerTests(unittest.TestCase):
     def test_setting_default_range_and_off_switch(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
             self.assertEqual(VoiceSettings.from_env().filler_ms, 2000)
-        with patch.dict(os.environ, {"ULTRON_VOICE_FILLER_MS": "0"}, clear=True):
+        with patch.dict(os.environ, {"BAKSHI_VOICE_FILLER_MS": "0"}, clear=True):
             self.assertEqual(VoiceSettings.from_env().filler_ms, 0)
         self.assertEqual(VoiceSettings.from_env({}).describe()["fillerMs"], 2000)
         with self.assertRaises(VoiceConfigError):  # same strict rule as every voice setting
-            VoiceSettings.from_env({"ULTRON_VOICE_FILLER_MS": "99999"})
+            VoiceSettings.from_env({"BAKSHI_VOICE_FILLER_MS": "99999"})
 
 
 if __name__ == "__main__":

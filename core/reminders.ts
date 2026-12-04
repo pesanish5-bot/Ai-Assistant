@@ -30,7 +30,7 @@ export interface ReminderStore {
 
 // One Next server owns the file; the voice host only uses its authenticated API.
 // Symbol.for also shares the queue across Next route bundles / development reloads.
-const queueKey = Symbol.for("ultron.reminderWrites");
+const queueKey = Symbol.for("bakshi.reminderWrites");
 const globals = globalThis as typeof globalThis & { [queueKey]?: Map<string, Promise<unknown>> };
 const writes = globals[queueKey] ??= new Map<string, Promise<unknown>>();
 

@@ -42,7 +42,7 @@ class AudioLevelPublisher:
         threading.Thread(
             target=self._send,
             args=(round(level, 2),),
-            name="UltronAudioLevel",
+            name="BakshiAudioLevel",
             daemon=True,
         ).start()
 

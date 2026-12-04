@@ -37,10 +37,10 @@ if hasattr(sys.stdout, "reconfigure"):
 
 
 def default_model_directory() -> Path:
-    configured = os.environ.get("ULTRON_VOICE_MODEL_DIR")
+    configured = os.environ.get("BAKSHI_VOICE_MODEL_DIR")
     if configured:
         return Path(configured).expanduser().resolve()
-    return Path.home() / ".cache" / "ultron-voice" / "models"
+    return Path.home() / ".cache" / "bakshi-voice" / "models"
 
 
 def verify_sha256(path: Path, expected: str) -> None:
@@ -71,7 +71,7 @@ def download(url: str, destination: Path, *, sha256: str | None = None, size: in
 
     destination.parent.mkdir(parents=True, exist_ok=True)
     partial = destination.with_suffix(destination.suffix + ".part")
-    request = urllib.request.Request(url, headers={"User-Agent": "Ultron-Voice/1"})
+    request = urllib.request.Request(url, headers={"User-Agent": "Bakshi-Voice/1"})
     print(f"Downloading {url}\n  -> {destination}")
     try:
         with urllib.request.urlopen(request, timeout=60) as response, partial.open("wb") as output:
@@ -145,7 +145,7 @@ def main(argv: list[str] | None = None) -> int:
             download(KOKORO_MULTI_URL, archive, sha256=KOKORO_MULTI_SHA256, size=KOKORO_MULTI_SIZE)
         else:
             download(KOKORO_URL, archive, sha256=KOKORO_ARCHIVE_SHA256)
-        with tempfile.TemporaryDirectory(prefix="ultron-kokoro-", dir=sherpa_root) as temporary:
+        with tempfile.TemporaryDirectory(prefix="bakshi-kokoro-", dir=sherpa_root) as temporary:
             temporary_root = Path(temporary)
             with tarfile.open(archive, "r:bz2") as bundle:
                 bundle.extractall(temporary_root, filter="data")

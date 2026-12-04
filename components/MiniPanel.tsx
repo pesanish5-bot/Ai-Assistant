@@ -181,7 +181,7 @@ export default function MiniPanel({ island = false }: { island?: boolean }) {
     setDeciding(true);
     setNotice("");
     try {
-      const response = await fetch("/api/ultron", {
+      const response = await fetch("/api/bakshi", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...deviceAuthHeaders() },
         body: JSON.stringify({
@@ -198,10 +198,10 @@ export default function MiniPanel({ island = false }: { island?: boolean }) {
       if (body?.status === "confirmation_required") {
         setNotice(request.risk === "read" ? "Still waiting for approval." : "Confirm the Windows dialog first, then press Continue.");
       } else if (!response.ok || !body) {
-        setNotice("Ultron could not finish that.");
+        setNotice("Bakshi could not finish that.");
       }
     } catch {
-      setNotice("Ultron could not reach its local runtime.");
+      setNotice("Bakshi could not reach its local runtime.");
     } finally {
       setDeciding(false);
     }
@@ -255,7 +255,7 @@ export default function MiniPanel({ island = false }: { island?: boolean }) {
           <>
             <p className={styles.request} title={`${pending.description} (${pending.scope})`}>
               {notice || (isRead
-                ? `Let Ultron read: ${pending.description}`
+                ? `Let Bakshi read: ${pending.description}`
                 : "Confirm the Windows dialog, then continue")}
             </p>
             <div className={styles.actions} role="group" aria-label="Approval needed">

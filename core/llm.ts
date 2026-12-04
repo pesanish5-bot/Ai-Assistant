@@ -42,7 +42,7 @@ export interface ProviderHealth {
 }
 
 /**
- * The one seam between Ultron and any language model.
+ * The one seam between Bakshi and any language model.
  *
  * - `generate` covers plain replies, tool calling (`tools` → `toolCalls`), and
  *   structured output (`responseFormat: "json"`).
@@ -243,7 +243,7 @@ async function geminiErrorCode(response: Response): Promise<ModelProviderError["
 }
 
 function geminiParameters(schema: Record<string, unknown>): Record<string, unknown> {
-  // Gemini's `parameters` schema does not accept additionalProperties. Ultron
+  // Gemini's `parameters` schema does not accept additionalProperties. Bakshi
   // still validates model-supplied arguments before invoking a local tool.
   return Object.fromEntries(Object.entries(schema)
     .filter(([key]) => key !== "additionalProperties")

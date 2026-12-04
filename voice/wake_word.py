@@ -1,7 +1,7 @@
 """Local wake recognition over the same microphone frames used for clap.
 
 Silero endpoints candidate speech and local Whisper recognizes only a leading
-"Ultron". The transcript never leaves the bounded worker or enters an event.
+"Bakshi". The transcript never leaves the bounded worker or enters an event.
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ class LocalWakeWordLoop:
     clock: Callable[[], float] = time.time
 
     def listen_once(self) -> bool:
-        with tempfile.TemporaryDirectory(prefix="ultron-wake-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="bakshi-wake-") as temporary:
             path = Path(temporary) / "candidate.wav"
             self.capture.capture(path)
             transcript = self.stt.transcribe(path)
@@ -119,7 +119,7 @@ def write_temporary_pcm16_wave(
 
 
 WAKE_TARGET_PEAK = 0.7
-WAKE_MAX_GAIN = 10.0  # +20 dB at most, so quiet "hey Ultron" is still heard.
+WAKE_MAX_GAIN = 10.0  # +20 dB at most, so quiet "hey Bakshi" is still heard.
 WAKE_NOISE_FLOOR = 0.003
 
 
@@ -160,10 +160,10 @@ class BoundedWakeTranscriber:
         self.stt = stt
         self.parser = parser or WakeWordParser()
         self.wave_writer = wave_writer
-        # Privacy-safe numbers per attempt; words only with ULTRON_VOICE_WAKE_DEBUG=1.
+        # Privacy-safe numbers per attempt; words only with BAKSHI_VOICE_WAKE_DEBUG=1.
         self.report = report or (lambda line: print(line, flush=True))
         self.debug_transcripts = (
-            os.environ.get("ULTRON_VOICE_WAKE_DEBUG", "").strip() == "1"
+            os.environ.get("BAKSHI_VOICE_WAKE_DEBUG", "").strip() == "1"
             if debug_transcripts is None else debug_transcripts
         )
         self._lock = threading.Lock()
@@ -191,7 +191,7 @@ class BoundedWakeTranscriber:
         candidate = (tuple(float(sample) for sample in samples), sample_rate, timestamp, generation)
         with self._lock:
             if self._busy:
-                # Keep only the newest attempt: a real "Hey Ultron" spoken while
+                # Keep only the newest attempt: a real "Hey Bakshi" spoken while
                 # background noise is being checked is not lost.
                 if self._queued is not None:
                     self.dropped_count += 1
@@ -206,7 +206,7 @@ class BoundedWakeTranscriber:
         worker = threading.Thread(
             target=self._transcribe,
             args=candidate,
-            name="UltronWakeTranscriber",
+            name="BakshiWakeTranscriber",
             daemon=True,
         )
         worker.start()
@@ -254,7 +254,7 @@ class BoundedWakeTranscriber:
         outcome = "no_wake"
         transcript = ""
         try:
-            with tempfile.TemporaryDirectory(prefix="ultron-wake-") as temporary:
+            with tempfile.TemporaryDirectory(prefix="bakshi-wake-") as temporary:
                 path = Path(temporary) / "candidate.wav"
                 self.wave_writer(path, boosted, sample_rate)
                 transcript = self.stt.transcribe(path)
@@ -277,7 +277,7 @@ class BoundedWakeTranscriber:
             outcome = f"error:{type(error).__name__}"
         try:
             line = (
-                f"ultron.voice.wake attempt={outcome} clip_ms={round(len(samples) * 1000 / sample_rate)} "
+                f"bakshi.voice.wake attempt={outcome} clip_ms={round(len(samples) * 1000 / sample_rate)} "
                 f"peak_dbfs={_dbfs(peak)} gain_db={round(20 * math.log10(gain))} "
                 f"stt_ms={round((time.perf_counter() - started) * 1000)}"
             )
@@ -308,7 +308,7 @@ class SherpaSileroFrameVad:
         self,
         model_path: Path,
         *,
-        # 0.4 catches quieter "hey Ultron"; recognition + the wake phrase still
+        # 0.4 catches quieter "hey Bakshi"; recognition + the wake phrase still
         # decide, so extra speech candidates cost a check, not a false wake.
         threshold: float = 0.4,
         silence_seconds: float = 0.6,

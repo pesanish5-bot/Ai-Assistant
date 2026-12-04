@@ -1,4 +1,4 @@
-"""Find out whether you can talk over Ultron on this speaker and microphone.
+"""Find out whether you can talk over Bakshi on this speaker and microphone.
 
 Run it yourself, in the room and at the volume you normally use:
 
@@ -9,9 +9,9 @@ speech through the speaker; that is why it asks before starting and is never
 run automatically. It records nothing: only loudness levels are measured, and
 only a small summary is saved.
 
-Part 1 (stay silent): Ultron speaks. Any interruption detected here is Ultron
+Part 1 (stay silent): Bakshi speaks. Any interruption detected here is Bakshi
 hearing itself, which is the failure that makes barge-in unusable.
-Part 2 (talk over it): Ultron speaks and you say "Ultron, stop". The check
+Part 2 (talk over it): Bakshi speaks and you say "Bakshi, stop". The check
 reports whether the speech stopped and how quickly.
 """
 
@@ -29,7 +29,7 @@ from .barge_in import BargeInDetector, BargeInMonitor
 from .config import VoiceSettings
 from .local_conversation_audio import KokoroMichaelAdapter, default_voice_model_root
 from .local_endpoint import load_project_env
-from .paths import ultron_runtime_dir
+from .paths import bakshi_runtime_dir
 
 SILENT_PASSAGES = (
     "This is a calibration passage. Please stay silent while I speak, so I can learn how loudly "
@@ -40,7 +40,7 @@ SILENT_PASSAGES = (
     "both come back through the speaker.",
 )
 INTERRUPT_PASSAGE = (
-    "Now interrupt me. Say Ultron stop in your normal voice at any moment. I will keep talking "
+    "Now interrupt me. Say Bakshi stop in your normal voice at any moment. I will keep talking "
     "for a while so that you have time, reading out a few plain sentences about nothing in "
     "particular, one after another, until either you stop me or I reach the end of this passage "
     "on my own, which would mean I did not hear you over my own voice."
@@ -100,29 +100,29 @@ def verdict(silent: list[PassageResult], interrupted: list[PassageResult], margi
     everything = silent + interrupted
     if any(result.microphone_failure for result in everything):
         return "no_microphone", [
-            "The microphone could not be opened while Ultron was speaking. Close other apps using it, "
-            "or set ULTRON_VOICE_MIC_DEVICE (see: python -m voice.doctor --devices).",
+            "The microphone could not be opened while Bakshi was speaking. Close other apps using it, "
+            "or set BAKSHI_VOICE_MIC_DEVICE (see: python -m voice.doctor --devices).",
         ]
     false_triggers = sum(result.triggered for result in silent)
     heard = sum(result.triggered for result in interrupted)
     if false_triggers:
         raised = min(6.0, round(margin * 1.5, 1))
         advice = [
-            f"Ultron interrupted itself in {false_triggers} of {len(silent)} silent passages.",
+            f"Bakshi interrupted itself in {false_triggers} of {len(silent)} silent passages.",
             "Best fix: use headphones, or the laptop speakers instead of a wireless speaker.",
         ]
         if raised > margin:
-            advice.append(f"Otherwise set ULTRON_VOICE_BARGE_IN_MARGIN={raised} and run this check again.")
-        advice.append("If it still self-triggers, set ULTRON_VOICE_BARGE_IN=off; the Stop button and hotkey keep working.")
+            advice.append(f"Otherwise set BAKSHI_VOICE_BARGE_IN_MARGIN={raised} and run this check again.")
+        advice.append("If it still self-triggers, set BAKSHI_VOICE_BARGE_IN=off; the Stop button and hotkey keep working.")
         return "self_triggers", advice
     if heard < len(interrupted):
         lowered = max(1.3, round(margin * 0.75, 1))
-        advice = [f"Ultron heard {heard} of {len(interrupted)} interruptions over its own voice."]
+        advice = [f"Bakshi heard {heard} of {len(interrupted)} interruptions over its own voice."]
         if lowered < margin:
-            advice.append(f"Try ULTRON_VOICE_BARGE_IN_MARGIN={lowered}, then run this check again.")
+            advice.append(f"Try BAKSHI_VOICE_BARGE_IN_MARGIN={lowered}, then run this check again.")
         advice.append("Lowering the speaker volume, or sitting closer to the microphone, also helps.")
         return "misses", advice
-    return "works", ["Talking over Ultron works on this setup. Keep ULTRON_VOICE_BARGE_IN=auto."]
+    return "works", ["Talking over Bakshi works on this setup. Keep BAKSHI_VOICE_BARGE_IN=auto."]
 
 
 def main() -> int:
@@ -165,16 +165,16 @@ def main() -> int:
             print(f"  passage {index}: {outcome} (echo gain {gain})", flush=True)
             time.sleep(0.6)
 
-        print('\nPart 2 of 2: talk over Ultron. Say "Ultron, stop" while it is speaking.', flush=True)
+        print('\nPart 2 of 2: talk over Bakshi. Say "Bakshi, stop" while it is speaking.', flush=True)
         interrupted: list[PassageResult] = []
         for index in range(1, args.interruptions + 1):
             time.sleep(1.0)
             result = play_passage(tts, new_monitor(), INTERRUPT_PASSAGE)
             interrupted.append(result)
             if result.triggered:
-                print(f"  attempt {index}: stopped {result.seconds_to_trigger}s after Ultron started speaking", flush=True)
+                print(f"  attempt {index}: stopped {result.seconds_to_trigger}s after Bakshi started speaking", flush=True)
             else:
-                print(f"  attempt {index}: Ultron did not hear you", flush=True)
+                print(f"  attempt {index}: Bakshi did not hear you", flush=True)
     finally:
         tts.release_output()
 
@@ -192,7 +192,7 @@ def main() -> int:
         "interrupted": [asdict(result) for result in interrupted],
     }
     try:
-        path = ultron_runtime_dir() / "barge-in-check.json"
+        path = bakshi_runtime_dir() / "barge-in-check.json"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(report, indent=2), encoding="utf-8")
         print(f"\nSaved the summary (levels only, no audio) to {path}")

@@ -72,17 +72,17 @@ class DesktopOverlayTests(unittest.TestCase):
         self.assertEqual(client.calls[-1], "close")
 
     def test_overlay_gets_no_cloud_keys_native_token_or_node_injection(self):
-        with patch.dict("os.environ", {"GEMINI_API_KEY": "never-copy", "ULTRON_LOCAL_EVENT_TOKEN": "never-copy",
+        with patch.dict("os.environ", {"GEMINI_API_KEY": "never-copy", "BAKSHI_LOCAL_EVENT_TOKEN": "never-copy",
                 "NODE_OPTIONS": "--require unsafe", "ELECTRON_RUN_AS_NODE": "1", "SystemRoot": "C:/Windows"}, clear=True):
             env = overlay_environment("http://localhost:3000", "F:/ultron/data", new_pipe_name())
         self.assertEqual({key.upper(): value for key, value in env.items()}["SYSTEMROOT"], "C:/Windows")
         self.assertEqual({key.upper() for key in env},
-                         {"SYSTEMROOT", "ULTRON_LOCAL_BASE_URL", "ULTRON_DATA_DIR", "ULTRON_ISLAND_PIPE"})
+                         {"SYSTEMROOT", "BAKSHI_LOCAL_BASE_URL", "BAKSHI_DATA_DIR", "BAKSHI_ISLAND_PIPE"})
 
     def test_each_launch_gets_a_fresh_unguessable_pipe(self):
         first, second = new_pipe_name(), new_pipe_name()
         self.assertNotEqual(first, second)
-        self.assertRegex(first, r"^\\\\\.\\pipe\\ultron-island-[0-9a-f]{32}$")
+        self.assertRegex(first, r"^\\\\\.\\pipe\\bakshi-island-[0-9a-f]{32}$")
 
     def test_blocked_windows_process_creation_cannot_stall_voice_activation(self):
         release = threading.Event()
@@ -137,7 +137,7 @@ class DesktopOverlayTests(unittest.TestCase):
                 "k.on('data',d=>{b+=d;let i;while((i=b.indexOf('\\n'))>=0){const v=JSON.parse(b.slice(0,i));b=b.slice(i+1);"
                 "console.log(JSON.stringify({id:v.id,event:v.command==='show'?'shown':'hidden'}))}});"
                 "k.on('close',()=>process.exit(0))});"
-                "s.listen(process.env.ULTRON_ISLAND_PIPE,()=>console.log(JSON.stringify({event:'listening'})));"
+                "s.listen(process.env.BAKSHI_ISLAND_PIPE,()=>console.log(JSON.stringify({event:'listening'})));"
             )
             def relay(command, **options):
                 launched.append(command)

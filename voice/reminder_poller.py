@@ -93,10 +93,10 @@ class ReminderPoller:
                 if self.enabled():
                     spoken = self.speak("Reminder: " + item["text"]) is True
             except Exception as error:
-                print(f"ultron.voice.reminder speak_failure={type(error).__name__}", flush=True)
+                print(f"bakshi.voice.reminder speak_failure={type(error).__name__}", flush=True)
             self._pending_ack = (item, spoken)
             self.client.finish(item, spoken)
             self._pending_ack = None
         except Exception as error:
-            print(f"ultron.voice.reminder failure={type(error).__name__}", flush=True)
+            print(f"bakshi.voice.reminder failure={type(error).__name__}", flush=True)
             self._next_poll = self.clock() + 30.0

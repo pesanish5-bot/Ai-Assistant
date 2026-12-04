@@ -1,4 +1,4 @@
-"""Exercise Ultron's local speaker/challenge prototype without unlocking Windows."""
+"""Exercise Bakshi's local speaker/challenge prototype without unlocking Windows."""
 
 from __future__ import annotations
 

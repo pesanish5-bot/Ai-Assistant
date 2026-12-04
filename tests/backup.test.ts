@@ -5,13 +5,13 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import test from "node:test";
 
-import { HEADER_LENGTH, decryptToStream, encryptToFile, selectExpired } from "../scripts/ultron-backup.mjs";
+import { HEADER_LENGTH, decryptToStream, encryptToFile, selectExpired } from "../scripts/bakshi-backup.mjs";
 
 const FAST = 14; // Low scrypt cost keeps tests quick; real backups use 2^17.
 
 function withTemp(run: (dir: string) => Promise<void>) {
   return async () => {
-    const dir = mkdtempSync(path.join(tmpdir(), "ultron-backup-test-"));
+    const dir = mkdtempSync(path.join(tmpdir(), "bakshi-backup-test-"));
     try { await run(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
   };
 }
@@ -57,14 +57,14 @@ test("an existing backup file is never overwritten", withTemp(async (dir) => {
   assert.equal(readFileSync(file, "utf8"), "keep me");
 }));
 
-test("retention removes only the oldest Ultron backups beyond the limit", () => {
+test("retention removes only the oldest Bakshi backups beyond the limit", () => {
   const names = [
-    "ultron-backup-20261101-090000.ultbk",
-    "ultron-backup-20261121-090000.ultbk",
-    "ultron-backup-20261115-090000.ultbk",
-    "ultron-backup-20261120-090000.ultbk.partial",
+    "bakshi-backup-20261101-090000.ultbk",
+    "bakshi-backup-20261121-090000.ultbk",
+    "bakshi-backup-20261115-090000.ultbk",
+    "bakshi-backup-20261120-090000.ultbk.partial",
     "my-photos.zip",
   ];
-  assert.deepEqual(selectExpired(names, 2), ["ultron-backup-20261101-090000.ultbk"]);
+  assert.deepEqual(selectExpired(names, 2), ["bakshi-backup-20261101-090000.ultbk"]);
   assert.deepEqual(selectExpired(names, 0), selectExpired(names, 1));
 });

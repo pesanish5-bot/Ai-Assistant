@@ -11,9 +11,9 @@ import {
 
 const app: AllowlistedApp = { id: "vscode", label: "Visual Studio Code", path: "C:\\Code\\Code.exe", processName: "Code" };
 const good = JSON.stringify({
-  title: "index.ts - Ultron - Visual Studio Code",
+  title: "index.ts - Bakshi - Visual Studio Code",
   elements: [
-    { role: "TitleBar", text: "index.ts - Ultron" },
+    { role: "TitleBar", text: "index.ts - Bakshi" },
     { role: "Text", text: "Error: Cannot find module 'x'\u0007" },
     { role: "Button", text: "Run" },
   ],
@@ -37,7 +37,7 @@ test("the script is read-only, bounded, quotes the process name and skips passwo
 test("parser keeps only the expected shape, cleans text and enforces caps", () => {
   const snapshot = parseWindowTextOutput(good, app);
   assert.equal(snapshot.appId, "vscode");
-  assert.equal(snapshot.windowTitle, "index.ts - Ultron - Visual Studio Code");
+  assert.equal(snapshot.windowTitle, "index.ts - Bakshi - Visual Studio Code");
   assert.equal(snapshot.elements[1].text, "Error: Cannot find module 'x'", "control characters stripped");
   assert.equal(snapshot.truncated, false);
 
@@ -82,8 +82,8 @@ test("reader runs the script with a timeout and maps failures to friendly errors
 test("format gives the exact text a preview shows and approval would send", () => {
   const snapshot = parseWindowTextOutput(good, app);
   assert.equal(formatWindowText(snapshot), [
-    "Visual Studio Code — index.ts - Ultron - Visual Studio Code",
-    "TitleBar: index.ts - Ultron",
+    "Visual Studio Code — index.ts - Bakshi - Visual Studio Code",
+    "TitleBar: index.ts - Bakshi",
     "Text: Error: Cannot find module 'x'",
     "Button: Run",
   ].join("\n"));

@@ -20,7 +20,7 @@ function isMessage(value: unknown): value is ConversationMessage {
     && typeof message.cloudEligible === "boolean";
 }
 
-/** Local conversation file under Ultron state. It is not part of the Vault. */
+/** Local conversation file under Bakshi state. It is not part of the Vault. */
 export function openConversation(dataDir: string): ConversationMemory {
   const filePath = path.join(dataDir, "state", "conversations.json");
   const ttlMs = CONVERSATION_TTL_MS;

@@ -9,7 +9,7 @@ const read = (file: string) => readFile(new URL(`../${file}`, import.meta.url), 
 // "Continue after approving"; pressing it first consumed the approval unsigned.
 test("the HUD bridge forwards only the dialog outcome for a challenge id", async () => {
   const bridge = await read("components/NativeInteractionBridge.tsx");
-  assert.equal(WRITE_RESOLVED_EVENT, "ultron:write-resolved");
+  assert.equal(WRITE_RESOLVED_EVENT, "bakshi:write-resolved");
   assert.match(bridge, /case "permission\.write_resolved":/);
   assert.match(bridge, /new CustomEvent\(WRITE_RESOLVED_EVENT, \{\s*detail: \{ challengeId: event\.payload\.challenge_id, approved: event\.payload\.approved === true \}/);
 });
@@ -27,5 +27,5 @@ test("the console continues on Yes and cancels on No, only for its own pending w
   assert.match(consoleSource, /handledApprovals\.current\.has\(detail\.challengeId\)/, "each challenge is acted on once");
   assert.match(consoleSource, /if \(detail\.approved\) void runRef\.current\(current\.message, current\.id\);\s*else void clearRef\.current\(true\);/);
   assert.match(consoleSource, /Share this screenshot\?/);
-  assert.match(consoleSource, /Ultron continues by itself/);
+  assert.match(consoleSource, /Bakshi continues by itself/);
 });

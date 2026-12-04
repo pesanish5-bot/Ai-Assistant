@@ -1,7 +1,7 @@
 export const TEST_CHECK_NOTE_LIMIT = 200;
 
 export const TEST_CHECKS = [
-  { id: "speaking-orb", label: "Ask a question. Does the orb spin while Ultron speaks?" },
+  { id: "speaking-orb", label: "Ask a question. Does the orb spin while Bakshi speaks?" },
   { id: "slow-filler", label: "On a slow turn, listen for “One moment.”" },
   { id: "open-notepad", label: "Say “Open Notepad.” Check that the app opens." },
   { id: "read-notepad", label: "Say “What does Notepad say?” Review the preview, click Yes in the Windows box, and listen for the answer." },

@@ -80,7 +80,7 @@ test("approval branches keep their own scope/risk/type gates and preserve the Wi
 
 test("resolved or cancelled approval discards the preview without waiting for another snapshot", async () => {
   const source = await readFile(new URL("../components/AssistantConsole.tsx", import.meta.url), "utf8");
-  const final = source.slice(source.indexOf("const applyFinal ="), source.indexOf('const response = await fetch("/api/ultron"'));
+  const final = source.slice(source.indexOf("const applyFinal ="), source.indexOf('const response = await fetch("/api/bakshi"'));
   assert.match(final, /setPending\(null\)/);
   const clear = source.slice(source.indexOf("async function clearConversation"), source.indexOf("async function loadVault"));
   assert.ok(clear.indexOf("setPending(null)") > clear.indexOf("if (!response?.ok)"), "clear only after the server accepts cancellation");

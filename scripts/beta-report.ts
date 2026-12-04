@@ -1,5 +1,5 @@
 import { formatBetaReport, readBetaReport } from "../core/betaReport.ts";
-import { resolveUltronDataDir } from "../core/dataDir.ts";
+import { resolveBakshiDataDir } from "../core/dataDir.ts";
 
 const args = process.argv.slice(2);
 const days = !args.length ? 7
@@ -10,10 +10,10 @@ if (days < 1 || days > 90) {
   process.exitCode = 2;
 } else {
   try {
-    console.log(formatBetaReport(await readBetaReport(resolveUltronDataDir(), days)));
+    console.log(formatBetaReport(await readBetaReport(resolveBakshiDataDir(), days)));
   } catch {
     // Filesystem errors can contain private paths. Report failure without echoing it.
-    console.error("Could not read Ultron's beta report logs. Check local log access and retry.");
+    console.error("Could not read Bakshi's beta report logs. Check local log access and retry.");
     process.exitCode = 1;
   }
 }

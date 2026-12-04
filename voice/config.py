@@ -79,7 +79,7 @@ class VoiceSettings:
     stt_language: str | None = None
     stt_beam_size: int = 5
     #: Comma-separated words Whisper should prefer, e.g. project and product names.
-    stt_hotwords: str = "Ultron"
+    stt_hotwords: str = "Bakshi"
 
     # Endpointing
     vad_threshold: float = 0.45
@@ -98,7 +98,7 @@ class VoiceSettings:
     tts_gain: float = 1.8
     tts_speed: float = 1.0
 
-    # Interruption while Ultron is speaking
+    # Interruption while Bakshi is speaking
     barge_in: str = "auto"
     barge_in_margin: float = 2.2
     barge_in_hold_ms: int = 260
@@ -112,43 +112,43 @@ class VoiceSettings:
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> "VoiceSettings":
         env = os.environ if environ is None else environ
-        model = _text(env, "ULTRON_VOICE_STT_MODEL", "small").lower()
+        model = _text(env, "BAKSHI_VOICE_STT_MODEL", "small").lower()
         if model == "turbo":
             model = "large-v3-turbo"
         if model not in SUPPORTED_STT_MODELS:
             raise VoiceConfigError(
-                "ULTRON_VOICE_STT_MODEL must be one of: " + ", ".join(SUPPORTED_STT_MODELS)
+                "BAKSHI_VOICE_STT_MODEL must be one of: " + ", ".join(SUPPORTED_STT_MODELS)
             )
-        language = _text(env, "ULTRON_VOICE_STT_LANGUAGE", "").lower() or None
+        language = _text(env, "BAKSHI_VOICE_STT_LANGUAGE", "").lower() or None
         if language in {"auto", "detect"}:
             language = None
         if language is not None and not (2 <= len(language) <= 3 and language.isalpha()):
-            raise VoiceConfigError("ULTRON_VOICE_STT_LANGUAGE must be a language code such as en or hi")
+            raise VoiceConfigError("BAKSHI_VOICE_STT_LANGUAGE must be a language code such as en or hi")
         hotwords = ", ".join(
-            word for word in (part.strip() for part in _text(env, "ULTRON_VOICE_STT_HOTWORDS", "Ultron").split(","))
+            word for word in (part.strip() for part in _text(env, "BAKSHI_VOICE_STT_HOTWORDS", "Bakshi").split(","))
             if word
         )[:400]
         return cls(
             stt_model=model,
-            stt_device=_choice(env, "ULTRON_VOICE_STT_DEVICE", "auto", ("auto", "cpu", "cuda")),
+            stt_device=_choice(env, "BAKSHI_VOICE_STT_DEVICE", "auto", ("auto", "cpu", "cuda")),
             stt_language=language,
-            stt_beam_size=_integer(env, "ULTRON_VOICE_STT_BEAM", 5, 1, 10),
-            stt_hotwords=hotwords or "Ultron",
-            vad_threshold=_number(env, "ULTRON_VOICE_VAD_THRESHOLD", 0.45, 0.2, 0.9),
-            end_silence_ms=_integer(env, "ULTRON_VOICE_END_SILENCE_MS", 800, 500, 2000),
-            wake_silence_ms=_integer(env, "ULTRON_VOICE_WAKE_SILENCE_MS", 600, 500, 2000),
-            early_stt_ms=_integer(env, "ULTRON_VOICE_EARLY_STT_MS", 300, 0, 600),
-            filler_ms=_integer(env, "ULTRON_VOICE_FILLER_MS", 2000, 0, 5000),
-            follow_up_turns=_integer(env, "ULTRON_VOICE_FOLLOW_UP_TURNS", 3, 0, 5),
-            follow_up_timeout_seconds=_number(env, "ULTRON_VOICE_FOLLOW_UP_TIMEOUT_S", 8.0, 3.0, 20.0),
-            tts_gain=_number(env, "ULTRON_VOICE_TTS_GAIN", 1.8, 0.5, 3.0),
-            tts_speed=_number(env, "ULTRON_VOICE_TTS_SPEED", 1.0, 0.7, 1.4),
-            barge_in=_choice(env, "ULTRON_VOICE_BARGE_IN", "auto", BARGE_IN_MODES),
-            barge_in_margin=_number(env, "ULTRON_VOICE_BARGE_IN_MARGIN", 2.2, 1.3, 6.0),
-            barge_in_hold_ms=_integer(env, "ULTRON_VOICE_BARGE_IN_HOLD_MS", 260, 120, 800),
-            microphone_device=_device(env, "ULTRON_VOICE_MIC_DEVICE"),
-            speaker_device=_device(env, "ULTRON_VOICE_SPEAKER_DEVICE"),
-            debug=_text(env, "ULTRON_DEBUG", "0").lower() in {"1", "true", "on", "yes"},
+            stt_beam_size=_integer(env, "BAKSHI_VOICE_STT_BEAM", 5, 1, 10),
+            stt_hotwords=hotwords or "Bakshi",
+            vad_threshold=_number(env, "BAKSHI_VOICE_VAD_THRESHOLD", 0.45, 0.2, 0.9),
+            end_silence_ms=_integer(env, "BAKSHI_VOICE_END_SILENCE_MS", 800, 500, 2000),
+            wake_silence_ms=_integer(env, "BAKSHI_VOICE_WAKE_SILENCE_MS", 600, 500, 2000),
+            early_stt_ms=_integer(env, "BAKSHI_VOICE_EARLY_STT_MS", 300, 0, 600),
+            filler_ms=_integer(env, "BAKSHI_VOICE_FILLER_MS", 2000, 0, 5000),
+            follow_up_turns=_integer(env, "BAKSHI_VOICE_FOLLOW_UP_TURNS", 3, 0, 5),
+            follow_up_timeout_seconds=_number(env, "BAKSHI_VOICE_FOLLOW_UP_TIMEOUT_S", 8.0, 3.0, 20.0),
+            tts_gain=_number(env, "BAKSHI_VOICE_TTS_GAIN", 1.8, 0.5, 3.0),
+            tts_speed=_number(env, "BAKSHI_VOICE_TTS_SPEED", 1.0, 0.7, 1.4),
+            barge_in=_choice(env, "BAKSHI_VOICE_BARGE_IN", "auto", BARGE_IN_MODES),
+            barge_in_margin=_number(env, "BAKSHI_VOICE_BARGE_IN_MARGIN", 2.2, 1.3, 6.0),
+            barge_in_hold_ms=_integer(env, "BAKSHI_VOICE_BARGE_IN_HOLD_MS", 260, 120, 800),
+            microphone_device=_device(env, "BAKSHI_VOICE_MIC_DEVICE"),
+            speaker_device=_device(env, "BAKSHI_VOICE_SPEAKER_DEVICE"),
+            debug=_text(env, "BAKSHI_DEBUG", "0").lower() in {"1", "true", "on", "yes"},
         )
 
     def describe(self) -> dict[str, object]:

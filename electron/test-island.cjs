@@ -5,7 +5,7 @@ const nodeNet = require('node:net');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const output = process.env.ULTRON_ISLAND_TEST_OUTPUT;
+const output = process.env.BAKSHI_ISLAND_TEST_OUTPUT;
 if (!output || !path.isAbsolute(output)) throw new Error('Set an absolute test output directory');
 const streams = new Set();
 const encoder = new TextEncoder();
@@ -32,7 +32,7 @@ async function waitFor(check, description) {
 }
 
 app.whenReady().then(() => {
-  session.fromPartition('ultron-island').protocol.handle('http', request => {
+  session.fromPartition('bakshi-island').protocol.handle('http', request => {
     const url = new URL(request.url);
     if (url.pathname === '/api/hud-stream') {
       let controller;
@@ -60,7 +60,7 @@ app.whenReady().then(async () => {
   try {
     await waitFor(() => BrowserWindow.getAllWindows().length, 'window');
     // Drive the island exactly like the voice host: over its private named pipe.
-    const host = nodeNet.connect(process.env.ULTRON_ISLAND_PIPE);
+    const host = nodeNet.connect(process.env.BAKSHI_ISLAND_PIPE);
     await new Promise((resolve, reject) => { host.once('connect', resolve); host.once('error', reject); });
     const win = BrowserWindow.getAllWindows()[0];
     const errors = [];
@@ -100,7 +100,7 @@ app.whenReady().then(async () => {
     const rect = await win.webContents.executeJavaScript(`(() => { const r = [...document.querySelectorAll('button')].find(b => b.textContent === 'Allow once').getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
     win.webContents.sendInputEvent({ type: 'mouseDown', x: Math.round(rect.x), y: Math.round(rect.y), button: 'left', clickCount: 1 });
     win.webContents.sendInputEvent({ type: 'mouseUp', x: Math.round(rect.x), y: Math.round(rect.y), button: 'left', clickCount: 1 });
-    await waitFor(() => actions.some(a => a.path === '/api/ultron' && a.method === 'POST'), 'existing approval request');
+    await waitFor(() => actions.some(a => a.path === '/api/bakshi' && a.method === 'POST'), 'existing approval request');
     assert.equal(win.isFocused(), false);
     assert.deepEqual(errors, []);
     host.write('{"command":"hide","id":101}\n');

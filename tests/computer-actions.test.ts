@@ -67,9 +67,9 @@ test("computer write tools require permission and honor allowlist validators", a
     return { stdout: "", stderr: "" };
   };
   const load = async () => allowlist;
-  tools.register(createAppOpenTool(".ultron", { loadAllowlist: load, run }));
-  tools.register(createMediaPlayTool(".ultron", { loadAllowlist: load, run }));
-  tools.register(createWindowFocusTool(".ultron", { loadAllowlist: load, run }));
+  tools.register(createAppOpenTool(".bakshi", { loadAllowlist: load, run }));
+  tools.register(createMediaPlayTool(".bakshi", { loadAllowlist: load, run }));
+  tools.register(createWindowFocusTool(".bakshi", { loadAllowlist: load, run }));
   tools.register(createTextTypeTool({ run }));
   tools.register(createMediaAnalyzeTool({
     fetchPage: async () => ({
@@ -88,7 +88,7 @@ test("computer write tools require permission and honor allowlist validators", a
     return true;
   });
   // Unknown app fails inside execute after approval would be granted — create a fresh challenge path via require:
-  const open = createAppOpenTool(".ultron", { loadAllowlist: load, run });
+  const open = createAppOpenTool(".bakshi", { loadAllowlist: load, run });
   await assert.rejects(open.execute({ appId: "chrome" }, { requestId: "t", logger: new MemoryLogger() }), /allowlist/);
 
   await assert.rejects(tools.invoke("computer.media.play", { provider: "youtube", query: "Numb" }, request), (error) => {

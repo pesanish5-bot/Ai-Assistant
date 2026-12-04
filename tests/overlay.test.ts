@@ -43,11 +43,11 @@ test("only bounded action rectangles catch clicks; blank desktop remains click-t
 });
 
 test("commands only come from the host's random per-launch pipe", () => {
-  const prefix = String.raw`\\.\pipe\ultron-island-`;
+  const prefix = String.raw`\\.\pipe\bakshi-island-`;
   const good = prefix + "a1".repeat(16);
   assert.equal(pipeName(good), good);
   for (const bad of [undefined, "", prefix + "short", String.raw`\\.\pipe\other-` + "a1".repeat(16),
-    String.raw`\\evil-host\pipe\ultron-island-` + "a1".repeat(16), good + "x", "/tmp/ultron-island.sock"]) {
+    String.raw`\\evil-host\pipe\bakshi-island-` + "a1".repeat(16), good + "x", "/tmp/bakshi-island.sock"]) {
     assert.throws(() => pipeName(bad));
   }
 });

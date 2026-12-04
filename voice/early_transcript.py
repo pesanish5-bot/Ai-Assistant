@@ -61,7 +61,7 @@ class EarlyTranscriber:
                 self._results[self._pending] = None  # superseded, never started
             self._pending = path
             if self._worker is None or not self._worker.is_alive():
-                self._worker = threading.Thread(target=self._run, name="UltronEarlyStt", daemon=True)
+                self._worker = threading.Thread(target=self._run, name="BakshiEarlyStt", daemon=True)
                 self._worker.start()
             self._condition.notify_all()
 

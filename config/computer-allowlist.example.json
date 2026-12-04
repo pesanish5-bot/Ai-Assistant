@@ -23,8 +23,8 @@
   ],
   "projects": [
     {
-      "id": "ultron",
-      "label": "Ultron assistant",
+      "id": "bakshi",
+      "label": "Bakshi assistant",
       "path": "F:\\ultron\\Ai-Assistant",
       "commands": {
         "test": ["npm", "run", "test:node"],

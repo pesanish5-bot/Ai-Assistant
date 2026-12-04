@@ -59,7 +59,7 @@ export function classifyGestureMode(pinchedHands: number): GestureMode {
 }
 
 /**
- * Converts normalized hand observations into the two original Ultron intents.
+ * Converts normalized hand observations into the two original Bakshi intents.
  * It knows nothing about MediaPipe, the camera, React, or the face renderer.
  */
 export class GestureController {

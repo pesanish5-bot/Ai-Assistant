@@ -11,7 +11,7 @@ const CAPACITY = 4;
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
 const SECRET = /password|passwd|secret|api[ _-]?key|begin[ \t]+(?:[a-z0-9]+[ \t]+)*private[ \t]+key|sk-[a-z0-9_-]{17,}|aiza[a-z0-9_-]{16,}|gh[pousr]_[a-z0-9_-]{16,}|ghs_[a-z0-9_-]{16,}|\beyj[a-z0-9_-]{3,}\.[a-z0-9_-]{6,}\.[a-z0-9_-]{6,}/i;
 const OPAQUE = /^(?=.*[a-z])(?=.*[0-9])[a-z0-9+/_=~-]{20,}$/i;
-const REFUSED = "Your clipboard looks like a password or key, so Ultron did not read it.";
+const REFUSED = "Your clipboard looks like a password or key, so Bakshi did not read it.";
 const UNREADABLE = "Could not read clipboard text.";
 const TOO_LARGE = "Clipboard text is too large to check safely. Copy a shorter excerpt.";
 const EXPIRED = "This clipboard preview expired or was already used. Ask again to read it.";
@@ -99,7 +99,7 @@ export function createClipboardShare(options: {
       risk: "consequential_write",
       permissionScope: "computer:clipboard:read",
       approvalSummary: (input) => "Send the text on your clipboard (" + (reads.get(input?.readId)?.text.length ?? 0)
-        + " characters) to Ultron's cloud AI model. Check it in the Ultron window.",
+        + " characters) to Bakshi's cloud AI model. Check it in the Bakshi window.",
       async execute(input) {
         sweep();
         const id = typeof input?.readId === "string" ? input.readId : "";

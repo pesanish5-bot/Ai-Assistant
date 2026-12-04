@@ -9,7 +9,7 @@ export default function ClipboardPreview({ preview }: { preview: unknown }) {
       <pre className={s.text} role="region" aria-label="Clipboard text that would be shared" tabIndex={0}>{preview.text}</pre>
       <figcaption className={s.caption}>
         {preview.truncated ? "Only the excerpt shown here will be shared. " : ""}
-        This exact text goes to Ultron&apos;s AI model only after approval. Review it for private information before
+        This exact text goes to Bakshi&apos;s AI model only after approval. Review it for private information before
         clicking Yes in the Windows dialog.
       </figcaption>
     </figure>

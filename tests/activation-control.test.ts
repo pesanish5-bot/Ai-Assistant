@@ -7,7 +7,7 @@ import { readActivationEnabled, writeActivationEnabled } from "../core/activatio
 import { isAuthorizedInteractionToken } from "../core/interactionState.ts";
 
 test("background activation switch persists on/off and fails quiet on damaged state", () => {
-  const directory = mkdtempSync(join(tmpdir(), "ultron-activation-"));
+  const directory = mkdtempSync(join(tmpdir(), "bakshi-activation-"));
   const path = join(directory, "control.json");
   try {
     assert.equal(readActivationEnabled(path), true);

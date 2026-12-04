@@ -105,7 +105,7 @@ class LockedAuthenticationWorkflow:
         try:
             self._require_locked()
             self.speaker.speak(decision.public_message)
-            with tempfile.TemporaryDirectory(prefix="ultron-auth-") as temporary:
+            with tempfile.TemporaryDirectory(prefix="bakshi-auth-") as temporary:
                 identity_path = Path(temporary) / "identity.wav"
                 self._require_locked()
                 self.recorder.capture(identity_path)

@@ -5,7 +5,7 @@ import { createServer } from "node:http";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { runUltronSmoke } from "../scripts/ultron-smoke.ts";
+import { runBakshiSmoke } from "../scripts/bakshi-smoke.ts";
 
 const endpoints = [
   "/api/diagnostics", "/api/voice/tuning", "/api/voice/latency", "/api/features",
@@ -34,7 +34,7 @@ test("smoke checks the seven fixed loopback GETs and never reads the conversatio
     }
     return Response.json({ version: "0.1.20", secret: "never show this" });
   };
-  assert.equal(await runUltronSmoke({ fetcher, print: line => lines.push(line), port: 3010 }), 0);
+  assert.equal(await runBakshiSmoke({ fetcher, print: line => lines.push(line), port: 3010 }), 0);
   assert.deepEqual(calls, endpoints);
   assert.equal(conversationRead, false);
   assert.equal(conversationCancelled, true);
@@ -52,7 +52,7 @@ test("smoke checks IPv6 loopback if IPv4 cannot connect and keeps all checks on 
     if (url.hostname === "127.0.0.1") throw new Error("fixture network error");
     return Response.json({ version: "0.2.3" });
   };
-  assert.equal(await runUltronSmoke({ fetcher, print: line => lines.push(line) }), 0);
+  assert.equal(await runBakshiSmoke({ fetcher, print: line => lines.push(line) }), 0);
   assert.deepEqual(hosts, ["127.0.0.1", ...Array(7).fill("[::1]")]);
   assert.equal(lines.filter(line => line.startsWith("FAIL ")).length, 0);
 });
@@ -67,7 +67,7 @@ test("smoke reports endpoint failures with fixed labels, never reflected errors 
     if (url.pathname === "/api/voice/tuning") return new Response("<html>other service</html>");
     return Response.json({ private: "private data" });
   };
-  assert.equal(await runUltronSmoke({ fetcher, print: line => lines.push(line) }), 1);
+  assert.equal(await runBakshiSmoke({ fetcher, print: line => lines.push(line) }), 1);
   assert.equal(lines.filter(line => line.startsWith("FAIL ")).length, 4);
   assert.match(lines.join("\n"), /Running version: unavailable/);
   assert.doesNotMatch(lines.join("\n"), /private|forged|outside|C:\//);
@@ -76,7 +76,7 @@ test("smoke reports endpoint failures with fixed labels, never reflected errors 
 test("smoke rejects invalid ports before making any request", async () => {
   const lines: string[] = [];
   const fetcher: typeof fetch = async () => { assert.fail("unexpected request"); };
-  assert.equal(await runUltronSmoke({ fetcher, print: line => lines.push(line), port: 65_536 }), 1);
+  assert.equal(await runBakshiSmoke({ fetcher, print: line => lines.push(line), port: 65_536 }), 1);
   assert.equal(lines.length, 1);
 });
 
@@ -96,7 +96,7 @@ test("the CLI exits successfully against a temporary loopback fixture and never 
   try {
     const address = server.address();
     assert.ok(address && typeof address === "object");
-    const script = fileURLToPath(new URL("../scripts/ultron-smoke.ts", import.meta.url));
+    const script = fileURLToPath(new URL("../scripts/bakshi-smoke.ts", import.meta.url));
     const { stdout, stderr } = await promisify(execFile)(process.execPath, [script, "--port", String(address.port)], { timeout: 15_000 });
     assert.equal(seen, 7);
     assert.equal(stdout.split(/\r?\n/).filter(line => line.startsWith("OK ")).length, 7);

@@ -1,7 +1,7 @@
 """Siri-style drop-down panel that never steals keyboard focus.
 
 When you are working in another app (or the full HUD is minimised / not the
-active window), an activation shows a small always-on-top "Ultron Mini" Edge
+active window), an activation shows a small always-on-top "Bakshi Mini" Edge
 app window at the top of the screen you are using. It is shown without
 activation (SW_SHOWNOACTIVATE, WS_EX_NOACTIVATE), so typing continues in the
 current app. It hides itself shortly after the voice turn ends. When the full
@@ -49,7 +49,7 @@ WS_EX_TOOLWINDOW = 0x00000080
 WS_EX_NOACTIVATE = 0x08000000
 MONITOR_DEFAULTTONEAREST = 2
 
-MINI_TITLE = "Ultron Mini [Local]"
+MINI_TITLE = "Bakshi Mini [Local]"
 # Visible panel size in device-independent pixels (scaled by the monitor DPI).
 PANEL_WIDTH = 300
 PANEL_HEIGHT = 300
@@ -69,7 +69,7 @@ TOP_MARGIN = 12
 # window is made larger and clipped with a rounded region so only the panel
 # shows; the page draws the panel PAGE_INSET_DIP inside its viewport so a
 # pixel of measurement error never reveals the title bar.
-# ULTRON_MINI_TITLEBAR_DIP overrides the title bar height if Edge changes.
+# BAKSHI_MINI_TITLEBAR_DIP overrides the title bar height if Edge changes.
 EDGE_TITLEBAR_DIP = 30.4
 EDGE_BORDER_DIP = 7.2
 PAGE_INSET_DIP = 4
@@ -224,7 +224,7 @@ def panel_rect(work: tuple[int, int, int, int], scale: float = 1.0) -> tuple[int
 
 
 def titlebar_dip(environment: dict[str, str] | None = None) -> float:
-    raw = (environment if environment is not None else os.environ).get("ULTRON_MINI_TITLEBAR_DIP", "").strip()
+    raw = (environment if environment is not None else os.environ).get("BAKSHI_MINI_TITLEBAR_DIP", "").strip()
     try:
         value = float(raw)
     except ValueError:
@@ -353,7 +353,7 @@ class EdgeMiniHudController:
             except Exception as error:
                 return HudOpenResult(False, False, False, False, False, error=str(error))
             if hwnd is None:
-                return HudOpenResult(False, True, False, False, False, error="Ultron mini panel was not found")
+                return HudOpenResult(False, True, False, False, False, error="Bakshi mini panel was not found")
             self._hwnd = hwnd
             self.api.add_ex_style(hwnd, WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST)
             scale = self.api.dpi(hwnd) / 96
@@ -438,7 +438,7 @@ class AdaptiveHudController:
         if result.ready:
             self._last_was_mini = True
             return result
-        print("ultron.voice.hud mini_unavailable=true fallback=full", flush=True)
+        print("bakshi.voice.hud mini_unavailable=true fallback=full", flush=True)
         return self.full.open_or_focus()
 
     def turn_finished(self) -> None:
@@ -459,9 +459,9 @@ class AdaptiveHudController:
 
 
 def hud_mode_from_env(environment: dict[str, str] | None = None) -> str:
-    value = (environment if environment is not None else os.environ).get("ULTRON_HUD_MODE", "adaptive").strip().lower()
+    value = (environment if environment is not None else os.environ).get("BAKSHI_HUD_MODE", "adaptive").strip().lower()
     if value not in HUD_MODES:
-        raise ValueError(f"ULTRON_HUD_MODE must be one of {', '.join(HUD_MODES)}")
+        raise ValueError(f"BAKSHI_HUD_MODE must be one of {', '.join(HUD_MODES)}")
     return value
 
 
@@ -496,7 +496,7 @@ def local_approval_pending(timeout: float = 1.0) -> bool:
 
 def build_adaptive_hud(mode: str | None = None) -> AdaptiveHudController:
     if os.name != "nt":
-        raise HudLaunchError("Ultron HUD activation requires Windows")
+        raise HudLaunchError("Bakshi HUD activation requires Windows")
     enable_per_monitor_dpi()
     api = CtypesMiniWindowApi()
     from .desktop_overlay import ElectronOverlayClient, IslandMiniHudController
@@ -505,7 +505,7 @@ def build_adaptive_hud(mode: str | None = None) -> AdaptiveHudController:
         return ((left + right) // 2, (top + bottom) // 2)
     fallback = EdgeMiniHudController(api=api, keep_open=local_approval_pending)
     mini = IslandMiniHudController(
-        ElectronOverlayClient(local_base_url(), Path(os.environ.get("ULTRON_DATA_DIR") or Path(__file__).resolve().parents[2] / "data").resolve()),
+        ElectronOverlayClient(local_base_url(), Path(os.environ.get("BAKSHI_DATA_DIR") or Path(__file__).resolve().parents[2] / "data").resolve()),
         fallback, foreground_point, keep_open=local_approval_pending,
     )
     return AdaptiveHudController(

@@ -1,7 +1,7 @@
 """Measure local speech recognition and speech synthesis speed on this machine.
 
 No microphone and no speaker are used. Test sentences are synthesized in memory
-with the same Kokoro voice Ultron speaks with, then recognized by each Whisper
+with the same Kokoro voice Bakshi speaks with, then recognized by each Whisper
 configuration. That makes the timings real and repeatable, but note the limit:
 synthetic speech is clean and has a neutral accent, so the word error rate here
 is a floor, not a prediction for your own voice in your own room. Use
@@ -33,8 +33,8 @@ from .local_endpoint import load_project_env
 
 
 SENTENCES = (
-    "Ultron, what's my current project status?",
-    "Open VS Code and open the Ultron repository.",
+    "Bakshi, what's my current project status?",
+    "Open VS Code and open the Bakshi repository.",
     "Run the tests and tell me what's failing.",
     "Search the web for the TypeScript compiler error.",
     "Remember what we changed in the voice pipeline today.",
@@ -172,7 +172,7 @@ def main() -> int:
     load_project_env(Path(__file__).resolve().parents[1] / ".env.local")
     model_root = default_voice_model_root().expanduser().resolve()
 
-    with tempfile.TemporaryDirectory(prefix="ultron-voice-benchmark-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="bakshi-voice-benchmark-") as temporary:
         paths, tts_report = synthesize(model_root, Path(temporary))
         print(
             f"TTS  kokoro-michael threads={tts_report['threads']} load={tts_report['loadMs']}ms "

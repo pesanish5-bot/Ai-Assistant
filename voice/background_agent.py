@@ -423,7 +423,7 @@ class PerUserActivationHost:
         audio_thread = threading.Thread(
             target=self.clap_agent.run,
             args=(stop_event,),
-            name="UltronClapDetector",
+            name="BakshiClapDetector",
             daemon=True,
         )
         audio_thread.start()
@@ -451,7 +451,7 @@ class PerUserActivationHost:
                         and time.monotonic() >= next_attempt
                         and (self.warmup_enabled or self.dispatcher.activation_enabled)()):
                     next_attempt = time.monotonic() + 30.0
-                    warmup_thread = threading.Thread(target=attempt_warmup, name="UltronModelWarmup", daemon=True)
+                    warmup_thread = threading.Thread(target=attempt_warmup, name="BakshiModelWarmup", daemon=True)
                     warmup_thread.start()
                 try:
                     outcome = self.dispatcher.dispatch_once(timeout=0.1)
@@ -472,14 +472,14 @@ class PerUserActivationHost:
                 try:
                     service.stop()
                 except Exception as error:
-                    print(f"ultron.voice.host service_stop_failure={type(error).__name__}", flush=True)
+                    print(f"bakshi.voice.host service_stop_failure={type(error).__name__}", flush=True)
             # The capture thread owns the microphone: let it finish its in-flight
             # read and close the source itself before touching shared state.
             audio_thread.join(2.0)
             if audio_thread.is_alive():
                 # Never close a stream another thread may be reading. The daemon
                 # thread still closes it in its own finally once the read returns.
-                print("ultron.voice.host capture_join_timeout=true", flush=True)
+                print("bakshi.voice.host capture_join_timeout=true", flush=True)
             else:
                 self.clap_agent.close()
                 detector_reset = getattr(self.clap_agent.detector, "reset", None)

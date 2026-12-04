@@ -57,7 +57,7 @@ export function createCalendarSkill(deps: {
           return {
             skill: "calendar",
             timestamp: context.now.toISOString(),
-            summary: "Set ULTRON_CALENDAR_ICS_URL or say import calendar https://… to load a read-only ICS feed.",
+            summary: "Set BAKSHI_CALENDAR_ICS_URL or say import calendar https://… to load a read-only ICS feed.",
             sections: [],
             data: { action: "needs_input", events: [], source: "none" },
             warnings: ["No ICS URL configured."],
@@ -147,7 +147,7 @@ export function createCalendarSkill(deps: {
         return {
           skill: "calendar",
           timestamp: context.now.toISOString(),
-          summary: "No calendar is connected yet. Set ULTRON_CALENDAR_ICS_URL for a read-only ICS feed, or import calendar https://…",
+          summary: "No calendar is connected yet. Set BAKSHI_CALENDAR_ICS_URL for a read-only ICS feed, or import calendar https://…",
           sections: [],
           data: { action: "unavailable", events: [], source: "none" },
           warnings: ["Outlook/Google OAuth are not connected; ICS/Vault only."],

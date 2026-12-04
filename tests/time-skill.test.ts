@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
-import { UltronRuntime } from "../core/runtime.ts";
+import { BakshiRuntime } from "../core/runtime.ts";
 import { createTimeSkill } from "../core/skills/timeSkill.ts";
 import { SkillRegistry } from "../core/skills/registry.ts";
 import { IntentRouter } from "../core/skills/router.ts";
@@ -27,7 +27,7 @@ test("time skill uses the configured timezone and an injected clock value", asyn
   const now = new Date("2026-01-01T00:00:00.000Z");
   const result = await skill.execute({
     message: "What time is it?", requestId: "clock-test", now,
-    config: { dataDir: ".ultron", vaultDir: ".ultron/vault", timezone: "Asia/Kolkata", github: { repositories: [] } },
+    config: { dataDir: ".bakshi", vaultDir: ".bakshi/vault", timezone: "Asia/Kolkata", github: { repositories: [] } },
     vault: {} as never, tools: {} as never, logger: new MemoryLogger(), priorResults: new Map(),
   });
   assert.equal(result.skill, "time");
@@ -37,9 +37,9 @@ test("time skill uses the configured timezone and an injected clock value", asyn
 });
 
 test("ordinary time question routes locally without an LLM key", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "ultron-time-test-"));
+  const directory = await mkdtemp(path.join(tmpdir(), "bakshi-time-test-"));
   try {
-    const runtime = new UltronRuntime({
+    const runtime = new BakshiRuntime({
       config: { dataDir: directory, vaultDir: path.join(directory, "vault"), timezone: "Asia/Kolkata", github: { repositories: [] } },
       permissions: new PermissionService(new MemoryPermissionGrantStore()),
       logger: new MemoryLogger(),

@@ -38,7 +38,7 @@ test("DST skips a missing wall time, uses the earlier overlap once, and keeps wa
 });
 
 test("recurrence advances only after successful delivery, keeps its origin, and stops on cancellation", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "ultron-repeat-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "bakshi-repeat-"));
   try {
     const store = createFileReminderStore(dir, () => now);
     const created = await store.create(parse("remind me every 5 minutes to stretch")!);
@@ -60,9 +60,9 @@ test("recurrence advances only after successful delivery, keeps its origin, and 
 });
 
 test("chat lists the recurrence and rejects invalid repeats instead of quietly creating a one-off", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "ultron-repeat-skill-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "bakshi-repeat-skill-"));
   try {
-    const config = loadConfig({ ULTRON_DATA_DIR: dir, ULTRON_TIMEZONE: zone, ULTRON_LLM_PROVIDER: "disabled" });
+    const config = loadConfig({ BAKSHI_DATA_DIR: dir, BAKSHI_TIMEZONE: zone, BAKSHI_LLM_PROVIDER: "disabled" });
     const skill = createReminderSkill((dataDir) => createFileReminderStore(dataDir, () => now));
     const execute = (message: string) => skill.execute({ message, now, config, logger: new MemoryLogger() } as unknown as Parameters<typeof skill.execute>[0]);
     const created = await execute("remind me to stretch every weekday at 8 am");
@@ -85,7 +85,7 @@ test("weekday from Friday evening next fires Monday; Monday after 8 am rolls to 
 });
 
 test("cancelling a repeat by name removes the whole series after an occurrence has fired", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "ultron-repeat-cancel-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "bakshi-repeat-cancel-"));
   try {
     const store = createFileReminderStore(dir, () => now);
     const created = await store.create(parse("remind me every 5 minutes to stretch")!);
@@ -93,7 +93,7 @@ test("cancelling a repeat by name removes the whole series after an occurrence h
     assert.equal(first.id, created.id);
     await store.finishDelivery(first.id, first.deliveryId!, true, new Date("2026-03-07T15:06:00Z"));
     assert.equal((await store.list())[0].fireAt, "2026-03-07T15:10:00.000Z", "the series advanced to its next occurrence");
-    const config = loadConfig({ ULTRON_DATA_DIR: dir, ULTRON_TIMEZONE: zone, ULTRON_LLM_PROVIDER: "disabled" });
+    const config = loadConfig({ BAKSHI_DATA_DIR: dir, BAKSHI_TIMEZONE: zone, BAKSHI_LLM_PROVIDER: "disabled" });
     const skill = createReminderSkill(() => store);
     const result = await skill.execute({ message: "cancel reminder stretch", now, config, logger: new MemoryLogger() } as unknown as Parameters<typeof skill.execute>[0]);
     assert.equal(result.data.action, "cancelled");

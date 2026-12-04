@@ -1,10 +1,10 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { resolveUltronRuntimeDir } from "./dataDir.ts";
+import { resolveBakshiRuntimeDir } from "./dataDir.ts";
 
 export function activationControlPath(): string {
-  return join(resolveUltronRuntimeDir(), "activation-control.json");
+  return join(resolveBakshiRuntimeDir(), "activation-control.json");
 }
 
 /** A missing setting preserves existing installs; a damaged setting fails quiet. */

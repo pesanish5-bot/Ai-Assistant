@@ -46,12 +46,12 @@ class LocalWriteConfirmAdapter:
         endpoint = endpoint if endpoint is not None else local_base_url() + "/api/permissions/write-confirm"
         parsed = urllib.parse.urlparse(endpoint)
         if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
-            raise ValueError("Ultron write-confirm endpoint must be loopback HTTP")
+            raise ValueError("Bakshi write-confirm endpoint must be loopback HTTP")
         if parsed.path != "/api/permissions/write-confirm":
-            raise ValueError("Ultron write-confirm endpoint path must be /api/permissions/write-confirm")
-        resolved_token = token or os.environ.get("ULTRON_LOCAL_EVENT_TOKEN")
+            raise ValueError("Bakshi write-confirm endpoint path must be /api/permissions/write-confirm")
+        resolved_token = token or os.environ.get("BAKSHI_LOCAL_EVENT_TOKEN")
         if not resolved_token or len(resolved_token) < 32:
-            raise ValueError("ULTRON_LOCAL_EVENT_TOKEN must contain at least 32 characters")
+            raise ValueError("BAKSHI_LOCAL_EVENT_TOKEN must contain at least 32 characters")
         self.endpoint = endpoint
         self.token = resolved_token
         self.timeout = timeout
@@ -86,9 +86,9 @@ class LocalWriteConfirmAdapter:
                 try:
                     body = json.load(error)
                 except Exception as parse_error:
-                    raise RuntimeError("Ultron write confirmation failed") from parse_error
+                    raise RuntimeError("Bakshi write confirmation failed") from parse_error
             message = body.get("error") if isinstance(body, dict) else None
-            raise RuntimeError(message if isinstance(message, str) and message.strip() else "Ultron write confirmation failed") from None
+            raise RuntimeError(message if isinstance(message, str) and message.strip() else "Bakshi write confirmation failed") from None
         if not isinstance(body, dict):
-            raise RuntimeError("Ultron write confirmation returned an invalid response")
+            raise RuntimeError("Bakshi write confirmation returned an invalid response")
         return body

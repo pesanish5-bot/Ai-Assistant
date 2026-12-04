@@ -122,5 +122,5 @@ test("the HUD shows the action as plain text in its own card; config can turn it
   assert.equal(isSafeUiActionPreview(base), true);
   for (const bad of [{ ...base, text: "x" }, { ...base, action: "type" }, { ...base, role: "<b>" }, { ...base, kind: "screen" }]) assert.equal(isSafeUiActionPreview(bad), false);
   assert.equal(loadConfig({ GEMINI_API_KEY: "k" }).uiActionEnabled, true);
-  assert.equal(loadConfig({ GEMINI_API_KEY: "k", ULTRON_ENABLE_UI_ACTIONS: "0" }).uiActionEnabled, false);
+  assert.equal(loadConfig({ GEMINI_API_KEY: "k", BAKSHI_ENABLE_UI_ACTIONS: "0" }).uiActionEnabled, false);
 });

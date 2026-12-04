@@ -71,7 +71,7 @@ class LockStateProvider(Protocol):
 
 @dataclass(slots=True)
 class TtsPlaybackGate:
-    """Suppress microphone activators while Ultron is producing speaker audio."""
+    """Suppress microphone activators while Bakshi is producing speaker audio."""
 
     post_playback_ms: int = 500
     _active: bool = field(default=False, init=False)

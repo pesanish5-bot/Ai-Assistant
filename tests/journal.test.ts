@@ -9,7 +9,7 @@ import { FileJournal, MemoryJournal, periodBounds, rankJournalEntries, type Jour
 import type { LanguageModelProvider, LanguageModelRequest } from "../core/llm.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
-import { UltronRuntime } from "../core/runtime.ts";
+import { BakshiRuntime } from "../core/runtime.ts";
 import { MarkdownVault } from "../core/vault.ts";
 
 function entry(overrides: Partial<JournalEntry>): JournalEntry {
@@ -42,7 +42,7 @@ test("ranking prefers entries matching rarer query terms and lists by recency wi
 });
 
 test("file journal persists by day, bounds entry size, survives torn lines, forgets, and prunes", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "ultron-journal-test-"));
+  const directory = await mkdtemp(path.join(tmpdir(), "bakshi-journal-test-"));
   let now = new Date("2026-11-14T06:00:00.000Z");
   const journal = new FileJournal(directory, { timezone: "Asia/Kolkata", retentionDays: 30, clock: () => now });
   try {
@@ -92,12 +92,12 @@ test("activity recall tool returns a bounded, labelled slice of the journal", as
 });
 
 async function fixture(provider?: LanguageModelProvider, environment: Record<string, string> = {}) {
-  const directory = await mkdtemp(path.join(tmpdir(), "ultron-memory-test-"));
-  const config = loadConfig({ ULTRON_DATA_DIR: directory, ULTRON_LLM_PROVIDER: "disabled", ULTRON_TIMEZONE: "Asia/Kolkata", ...environment });
+  const directory = await mkdtemp(path.join(tmpdir(), "bakshi-memory-test-"));
+  const config = loadConfig({ BAKSHI_DATA_DIR: directory, BAKSHI_LLM_PROVIDER: "disabled", BAKSHI_TIMEZONE: "Asia/Kolkata", ...environment });
   const vault = new MarkdownVault(config.vaultDir);
   await vault.initialize();
   const logger = new MemoryLogger();
-  const runtime = new UltronRuntime({ config, vault, logger, provider, permissions: new PermissionService(new MemoryPermissionGrantStore()) });
+  const runtime = new BakshiRuntime({ config, vault, logger, provider, permissions: new PermissionService(new MemoryPermissionGrantStore()) });
   return { runtime, vault, logger, directory, cleanup: () => rm(directory, { recursive: true, force: true }) };
 }
 
@@ -116,7 +116,7 @@ test("default journal keeps short scrubbed summaries and skips private requests"
 });
 
 test("every turn is journaled, dictated text is kept out, and a session can be saved or forgotten", async () => {
-  const data = await fixture({ id: "mock", model: "mock-1", async generate() { return { text: "The fallback chain is wired.", model: "mock-1" }; } }, { ULTRON_MEMORY_JOURNAL_CONTENT: "on" });
+  const data = await fixture({ id: "mock", model: "mock-1", async generate() { return { text: "The fallback chain is wired.", model: "mock-1" }; } }, { BAKSHI_MEMORY_JOURNAL_CONTENT: "on" });
   try {
     await data.runtime.execute({ message: "Explain how the provider fallback works", source: "voice" });
     await data.runtime.execute({ message: "dictate: my private diary sentence" });
@@ -196,7 +196,7 @@ test("past activity reaches the model only through the approved recall tool", as
 });
 
 test("the journal can be switched off entirely", async () => {
-  const data = await fixture({ id: "mock", async generate() { return { text: "Hello.", model: "mock" }; } }, { ULTRON_MEMORY_JOURNAL: "off" });
+  const data = await fixture({ id: "mock", async generate() { return { text: "Hello.", model: "mock" }; } }, { BAKSHI_MEMORY_JOURNAL: "off" });
   try {
     await data.runtime.execute({ message: "Hello there" });
     assert.deepEqual(await data.runtime.journal.recall({ period: "all" }), []);

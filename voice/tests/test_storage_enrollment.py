@@ -142,7 +142,7 @@ class EnrollmentTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not configured"):
             resolve_speaker_name(environment={})
         self.assertEqual(
-            resolve_speaker_name(environment={"ULTRON_SPEAKER_NAME": "  Test User  "}),
+            resolve_speaker_name(environment={"BAKSHI_SPEAKER_NAME": "  Test User  "}),
             "Test User",
         )
         self.assertEqual(speaker_profile_id("Test User"), "test-user")

@@ -1,6 +1,6 @@
 import path from "node:path";
 
-/** Every brain endpoint Ultron can talk to. `local` is an OpenAI-compatible server on this machine (Ollama, LM Studio). */
+/** Every brain endpoint Bakshi can talk to. `local` is an OpenAI-compatible server on this machine (Ollama, LM Studio). */
 export type BrainProviderId =
   | "gemini"
   | "openai"
@@ -19,7 +19,7 @@ export interface BrainEndpointConfig {
   maxOutputTokens: number;
 }
 
-export interface UltronConfig {
+export interface BakshiConfig {
   dataDir: string;
   vaultDir: string;
   timezone: string;
@@ -27,14 +27,14 @@ export interface UltronConfig {
   patchToolsEnabled?: boolean;
   /**
    * One-shot screen sharing (computer use step 1). Present when GEMINI_API_KEY is
-   * set and ULTRON_ENABLE_SCREEN_SHARE is not "0"; every use needs trusted approval.
+   * set and BAKSHI_ENABLE_SCREEN_SHARE is not "0"; every use needs trusted approval.
    */
   screenShare?: { apiKey: string; model: string };
-  /** Computer use step 2: read allowlisted app windows, approved each time. ULTRON_ENABLE_WINDOW_READ=0 turns it off. */
+  /** Computer use step 2: read allowlisted app windows, approved each time. BAKSHI_ENABLE_WINDOW_READ=0 turns it off. */
   windowReadEnabled?: boolean;
-  /** Computer use step 3: one approved click/type in an allowlisted app. ULTRON_ENABLE_UI_ACTIONS=0 turns it off. */
+  /** Computer use step 3: one approved click/type in an allowlisted app. BAKSHI_ENABLE_UI_ACTIONS=0 turns it off. */
   uiActionEnabled?: boolean;
-  /** One approved text snapshot; ULTRON_ENABLE_CLIPBOARD_READ=0 turns it off. */
+  /** One approved text snapshot; BAKSHI_ENABLE_CLIPBOARD_READ=0 turns it off. */
   clipboardReadEnabled?: boolean;
   brain?: {
     provider: BrainProviderId | "disabled";
@@ -100,7 +100,7 @@ function resolveTimezone(value: string | undefined): string {
   try {
     Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(new Date());
   } catch {
-    throw new Error(`Invalid ULTRON_TIMEZONE: ${timezone}. Expected an IANA timezone such as Asia/Kolkata.`);
+    throw new Error(`Invalid BAKSHI_TIMEZONE: ${timezone}. Expected an IANA timezone such as Asia/Kolkata.`);
   }
   return timezone;
 }
@@ -113,7 +113,7 @@ function parseRepositories(value: string | undefined): string[] {
 
   if (invalid.length > 0) {
     throw new Error(
-      `Invalid ULTRON_GITHUB_REPOSITORIES value: ${invalid.join(", ")}. Expected owner/repository.`,
+      `Invalid BAKSHI_GITHUB_REPOSITORIES value: ${invalid.join(", ")}. Expected owner/repository.`,
     );
   }
 
@@ -169,7 +169,7 @@ function apiKeyFor(provider: BrainProviderId, environment: Record<string, string
     openai: "OPENAI_API_KEY",
     anthropic: "ANTHROPIC_API_KEY",
     openrouter: "OPENROUTER_API_KEY",
-    "openai-compatible": "ULTRON_LLM_COMPAT_API_KEY",
+    "openai-compatible": "BAKSHI_LLM_COMPAT_API_KEY",
     local: "",
   }[provider];
   return name ? environment[name]?.trim() || undefined : undefined;
@@ -181,8 +181,8 @@ export function apiKeyVariable(provider: BrainProviderId | "disabled" | undefine
     case "gemini": return "GEMINI_API_KEY";
     case "anthropic": return "ANTHROPIC_API_KEY";
     case "openrouter": return "OPENROUTER_API_KEY";
-    case "openai-compatible": return "ULTRON_LLM_COMPAT_API_KEY";
-    case "local": return "ULTRON_LLM_BASE_URL";
+    case "openai-compatible": return "BAKSHI_LLM_COMPAT_API_KEY";
+    case "local": return "BAKSHI_LLM_BASE_URL";
     default: return "OPENAI_API_KEY";
   }
 }
@@ -191,7 +191,7 @@ interface EndpointEnvironment {
   provider: string | undefined;
   model: string | undefined;
   baseUrl: string | undefined;
-  /** Variable prefix used in error messages, e.g. ULTRON_LLM_FALLBACK. */
+  /** Variable prefix used in error messages, e.g. BAKSHI_LLM_FALLBACK. */
   prefix: string;
 }
 
@@ -245,70 +245,70 @@ function optionalEndpoint(
 export function loadConfig(
   environment: Record<string, string | undefined> = process.env,
   workingDirectory = process.cwd(),
-): UltronConfig {
-  const configuredDataDir = environment.ULTRON_DATA_DIR?.trim() || ".ultron";
-  const configuredVaultDir = environment.ULTRON_VAULT_DIR?.trim();
+): BakshiConfig {
+  const configuredDataDir = environment.BAKSHI_DATA_DIR?.trim() || ".bakshi";
+  const configuredVaultDir = environment.BAKSHI_VAULT_DIR?.trim();
   const dataDir = path.resolve(workingDirectory, configuredDataDir);
-  const timezone = resolveTimezone(environment.ULTRON_TIMEZONE);
+  const timezone = resolveTimezone(environment.BAKSHI_TIMEZONE);
   const token = environment.GITHUB_TOKEN?.trim();
   const geminiKey = environment.GEMINI_API_KEY?.trim();
   const openaiKey = environment.OPENAI_API_KEY?.trim();
   const warnings: string[] = [];
 
-  const requestedProvider = (environment.ULTRON_LLM_PROVIDER?.trim().toLowerCase()
+  const requestedProvider = (environment.BAKSHI_LLM_PROVIDER?.trim().toLowerCase()
     || (geminiKey && !openaiKey ? "gemini" : "openai")) as BrainProviderId | "disabled";
   if (requestedProvider !== "disabled" && !PROVIDER_IDS.includes(requestedProvider)) {
-    throw new Error(`ULTRON_LLM_PROVIDER must be one of: ${PROVIDER_IDS.join(", ")}, or disabled.`);
+    throw new Error(`BAKSHI_LLM_PROVIDER must be one of: ${PROVIDER_IDS.join(", ")}, or disabled.`);
   }
   const limits = {
-    timeoutMs: boundedInteger(environment.ULTRON_LLM_TIMEOUT_MS, "ULTRON_LLM_TIMEOUT_MS", 25_000, 2_000, 120_000),
-    maxOutputTokens: boundedInteger(environment.ULTRON_LLM_MAX_OUTPUT_TOKENS, "ULTRON_LLM_MAX_OUTPUT_TOKENS", 2_048, 64, 16_384),
+    timeoutMs: boundedInteger(environment.BAKSHI_LLM_TIMEOUT_MS, "BAKSHI_LLM_TIMEOUT_MS", 25_000, 2_000, 120_000),
+    maxOutputTokens: boundedInteger(environment.BAKSHI_LLM_MAX_OUTPUT_TOKENS, "BAKSHI_LLM_MAX_OUTPUT_TOKENS", 2_048, 64, 16_384),
   };
 
   const defaultModel = requestedProvider === "disabled" ? DEFAULT_MODELS.openai! : DEFAULT_MODELS[requestedProvider];
-  const model = environment.ULTRON_LLM_MODEL?.trim() || defaultModel || "";
+  const model = environment.BAKSHI_LLM_MODEL?.trim() || defaultModel || "";
   if (requestedProvider !== "disabled" && !model) {
-    throw new Error(`ULTRON_LLM_MODEL is required for provider "${requestedProvider}".`);
+    throw new Error(`BAKSHI_LLM_MODEL is required for provider "${requestedProvider}".`);
   }
-  if (model && !MODEL_PATTERN.test(model)) throw new Error("Invalid ULTRON_LLM_MODEL.");
+  if (model && !MODEL_PATTERN.test(model)) throw new Error("Invalid BAKSHI_LLM_MODEL.");
 
   let baseUrl: string | undefined;
   if (requestedProvider === "local") {
-    baseUrl = validateBrainBaseUrl(environment.ULTRON_LLM_BASE_URL?.trim() || DEFAULT_LOCAL_BASE_URL, "ULTRON_LLM_BASE_URL");
+    baseUrl = validateBrainBaseUrl(environment.BAKSHI_LLM_BASE_URL?.trim() || DEFAULT_LOCAL_BASE_URL, "BAKSHI_LLM_BASE_URL");
   } else if (requestedProvider === "openai-compatible") {
-    if (!environment.ULTRON_LLM_BASE_URL?.trim()) {
-      throw new Error('ULTRON_LLM_BASE_URL is required for provider "openai-compatible".');
+    if (!environment.BAKSHI_LLM_BASE_URL?.trim()) {
+      throw new Error('BAKSHI_LLM_BASE_URL is required for provider "openai-compatible".');
     }
-    baseUrl = validateBrainBaseUrl(environment.ULTRON_LLM_BASE_URL.trim(), "ULTRON_LLM_BASE_URL");
+    baseUrl = validateBrainBaseUrl(environment.BAKSHI_LLM_BASE_URL.trim(), "BAKSHI_LLM_BASE_URL");
   }
   const apiKey = requestedProvider === "disabled" ? undefined : apiKeyFor(requestedProvider, environment);
 
   const brainFallback = optionalEndpoint({
-    provider: environment.ULTRON_LLM_FALLBACK_PROVIDER,
-    model: environment.ULTRON_LLM_FALLBACK_MODEL,
-    baseUrl: environment.ULTRON_LLM_FALLBACK_BASE_URL,
-    prefix: "ULTRON_LLM_FALLBACK",
+    provider: environment.BAKSHI_LLM_FALLBACK_PROVIDER,
+    model: environment.BAKSHI_LLM_FALLBACK_MODEL,
+    baseUrl: environment.BAKSHI_LLM_FALLBACK_BASE_URL,
+    prefix: "BAKSHI_LLM_FALLBACK",
   }, environment, limits, warnings);
   const reasoning = optionalEndpoint({
-    provider: environment.ULTRON_LLM_REASONING_PROVIDER,
-    model: environment.ULTRON_LLM_REASONING_MODEL,
-    baseUrl: environment.ULTRON_LLM_REASONING_BASE_URL,
-    prefix: "ULTRON_LLM_REASONING",
+    provider: environment.BAKSHI_LLM_REASONING_PROVIDER,
+    model: environment.BAKSHI_LLM_REASONING_MODEL,
+    baseUrl: environment.BAKSHI_LLM_REASONING_BASE_URL,
+    prefix: "BAKSHI_LLM_REASONING",
   }, environment, { ...limits, timeoutMs: Math.max(limits.timeoutMs, 60_000) }, warnings);
   const coding = optionalEndpoint({
-    provider: environment.ULTRON_LLM_CODING_PROVIDER,
-    model: environment.ULTRON_LLM_CODING_MODEL,
-    baseUrl: environment.ULTRON_LLM_CODING_BASE_URL,
-    prefix: "ULTRON_LLM_CODING",
+    provider: environment.BAKSHI_LLM_CODING_PROVIDER,
+    model: environment.BAKSHI_LLM_CODING_MODEL,
+    baseUrl: environment.BAKSHI_LLM_CODING_BASE_URL,
+    prefix: "BAKSHI_LLM_CODING",
   }, environment, { ...limits, timeoutMs: Math.max(limits.timeoutMs, 60_000) }, warnings);
 
   return {
     dataDir,
-    patchToolsEnabled: environment.ULTRON_ENABLE_PATCH_TOOLS === "1",
-    windowReadEnabled: requestedProvider !== "disabled" && environment.ULTRON_ENABLE_WINDOW_READ?.trim() !== "0",
-    uiActionEnabled: requestedProvider !== "disabled" && environment.ULTRON_ENABLE_UI_ACTIONS?.trim() !== "0",
-    clipboardReadEnabled: requestedProvider !== "disabled" && environment.ULTRON_ENABLE_CLIPBOARD_READ?.trim() !== "0",
-    ...(geminiKey && environment.ULTRON_ENABLE_SCREEN_SHARE?.trim() !== "0"
+    patchToolsEnabled: environment.BAKSHI_ENABLE_PATCH_TOOLS === "1",
+    windowReadEnabled: requestedProvider !== "disabled" && environment.BAKSHI_ENABLE_WINDOW_READ?.trim() !== "0",
+    uiActionEnabled: requestedProvider !== "disabled" && environment.BAKSHI_ENABLE_UI_ACTIONS?.trim() !== "0",
+    clipboardReadEnabled: requestedProvider !== "disabled" && environment.BAKSHI_ENABLE_CLIPBOARD_READ?.trim() !== "0",
+    ...(geminiKey && environment.BAKSHI_ENABLE_SCREEN_SHARE?.trim() !== "0"
       ? { screenShare: { apiKey: geminiKey, model: requestedProvider === "gemini" && model ? model : DEFAULT_MODELS.gemini! } }
       : {}),
     vaultDir: configuredVaultDir
@@ -327,18 +327,18 @@ export function loadConfig(
       ? { brainTiers: { ...(reasoning ? { reasoning } : {}), ...(coding ? { coding } : {}) } }
       : {}),
     agent: {
-      maxToolSteps: boundedInteger(environment.ULTRON_MAX_AGENT_STEPS, "ULTRON_MAX_AGENT_STEPS", 4, 1, 8),
-      toolTimeoutMs: boundedInteger(environment.ULTRON_TOOL_TIMEOUT_MS, "ULTRON_TOOL_TIMEOUT_MS", 30_000, 1_000, 600_000),
+      maxToolSteps: boundedInteger(environment.BAKSHI_MAX_AGENT_STEPS, "BAKSHI_MAX_AGENT_STEPS", 4, 1, 8),
+      toolTimeoutMs: boundedInteger(environment.BAKSHI_TOOL_TIMEOUT_MS, "BAKSHI_TOOL_TIMEOUT_MS", 30_000, 1_000, 600_000),
     },
     memory: {
-      journalEnabled: flag(environment.ULTRON_MEMORY_JOURNAL, true),
-      journalContent: flag(environment.ULTRON_MEMORY_JOURNAL_CONTENT, false),
-      journalRetentionDays: boundedInteger(environment.ULTRON_MEMORY_RETENTION_DAYS, "ULTRON_MEMORY_RETENTION_DAYS", 30, 1, 365),
+      journalEnabled: flag(environment.BAKSHI_MEMORY_JOURNAL, true),
+      journalContent: flag(environment.BAKSHI_MEMORY_JOURNAL_CONTENT, false),
+      journalRetentionDays: boundedInteger(environment.BAKSHI_MEMORY_RETENTION_DAYS, "BAKSHI_MEMORY_RETENTION_DAYS", 30, 1, 365),
     },
-    debug: flag(environment.ULTRON_DEBUG, false),
+    debug: flag(environment.BAKSHI_DEBUG, false),
     warnings,
     github: {
-      repositories: parseRepositories(environment.ULTRON_GITHUB_REPOSITORIES),
+      repositories: parseRepositories(environment.BAKSHI_GITHUB_REPOSITORIES),
       ...(token ? { token } : {}),
     },
     web: {
@@ -347,8 +347,8 @@ export function loadConfig(
         : {}),
     },
     calendar: {
-      ...(environment.ULTRON_CALENDAR_ICS_URL?.trim()
-        ? { icsUrl: validateHttpsUrl(environment.ULTRON_CALENDAR_ICS_URL.trim(), "ULTRON_CALENDAR_ICS_URL") }
+      ...(environment.BAKSHI_CALENDAR_ICS_URL?.trim()
+        ? { icsUrl: validateHttpsUrl(environment.BAKSHI_CALENDAR_ICS_URL.trim(), "BAKSHI_CALENDAR_ICS_URL") }
         : {}),
     },
   };

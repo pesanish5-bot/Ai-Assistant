@@ -23,7 +23,7 @@ class VoiceSettingsTests(unittest.TestCase):
         self.assertEqual(settings.stt_device, "auto")
         self.assertIsNone(settings.stt_language)
         self.assertEqual(settings.stt_beam_size, 5)
-        self.assertEqual(settings.stt_hotwords, "Ultron")
+        self.assertEqual(settings.stt_hotwords, "Bakshi")
         self.assertEqual(settings.vad_threshold, 0.45)
         self.assertEqual(settings.end_silence_ms, 800)
         self.assertEqual(settings.wake_silence_ms, 600)
@@ -35,44 +35,44 @@ class VoiceSettingsTests(unittest.TestCase):
 
     def test_reads_and_normalizes_overrides(self) -> None:
         settings = VoiceSettings.from_env({
-            "ULTRON_VOICE_STT_MODEL": " Turbo ",
-            "ULTRON_VOICE_STT_DEVICE": "CUDA",
-            "ULTRON_VOICE_STT_LANGUAGE": "EN",
-            "ULTRON_VOICE_STT_BEAM": "1",
-            "ULTRON_VOICE_STT_HOTWORDS": "Ultron, Kokoro ,, Tailscale",
-            "ULTRON_VOICE_BARGE_IN": "off",
-            "ULTRON_VOICE_MIC_DEVICE": "1",
-            "ULTRON_VOICE_SPEAKER_DEVICE": "3",
-            "ULTRON_VOICE_TTS_SPEED": "1.1",
+            "BAKSHI_VOICE_STT_MODEL": " Turbo ",
+            "BAKSHI_VOICE_STT_DEVICE": "CUDA",
+            "BAKSHI_VOICE_STT_LANGUAGE": "EN",
+            "BAKSHI_VOICE_STT_BEAM": "1",
+            "BAKSHI_VOICE_STT_HOTWORDS": "Bakshi, Kokoro ,, Tailscale",
+            "BAKSHI_VOICE_BARGE_IN": "off",
+            "BAKSHI_VOICE_MIC_DEVICE": "1",
+            "BAKSHI_VOICE_SPEAKER_DEVICE": "3",
+            "BAKSHI_VOICE_TTS_SPEED": "1.1",
         })
         self.assertEqual(settings.stt_model, "large-v3-turbo")
         self.assertEqual(settings.stt_device, "cuda")
         self.assertEqual(settings.stt_language, "en")
         self.assertEqual(settings.stt_beam_size, 1)
-        self.assertEqual(settings.stt_hotwords, "Ultron, Kokoro, Tailscale")
+        self.assertEqual(settings.stt_hotwords, "Bakshi, Kokoro, Tailscale")
         self.assertEqual(settings.barge_in, "off")
         self.assertEqual((settings.microphone_device, settings.speaker_device), (1, 3))
         self.assertEqual(settings.tts_speed, 1.1)
-        self.assertIsNone(VoiceSettings.from_env({"ULTRON_VOICE_STT_LANGUAGE": "auto"}).stt_language)
+        self.assertIsNone(VoiceSettings.from_env({"BAKSHI_VOICE_STT_LANGUAGE": "auto"}).stt_language)
 
     def test_every_bad_value_names_its_setting(self) -> None:
         for name, value in [
-            ("ULTRON_VOICE_STT_MODEL", "enormous"),
-            ("ULTRON_VOICE_STT_DEVICE", "tpu"),
-            ("ULTRON_VOICE_STT_LANGUAGE", "english!"),
-            ("ULTRON_VOICE_STT_BEAM", "0"),
-            ("ULTRON_VOICE_VAD_THRESHOLD", "1.5"),
-            ("ULTRON_VOICE_VAD_THRESHOLD", "loud"),
-            ("ULTRON_VOICE_END_SILENCE_MS", "100"),
-            ("ULTRON_VOICE_WAKE_SILENCE_MS", "abc"),
-            ("ULTRON_VOICE_EARLY_STT_MS", "900"),
-            ("ULTRON_VOICE_FOLLOW_UP_TURNS", "9"),
-            ("ULTRON_VOICE_TTS_GAIN", "10"),
-            ("ULTRON_VOICE_TTS_SPEED", "3"),
-            ("ULTRON_VOICE_BARGE_IN", "maybe"),
-            ("ULTRON_VOICE_BARGE_IN_MARGIN", "0.5"),
-            ("ULTRON_VOICE_MIC_DEVICE", "front"),
-            ("ULTRON_VOICE_SPEAKER_DEVICE", "-2"),
+            ("BAKSHI_VOICE_STT_MODEL", "enormous"),
+            ("BAKSHI_VOICE_STT_DEVICE", "tpu"),
+            ("BAKSHI_VOICE_STT_LANGUAGE", "english!"),
+            ("BAKSHI_VOICE_STT_BEAM", "0"),
+            ("BAKSHI_VOICE_VAD_THRESHOLD", "1.5"),
+            ("BAKSHI_VOICE_VAD_THRESHOLD", "loud"),
+            ("BAKSHI_VOICE_END_SILENCE_MS", "100"),
+            ("BAKSHI_VOICE_WAKE_SILENCE_MS", "abc"),
+            ("BAKSHI_VOICE_EARLY_STT_MS", "900"),
+            ("BAKSHI_VOICE_FOLLOW_UP_TURNS", "9"),
+            ("BAKSHI_VOICE_TTS_GAIN", "10"),
+            ("BAKSHI_VOICE_TTS_SPEED", "3"),
+            ("BAKSHI_VOICE_BARGE_IN", "maybe"),
+            ("BAKSHI_VOICE_BARGE_IN_MARGIN", "0.5"),
+            ("BAKSHI_VOICE_MIC_DEVICE", "front"),
+            ("BAKSHI_VOICE_SPEAKER_DEVICE", "-2"),
         ]:
             with self.subTest(name=name, value=value):
                 with self.assertRaises(VoiceConfigError) as raised:
@@ -84,7 +84,7 @@ class VoiceSettingsTests(unittest.TestCase):
         json.dumps(description)
         self.assertEqual(description["sttLanguage"], "auto")
         self.assertEqual(description["earlySttMs"], 300)
-        self.assertEqual(VoiceSettings.from_env({"ULTRON_VOICE_EARLY_STT_MS": "0"}).early_stt_ms, 0)
+        self.assertEqual(VoiceSettings.from_env({"BAKSHI_VOICE_EARLY_STT_MS": "0"}).early_stt_ms, 0)
 
 
 class VoiceStateMachineTests(unittest.TestCase):

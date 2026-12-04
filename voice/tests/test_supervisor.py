@@ -79,7 +79,7 @@ class SupervisorTests(unittest.TestCase):
 
             class FixtureWorker:
                 def __init__(self, *, env):
-                    self.ready = Path(env["ULTRON_ACTIVATION_READY_FILE"])
+                    self.ready = Path(env["BAKSHI_ACTIVATION_READY_FILE"])
 
                 def __enter__(self):
                     return self
@@ -99,7 +99,7 @@ class SupervisorTests(unittest.TestCase):
                 return FixtureWorker(env=env)
 
             ticks = iter((0, 0.25))
-            with patch.dict(os.environ, {"ULTRON_ACTIVATION_READY_FILE": str(launcher_ready)}), \
+            with patch.dict(os.environ, {"BAKSHI_ACTIVATION_READY_FILE": str(launcher_ready)}), \
                     patch("voice.supervisor.subprocess.Popen", side_effect=launch), \
                     patch("voice.supervisor.time.sleep"), \
                     patch("voice.supervisor.time.monotonic", side_effect=ticks):

@@ -1,4 +1,4 @@
-import { getUltronRuntime } from "@/core/runtime";
+import { getBakshiRuntime } from "@/core/runtime";
 import { authorizeRuntimeRequest } from "@/core/localHttp";
 import { validateSessionId } from "@/core/conversationMemory";
 import { acquireRequestBudget } from "@/core/requestLimit";
@@ -17,11 +17,11 @@ interface RequestBody {
 export async function GET(request: Request) {
   const auth = await authorizeRuntimeRequest(request);
   if (!auth.ok) return auth.response;
-  const ultron = getUltronRuntime();
+  const bakshi = getBakshiRuntime();
   return Response.json({
-    skills: ultron.skills.list().map(({ id, name, description }) => ({ id, name, description })),
-    tools: ultron.tools.list(),
-    brain: ultron.brainStatus(),
+    skills: bakshi.skills.list().map(({ id, name, description }) => ({ id, name, description })),
+    tools: bakshi.tools.list(),
+    brain: bakshi.brainStatus(),
   });
 }
 
@@ -79,13 +79,13 @@ export async function POST(request: Request) {
     const stream = new ReadableStream({
       async start(controller) {
         try {
-          for await (const frame of getUltronRuntime().executeStream(runtimeRequest)) {
+          for await (const frame of getBakshiRuntime().executeStream(runtimeRequest)) {
             controller.enqueue(encoder.encode(`${JSON.stringify(frame)}\n`));
           }
         } catch {
           controller.enqueue(encoder.encode(`${JSON.stringify({
             type: "error",
-            response: { status: "error", requestId: "stream", human: "Ultron could not stream that reply." },
+            response: { status: "error", requestId: "stream", human: "Bakshi could not stream that reply." },
           })}\n`));
         } finally {
           controller.close();
@@ -100,6 +100,6 @@ export async function POST(request: Request) {
     });
   }
 
-  const response = await getUltronRuntime().execute(runtimeRequest);
+  const response = await getBakshiRuntime().execute(runtimeRequest);
   return Response.json(response, { status: response.status === "error" ? 500 : 200 });
 }

@@ -1,1 +1,1 @@
-"""Hardware-free tests for Ultron's local interaction foundation."""
+"""Hardware-free tests for Bakshi's local interaction foundation."""

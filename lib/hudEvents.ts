@@ -1,9 +1,9 @@
 /** Window event the console sends while a permission request is waiting (detail: { pending }). */
-export const APPROVAL_EVENT = "ultron:approval";
+export const APPROVAL_EVENT = "bakshi:approval";
 
 /**
  * Window event the HUD bridge sends when the Windows approval dialog was answered
  * (detail: { challengeId, approved }). Display/flow only: the server still accepts
  * a write only with its own trusted stamp.
  */
-export const WRITE_RESOLVED_EVENT = "ultron:write-resolved";
+export const WRITE_RESOLVED_EVENT = "bakshi:write-resolved";

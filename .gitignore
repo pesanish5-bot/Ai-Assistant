@@ -35,7 +35,10 @@ next-env.d.ts
 # deployment metadata
 .vercel
 
-# private local Ultron state
+# private local Bakshi state
+.bakshi/
+# A data folder from before the rename (docs/RENAME-TO-BAKSHI.md), kept
+# ignored so private data in a not-yet-moved copy is never committed.
 .ultron/
 
 # private Markdown Vault (legacy repository-root location)

@@ -1,4 +1,4 @@
-// Opt-in: requires Windows, installed Electron, and Ultron's existing dev server.
+// Opt-in: requires Windows, installed Electron, and Bakshi's existing dev server.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync } from "node:fs";
@@ -6,15 +6,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const data = path.resolve(process.env.ULTRON_DATA_DIR || path.join(root, "..", "data"));
+const data = path.resolve(process.env.BAKSHI_DATA_DIR || path.join(root, "..", "data"));
 mkdirSync(data, { recursive: true });
 const output = mkdtempSync(path.join(data, "island-smoke-"));
 const allowed = new Set(["SYSTEMROOT", "WINDIR", "TEMP", "TMP", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "PATH"]);
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => allowed.has(key.toUpperCase())));
 Object.assign(env, {
-  ULTRON_DATA_DIR: output, ULTRON_ISLAND_TEST_OUTPUT: output,
-  ULTRON_LOCAL_BASE_URL: "http://localhost:3000",
-  ULTRON_ISLAND_PIPE: String.raw`\\.\pipe\ultron-island-` + randomBytes(16).toString("hex"),
+  BAKSHI_DATA_DIR: output, BAKSHI_ISLAND_TEST_OUTPUT: output,
+  BAKSHI_LOCAL_BASE_URL: "http://localhost:3000",
+  BAKSHI_ISLAND_PIPE: String.raw`\\.\pipe\bakshi-island-` + randomBytes(16).toString("hex"),
 });
 const child = spawn(path.join(root, "node_modules", "electron", "dist", "electron.exe"),
   [path.join(root, "electron", "test-island.cjs")], { cwd: root, env, windowsHide: true, stdio: ["ignore", "pipe", "inherit"] });

@@ -1,4 +1,4 @@
-"""Route per-user Windows activation into the one existing Ultron core."""
+"""Route per-user Windows activation into the one existing Bakshi core."""
 
 from __future__ import annotations
 

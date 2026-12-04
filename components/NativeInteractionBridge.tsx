@@ -24,7 +24,7 @@ function projectNativeEvent(event: NonNullable<BridgeSnapshot["event"]>) {
       interactionEventBus.emit({
         type: "voice.wake_detected",
         timestamp,
-        payload: { phrase: "Ultron" },
+        payload: { phrase: "Bakshi" },
       });
       return;
     case "voice.listening":
@@ -216,7 +216,7 @@ export default function NativeInteractionBridge() {
             }
           }
         } catch {
-          // Stream reconnects while Ultron runs in text-only or remote mode.
+          // Stream reconnects while Bakshi runs in text-only or remote mode.
         } finally {
           if (activeController === controller) activeController = null;
         }

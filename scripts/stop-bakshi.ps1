@@ -1,18 +1,18 @@
-function Get-CanonicalUltronPath {
+function Get-CanonicalBakshiPath {
     param([Parameter(Mandatory = $true)][string]$Path)
     return [System.IO.Path]::GetFullPath($Path).TrimEnd('\', '/')
 }
 
-function Test-UltronCredentialName {
+function Test-BakshiCredentialName {
     # Names that look like credentials. They are never copied from .env.local
     # into the launcher's environment (Next.js reads that file itself), and they
     # are withheld from the voice host, which has no use for cloud keys.
     param([Parameter(Mandatory = $true)][string]$Name)
-    if ($Name -eq 'ULTRON_LOCAL_EVENT_TOKEN') { return $false }
+    if ($Name -eq 'BAKSHI_LOCAL_EVENT_TOKEN') { return $false }
     return $Name -match '(?i)(API_?KEY|SECRET|PASSWORD|PASSWD|PRIVATE_KEY|ACCESS_KEY|CREDENTIAL|(^|_)TOKEN$)'
 }
 
-function Import-UltronLocalEnvironment {
+function Import-BakshiLocalEnvironment {
     param([Parameter(Mandatory = $true)][string]$ProjectRoot)
 
     $envPath = Join-Path $ProjectRoot '.env.local'
@@ -31,17 +31,17 @@ function Import-UltronLocalEnvironment {
             $value = $value.Substring(1, $value.Length - 2)
         }
         if ($name -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') { continue }
-        if (Test-UltronCredentialName -Name $name) { continue }
+        if (Test-BakshiCredentialName -Name $name) { continue }
         Set-Item -Path "Env:$name" -Value $value
     }
 }
 
-function Resolve-UltronDataDir {
+function Resolve-BakshiDataDir {
     param([Parameter(Mandatory = $true)][string]$ProjectRoot)
 
-    $configured = $env:ULTRON_DATA_DIR
+    $configured = $env:BAKSHI_DATA_DIR
     if (-not $configured -or -not $configured.Trim()) {
-        return (Join-Path $ProjectRoot '.ultron')
+        return (Join-Path $ProjectRoot '.bakshi')
     }
     $configured = $configured.Trim()
     if ([System.IO.Path]::IsPathRooted($configured)) {
@@ -50,7 +50,7 @@ function Resolve-UltronDataDir {
     return [System.IO.Path]::GetFullPath((Join-Path $ProjectRoot $configured))
 }
 
-function Assert-UltronProcessFingerprint {
+function Assert-BakshiProcessFingerprint {
     param(
         [Parameter(Mandatory = $true)]
         [System.Diagnostics.Process]$Process,
@@ -60,12 +60,12 @@ function Assert-UltronProcessFingerprint {
 
     $role = if ($Fingerprint.role) { [string]$Fingerprint.role } else { 'unknown' }
     if (-not $Fingerprint.executable_path -or -not $Fingerprint.started_at_utc) {
-        throw "Ultron launcher state has an incomplete $role process fingerprint."
+        throw "Bakshi launcher state has an incomplete $role process fingerprint."
     }
 
     try {
-        $actualPath = Get-CanonicalUltronPath -Path $Process.Path
-        $expectedPath = Get-CanonicalUltronPath -Path ([string]$Fingerprint.executable_path)
+        $actualPath = Get-CanonicalBakshiPath -Path $Process.Path
+        $expectedPath = Get-CanonicalBakshiPath -Path ([string]$Fingerprint.executable_path)
         $actualStartedAt = $Process.StartTime.ToUniversalTime()
         # ConvertFrom-Json may already have parsed ISO timestamps as DateTime.
         # Stringifying that value drops the Z suffix in the local time zone.
@@ -90,7 +90,7 @@ function Assert-UltronProcessFingerprint {
     }
 }
 
-function Stop-VerifiedUltronProcessTree {
+function Stop-VerifiedBakshiProcessTree {
     param(
         [Parameter(Mandatory = $true)]
         [System.Diagnostics.Process]$Process,
@@ -112,14 +112,14 @@ function Stop-VerifiedUltronProcessTree {
     if (-not $Process.HasExited) {
         throw "The $Role process tree (PID $($Process.Id)) did not stop; launcher state was retained."
     }
-    Write-Host "Stopped Ultron $Role process tree $($Process.Id)."
+    Write-Host "Stopped Bakshi $Role process tree $($Process.Id)."
 }
 
-function Stop-Ultron {
+function Stop-Bakshi {
     $ErrorActionPreference = 'Stop'
-    $projectRoot = Get-CanonicalUltronPath -Path (Split-Path -Parent $PSScriptRoot)
-    Import-UltronLocalEnvironment -ProjectRoot $projectRoot
-    $dataDir = Resolve-UltronDataDir -ProjectRoot $projectRoot
+    $projectRoot = Get-CanonicalBakshiPath -Path (Split-Path -Parent $PSScriptRoot)
+    Import-BakshiLocalEnvironment -ProjectRoot $projectRoot
+    $dataDir = Resolve-BakshiDataDir -ProjectRoot $projectRoot
     $runtimeRoot = Join-Path $dataDir 'runtime'
     $statePath = Join-Path $runtimeRoot 'processes.json'
     $lockPath = Join-Path $runtimeRoot 'launcher.lock'
@@ -133,32 +133,32 @@ function Stop-Ultron {
             [System.IO.FileShare]::None
         )
     } catch {
-        throw 'Another Ultron start or stop operation is already in progress.'
+        throw 'Another Bakshi start or stop operation is already in progress.'
     }
 
     try {
         if (-not (Test-Path -LiteralPath $statePath -PathType Leaf)) {
-            Write-Host 'No Ultron launcher state was found.'
+            Write-Host 'No Bakshi launcher state was found.'
             return
         }
 
         try {
             $state = Get-Content -Raw -LiteralPath $statePath | ConvertFrom-Json
         } catch {
-            throw 'Ultron launcher state is malformed; nothing was stopped.'
+            throw 'Bakshi launcher state is malformed; nothing was stopped.'
         }
 
         if ([int]$state.schema_version -ne 1) {
-            throw 'Ultron launcher state uses an unsupported schema; nothing was stopped.'
+            throw 'Bakshi launcher state uses an unsupported schema; nothing was stopped.'
         }
-        if (-not $state.project_root -or -not (Get-CanonicalUltronPath -Path ([string]$state.project_root)).Equals(
+        if (-not $state.project_root -or -not (Get-CanonicalBakshiPath -Path ([string]$state.project_root)).Equals(
             $projectRoot,
             [System.StringComparison]::OrdinalIgnoreCase
         )) {
-            throw 'Ultron launcher state belongs to a different repository; nothing was stopped.'
+            throw 'Bakshi launcher state belongs to a different repository; nothing was stopped.'
         }
         if (-not $state.server -or -not $state.activation) {
-            throw 'Ultron launcher state is missing process fingerprints; nothing was stopped.'
+            throw 'Bakshi launcher state is missing process fingerprints; nothing was stopped.'
         }
 
         $targets = @(
@@ -170,12 +170,12 @@ function Stop-Ultron {
         foreach ($target in $targets) {
             $processId = [int]$target.fingerprint.pid
             if ($processId -le 0 -or $seenPids.ContainsKey($processId)) {
-                throw 'Ultron launcher state contains an invalid or duplicate process ID; nothing was stopped.'
+                throw 'Bakshi launcher state contains an invalid or duplicate process ID; nothing was stopped.'
             }
             $seenPids[$processId] = $true
             $process = Get-Process -Id $processId -ErrorAction SilentlyContinue
             if ($process) {
-                Assert-UltronProcessFingerprint -Process $process -Fingerprint $target.fingerprint
+                Assert-BakshiProcessFingerprint -Process $process -Fingerprint $target.fingerprint
                 $verified += @{ process = $process; role = $target.role }
             }
         }
@@ -184,15 +184,15 @@ function Stop-Ultron {
         # shutdown when a stale state file points at an unrelated reused PID.
         New-Item -ItemType File -Path (Join-Path $runtimeRoot 'voice-supervisor.stop') -Force | Out-Null
         foreach ($target in $verified) {
-            Stop-VerifiedUltronProcessTree -Process $target.process -Role $target.role
+            Stop-VerifiedBakshiProcessTree -Process $target.process -Role $target.role
         }
         Remove-Item -LiteralPath $statePath -Force
-        Write-Host 'Ultron launcher state was removed. Runtime logs were retained for diagnostics.'
+        Write-Host 'Bakshi launcher state was removed. Runtime logs were retained for diagnostics.'
     } finally {
         if ($launcherLock) { $launcherLock.Dispose() }
     }
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-    Stop-Ultron
+    Stop-Bakshi
 }

@@ -31,7 +31,7 @@ TECHNICAL = {
     "fastapi": "Run the FastAPI backend.",
     "nextjs": "Check the Next.js build.",
     "mongo": "Restart the MongoDB connection.",
-    "repo": "Open the Ultron repository.",
+    "repo": "Open the Bakshi repository.",
     "gemini": "Check the Gemini API.",
     "npm": "Run npm test.",
     "python": "Run the Python tests.",
@@ -85,7 +85,7 @@ def main() -> int:
         ) if args.live else None
     )
     total_errors = total_words = checked = 0
-    with tempfile.TemporaryDirectory(prefix="ultron-stt-evaluation-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="bakshi-stt-evaluation-") as temporary:
         selected = args.phrases or (TECHNICAL if args.technical else PHRASES)
         for phrase_id in selected:
             expected = (PHRASES | TECHNICAL)[phrase_id]

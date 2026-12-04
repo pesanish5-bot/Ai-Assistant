@@ -1,6 +1,6 @@
 """Stage 2 diagnostic for local microphone capture and faster-whisper.
 
-This is intentionally isolated from the Ultron runtime until the speech-to-text
+This is intentionally isolated from the Bakshi runtime until the speech-to-text
 baseline has been verified. Recorded audio is stored in a temporary directory
 and removed when the command exits.
 """
@@ -30,10 +30,10 @@ if hasattr(sys.stdout, "reconfigure"):
 
 
 def default_model_directory() -> Path:
-    configured = os.environ.get("ULTRON_VOICE_MODEL_DIR")
+    configured = os.environ.get("BAKSHI_VOICE_MODEL_DIR")
     if configured:
         return Path(configured).expanduser().resolve()
-    return Path.home() / ".cache" / "ultron-voice" / "models"
+    return Path.home() / ".cache" / "bakshi-voice" / "models"
 
 
 def list_input_devices() -> None:
@@ -172,7 +172,7 @@ def main() -> int:
         transcribe(model, audio_path, args.language)
         return 0
 
-    with tempfile.TemporaryDirectory(prefix="ultron-stt-") as temp_directory:
+    with tempfile.TemporaryDirectory(prefix="bakshi-stt-") as temp_directory:
         audio_path = Path(temp_directory) / "microphone.wav"
         record_microphone(args.seconds, args.device_id, audio_path)
         transcribe(model, audio_path, args.language)

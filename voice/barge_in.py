@@ -1,6 +1,6 @@
-"""Interrupt Ultron by speaking over it ("barge-in").
+"""Interrupt Bakshi by speaking over it ("barge-in").
 
-The hard part is that the microphone also hears Ultron's own voice coming out
+The hard part is that the microphone also hears Bakshi's own voice coming out
 of the speaker, and there is no echo canceller in this pipeline. Instead of
 trying to subtract the echo, the detector learns how loud the echo is relative
 to what is being played (the echo gain) and only reacts to microphone energy
@@ -10,7 +10,7 @@ Design rules:
 
 * Fail safe. If the echo is as loud as the user (speaker next to the mic, high
   volume), barge-in simply does not trigger; the Stop button and hotkey still
-  work. It must never cut a reply off because of Ultron's own voice.
+  work. It must never cut a reply off because of Bakshi's own voice.
 * Self-healing. A trigger that is not followed by real user speech counts as a
   false trigger: the margin is raised, and after two in a row the feature
   switches itself off for the session (``auto`` mode).
@@ -33,16 +33,16 @@ SAMPLE_RATE = 16_000
 BLOCK_SIZE = 512
 
 _STOP_PHRASE = re.compile(
-    r"^(?:(?:hey|ok|okay|please|just|ultron)[\s,]+)*"
+    r"^(?:(?:hey|ok|okay|please|just|bakshi)[\s,]+)*"
     r"(?:stop|stop it|stop talking|stop speaking|wait|hold on|pause|cancel|quiet|be quiet|silence|"
     r"enough|that's enough|that is enough|shut up|never mind|nevermind|okay stop|ok stop)"
-    r"(?:[\s,]+(?:please|ultron|now))*[.!?]*$",
+    r"(?:[\s,]+(?:please|bakshi|now))*[.!?]*$",
     re.IGNORECASE,
 )
 
 
 def is_stop_phrase(text: str) -> bool:
-    """True when the whole utterance only asks Ultron to stop talking."""
+    """True when the whole utterance only asks Bakshi to stop talking."""
 
     return bool(_STOP_PHRASE.match(text.strip()))
 
@@ -52,11 +52,11 @@ def _words(text: str) -> list[str]:
 
 
 def looks_like_echo(transcript: str, spoken_reply: str) -> bool:
-    """True when a "user" transcript is really Ultron's own reply heard back.
+    """True when a "user" transcript is really Bakshi's own reply heard back.
 
     After playback is cut, the speaker still emits a short tail. If that tail
     is transcribed, its words appear in order inside the reply being spoken.
-    Acting on it would make Ultron answer itself, so it is discarded.
+    Acting on it would make Bakshi answer itself, so it is discarded.
     """
 
     heard = _words(transcript)
@@ -296,7 +296,7 @@ class BargeInMonitor:
 
     def start(self) -> None:
         self.detector.reset()
-        self._thread = threading.Thread(target=self._run, name="UltronBargeIn", daemon=True)
+        self._thread = threading.Thread(target=self._run, name="BakshiBargeIn", daemon=True)
         self._thread.start()
 
     def note_playback(self, rms: float) -> None:

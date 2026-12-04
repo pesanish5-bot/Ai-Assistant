@@ -12,7 +12,7 @@ import { ModelProviderError, type LanguageModelProvider, type LanguageModelReque
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionRequiredError, PermissionService } from "../core/permissions.ts";
 import { FallbackProvider } from "../core/providers.ts";
-import { UltronRuntime } from "../core/runtime.ts";
+import { BakshiRuntime } from "../core/runtime.ts";
 import { ToolRegistry } from "../core/tools.ts";
 import { isSafeClipboardPreview } from "../components/hud/clipboardPreviewCheck.ts";
 
@@ -188,12 +188,12 @@ test("snapshot strips controls, preserves line breaks/tabs, bounds text without 
 });
 
 test("runtime displays the approved reply temporarily without keeping it in history, journal, disk or the next AI request", async () => {
-  const dataDir = await mkdtemp(path.join(tmpdir(), "ultron-clipboard-test-"));
+  const dataDir = await mkdtemp(path.join(tmpdir(), "bakshi-clipboard-test-"));
   const journal = new MemoryJournal();
   const permissions = new PermissionService(new MemoryPermissionGrantStore(), undefined, { enableTrustedWrites: true });
   const requests: LanguageModelRequest[] = [];
-  const runtime = new UltronRuntime({
-    config: loadConfig({ ULTRON_DATA_DIR: dataDir, GEMINI_API_KEY: "test", ULTRON_LLM_PROVIDER: "gemini" }),
+  const runtime = new BakshiRuntime({
+    config: loadConfig({ BAKSHI_DATA_DIR: dataDir, GEMINI_API_KEY: "test", BAKSHI_LLM_PROVIDER: "gemini" }),
     journal, permissions, logger: new MemoryLogger(), readClipboard: async () => fixture,
     provider: { id: "test", async generate(request) {
       requests.push(structuredClone(request));
@@ -255,6 +255,6 @@ test("clipboard preview is bounded plain text and the HUD requires its own conse
 
 test("clipboard read is enabled with the brain and has an explicit off switch", () => {
   assert.equal(loadConfig({ GEMINI_API_KEY: "fixture" }).clipboardReadEnabled, true);
-  assert.equal(loadConfig({ GEMINI_API_KEY: "fixture", ULTRON_ENABLE_CLIPBOARD_READ: "0" }).clipboardReadEnabled, false);
-  assert.equal(loadConfig({ ULTRON_LLM_PROVIDER: "disabled" }).clipboardReadEnabled, false);
+  assert.equal(loadConfig({ GEMINI_API_KEY: "fixture", BAKSHI_ENABLE_CLIPBOARD_READ: "0" }).clipboardReadEnabled, false);
+  assert.equal(loadConfig({ BAKSHI_LLM_PROVIDER: "disabled" }).clipboardReadEnabled, false);
 });

@@ -6,7 +6,7 @@ import path from "node:path";
 import { loadConfig } from "../core/config.ts";
 import { ConversationMemory } from "../core/conversationMemory.ts";
 import { GeminiGenerateProvider, ModelProviderError, OpenAIResponsesProvider, type LanguageModelProvider, type LanguageModelRequest } from "../core/llm.ts";
-import { UltronRuntime } from "../core/runtime.ts";
+import { BakshiRuntime } from "../core/runtime.ts";
 import { MarkdownVault } from "../core/vault.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
@@ -176,12 +176,12 @@ test("working memory is bounded, session-isolated, ephemeral and separates local
 });
 
 async function fixture(provider?: LanguageModelProvider, environment: Record<string, string> = {}) {
-  const directory = await mkdtemp(path.join(tmpdir(), "ultron-brain-test-"));
-  const config = loadConfig({ ULTRON_DATA_DIR: directory, ULTRON_LLM_PROVIDER: "disabled", ...environment });
+  const directory = await mkdtemp(path.join(tmpdir(), "bakshi-brain-test-"));
+  const config = loadConfig({ BAKSHI_DATA_DIR: directory, BAKSHI_LLM_PROVIDER: "disabled", ...environment });
   const vault = new MarkdownVault(config.vaultDir);
   await vault.initialize();
   const logger = new MemoryLogger();
-  const runtime = new UltronRuntime({ config, vault, logger, provider, permissions: new PermissionService(new MemoryPermissionGrantStore()) });
+  const runtime = new BakshiRuntime({ config, vault, logger, provider, permissions: new PermissionService(new MemoryPermissionGrantStore()) });
   return { runtime, vault, logger, cleanup: () => rm(directory, { recursive: true, force: true }) };
 }
 
@@ -189,9 +189,9 @@ test("missing Gemini key returns a local message for both text and streamed voic
   const fetcher = t.mock.method(globalThis, "fetch", async () => {
     throw new Error("No outbound request should occur");
   });
-  const data = await fixture(undefined, { ULTRON_LLM_PROVIDER: "gemini", GEMINI_API_KEY: " " });
+  const data = await fixture(undefined, { BAKSHI_LLM_PROVIDER: "gemini", GEMINI_API_KEY: " " });
   try {
-    const message = "No AI key is set. Add GEMINI_API_KEY to .env.local and restart Ultron (see docs/SETUP.md step 3).";
+    const message = "No AI key is set. Add GEMINI_API_KEY to .env.local and restart Bakshi (see docs/SETUP.md step 3).";
     const text = await data.runtime.execute({ message: "How are you?" });
     assert.ok("human" in text);
     assert.equal(text.human, message);
@@ -217,7 +217,7 @@ test("Gemini credential errors show fixed instructions without leaking upstream 
     await assert.rejects(async () => Array.fromAsync(provider.streamText(prompt)), {
       message: "Language model failure: authentication",
     });
-    const data = await fixture(provider, { ULTRON_LLM_PROVIDER: "gemini", GEMINI_API_KEY: options.apiKey });
+    const data = await fixture(provider, { BAKSHI_LLM_PROVIDER: "gemini", GEMINI_API_KEY: options.apiKey });
     try {
       const reply = await data.runtime.execute({ message: "How are you?" });
       assert.equal(reply.status, "error");
@@ -279,7 +279,7 @@ test("missing API key and provider failure report limitations without fake actio
     assert.equal(result.status, "unsupported");
     assert.equal(data.runtime.brainStatus().configured, false);
     assert.equal(JSON.stringify(data.runtime.brainStatus()).includes("apiKey"), false);
-    assert.throws(() => loadConfig({ ULTRON_LLM_PROVIDER: "unknown" }));
+    assert.throws(() => loadConfig({ BAKSHI_LLM_PROVIDER: "unknown" }));
   } finally { await data.cleanup(); }
   const broken = await fixture({ id: "mock", async generate() { throw new ModelProviderError("rate_limit"); } });
   try { assert.equal((await broken.runtime.execute({ message: "Hello" })).status, "error"); }
@@ -291,17 +291,17 @@ test("project inspection requires approval and exposes only the current checkout
   let inspected = "";
   const data = await fixture({ id: "mock", async generate(request) {
     calls++;
-    assert.equal(request.tools?.[0]?.name, "inspect_ultron_workspace");
+    assert.equal(request.tools?.[0]?.name, "inspect_bakshi_workspace");
     if (calls === 1) return {
       text: "", model: "mock",
-      output: [{ type: "function_call", call_id: "workspace_call", name: "inspect_ultron_workspace", arguments: '{"workspace":"ultron"}' }],
-      toolCalls: [{ callId: "workspace_call", name: "inspect_ultron_workspace", arguments: '{"workspace":"ultron"}' }],
+      output: [{ type: "function_call", call_id: "workspace_call", name: "inspect_bakshi_workspace", arguments: '{"workspace":"bakshi"}' }],
+      toolCalls: [{ callId: "workspace_call", name: "inspect_bakshi_workspace", arguments: '{"workspace":"bakshi"}' }],
     };
     inspected = JSON.stringify(request.continuation);
-    return { text: "I inspected the approved Ultron source outline.", model: "mock" };
+    return { text: "I inspected the approved Bakshi source outline.", model: "mock" };
   } });
   try {
-    const message = "Inspect this Ultron repository structure";
+    const message = "Inspect this Bakshi repository structure";
     const first = await data.runtime.execute({ message });
     assert.equal(first.status, "confirmation_required");
     assert.equal(inspected, "");

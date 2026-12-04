@@ -3,25 +3,25 @@ import path from "node:path";
 import type { ToolDefinition } from "../tools.ts";
 
 const SKIP_DIRECTORIES = new Set([
-  ".git", ".next", ".ultron", ".venv", "node_modules", "vault", "build", "dist", "out", "__pycache__",
+  ".git", ".next", ".bakshi", ".venv", "node_modules", "vault", "build", "dist", "out", "__pycache__",
 ]);
 
 export interface WorkspaceOutline {
-  workspace: "ultron";
+  workspace: "bakshi";
   files: string[];
   directories: string[];
   truncated: boolean;
 }
 
 /** Read only the approved checkout's shallow, non-secret directory outline. */
-export function createWorkspaceOutlineTool(root: string): ToolDefinition<{ workspace: "ultron" }, WorkspaceOutline> {
+export function createWorkspaceOutlineTool(root: string): ToolDefinition<{ workspace: "bakshi" }, WorkspaceOutline> {
   return {
     name: "computer.workspace.inspect",
-    description: "Inspect the ULTRON source tree, excluding hidden, private, generated, and dependency files.",
+    description: "Inspect the BAKSHI source tree, excluding hidden, private, generated, and dependency files.",
     risk: "read",
-    permissionScope: "computer:ultron:inspect",
+    permissionScope: "computer:bakshi:inspect",
     async execute(input): Promise<WorkspaceOutline> {
-      if (input?.workspace !== "ultron") throw new Error("Only the approved ULTRON workspace can be inspected.");
+      if (input?.workspace !== "bakshi") throw new Error("Only the approved BAKSHI workspace can be inspected.");
       const approvedRoot = await realpath(root);
       const files: string[] = [];
       const directories: string[] = [];
@@ -45,7 +45,7 @@ export function createWorkspaceOutlineTool(root: string): ToolDefinition<{ works
           }
         }
       }
-      return { workspace: "ultron", files, directories, truncated: truncated || pending.length > 0 };
+      return { workspace: "bakshi", files, directories, truncated: truncated || pending.length > 0 };
     },
   };
 }

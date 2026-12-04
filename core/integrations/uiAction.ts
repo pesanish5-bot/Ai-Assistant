@@ -57,14 +57,14 @@ export function uiFindScript(processName: string, target: string, action: UiActi
   const roles = (action === "click" ? CLICK_ROLES : TYPE_ROLES).map((role) => `'${role}'`).join(", ");
   return [
     ...PREAMBLE,
-    "Add-Type -Namespace UltronAct -Name Native -MemberDefinition '[DllImport(\"user32.dll\")] public static extern IntPtr GetForegroundWindow(); [DllImport(\"user32.dll\")] public static extern bool IsWindowVisible(IntPtr hwnd);'",
+    "Add-Type -Namespace BakshiAct -Name Native -MemberDefinition '[DllImport(\"user32.dll\")] public static extern IntPtr GetForegroundWindow(); [DllImport(\"user32.dll\")] public static extern bool IsWindowVisible(IntPtr hwnd);'",
     "$maxElements = 2000; $maxDepth = 15; $deadline = (Get-Date).AddSeconds(8)",
     `$want = (${powershellSingleQuoted(target)}).Trim().ToLowerInvariant()`,
     `$roles = @(${roles})`,
     // Only visible windows: hidden helper windows of the same process are never targets.
-    `$procs = @(Get-Process -Name ${powershellSingleQuoted(processName)} -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and [UltronAct.Native]::IsWindowVisible($_.MainWindowHandle) })`,
+    `$procs = @(Get-Process -Name ${powershellSingleQuoted(processName)} -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 -and [BakshiAct.Native]::IsWindowVisible($_.MainWindowHandle) })`,
     "if (-not $procs.Count) { Write-Output '{\"error\":\"no_window\"}'; exit 0 }",
-    "$fg = [UltronAct.Native]::GetForegroundWindow()",
+    "$fg = [BakshiAct.Native]::GetForegroundWindow()",
     "$pick = $procs | Where-Object { $_.MainWindowHandle -eq $fg } | Select-Object -First 1",
     "if (-not $pick) { $pick = $procs[0] }",
     "$root = $P::FromHandle($pick.MainWindowHandle)",
@@ -194,7 +194,7 @@ export function parseUiFindOutput(stdout: string, app: AllowlistedApp, target: s
 const ACT_ERRORS: Record<string, string> = {
   gone: "is no longer there",
   changed: "changed since you approved it",
-  not_empty: "already has text, and Ultron will not overwrite it",
+  not_empty: "already has text, and Bakshi will not overwrite it",
   read_only: "cannot be typed into",
   password: "is a password field",
   disabled: "is disabled",
@@ -297,7 +297,7 @@ export function createUiActionShare(options: {
     },
     tool: {
       name: "computer.ui.act",
-      description: "Perform ONE approved click or typed text on the exact control Ultron found in an allowlisted app.",
+      description: "Perform ONE approved click or typed text on the exact control Bakshi found in an allowlisted app.",
       risk: "consequential_write",
       permissionScope: (input) => {
         const stored = lookup(input);
@@ -305,7 +305,7 @@ export function createUiActionShare(options: {
       },
       approvalSummary: (input) => {
         const stored = lookup(input);
-        if (!stored) return "An expired Ultron action (nothing will happen).";
+        if (!stored) return "An expired Bakshi action (nothing will happen).";
         return stored.action === "click"
           ? `Click the ${describe(stored.target)} in ${stored.app.label}, once.`
           : `Type "${stored.text.slice(0, 200)}" into the ${describe(stored.target)} in ${stored.app.label}, once.`;

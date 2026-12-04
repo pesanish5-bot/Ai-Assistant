@@ -6,10 +6,10 @@ import test from "node:test";
 import { loadConfig } from "../core/config.ts";
 import type { LanguageModelProvider } from "../core/llm.ts";
 import { MemoryLogger } from "../core/observability.ts";
-import { UltronRuntime } from "../core/runtime.ts";
+import { BakshiRuntime } from "../core/runtime.ts";
 
 test("working precedes model generation only for voice streams with offered tools", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "ultron-tool-working-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "bakshi-tool-working-"));
   let generated = 0;
   const provider: LanguageModelProvider = {
     id: "fixture",
@@ -17,8 +17,8 @@ test("working precedes model generation only for voice streams with offered tool
     async *streamText() { yield "Fast plain reply."; },
   };
   try {
-    const runtime = new UltronRuntime({
-      config: loadConfig({ ULTRON_DATA_DIR: dir, GEMINI_API_KEY: "fixture" }),
+    const runtime = new BakshiRuntime({
+      config: loadConfig({ BAKSHI_DATA_DIR: dir, GEMINI_API_KEY: "fixture" }),
       logger: new MemoryLogger(), provider,
     });
     const stream = runtime.executeStream({ message: "What's on my clipboard?", source: "voice" })[Symbol.asyncIterator]();

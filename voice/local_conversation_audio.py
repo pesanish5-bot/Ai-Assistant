@@ -31,7 +31,7 @@ SAMPLE_RATE = 16_000
 EARLY_SNAPSHOT_TOLERANCE_SAMPLES = int(0.12 * SAMPLE_RATE)
 MICHAEL_SPEAKER_ID = 6
 #: Michael, Adam, George, Lewis (see voice/tuning.py KOKORO_VOICES).
-ULTRON_SPEAKER_IDS = frozenset({6, 5, 9, 10})
+BAKSHI_SPEAKER_IDS = frozenset({6, 5, 9, 10})
 #: hm_omega in Kokoro v1.0: used for replies written in Devanagari (Hindi).
 HINDI_SPEAKER_ID = KOKORO_HINDI_VOICES["omega"]
 _DEVANAGARI = re.compile(r"[ऀ-ॿ]")
@@ -41,10 +41,10 @@ _LOGGER = logging.getLogger(__name__)
 
 
 def default_voice_model_root() -> Path:
-    configured = os.environ.get("ULTRON_VOICE_MODEL_DIR")
+    configured = os.environ.get("BAKSHI_VOICE_MODEL_DIR")
     if configured:
         return Path(configured)
-    return Path.home() / ".cache" / "ultron-voice" / "models"
+    return Path.home() / ".cache" / "bakshi-voice" / "models"
 
 
 def default_tts_threads() -> int:
@@ -407,7 +407,7 @@ class FasterWhisperSmallAdapter:
     def __init__(
         self, *, model_root: Path, language: str | None = None,
         model_size: str = "small", device: str = "auto",
-        hotwords: str | None = "Ultron",
+        hotwords: str | None = "Bakshi",
         on_device_selected: Callable[[str, str], None] | None = None,
         beam_size: int = 5,
     ) -> None:
@@ -452,7 +452,7 @@ class FasterWhisperSmallAdapter:
         import numpy as np
         import soundfile as sf
 
-        with tempfile.TemporaryDirectory(prefix="ultron-stt-warm-") as temporary:
+        with tempfile.TemporaryDirectory(prefix="bakshi-stt-warm-") as temporary:
             path = Path(temporary) / "warm.wav"
             t = np.linspace(0, 1.0, SAMPLE_RATE, endpoint=False, dtype=np.float32)
             tone = (0.05 * np.sin(2 * np.pi * 180.0 * t) * np.sin(2 * np.pi * 2.0 * t)).astype(np.float32)
@@ -617,7 +617,7 @@ class KokoroMichaelAdapter:
         #: Receives the RMS level of every block written to the speaker. The
         #: barge-in detector uses it as the reference for the expected echo.
         self.on_playback_level: Callable[[float], None] | None = None
-        #: Receives Ultron's own speaking level (0..1) for the HUD orb.
+        #: Receives Bakshi's own speaking level (0..1) for the HUD orb.
         self.on_speaker_meter: Callable[[float], None] | None = None
         self._tts: object | None = None
         self._load_lock = threading.Lock()
@@ -731,8 +731,8 @@ class KokoroMichaelAdapter:
             return voices.get(value, default)
         if self.multilang:
             return default
-        # Only Ultron's own voices; anything else keeps Michael.
-        return value if type(value) is int and value in ULTRON_SPEAKER_IDS else MICHAEL_SPEAKER_ID
+        # Only Bakshi's own voices; anything else keeps Michael.
+        return value if type(value) is int and value in BAKSHI_SPEAKER_IDS else MICHAEL_SPEAKER_ID
 
     def language_for(self, text: str) -> str:
         """"hi" for text written in Devanagari when the multi-language model is loaded."""
@@ -759,7 +759,7 @@ class KokoroMichaelAdapter:
             finally:
                 self._hindi_loading = False
 
-        worker = threading.Thread(target=load, name="UltronHindiVoiceLoad", daemon=True)
+        worker = threading.Thread(target=load, name="BakshiHindiVoiceLoad", daemon=True)
         worker.start()
         return worker
 
@@ -850,7 +850,7 @@ class KokoroMichaelAdapter:
             finally:
                 items.put(("done", None))
 
-        worker = threading.Thread(target=synthesise, name="ultron-tts-lookahead", daemon=True)
+        worker = threading.Thread(target=synthesise, name="bakshi-tts-lookahead", daemon=True)
         first_write = True
         played_any = False
         stopped = False
@@ -990,7 +990,7 @@ class KokoroMichaelAdapter:
             raise RuntimeError("Kokoro generated no audio")
 
     def _drop_buffered_audio(self, stream: object) -> None:
-        """After a cancel, discard audio already queued so Ultron goes quiet at once.
+        """After a cancel, discard audio already queued so Bakshi goes quiet at once.
 
         ``abort`` drops the driver's pending buffers (``stop`` would play them
         out). The stream is restarted so the next reply does not pay the cost

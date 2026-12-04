@@ -5,11 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from .paths import ultron_runtime_dir
+from .paths import bakshi_runtime_dir
 
 
 def activation_control_path() -> Path:
-    return ultron_runtime_dir() / "activation-control.json"
+    return bakshi_runtime_dir() / "activation-control.json"
 
 
 def activation_enabled(path: Path | None = None) -> bool:

@@ -208,7 +208,7 @@ class BackgroundRuntimeTests(unittest.TestCase):
         PerUserActivationHost(Observer(), agent, Dispatcher(), on_idle=idle).run(stop)
         self.assertFalse(state["overlap"], "microphone closed during an in-flight read")
         self.assertFalse(state["reset_overlap"], "detector reset during an in-flight read")
-        self.assertEqual(state["close_threads"], ["UltronClapDetector"])
+        self.assertEqual(state["close_threads"], ["BakshiClapDetector"])
 
     def test_stage_timing_log_rotates_with_bounded_backups(self) -> None:
         from voice.run_background import stage_logger

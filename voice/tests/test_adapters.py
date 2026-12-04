@@ -6,58 +6,58 @@ import json
 import urllib.error
 from unittest.mock import patch
 
-from voice.adapters import LocalHudEventAdapter, LocalUltronHttpAdapter
+from voice.adapters import LocalHudEventAdapter, LocalBakshiHttpAdapter
 from voice.interaction import EventName, InteractionEvent
 from voice.local_endpoint import local_base_url
 
 
 class LocalCoreAdapterTests(unittest.TestCase):
     def test_local_core_read_timeout_is_bounded_near_model_timeout(self) -> None:
-        self.assertEqual(LocalUltronHttpAdapter().timeout, 35.0)
+        self.assertEqual(LocalBakshiHttpAdapter().timeout, 35.0)
 
     def test_voice_uses_the_shared_conversation_and_preserves_text(self) -> None:
         with patch("urllib.request.urlopen", return_value=io.BytesIO(json.dumps({"status": "ok", "human": "Hello"}).encode())) as mocked:
-            self.assertEqual(LocalUltronHttpAdapter().execute("Hello Ultron"), "Hello")
+            self.assertEqual(LocalBakshiHttpAdapter().execute("Hello Bakshi"), "Hello")
             request = mocked.call_args.args[0]
-            self.assertEqual(json.loads(request.data), {"message": "Hello Ultron", "source": "voice", "sessionId": "local"})
+            self.assertEqual(json.loads(request.data), {"message": "Hello Bakshi", "source": "voice", "sessionId": "local"})
 
     def test_dictation_acknowledges_without_reading_private_text_aloud(self) -> None:
         payload = {"status": "ok", "human": "private dictated text", "output": {"skill": "dictation"}}
         with patch("urllib.request.urlopen", return_value=io.BytesIO(json.dumps(payload).encode())):
-            self.assertEqual(LocalUltronHttpAdapter().execute("dictate private dictated text"), "Your words are written in the Ultron HUD.")
+            self.assertEqual(LocalBakshiHttpAdapter().execute("dictate private dictated text"), "Your words are written in the Bakshi HUD.")
 
     def test_voice_does_not_auto_approve_cloud_context(self) -> None:
         with patch("urllib.request.urlopen", return_value=io.BytesIO(b'{"status":"confirmation_required"}')):
-            self.assertIn("approval", LocalUltronHttpAdapter().execute("My saved project"))
+            self.assertIn("approval", LocalBakshiHttpAdapter().execute("My saved project"))
 
     def test_safe_core_error_is_spoken_instead_of_a_fake_success(self) -> None:
-        error = urllib.error.HTTPError("http://localhost:3000/api/ultron", 500, "error", {}, io.BytesIO(b'{"status":"error","human":"Cloud usage limit reached."}'))
+        error = urllib.error.HTTPError("http://localhost:3000/api/bakshi", 500, "error", {}, io.BytesIO(b'{"status":"error","human":"Cloud usage limit reached."}'))
         with patch("urllib.request.urlopen", side_effect=error):
-            self.assertEqual(LocalUltronHttpAdapter().execute("Hello"), "Cloud usage limit reached.")
+            self.assertEqual(LocalBakshiHttpAdapter().execute("Hello"), "Cloud usage limit reached.")
 
     def test_custom_port_reaches_the_same_core_and_hud(self) -> None:
-        with patch.dict("os.environ", {"ULTRON_LOCAL_BASE_URL": "http://localhost:3010"}):
+        with patch.dict("os.environ", {"BAKSHI_LOCAL_BASE_URL": "http://localhost:3010"}):
             self.assertEqual(local_base_url(), "http://localhost:3010")
-            self.assertEqual(LocalUltronHttpAdapter().endpoint, "http://localhost:3010/api/ultron")
+            self.assertEqual(LocalBakshiHttpAdapter().endpoint, "http://localhost:3010/api/bakshi")
             self.assertEqual(LocalHudEventAdapter(token="x" * 32).endpoint, "http://localhost:3010/api/interaction")
 
     def test_custom_origin_rejects_remote_or_credentialed_urls(self) -> None:
         for value in ("http://example.com:3010", "http://user:pass@localhost:3010", "http://localhost:3010/api", "http://localhost:0"):
-            with self.subTest(value=value), patch.dict("os.environ", {"ULTRON_LOCAL_BASE_URL": value}):
+            with self.subTest(value=value), patch.dict("os.environ", {"BAKSHI_LOCAL_BASE_URL": value}):
                 with self.assertRaises(ValueError):
                     local_base_url()
 
-    def test_only_loopback_ultron_endpoint_is_allowed(self) -> None:
+    def test_only_loopback_bakshi_endpoint_is_allowed(self) -> None:
         self.assertEqual(
-            LocalUltronHttpAdapter().endpoint,
-            "http://localhost:3000/api/ultron",
+            LocalBakshiHttpAdapter().endpoint,
+            "http://localhost:3000/api/bakshi",
         )
         with self.assertRaises(ValueError):
-            LocalUltronHttpAdapter("http://192.168.1.5:3000/api/ultron")
+            LocalBakshiHttpAdapter("http://192.168.1.5:3000/api/bakshi")
         with self.assertRaises(ValueError):
-            LocalUltronHttpAdapter("https://example.com/api/ultron")
+            LocalBakshiHttpAdapter("https://example.com/api/bakshi")
         with self.assertRaises(ValueError):
-            LocalUltronHttpAdapter("http://127.0.0.1:3000/api/auth")
+            LocalBakshiHttpAdapter("http://127.0.0.1:3000/api/auth")
 
     def test_hud_adapter_requires_loopback_entropy_and_safe_events(self) -> None:
         token = "x" * 32

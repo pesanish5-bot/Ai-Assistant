@@ -1,4 +1,4 @@
-import { getUltronRuntime } from "@/core/runtime";
+import { getBakshiRuntime } from "@/core/runtime";
 import { getInteractionStateProjector } from "@/core/interactionState";
 import { authorizeRuntimeRequest } from "@/core/localHttp";
 import { validateSessionId } from "@/core/conversationMemory";
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Single SSE stream replacing HUD 1-second polling for conversation + interaction.
- * Device-token remote clients must send Authorization / x-ultron-device-token.
+ * Device-token remote clients must send Authorization / x-bakshi-device-token.
  */
 export async function GET(request: Request) {
   const auth = await authorizeRuntimeRequest(request);
@@ -50,7 +50,7 @@ export async function GET(request: Request) {
             interactionAfter = snapshot.sequence;
           }
 
-          const core = getUltronRuntime();
+          const core = getBakshiRuntime();
           const conversation = { ...core.conversation.snapshot(sessionId), brain: core.brainStatus() };
           const fingerprint = JSON.stringify({
             busy: conversation.busy,

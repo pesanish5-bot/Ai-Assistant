@@ -5,8 +5,8 @@ import { isAuthorizedInteractionToken } from "./interactionState.ts";
 export async function isTrustedHudMutation(request: Request, remote: boolean, dataDir: string): Promise<boolean> {
   const authorization = request.headers.get("authorization");
   const provided = authorization?.startsWith("Bearer ") ? authorization.slice(7) : null;
-  if (isAuthorizedInteractionToken(provided, process.env.ULTRON_LOCAL_EVENT_TOKEN)) return true;
-  if (remote) return getDeviceTokenStore(dataDir).verify(provided ?? request.headers.get("x-ultron-device-token"));
+  if (isAuthorizedInteractionToken(provided, process.env.BAKSHI_LOCAL_EVENT_TOKEN)) return true;
+  if (remote) return getDeviceTokenStore(dataDir).verify(provided ?? request.headers.get("x-bakshi-device-token"));
   const origin = request.headers.get("origin");
   if (!origin || request.headers.get("sec-fetch-site") !== "same-origin") return false;
   try { return new URL(origin).origin === new URL(request.url).origin; }

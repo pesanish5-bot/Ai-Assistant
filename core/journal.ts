@@ -4,7 +4,7 @@ import path from "node:path";
 import { calendarDate } from "./vault.ts";
 
 /**
- * Episodic memory: what the user asked and what Ultron actually did.
+ * Episodic memory: what the user asked and what Bakshi actually did.
  *
  * Entries stay on this machine under `state/journal/YYYY-MM-DD.jsonl`. They are
  * shared with a cloud model only through the approval-gated `memory.recall`
@@ -21,7 +21,7 @@ export interface JournalEntry {
   status: "ok" | "error" | "confirmation_required" | "unsupported";
   /** What the user asked for, bounded. Redacted for dictation. */
   request: string;
-  /** What Ultron answered or did, bounded. */
+  /** What Bakshi answered or did, bounded. */
   outcome: string;
   /** Tools that actually executed during the turn. */
   tools: string[];
@@ -269,7 +269,7 @@ export class FileJournal implements Journal {
   }
 }
 
-/** In-memory journal for tests and for `ULTRON_MEMORY_JOURNAL=off` (as a no-op when disabled). */
+/** In-memory journal for tests and for `BAKSHI_MEMORY_JOURNAL=off` (as a no-op when disabled). */
 export class MemoryJournal implements Journal {
   readonly entries: JournalEntry[] = [];
   private readonly timezone: string;

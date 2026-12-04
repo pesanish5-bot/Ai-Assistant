@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { reviewPatch } from "../scripts/review-patch.mjs";
 
 test("operator patch preview cannot write, rejects stale or escaping targets, and can reverse the exact change", async () => {
-  const root = await mkdtemp(path.join(tmpdir(), "ultron-reviewed-source-"));
+  const root = await mkdtemp(path.join(tmpdir(), "bakshi-reviewed-source-"));
   const file = "src/demo.ts", target = path.join(root, file);
   const before = "export const value = 1;", after = "export const value = 2;";
   const proposal = { root, file, before, after, confirm: async () => true };

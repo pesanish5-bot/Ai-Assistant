@@ -66,14 +66,14 @@ const STARTER =
 
 // Keep these examples aligned with docs/USER_GUIDE.md.
 const COMMAND_EXAMPLES = [
-  { title: "Talk", phrase: "Ultron, what time is it?", note: "Turn Voice On and wait for readiness, or type the same question." },
+  { title: "Talk", phrase: "Bakshi, what time is it?", note: "Turn Voice On and wait for readiness, or type the same question." },
   { title: "Timers and reminders", phrase: "Set a timer for twenty seconds.", note: "Today shows your next reminder; Voice Off silences spoken alerts." },
   { title: "Apps and projects", phrase: "Open Notepad. / Run the tests for my project.", note: "Only configured apps, projects, and commands are available. Check any approval and the reported result." },
   { title: "Screen", phrase: "What's on my screen?", note: "Review one screenshot; approving sends it to Gemini." },
   { title: "Window text", phrase: "Read the error in my Notepad window.", note: "Review visible text from one approved window, password fields excluded." },
-  { title: "Click or type", phrase: "Click Bold in Notepad. / Type hello into the search field in VS Code.", note: "Review the exact control and action. Ultron only types into an empty field." },
+  { title: "Click or type", phrase: "Click Bold in Notepad. / Type hello into the search field in VS Code.", note: "Review the exact control and action. Bakshi only types into an empty field." },
   { title: "Clipboard", phrase: "Explain the text I copied.", note: "Review one clipboard excerpt before sharing; the temporary reply is not saved." },
-  { title: "Voice settings", phrase: "Answer me in Hindi, in Devanagari.", note: "Use the Voice panel to change voice, speed, or how long Ultron waits before replying." },
+  { title: "Voice settings", phrase: "Answer me in Hindi, in Devanagari.", note: "Use the Voice panel to change voice, speed, or how long Bakshi waits before replying." },
   { title: "Stop and Quiet Mode", phrase: "Quiet mode on.", note: "Stop or Esc interrupts speech. Quiet Mode pauses wake and claps; text and Alt+Space with Voice On still work." },
 ] as const;
 
@@ -281,7 +281,7 @@ export default function AssistantConsole() {
     };
     const applyFinal = (body: ApiResponse | { error?: string }) => {
       if (!("status" in body)) {
-        setNotice(body.error ?? "Ultron returned an invalid response.");
+        setNotice(body.error ?? "Bakshi returned an invalid response.");
         completedState = "error";
         return;
       }
@@ -300,7 +300,7 @@ export default function AssistantConsole() {
       if (body.status === "error") completedState = "error";
     };
     try {
-      const response = await fetch("/api/ultron", {
+      const response = await fetch("/api/bakshi", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -321,7 +321,7 @@ export default function AssistantConsole() {
         const fallback = await response.json().catch(() => null) as ApiResponse | { error?: string } | null;
         if (fallback) applyFinal(fallback);
         else {
-          setNotice("Ultron returned an invalid response.");
+          setNotice("Bakshi returned an invalid response.");
           completedState = "error";
         }
         return;
@@ -343,7 +343,7 @@ export default function AssistantConsole() {
             let frame: { type?: string; status?: string; text?: string; response?: ApiResponse } | null = null;
             try { frame = JSON.parse(line) as { type?: string; status?: string; text?: string; response?: ApiResponse }; }
             catch {
-              setNotice("Ultron returned an invalid stream frame.");
+              setNotice("Bakshi returned an invalid stream frame.");
               completedState = "error";
               return;
             }
@@ -358,11 +358,11 @@ export default function AssistantConsole() {
               sawFinal = true;
               if (frame.response) applyFinal(frame.response);
               else {
-                setNotice("Ultron returned an invalid stream frame.");
+                setNotice("Bakshi returned an invalid stream frame.");
                 completedState = "error";
               }
             } else {
-              setNotice("Ultron returned an unknown stream frame.");
+              setNotice("Bakshi returned an unknown stream frame.");
               completedState = "error";
               return;
             }
@@ -371,11 +371,11 @@ export default function AssistantConsole() {
         }
       }
       if (!sawFinal) {
-        setNotice("Ultron stream ended before a final reply.");
+        setNotice("Bakshi stream ended before a final reply.");
         completedState = "error";
       }
     } catch {
-      setNotice("Ultron could not reach its local runtime.");
+      setNotice("Bakshi could not reach its local runtime.");
       completedState = "error";
     } finally {
       setBusy(false);
@@ -473,9 +473,9 @@ export default function AssistantConsole() {
 
   if (remoteGate) {
     return (
-      <aside className={s.console} aria-label="Ultron remote unlock">
+      <aside className={s.console} aria-label="Bakshi remote unlock">
         <header className={s.consoleHead}>
-          <h1 className={s.wordmark}>Ultron</h1>
+          <h1 className={s.wordmark}>Bakshi</h1>
           <span className={s.wordmarkSmall}>Remote HUD</span>
         </header>
         <div className={s.messages}>
@@ -516,9 +516,9 @@ export default function AssistantConsole() {
   const statusWord = pending ? "Needs approval" : working ? "Working" : configured ? "Ready" : "Local only";
 
   return (
-    <aside className={s.console} aria-label="Ultron console">
+    <aside className={s.console} aria-label="Bakshi console">
       <header className={s.consoleHead}>
-        <h1 className={s.wordmark}>Ultron</h1>
+        <h1 className={s.wordmark}>Bakshi</h1>
         <span className={s.status} data-tone={statusTone}>
           <span className={s.dot} />
           {statusWord}
@@ -560,9 +560,9 @@ export default function AssistantConsole() {
 
       <ol className={s.messages} aria-live="polite">
         {messages.map((message) => (
-          <li key={message.id} className={s.message} data-role={message.role === "user" ? "user" : "ultron"}>
+          <li key={message.id} className={s.message} data-role={message.role === "user" ? "user" : "bakshi"}>
             <p className={s.meta}>
-              <span>{message.role === "user" ? "You" : "Ultron"}</span>
+              <span>{message.role === "user" ? "You" : "Bakshi"}</span>
               {message.temporary && <span>Temporary · not saved</span>}
               {message.role === "user" && message.source === "voice" && (
                 <svg className={s.micIcon} viewBox="0 0 16 16" aria-label="by voice" role="img">
@@ -580,9 +580,9 @@ export default function AssistantConsole() {
           </li>
         ))}
         {busy && messages[messages.length - 1]?.role === "user" && (
-          <li className={s.message} data-role="ultron">
+          <li className={s.message} data-role="bakshi">
             <p className={s.meta}>
-              <span>Ultron</span>
+              <span>Bakshi</span>
             </p>
             <p className={s.body}>
               <span className={s.typing} aria-hidden="true">
@@ -590,7 +590,7 @@ export default function AssistantConsole() {
                 <i />
                 <i />
               </span>
-              <span className={s.srOnly}>Ultron is thinking…</span>
+              <span className={s.srOnly}>Bakshi is thinking…</span>
             </p>
           </li>
         )}
@@ -657,11 +657,11 @@ export default function AssistantConsole() {
         {pending && (
           <section className={s.approval} aria-label="Approval needed">
             <h2>
-              {pending.risk === "read" ? "Allow Ultron to read this?"
+              {pending.risk === "read" ? "Allow Bakshi to read this?"
                 : pending.scope === "computer:screen:share" ? "Share this screenshot?"
                   : pending.scope.startsWith("computer:window:read:") ? "Share this window text?"
                     : pending.scope === "computer:clipboard:read" ? "Share your clipboard text?"
-                    : pending.scope.startsWith("computer:ui:") ? "Let Ultron do this?" : "Approve this change?"}
+                    : pending.scope.startsWith("computer:ui:") ? "Let Bakshi do this?" : "Approve this change?"}
             </h2>
             <p>{pending.description}</p>
             {pending.preview && "diff" in pending.preview && pending.scope === "dev:patch:apply" && pending.risk === "consequential_write" && (
@@ -701,7 +701,7 @@ export default function AssistantConsole() {
               <>
                 <p className={s.approvalStep}>
                   <strong>Approve in the white Windows box</strong> (Yes = allow once, No = cancel).
-                  This card only shows you what will happen; Ultron continues by itself after Yes.
+                  This card only shows you what will happen; Bakshi continues by itself after Yes.
                 </p>
                 <p className={s.fine}>
                   Why two places? This window is a web page, so a click here could be faked by a website or
@@ -726,11 +726,11 @@ export default function AssistantConsole() {
       </div>
 
       <form className={s.composer} onSubmit={submit}>
-        <label htmlFor="ultron-command" className={s.srOnly}>
-          Message Ultron
+        <label htmlFor="bakshi-command" className={s.srOnly}>
+          Message Bakshi
         </label>
         <textarea
-          id="ultron-command"
+          id="bakshi-command"
           value={input}
           onChange={(event) => setInput(event.target.value)}
           placeholder="Ask, draft, translate or dictate…"

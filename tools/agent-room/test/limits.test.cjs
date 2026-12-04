@@ -94,7 +94,7 @@ test('a resting agent’s roles go to the first free backup', () => {
 
 function setup({ failures = {}, answers = [] } = {}) {
   const root = temp('agent-room-limits-');
-  const workRoot = join(root, 'ultron');
+  const workRoot = join(root, 'bakshi');
   const repoRoot = join(workRoot, 'Ai-Assistant');
   mkdirSync(join(repoRoot, 'docs'), { recursive: true });
   writeFileSync(join(repoRoot, 'docs', 'STATUS.md'), '# Status\n');

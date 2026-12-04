@@ -71,7 +71,7 @@ class WindowsUserDpapiProtector:
         if protect:
             succeeded = self._crypt32.CryptProtectData(
                 ctypes.byref(input_blob),
-                "Ultron speaker authentication data",
+                "Bakshi speaker authentication data",
                 None,
                 None,
                 None,
@@ -104,4 +104,4 @@ def default_auth_directory() -> str:
     local_app_data = os.environ.get("LOCALAPPDATA")
     if not local_app_data:
         raise OSError("LOCALAPPDATA is unavailable; refusing insecure authentication storage")
-    return os.path.join(local_app_data, "Ultron", "Auth")
+    return os.path.join(local_app_data, "Bakshi", "Auth")

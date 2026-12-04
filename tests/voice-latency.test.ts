@@ -65,7 +65,7 @@ test("summaries calculate odd/even medians, newest limits and early hits without
 });
 
 async function fixture() {
-  const dir = await mkdtemp(path.join(tmpdir(), "ultron-latency-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "bakshi-latency-"));
   const runtime = path.join(dir, "runtime");
   await mkdir(runtime);
   return { dir, file: path.join(runtime, "voice-timings.log"), cleanup: () => rm(dir, { recursive: true, force: true }) };
@@ -139,8 +139,8 @@ test("latency GET uses the existing HTTP authorization, returns only a summary, 
   assert.equal("POST" in exports, false);
   assert.equal("DELETE" in exports, false);
   const f = await fixture();
-  const prior = process.env.ULTRON_DATA_DIR;
-  process.env.ULTRON_DATA_DIR = f.dir;
+  const prior = process.env.BAKSHI_DATA_DIR;
+  process.env.BAKSHI_DATA_DIR = f.dir;
   try {
     for (const request of [
       new Request("http://localhost:3000/api/voice/latency", { headers: { Origin: "https://untrusted.example" } }),
@@ -167,7 +167,7 @@ test("latency GET uses the existing HTTP authorization, returns only a summary, 
     assert.ok(!JSON.stringify(summary).includes("private"));
     assert.equal(await readFile(f.file, "utf8"), "private conversation never returned\n" + turn(2863), "GET does not alter the log");
   } finally {
-    if (prior === undefined) delete process.env.ULTRON_DATA_DIR; else process.env.ULTRON_DATA_DIR = prior;
+    if (prior === undefined) delete process.env.BAKSHI_DATA_DIR; else process.env.BAKSHI_DATA_DIR = prior;
     await f.cleanup();
   }
 });
@@ -175,7 +175,7 @@ test("latency GET uses the existing HTTP authorization, returns only a summary, 
 test("HUD keeps a read-only reply row with a timing hint and a cancelable end-of-speech refresh", async () => {
   const source = await readFile(new URL("../components/HudStatusPanels.tsx", import.meta.url), "utf8");
   assert.match(source, /label="Reply time"/);
-  assert.match(source, /From the end of your speech to Ultron's first sound, last 10 voice turns/);
+  assert.match(source, /From the end of your speech to Bakshi's first sound, last 10 voice turns/);
   assert.match(source, /No voice turns yet/);
   assert.match(source, /Reply time unavailable/);
   assert.match(source, /\/api\/voice\/latency/);

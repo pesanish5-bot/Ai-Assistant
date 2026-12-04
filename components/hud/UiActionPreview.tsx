@@ -1,7 +1,7 @@
 import { isSafeUiActionPreview } from "./uiActionPreviewCheck";
 import s from "./ScreenPreview.module.css";
 
-/** Local display only: the one control Ultron found and what approval would do to it. Plain text. */
+/** Local display only: the one control Bakshi found and what approval would do to it. Plain text. */
 export default function UiActionPreview({ preview }: { preview: unknown }) {
   if (!isSafeUiActionPreview(preview)) return null;
   const role = preview.role.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
@@ -14,7 +14,7 @@ export default function UiActionPreview({ preview }: { preview: unknown }) {
         {preview.action === "type" && (<><dt>Text</dt><dd>{preview.text}</dd></>)}
       </dl>
       <figcaption className={s.caption}>
-        Ultron acts on exactly this control, once, only if you click Yes in the Windows dialog. If the window changed,
+        Bakshi acts on exactly this control, once, only if you click Yes in the Windows dialog. If the window changed,
         nothing happens.
       </figcaption>
     </figure>

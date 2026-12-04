@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { resolveUltronDataDir } from "./dataDir.ts";
+import { resolveBakshiDataDir } from "./dataDir.ts";
 
 export type QuietModeSource = "manual" | "quiet_hours" | "voice_command";
 
@@ -15,7 +15,7 @@ export function quietModePath(
   environment: Record<string, string | undefined> = process.env,
   workingDirectory = process.cwd(),
 ): string {
-  return join(resolveUltronDataDir(environment, workingDirectory), "state", "quiet-mode.json");
+  return join(resolveBakshiDataDir(environment, workingDirectory), "state", "quiet-mode.json");
 }
 
 /** Missing file = quiet off. Damaged file = quiet on (fail safe / less proactive). */

@@ -127,8 +127,8 @@ test("the HUD shows the window text as plain text, only in its own approval card
   assert.match(consoleSource, /pending\.scope\.startsWith\("computer:window:read:"\) && pending\.risk === "consequential_write" && isSafeWindowTextPreview\(pending\.preview\)/);
 });
 
-test("window reading is on by default with a brain and ULTRON_ENABLE_WINDOW_READ=0 turns it off", () => {
+test("window reading is on by default with a brain and BAKSHI_ENABLE_WINDOW_READ=0 turns it off", () => {
   assert.equal(loadConfig({ GEMINI_API_KEY: "k" }).windowReadEnabled, true);
-  assert.equal(loadConfig({ GEMINI_API_KEY: "k", ULTRON_ENABLE_WINDOW_READ: "0" }).windowReadEnabled, false);
-  assert.equal(loadConfig({ ULTRON_LLM_PROVIDER: "disabled" }).windowReadEnabled, false);
+  assert.equal(loadConfig({ GEMINI_API_KEY: "k", BAKSHI_ENABLE_WINDOW_READ: "0" }).windowReadEnabled, false);
+  assert.equal(loadConfig({ BAKSHI_LLM_PROVIDER: "disabled" }).windowReadEnabled, false);
 });

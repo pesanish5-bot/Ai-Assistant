@@ -166,9 +166,9 @@ const OUTPUT_KINDS = new Set<VaultEntryKind>([
 const RAW_KINDS = new Set<VaultEntryKind>(["raw_capture", "inbox_item", "calendar_event"]);
 const SEARCH_STOP_WORDS = new Set(["a", "an", "about", "my", "please", "the"]);
 
-const AGENT_RULES = `# Ultron Vault Rules
+const AGENT_RULES = `# Bakshi Vault Rules
 
-This vault is the canonical human-readable persistent memory system for Ultron.
+This vault is the canonical human-readable persistent memory system for Bakshi.
 
 Before writing persistent memory, follow these rules:
 
@@ -186,7 +186,7 @@ Before writing persistent memory, follow these rules:
 12. Do not silently write persistent memory outside this vault.
 13. Preserve \`created\` when updating a page and advance \`updated\` only for meaningful edits.
 14. Never store credentials, passwords, OTPs, tokens, or raw microphone recordings here.
-15. The configured Vault may live at \`.ultron/vault/\`; other \`.ultron/\` data is non-knowledge runtime state.
+15. The configured Vault may live at \`.bakshi/vault/\`; other \`.bakshi/\` data is non-knowledge runtime state.
 `;
 
 const INDEX_HEADER = `# Vault Index

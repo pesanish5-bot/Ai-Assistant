@@ -6,7 +6,7 @@ import IslandPanel from "@/components/IslandPanel";
 const display = Chakra_Petch({ subsets: ["latin"], weight: ["500", "600"], variable: "--font-display" });
 const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-mono" });
 
-export const metadata: Metadata = { title: "Ultron Island [Local]" };
+export const metadata: Metadata = { title: "Bakshi Island [Local]" };
 
 // Same live session, renderer and permission requests as /mini; no demo data.
 export default function IslandPage() {

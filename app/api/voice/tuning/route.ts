@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   const auth = await authorizeRuntimeRequest(request);
   if (!auth.ok) return auth.response;
   if (!(await isTrustedHudMutation(request, auth.remote, loadConfig().dataDir))) {
-    return Response.json({ error: "Voice tuning changes require the Ultron HUD, the local event token, or a device token." }, { status: 401 });
+    return Response.json({ error: "Voice tuning changes require the Bakshi HUD, the local event token, or a device token." }, { status: 401 });
   }
   const raw = await request.text();
   if (raw.length > 256) return Response.json({ error: "Invalid voice tuning." }, { status: 400 });

@@ -38,14 +38,14 @@ function LevelMeter() {
 type StageState = "idle" | "listening" | "transcribing" | "thinking" | "speaking" | "approval" | "error" | "micError";
 
 const STAGE_ANNOUNCEMENT: Record<StageState, string> = {
-  idle: "Ultron is ready",
-  listening: "Ultron is listening",
-  transcribing: "Ultron is thinking",
-  thinking: "Ultron is thinking. Press Escape to stop.",
-  speaking: "Ultron is speaking. Press Escape to stop.",
-  approval: "Ultron needs your approval in the console",
+  idle: "Bakshi is ready",
+  listening: "Bakshi is listening",
+  transcribing: "Bakshi is thinking",
+  thinking: "Bakshi is thinking. Press Escape to stop.",
+  speaking: "Bakshi is speaking. Press Escape to stop.",
+  approval: "Bakshi needs your approval in the console",
   error: "Something went wrong",
-  micError: "Ultron can't hear you. No working microphone.",
+  micError: "Bakshi can't hear you. No working microphone.",
 };
 
 export default function AssistantOrb() {
@@ -102,7 +102,7 @@ export default function AssistantOrb() {
     };
   }, []);
 
-  // Elapsed time while Ultron is thinking.
+  // Elapsed time while Bakshi is thinking.
   useEffect(() => {
     if (thinkingSince === null) return;
     const id = window.setInterval(() => setNow(Date.now()), 200);
@@ -121,7 +121,7 @@ export default function AssistantOrb() {
         const body = (await response.json()) as { enabled: boolean };
         if (active) setAutoWake(body.enabled);
       } catch {
-        if (active) setSwitchError("The voice switch is unavailable. Restart Ultron if this stays.");
+        if (active) setSwitchError("The voice switch is unavailable. Restart Bakshi if this stays.");
       }
     };
     void refresh();
@@ -351,7 +351,7 @@ export default function AssistantOrb() {
       </>
     ) : (
       <>
-        Say &ldquo;Hey Ultron&rdquo;, clap twice, or press <Key>Alt</Key>+<Key>Space</Key>
+        Say &ldquo;Hey Bakshi&rdquo;, clap twice, or press <Key>Alt</Key>+<Key>Space</Key>
       </>
     );
 
@@ -362,8 +362,8 @@ export default function AssistantOrb() {
       <div className={s.vignette} aria-hidden="true" />
       <div className={s.scanlines} aria-hidden="true" />
 
-      {/* ——— Stage: what Ultron is doing right now ——— */}
-      <section className={s.stage} aria-label="Ultron status">
+      {/* ——— Stage: what Bakshi is doing right now ——— */}
+      <section className={s.stage} aria-label="Bakshi status">
         {/* Screen readers hear only state changes, not the ticking timer or hints. */}
         <p className={s.srOnly} aria-live="polite">{STAGE_ANNOUNCEMENT[stage]}</p>
         <div className={s.stateBlock} data-state={stage === "micError" ? "error" : stage === "transcribing" ? "thinking" : stage}>
@@ -411,7 +411,7 @@ export default function AssistantOrb() {
           {stage === "approval" && (
             <>
               <p className={s.stateWord}>Waiting for you</p>
-              <p className={s.stateDetail}>Ultron needs your approval. Choose in the console.</p>
+              <p className={s.stateDetail}>Bakshi needs your approval. Choose in the console.</p>
             </>
           )}
           {stage === "error" && (
@@ -434,12 +434,12 @@ export default function AssistantOrb() {
           {stopError && <p className={s.dockError}>Couldn&rsquo;t stop the reply. Press Esc again.</p>}
         </div>
 
-        <div className={s.dock} role="toolbar" aria-label="Ultron controls">
+        <div className={s.dock} role="toolbar" aria-label="Bakshi controls">
           <button
             type="button"
             className={s.voiceToggle}
             aria-pressed={autoWake === true}
-            aria-label={`Ultron background voice ${autoWake ? "on" : "off"}. Toggle wake word and clap detection.`}
+            aria-label={`Bakshi background voice ${autoWake ? "on" : "off"}. Toggle wake word and clap detection.`}
             onClick={() => void toggleAutoWake()}
             disabled={autoWake === null || switchBusy}
           >

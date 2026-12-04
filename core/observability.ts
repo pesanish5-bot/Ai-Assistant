@@ -29,7 +29,7 @@ function sanitizeValue(value: unknown, depth = 0): unknown {
 export class ConsoleLogger implements Logger {
   private readonly debug: boolean;
 
-  /** `debug` (ULTRON_DEBUG=1) adds debug-level events. It never unlocks redacted fields. */
+  /** `debug` (BAKSHI_DEBUG=1) adds debug-level events. It never unlocks redacted fields. */
   constructor(options: { debug?: boolean } = {}) {
     this.debug = options.debug === true;
   }

@@ -133,7 +133,7 @@ class VoiceTuningTests(unittest.TestCase):
         self.assertEqual(adapter._generation_config(sherpa).sid, 9)
         live["value"] = 5
         self.assertEqual(adapter._generation_config(sherpa).sid, 5)
-        live["value"] = 3  # not one of Ultron's voices: keep Michael
+        live["value"] = 3  # not one of Bakshi's voices: keep Michael
         self.assertEqual(adapter._generation_config(sherpa).sid, MICHAEL_SPEAKER_ID)
 
         def broken() -> int:
@@ -164,8 +164,8 @@ class VoiceTuningTests(unittest.TestCase):
                 self.assertEqual(chosen.sid, sid)
                 self.assertEqual(chosen.speed, 0.9)
 
-    def test_speaker_meter_reports_ultrons_own_voice_level(self) -> None:
-        # The HUD orb spins with Ultron's voice; the meter must never break playback.
+    def test_speaker_meter_reports_bakshis_own_voice_level(self) -> None:
+        # The HUD orb spins with Bakshi's voice; the meter must never break playback.
         import numpy as np
 
         adapter = KokoroMichaelAdapter(model_directory=Path("."))

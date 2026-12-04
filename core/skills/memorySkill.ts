@@ -49,7 +49,7 @@ export function createMemorySkill(journal: Journal, enabled = true): SkillDefini
   return {
     id: "memory",
     name: "Activity memory",
-    description: "Review, save, or delete Ultron's local record of what you asked and what it did.",
+    description: "Review, save, or delete Bakshi's local record of what you asked and what it did.",
     priority: 7,
     routes: [
       {
@@ -100,7 +100,7 @@ export function createMemorySkill(journal: Journal, enabled = true): SkillDefini
           summary: "The activity journal is turned off, so there is nothing to review or save.",
           sections: [],
           data: { action: "disabled", period: "today", count: 0, cloudUsed: false },
-          warnings: ["Set ULTRON_MEMORY_JOURNAL=on in .env.local and restart Ultron to record activity."],
+          warnings: ["Set BAKSHI_MEMORY_JOURNAL=on in .env.local and restart Bakshi to record activity."],
         };
       }
 
@@ -136,12 +136,12 @@ export function createMemorySkill(journal: Journal, enabled = true): SkillDefini
         const date = calendarDate(context.now, timezone);
         const tools = [...new Set(entries.flatMap((entry) => entry.tools))];
         const content = [
-          `Work recorded by Ultron for ${PERIOD_LABEL[period]} (saved ${date}).`,
+          `Work recorded by Bakshi for ${PERIOD_LABEL[period]} (saved ${date}).`,
           "",
           "## What was asked",
           ...entries.map((entry) => `- ${describe(entry, timezone, period !== "today")}`),
           "",
-          "## What Ultron answered or did",
+          "## What Bakshi answered or did",
           ...entries.filter((entry) => entry.outcome).map((entry) => `- ${clock(entry, timezone)} — ${entry.outcome}`),
           ...(tools.length ? ["", "## Tools that ran", ...tools.map((tool) => `- ${tool}`)] : []),
         ].join("\n");

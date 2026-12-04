@@ -12,11 +12,11 @@ const board = require('../board.cjs');
 const { createRoom } = require('../room.cjs');
 const { discover } = require('../providers.cjs');
 
-const statusPage = ['# Ultron status — where we are', '', ...Array.from({ length: 30 }, (_, i) => `line ${i + 1}`), '## Known gaps', '- Reply time ~3.4–3.7 s median (target 3.0)'].join('\n');
+const statusPage = ['# Bakshi status — where we are', '', ...Array.from({ length: 30 }, (_, i) => `line ${i + 1}`), '## Known gaps', '- Reply time ~3.4–3.7 s median (target 3.0)'].join('\n');
 
 function setup({ answers = [] } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'agent-room-memory-'));
-  const workRoot = join(root, 'ultron');
+  const workRoot = join(root, 'bakshi');
   const repoRoot = join(workRoot, 'Ai-Assistant');
   mkdirSync(join(repoRoot, 'docs'), { recursive: true });
   writeFileSync(join(repoRoot, 'docs', 'STATUS.md'), statusPage);

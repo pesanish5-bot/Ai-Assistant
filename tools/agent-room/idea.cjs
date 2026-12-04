@@ -28,7 +28,7 @@ function ideaIssue(text) {
   if (clean.length > 8000) throw new Error('Keep ideas under 8,000 characters.');
   const first = clean.split('\n')[0].trim();
   const short = first.length <= 70 ? first : `${first.slice(0, 70).replace(/\s+\S*$/, '')}…`;
-  return { title: `Idea: ${short}`, body: `${clean}\n\n---\nPosted from the Ultron Agent Room (\`/idea\`).` };
+  return { title: `Idea: ${short}`, body: `${clean}\n\n---\nPosted from the Bakshi Agent Room (\`/idea\`).` };
 }
 
 function ghFailure(result, what) {

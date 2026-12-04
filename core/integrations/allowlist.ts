@@ -11,7 +11,7 @@ export interface AllowlistedApp {
 }
 
 /**
- * A project folder Ultron may inspect, plus the exact commands it may run
+ * A project folder Bakshi may inspect, plus the exact commands it may run
  * there. Commands are fixed argument vectors written by the user; the model can
  * only choose a project id and a command name, never the command text.
  */
@@ -157,14 +157,14 @@ export async function loadComputerAllowlist(dataDir: string): Promise<ComputerAl
 export function resolveAllowlistedProject(allowlist: ComputerAllowlist, projectId: string): AllowlistedProject {
   const project = allowlist.projects.find((item) => item.id === projectId);
   if (!project) {
-    throw new Error(`Project "${projectId}" is not on the computer allowlist. Edit .ultron/config/computer-allowlist.json.`);
+    throw new Error(`Project "${projectId}" is not on the computer allowlist. Edit .bakshi/config/computer-allowlist.json.`);
   }
   return project;
 }
 
 export function resolveAllowlistedApp(allowlist: ComputerAllowlist, appId: string): AllowlistedApp {
   const app = allowlist.apps.find((item) => item.id === appId);
-  if (!app) throw new Error(`App "${appId}" is not on the computer allowlist. Edit .ultron/config/computer-allowlist.json.`);
+  if (!app) throw new Error(`App "${appId}" is not on the computer allowlist. Edit .bakshi/config/computer-allowlist.json.`);
   return app;
 }
 
@@ -174,7 +174,7 @@ export function resolveAndroidPackage(
 ): AllowlistedAndroidPackage {
   const entry = allowlist.androidPackages.find((item) => item.id === packageId);
   if (!entry) {
-    throw new Error(`Android package "${packageId}" is not on the allowlist. Edit .ultron/config/computer-allowlist.json.`);
+    throw new Error(`Android package "${packageId}" is not on the allowlist. Edit .bakshi/config/computer-allowlist.json.`);
   }
   return entry;
 }

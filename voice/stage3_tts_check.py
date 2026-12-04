@@ -21,8 +21,8 @@ if hasattr(sys.stdout, "reconfigure"):
 
 
 def default_kokoro_directory() -> Path:
-    configured = os.environ.get("ULTRON_VOICE_MODEL_DIR")
-    root = Path(configured).expanduser() if configured else Path.home() / ".cache" / "ultron-voice" / "models"
+    configured = os.environ.get("BAKSHI_VOICE_MODEL_DIR")
+    root = Path(configured).expanduser() if configured else Path.home() / ".cache" / "bakshi-voice" / "models"
     return root.resolve() / "sherpa-onnx" / "kokoro-en-v0_19"
 
 
@@ -62,7 +62,7 @@ def create_tts(model_directory: Path, threads: int) -> sherpa_onnx.OfflineTts:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model-dir", type=Path, default=default_kokoro_directory())
-    parser.add_argument("--text", default="Hello. Ultron's local voice diagnostic is working.")
+    parser.add_argument("--text", default="Hello. Bakshi's local voice diagnostic is working.")
     parser.add_argument("--speaker-id", type=int, default=MICHAEL_SPEAKER_ID)
     parser.add_argument("--speed", type=float, default=1.0)
     parser.add_argument("--threads", type=int, default=4)

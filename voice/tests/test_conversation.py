@@ -130,7 +130,7 @@ class ConversationalVoiceTests(unittest.TestCase):
         )
         result = pipeline.run_once(ConversationMode.DOUBLE_CLAP)
         self.assertFalse(result.accepted)
-        self.assertEqual(tts.messages, ["I didn't catch that. Please say Ultron and try again."])
+        self.assertEqual(tts.messages, ["I didn't catch that. Please say Bakshi and try again."])
         with self.assertRaises(UtteranceTimeoutError):
             pipeline.run_once(ConversationMode.DIRECT, capture_timeout_seconds=8.0)
         self.assertEqual(len(tts.messages), 1)
@@ -149,7 +149,7 @@ class ConversationalVoiceTests(unittest.TestCase):
         self.assertNotIn("private audio details", " ".join(diagnostics))
 
     def test_static_environment_flag_does_not_verify_a_live_speaker(self) -> None:
-        with patch.dict(os.environ, {"ULTRON_SPEAKER_SESSION_VERIFIED": "1"}):
+        with patch.dict(os.environ, {"BAKSHI_SPEAKER_SESSION_VERIFIED": "1"}):
             pipeline, _, _, _ = make_pipeline(capture=FakeCapture(), stt=QueueStt(), core=FakeCore())
             self.assertFalse(pipeline.speaker_verified())
 
@@ -229,12 +229,12 @@ class ConversationalVoiceTests(unittest.TestCase):
         class Model:
             def transcribe(self, _path, **options):
                 seen.update(options)
-                return [SimpleNamespace(text="Aldron what time is it", no_speech_prob=0.1, avg_logprob=-0.3)], None
+                return [SimpleNamespace(text="Bakhshi what time is it", no_speech_prob=0.1, avg_logprob=-0.3)], None
 
         adapter = FasterWhisperSmallAdapter(model_root=Path("."))
         with patch.object(adapter, "_load_model", return_value=Model()):
-            self.assertEqual(adapter.transcribe(Path("unused.wav")), "Aldron what time is it")
-        self.assertEqual(seen.get("hotwords"), "Ultron")
+            self.assertEqual(adapter.transcribe(Path("unused.wav")), "Bakhshi what time is it")
+        self.assertEqual(seen.get("hotwords"), "Bakshi")
         with self.assertRaises(ValueError):
             FasterWhisperSmallAdapter(model_root=Path("."), device="invalid")
 
@@ -279,7 +279,7 @@ class ConversationalVoiceTests(unittest.TestCase):
         core = FakeCore()
         pipeline, _sink, tts, _gate = make_pipeline(
             capture=capture,
-            stt=QueueStt("Hello Ultron", "And what next?"),
+            stt=QueueStt("Hello Bakshi", "And what next?"),
             core=core,
         )
         delays: list[float] = []
@@ -289,7 +289,7 @@ class ConversationalVoiceTests(unittest.TestCase):
         )
         session.start(1.0)
 
-        self.assertEqual(core.messages, ["Hello Ultron", "And what next?"])
+        self.assertEqual(core.messages, ["Hello Bakshi", "And what next?"])
         self.assertEqual(len(tts.messages), 2)
         self.assertEqual(capture.timeouts, [None, 7.0, 7.0])
         self.assertEqual(delays, [0.0, 0.0])
@@ -304,7 +304,7 @@ class ConversationalVoiceTests(unittest.TestCase):
             pipeline,
             max_follow_ups=0,
             pending_wake_transcript=lambda timestamp: (
-                "Ultron, when is the match between Brazil and India?" if timestamp == 12.0 else None
+                "Bakshi, when is the match between Brazil and India?" if timestamp == 12.0 else None
             ),
         )
         session.start(12.0)
@@ -317,7 +317,7 @@ class ConversationalVoiceTests(unittest.TestCase):
         pipeline, _sink, tts, _gate = make_pipeline(
             capture=FakeCapture(), stt=QueueStt(), core=core,
         )
-        result = pipeline.run_preheard("Ultron, Ultron")
+        result = pipeline.run_preheard("Bakshi, Bakshi")
         self.assertFalse(result.accepted)
         self.assertEqual(core.messages, [])
         self.assertEqual(tts.messages, [])
@@ -821,7 +821,7 @@ class ConversationalVoiceTests(unittest.TestCase):
         self.assertEqual(tts.messages, [])
 
     def test_voice_switched_off_mid_turn_ends_as_stopped_not_as_a_fault(self) -> None:
-        # Live gate 2026-11-25: turning Voice off while Ultron was thinking was
+        # Live gate 2026-11-25: turning Voice off while Bakshi was thinking was
         # reported as voice_pipeline_unavailable ("Can't hear you" in the HUD).
         checks = iter([True, False])
         core = FakeCore()
@@ -868,7 +868,7 @@ class ConversationalVoiceTests(unittest.TestCase):
 
     def test_full_flow_is_local_until_normal_text_reaches_core(self) -> None:
         capture = FakeCapture()
-        stt = QueueStt("Ultron, show my plan")
+        stt = QueueStt("Bakshi, show my plan")
         core = FakeCore("Your three priorities are ready.")
         pipeline, sink, tts, gate = make_pipeline(capture=capture, stt=stt, core=core)
 
@@ -905,7 +905,7 @@ class ConversationalVoiceTests(unittest.TestCase):
     def test_wake_word_and_double_clap_modes_coexist(self) -> None:
         capture = FakeCapture()
         stt = QueueStt(
-            "Ultron plan my day",
+            "Bakshi plan my day",
             "plan my day",
             "plan my day",
         )
@@ -975,48 +975,64 @@ class ConversationalVoiceTests(unittest.TestCase):
 
     def test_parser_does_not_accept_similar_non_prefix(self) -> None:
         parser = WakeWordParser()
-        self.assertEqual(parser.parse("Ultron: hello", required=True), "hello")
-        self.assertIsNone(parser.parse("Ultronic hello", required=True))
+        self.assertEqual(parser.parse("Bakshi: hello", required=True), "hello")
+        self.assertIsNone(parser.parse("Bakshish hello", required=True))
         self.assertEqual(parser.parse("hello", required=False), "hello")
-        self.assertIsNone(parser.parse("Ultron", required=False))
-        self.assertIsNone(parser.parse("Ultron, Ultron", required=False))
-        self.assertIsNone(parser.parse("Ultron, Ultron, Ultron", required=True))
-        self.assertEqual(parser.parse("Ultron, Ultron is my project", required=True), "Ultron is my project")
-        self.assertTrue(parser.detected("Ultron"))
-        self.assertTrue(parser.detected("Ultron, listen"))
-        self.assertFalse(parser.detected("Ultronic hello"))
+        self.assertIsNone(parser.parse("Bakshi", required=False))
+        self.assertIsNone(parser.parse("Bakshi, Bakshi", required=False))
+        self.assertIsNone(parser.parse("Bakshi, Bakshi, Bakshi", required=True))
+        self.assertEqual(parser.parse("Bakshi, Bakshi is my project", required=True), "Bakshi is my project")
+        self.assertTrue(parser.detected("Bakshi"))
+        self.assertTrue(parser.detected("Bakshi, listen"))
+        self.assertFalse(parser.detected("Bakshish hello"))
 
     def test_wake_word_tolerates_common_recognizer_misspellings(self) -> None:
         parser = WakeWordParser()
-        for heard in ("Aldron, what's the time today?", "Altron what's the time", "Oltron, hello", "Hey Ultron, hi"):
+        for heard in ("Bakhshi, what's the time today?", "Bukshi what's the time", "Bakshee, hello", "Baksi hello", "Hey Bakshi, hi"):
             with self.subTest(heard=heard):
                 self.assertTrue(parser.detected(heard))
                 self.assertIsNotNone(parser.parse(heard, required=True))
-        self.assertEqual(parser.parse("Aldron, what's the time today?", required=True), "what's the time today?")
-        for heard in ("Ultra fast cars", "Walton is here", "Alton Towers", "Electron microscope",
-                      "I told my friend about Ultron", "Did you see Ultron yesterday",
-                      "Ultron's project is big", "So ultra fast", "Al Capone"):
+        self.assertEqual(parser.parse("Bakhshi, what's the time today?", required=True), "what's the time today?")
+        for heard in ("Baxi boilers are good", "Sakshi come here", "Lakshmi Puja is today", "Rakhi is on Monday",
+                      "Kashi is lovely", "Basic maths", "Bakery opens at nine",
+                      "I told my friend about Bakshi", "Did you see Bakshi yesterday",
+                      "Bakshi's project is big", "So buckshee", "Bakshish please"):
             with self.subTest(heard=heard):
                 self.assertFalse(parser.detected(heard))
-        self.assertIsNone(parser.parse("Aldron, Altron", required=True))
+        self.assertIsNone(parser.parse("Bakhshi, Bukshi", required=True))
 
     def test_wake_word_accepts_natural_openings_and_split_recognition(self) -> None:
         parser = WakeWordParser()
         for heard, command in (
-            ("Hello Ultron", None),
-            ("Hey Ultra, what time is it?", "what time is it?"),
-            ("Hey, Ultra.", None),
-            ("Uh, hey Ultron, open notes", "open notes"),
-            ("Okay Altron what's the weather", "what's the weather"),
-            ("Hey Al Tron, play music", "play music"),
-            ("Hey Elton", None),
+            ("Hello Bakshi", None),
+            ("Hey Baxi, what time is it?", "what time is it?"),
+            ("Hey, Baxi.", None),
+            ("Uh, hey Bakshi, open notes", "open notes"),
+            ("Okay Bakshy what's the weather", "what's the weather"),
+            ("Hey Bak Shi, play music", "play music"),
+            ("Hey Buckshee", None),
         ):
             with self.subTest(heard=heard):
                 self.assertTrue(parser.detected(heard))
                 self.assertEqual(parser.parse(heard, required=True), command)
         # Mid-conversation a greeting is a message; a bare wake word is not.
-        self.assertEqual(parser.parse("Hey Ultron", required=False), "Hey Ultron")
-        self.assertIsNone(parser.parse("Ultron", required=False))
+        self.assertEqual(parser.parse("Hey Bakshi", required=False), "Hey Bakshi")
+        self.assertIsNone(parser.parse("Bakshi", required=False))
+
+    def test_wake_word_in_hindi_and_bengali_script(self) -> None:
+        parser = WakeWordParser()
+        for heard, command in (
+            ("बख्शी, समय क्या है?", "समय क्या है?"),
+            ("अरे बक्शी समय बताओ", "समय बताओ"),
+            ("বকশী। কটা বাজে?", "কটা বাজে?"),
+            ("এই বখশী, গান চালাও", "গান চালাও"),
+        ):
+            with self.subTest(heard=heard):
+                self.assertTrue(parser.detected(heard))
+                self.assertEqual(parser.parse(heard, required=True), command)
+        for heard in ("मैंने बख्शी को बताया", "আমি বকশীকে বললাম"):
+            with self.subTest(heard=heard):
+                self.assertFalse(parser.detected(heard))
 
     def test_unclear_speech_asks_to_repeat_instead_of_ending_session(self) -> None:
         from voice.conversation import UnclearSpeechError

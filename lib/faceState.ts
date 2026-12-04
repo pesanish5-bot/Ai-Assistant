@@ -138,7 +138,7 @@ export function speakingPaletteTarget(state: FaceState): 0 | 1 {
 
 /**
  * While speaking the whole orb turns like a hand flick (radians per second):
- * a steady base turn plus a boost on louder words, from Ultron's own voice level.
+ * a steady base turn plus a boost on louder words, from Bakshi's own voice level.
  */
 export const SPEAKING_SPIN = { base: 1.1, boost: 2.4, easeInPerSecond: 4, coastPerSecond: 1.2, stopBelow: 0.02 } as const;
 

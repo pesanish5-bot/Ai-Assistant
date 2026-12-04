@@ -260,7 +260,7 @@ class DoubleClapDetector:
         try:
             assert self.report is not None
             self.report(
-                f"ultron.voice.clap impulse={'accepted' if not failed else 'rejected'}"
+                f"bakshi.voice.clap impulse={'accepted' if not failed else 'rejected'}"
                 f" failed={','.join(failed) or 'none'} peak={features.peak:.3f} rms={features.rms:.4f}"
                 f" crest={features.crest_factor:.1f} flatness={features.spectral_flatness:.3f}"
                 f" treble={features.high_band_ratio:.2f} centroid={features.spectral_centroid_ratio:.2f}"

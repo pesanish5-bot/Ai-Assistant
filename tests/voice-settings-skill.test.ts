@@ -9,7 +9,7 @@ import { SkillRegistry } from "../core/skills/registry.ts";
 import { readVoiceTuning } from "../core/voiceTuning.ts";
 
 async function harness() {
-  const dir = await mkdtemp(path.join(tmpdir(), "ultron-voice-skill-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "bakshi-voice-skill-"));
   const file = path.join(dir, "state", "voice-tuning.json");
   const skill = createVoiceSettingsSkill(() => file);
   const registry = new SkillRegistry();

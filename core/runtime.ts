@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { apiKeyVariable, loadConfig, type UltronConfig } from "./config.ts";
+import { apiKeyVariable, loadConfig, type BakshiConfig } from "./config.ts";
 import { ConversationBrain, type BrainToolCatalog } from "./brain.ts";
 import { ConversationMemory } from "./conversationMemory.ts";
 import { openConversation } from "./conversationStore.ts";
@@ -33,7 +33,7 @@ import {
 import { createWebSearchTool } from "./integrations/web.ts";
 import { createBrowserReadTool, loadBrowserAllowlist } from "./integrations/browser.ts";
 import { captureScreenJpeg, createScreenShare, geminiScreenDescriber, prewarmScreenCapture } from "./integrations/vision.ts";
-import { ultronVersion } from "./version.ts";
+import { bakshiVersion } from "./version.ts";
 import { createWindowTextShare } from "./integrations/windowText.ts";
 import { createUiActionShare } from "./integrations/uiAction.ts";
 import { createClipboardShare } from "./integrations/clipboard.ts";
@@ -101,7 +101,7 @@ export type RuntimeResponse =
     };
 
 interface RuntimeDependencies {
-  config?: UltronConfig;
+  config?: BakshiConfig;
   vault?: Vault;
   permissions?: PermissionService;
   logger?: Logger;
@@ -137,8 +137,8 @@ interface MorningData {
   plan: unknown;
 }
 
-export class UltronRuntime {
-  readonly config: UltronConfig;
+export class BakshiRuntime {
+  readonly config: BakshiConfig;
   readonly vault: Vault;
   readonly permissions: PermissionService;
   readonly logger: Logger;
@@ -380,7 +380,7 @@ export class UltronRuntime {
     this.tools.register<Input, Output>({
       ...tool,
       execute: async (input, context) => {
-        if (!readFeatures(this.config)[feature].enabled) throw new Error("This feature is off in the Ultron HUD.");
+        if (!readFeatures(this.config)[feature].enabled) throw new Error("This feature is off in the Bakshi HUD.");
         return tool.execute(input, context);
       },
     });
@@ -413,7 +413,7 @@ export class UltronRuntime {
   /** Operational snapshot for the HUD and the doctor command. Contains no message text or keys. */
   async diagnostics() {
     return {
-      version: ultronVersion(),
+      version: bakshiVersion(),
       brain: this.brainStatus(),
       providerKeyPresent: Boolean(this.config.brain?.apiKey?.trim()),
       metrics: this.metrics.summary(),
@@ -493,7 +493,7 @@ export class UltronRuntime {
     const receipts = tools.flatMap(({ projectCommand: run }) => run
       ? [`Project ${run.project}: ${run.command} — ${run.timedOut ? "timed out" : run.exitCode === null ? "no exit code" : "exit " + run.exitCode}`]
       : []);
-    // Default: short scrubbed topic summaries so recall works. Full excerpts need ULTRON_MEMORY_JOURNAL_CONTENT=on.
+    // Default: short scrubbed topic summaries so recall works. Full excerpts need BAKSHI_MEMORY_JOURNAL_CONTENT=on.
     const full = this.config.memory?.journalContent === true && route === "conversation" && !tools.length;
     await this.journal.append({
       source,
@@ -521,7 +521,7 @@ export class UltronRuntime {
         "translation",
         "message_drafts",
         "approved_vault_context",
-        "approved_ultron_workspace_outline",
+        "approved_bakshi_workspace_outline",
         "allowlisted_app_launch",
         "media_search_play",
         "allowlisted_window_focus",
@@ -551,7 +551,7 @@ export class UltronRuntime {
     const sessionId = request.sessionId ?? "local";
     const source = request.source ?? "text";
     if (!this.conversation.begin(sessionId)) {
-      return { status: "error", requestId: randomUUID(), human: "Ultron is already working on this conversation. Try again when it finishes." };
+      return { status: "error", requestId: randomUUID(), human: "Bakshi is already working on this conversation. Try again when it finishes." };
     }
     const startedAt = performance.now();
     try {
@@ -581,7 +581,7 @@ export class UltronRuntime {
     if (!this.conversation.begin(sessionId)) {
       yield {
         type: "error",
-        response: { status: "error", requestId: randomUUID(), human: "Ultron is already working on this conversation. Try again when it finishes." },
+        response: { status: "error", requestId: randomUUID(), human: "Bakshi is already working on this conversation. Try again when it finishes." },
       };
       return;
     }
@@ -595,7 +595,7 @@ export class UltronRuntime {
       }
       const message = request.message.trim();
       if (!message) {
-        yield { type: "error", response: { status: "error", requestId: randomUUID(), human: "Enter a request for Ultron." } };
+        yield { type: "error", response: { status: "error", requestId: randomUUID(), human: "Enter a request for Bakshi." } };
         return;
       }
       const authoring = /^(?:draft|translate|rewrite|rephrase|explain|compose|reply|write (?:an? |the |some |code|me ))/i.test(message);
@@ -684,7 +684,7 @@ export class UltronRuntime {
   private async executeRequest(request: RuntimeRequest): Promise<RuntimeResponse> {
     const requestId = randomUUID();
     const message = request.message.trim();
-    if (!message) return { status: "error", requestId, human: "Enter a request for Ultron." };
+    if (!message) return { status: "error", requestId, human: "Enter a request for Bakshi." };
 
     // Dictation is an exact local text operation, never a cloud-model request.
     const dictated = message.match(/^(?:dictate|write this down|type this)(?:\s*[:,-]\s*|\s+)([\s\S]+)$/i);
@@ -742,7 +742,7 @@ export class UltronRuntime {
       return {
         status: "error",
         requestId,
-        human: "Ultron could not complete that request. Check the server log for the safe error summary.",
+        human: "Bakshi could not complete that request. Check the server log for the safe error summary.",
       };
     }
   }
@@ -766,7 +766,7 @@ export class UltronRuntime {
       : `Your AI key was rejected. Check ${this.brainKeyName()} in .env.local.`;
     if (code === "rate_limit") return "The model provider rejected this request because of a usage or rate limit. Check your API billing and retry later.";
     if (code === "timeout") return "The model response timed out. Local skill and dictation commands are still available.";
-    if (code === "configuration") return "The model provider rejected the request configuration. Check the model name in .env.local and restart Ultron.";
+    if (code === "configuration") return "The model provider rejected the request configuration. Check the model name in .env.local and restart Bakshi.";
     if (code === "unavailable") return local
       ? "The local model server is not reachable. Start it, then try again. Local skill and dictation commands are still available."
       : "The model provider is not reachable right now. Check the internet connection. Local skill and dictation commands are still available.";
@@ -791,10 +791,10 @@ export class UltronRuntime {
         return {
           status: "unsupported",
           requestId,
-          human: `No AI key is set. Add ${this.brainKeyName()} to .env.local and restart Ultron (see docs/SETUP.md step 3).`,
+          human: `No AI key is set. Add ${this.brainKeyName()} to .env.local and restart Bakshi (see docs/SETUP.md step 3).`,
         };
       }
-      return { status: "unsupported", requestId, human: `Ultron's conversational brain needs configuration. Add ${this.brainKeyName()} privately in .env.local and restart Ultron. Local dictation, plan, inbox, metrics, trends, and Vault commands still work.` };
+      return { status: "unsupported", requestId, human: `Bakshi's conversational brain needs configuration. Add ${this.brainKeyName()} privately in .env.local and restart Bakshi. Local dictation, plan, inbox, metrics, trends, and Vault commands still work.` };
     }
     const route: RouteDecision = { target: { type: "workflow", id: "conversation" }, score: 0, matchedPhrase: "conversation" };
     const sessionId = request.sessionId ?? "local";
@@ -840,7 +840,7 @@ function publishWriteChallenge(challenge: PermissionChallenge): void {
   // Reversible writes may also be approved by verified voice ("yes, do it") via the token API.
   void promptNativeWriteApproval(challenge)
     .then(async (approved) => {
-      const runtime = getUltronRuntime();
+      const runtime = getBakshiRuntime();
       const result = await runtime.permissions.decideWrite({
         challengeId: challenge.id,
         approve: approved,
@@ -875,9 +875,9 @@ function createDefaultPermissionService(dataDir: string): PermissionService {
   });
 }
 
-export function getUltronRuntime(): UltronRuntime {
+export function getBakshiRuntime(): BakshiRuntime {
   // Share voice/text working memory across route bundles and development reloads.
-  const shared = globalThis as typeof globalThis & { __ultronRuntime?: UltronRuntime };
-  shared.__ultronRuntime ??= new UltronRuntime();
-  return shared.__ultronRuntime;
+  const shared = globalThis as typeof globalThis & { __bakshiRuntime?: BakshiRuntime };
+  shared.__bakshiRuntime ??= new BakshiRuntime();
+  return shared.__bakshiRuntime;
 }

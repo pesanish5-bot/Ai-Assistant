@@ -44,7 +44,7 @@ export default function FeaturesPanel() {
       }
       setFeatures(((await response.json()) as { features: FeatureState }).features);
     } catch {
-      setNotice("Could not reach Ultron to change the feature.");
+      setNotice("Could not reach Bakshi to change the feature.");
     } finally {
       setBusy(false);
     }

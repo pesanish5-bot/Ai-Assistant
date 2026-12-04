@@ -11,7 +11,7 @@ import {
   type AgentBrowserRunner,
 } from "../core/integrations/browser.ts";
 import { loadConfig } from "../core/config.ts";
-import { UltronRuntime } from "../core/runtime.ts";
+import { BakshiRuntime } from "../core/runtime.ts";
 import { MarkdownVault } from "../core/vault.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
@@ -20,7 +20,7 @@ import type { LanguageModelProvider, LanguageModelRequest } from "../core/llm.ts
 const context = { requestId: "test", logger: new MemoryLogger() };
 
 async function withAllowlist(sites: unknown, run: (dataDir: string) => Promise<void>) {
-  const dataDir = await mkdtemp(path.join(tmpdir(), "ultron-browser-test-"));
+  const dataDir = await mkdtemp(path.join(tmpdir(), "bakshi-browser-test-"));
   try {
     await mkdir(path.join(dataDir, "config"), { recursive: true });
     await writeFile(path.join(dataDir, "config", "browser-allowlist.json"), `﻿${JSON.stringify({ sites })}`);
@@ -76,7 +76,7 @@ test("a page is read through a contained, read-only, single-use browser session"
     assert.deepEqual(calls.map((args) => args.slice(args.indexOf("--json") + 1).join(" ")),
       ["open https://example.com/", "get url", "get text body", "close"]);
     const session = calls[0][calls[0].indexOf("--session") + 1];
-    assert.match(session, /^ultron-read-[0-9a-f]{12}$/);
+    assert.match(session, /^bakshi-read-[0-9a-f]{12}$/);
     for (const args of calls) {
       assert.equal(args[args.indexOf("--session") + 1], session);
       assert.equal(args[args.indexOf("--allowed-domains") + 1], "example.com,*.example.org");
@@ -148,10 +148,10 @@ test("read_web_page is offered only with an allowlisted site and still requires 
         };
       },
     };
-    const config = loadConfig({ ULTRON_DATA_DIR: dataDir, ULTRON_LLM_PROVIDER: "disabled" });
+    const config = loadConfig({ BAKSHI_DATA_DIR: dataDir, BAKSHI_LLM_PROVIDER: "disabled" });
     const vault = new MarkdownVault(config.vaultDir);
     await vault.initialize();
-    const runtime = new UltronRuntime({
+    const runtime = new BakshiRuntime({
       config, vault, logger: new MemoryLogger(), provider,
       permissions: new PermissionService(new MemoryPermissionGrantStore()),
     });

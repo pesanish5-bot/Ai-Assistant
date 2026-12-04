@@ -1,4 +1,4 @@
-"""Best-effort Windows controller for the existing loopback Ultron HUD."""
+"""Best-effort Windows controller for the existing loopback Bakshi HUD."""
 
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ class CtypesWindowApi:
 
     def __init__(self) -> None:
         if os.name != "nt":
-            raise HudLaunchError("Ultron global HUD activation requires Windows")
+            raise HudLaunchError("Bakshi global HUD activation requires Windows")
         self._user32 = ctypes.WinDLL("user32", use_last_error=True)
         self._kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 
@@ -116,7 +116,7 @@ class CtypesWindowApi:
             }
             # Edge may share a broker/renderer process across unrelated windows.
             # A PID match alone is therefore never enough: every accepted window
-            # must have Ultron's exact local title and be owned by msedge.exe.
+            # must have Bakshi's exact local title and be owned by msedge.exe.
             process_matches = process_id is None or pid_match
             if (
                 process_matches
@@ -260,7 +260,7 @@ class EdgeAppHudController:
     """Launch once, then keep reusing/focusing the warm Edge app window."""
 
     hud_url: str = field(default_factory=local_base_url)
-    title_hint: str = "Ultron HUD [Local]"
+    title_hint: str = "Bakshi HUD [Local]"
     edge_executable: Path | None = None
     launcher: ProcessLauncher = field(default_factory=SubprocessLauncher)
     windows: Win32WindowController = field(default_factory=Win32WindowController)
@@ -352,5 +352,5 @@ class EdgeAppHudController:
             reused=not launched,
             foreground_acquired=False,
             fallback_used=False,
-            error="Ultron HUD window was not found",
+            error="Bakshi HUD window was not found",
         )

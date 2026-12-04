@@ -28,7 +28,7 @@ test("only the ten newest valid friendly labels, times and decisions leave the l
 });
 
 test("reader drops a broken first or last line and never goes past the fixed 64 KiB tail", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "ultron-recent-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "bakshi-recent-"));
   try {
     assert.deepEqual(await readRecentApprovals(dir), []);
     await mkdir(path.join(dir, "state"));
@@ -40,9 +40,9 @@ test("reader drops a broken first or last line and never goes past the fixed 64 
 });
 
 test("recent approvals route authorizes first, is no-store, and never exposes private log fields", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "ultron-recent-api-"));
-  const old = process.env.ULTRON_DATA_DIR;
-  process.env.ULTRON_DATA_DIR = dir;
+  const dir = await mkdtemp(path.join(tmpdir(), "bakshi-recent-api-"));
+  const old = process.env.BAKSHI_DATA_DIR;
+  process.env.BAKSHI_DATA_DIR = dir;
   try {
     await mkdir(path.join(dir, "state"));
     await writeFile(path.join(dir, "state", "actions.log"), row("approved", "dev.patch.apply") + "\n");
@@ -56,8 +56,8 @@ test("recent approvals route authorizes first, is no-store, and never exposes pr
     assert.ok(!denied.ok);
     assert.doesNotMatch(await denied.text(), /2026-11-28|Patch/);
   } finally {
-    if (old === undefined) delete process.env.ULTRON_DATA_DIR;
-    else process.env.ULTRON_DATA_DIR = old;
+    if (old === undefined) delete process.env.BAKSHI_DATA_DIR;
+    else process.env.BAKSHI_DATA_DIR = old;
     await rm(dir, { recursive: true, force: true });
   }
 });

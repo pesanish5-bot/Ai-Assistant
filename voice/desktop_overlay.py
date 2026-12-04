@@ -16,13 +16,13 @@ from .windows_hud import HudOpenResult
 def overlay_environment(base_url: str, data_dir: str, pipe: str) -> dict[str, str]:
     allowed = {"SYSTEMROOT", "WINDIR", "TEMP", "TMP", "LOCALAPPDATA", "APPDATA", "USERPROFILE", "PATH"}
     env = {key: value for key, value in os.environ.items() if key.upper() in allowed}
-    env.update(ULTRON_LOCAL_BASE_URL=base_url, ULTRON_DATA_DIR=data_dir, ULTRON_ISLAND_PIPE=pipe)
+    env.update(BAKSHI_LOCAL_BASE_URL=base_url, BAKSHI_DATA_DIR=data_dir, BAKSHI_ISLAND_PIPE=pipe)
     return env
 
 
 def new_pipe_name() -> str:
     """Per-launch private command pipe. Electron's GUI main process cannot read stdin on Windows."""
-    return "\\\\.\\pipe\\ultron-island-" + secrets.token_hex(16)
+    return "\\\\.\\pipe\\bakshi-island-" + secrets.token_hex(16)
 
 
 def _open_pipe(name: str):
@@ -86,7 +86,7 @@ class ElectronOverlayClient:
                 condition.notify_all()
             if abandoned and process is not None:
                 self._dispose(process)
-        threading.Thread(target=launch, daemon=True, name="UltronIslandLaunch").start()
+        threading.Thread(target=launch, daemon=True, name="BakshiIslandLaunch").start()
         with condition:
             if not condition.wait_for(lambda: result["done"], timeout):
                 result["abandoned"] = True
@@ -109,7 +109,7 @@ class ElectronOverlayClient:
                 deadline = time.monotonic() + self.startup_timeout
                 self.process = self._spawn(executable, script, self.startup_timeout)
                 if self.process is None: return False
-                threading.Thread(target=self._read, args=(self.process,), daemon=True, name="UltronIslandPipe").start()
+                threading.Thread(target=self._read, args=(self.process,), daemon=True, name="BakshiIslandPipe").start()
                 while self.process.poll() is None and time.monotonic() < deadline:
                     if self._listening.wait(0.1): break
                 if not self._listening.is_set(): raise OSError("island pipe never opened")
@@ -204,7 +204,7 @@ class IslandMiniHudController:
                     pass
                 self.client.close()
                 self._fallback = True
-                print("ultron.voice.hud island_unavailable=true fallback=edge", flush=True)
+                print("bakshi.voice.hud island_unavailable=true fallback=edge", flush=True)
             return self.fallback.show()
 
     def hide_after(self, delay_seconds: float) -> None:

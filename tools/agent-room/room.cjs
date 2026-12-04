@@ -1,5 +1,5 @@
 'use strict';
-// Ultron Agent Room — one terminal where Claude, Codex, DeepSeek and
+// Bakshi Agent Room — one terminal where Claude, Codex, DeepSeek and
 // Antigravity discuss (text only) and take tasks through a file board.
 // Started from Codex's Model Team Terminal; see README.md.
 const { spawn } = require('node:child_process');
@@ -622,7 +622,7 @@ function createRoom(options) {
   async function executeBuild(question, profile, notes, signal, onStarted) {
     if (signal.aborted) return;
     if (question.length > 4000) throw new Error('Keep work requests under 4,000 characters.');
-    const approved = await confirm('Start Codex Builder in its own Ultron worktree for this task? The branch will be reviewed after the worker finishes.');
+    const approved = await confirm('Start Codex Builder in its own Bakshi worktree for this task? The branch will be reviewed after the worker finishes.');
     if (!approved || signal.aborted) return;
     const { task } = board.createTask({ boardDir, agent: 'codex', description: question, workRoot, forbidden, base, now: options.now?.() });
     markAuto(task);
@@ -856,7 +856,7 @@ function createRoom(options) {
 async function main() {
   const repoRoot = realpathSync(resolve(__dirname, '..', '..'));
   const args = process.argv.slice(2);
-  if (args.includes('--help')) return console.log('Ultron Agent Room\nUsage: npm run agents:room -- [--shared-board] [--wall | --dashboard | --watch <view>]\n\n' + help);
+  if (args.includes('--help')) return console.log('Bakshi Agent Room\nUsage: npm run agents:room -- [--shared-board] [--wall | --dashboard | --watch <view>]\n\n' + help);
   const shared = args.includes('--shared-board');
   const mainRepo = workers.findMainRepo(repoRoot);
   const boardDir = join(shared ? mainRepo : repoRoot, 'tasks', 'board');
@@ -925,7 +925,7 @@ async function main() {
 
   await room.checkSignIns();
   if (compact) {
-    console.log(style('1;36', 'ULTRON · SHARED TEAM FEED'));
+    console.log(style('1;36', 'BAKSHI · SHARED TEAM FEED'));
     console.log('/team <task> · /team --work <task> · /roles · /help');
     const lastRun = activity.latestEvents(boardDir);
     const lastAnswer = lastRun.findLast(event => event.phase === 'Team answer' && event.status === 'done');
@@ -934,7 +934,7 @@ async function main() {
       console.log('\nPrevious team run · ' + plain(previousTask));
       console.log(excerpt(plain(lastAnswer.answer), 1000));
     }
-  } else console.log(`\n${style('1;36', 'ULTRON AGENT ROOM')}\nRepo     ${repoRoot}\nBoard    ${room.boardDir}\n\n${room.agentLines().join('\n')}\n
+  } else console.log(`\n${style('1;36', 'BAKSHI AGENT ROOM')}\nRepo     ${repoRoot}\nBoard    ${room.boardDir}\n\n${room.agentLines().join('\n')}\n
 Type a question for a quick reply. /team runs the named specialists on one request.
 /task hands work to one agent in its own folder. /roles lists the specialists.
 Your questions, shared files and peer answers go to the enabled AI services. Type /help.\n`);

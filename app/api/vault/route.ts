@@ -1,4 +1,4 @@
-import { getUltronRuntime } from "@/core/runtime";
+import { getBakshiRuntime } from "@/core/runtime";
 import { authorizeRuntimeRequest } from "@/core/localHttp";
 
 export const runtime = "nodejs";
@@ -20,7 +20,7 @@ export async function GET(request: Request) {
   const auth = await authorizeRuntimeRequest(request);
   if (!auth.ok) return auth.response;
   const url = new URL(request.url);
-  const vault = getUltronRuntime().vault;
+  const vault = getBakshiRuntime().vault;
   const id = url.searchParams.get("id");
   if (id) {
     if (!/^[a-z0-9][a-z0-9_.:-]{0,120}$/i.test(id)) return Response.json({ error: "Invalid Vault id." }, { status: 400 });

@@ -1,4 +1,4 @@
-/* Refined Ultron HUD — design preview.
+/* Refined Bakshi HUD — design preview.
    Keeps the current identity (molten orb, warm black, amber glow, chamfered
    instrument panels) and fixes legibility, hierarchy and state clarity. */
 
@@ -281,7 +281,7 @@
   max-width: 62ch;
 }
 
-.message[data-role="ultron"] .body {
+.message[data-role="bakshi"] .body {
   padding-left: 12px;
   border-left: 2px solid rgba(var(--accent-rgb), 0.55);
 }
@@ -1034,7 +1034,7 @@
 }
 
 /* ================================================================
-   Look B: Iron — Ultron's own colours. Gunmetal and brushed chrome,
+   Look B: Iron — Bakshi's own colours. Gunmetal and brushed chrome,
    silver type, a red core. Same layout as Ember.
    ================================================================ */
 .shell[data-variant="iron"] {
@@ -1095,7 +1095,7 @@
   border-color: rgba(220, 228, 240, 0.16);
 }
 
-.shell[data-variant="iron"] .message[data-role="ultron"] .body {
+.shell[data-variant="iron"] .message[data-role="bakshi"] .body {
   border-left-color: rgba(255, 70, 58, 0.7);
 }
 
@@ -1240,7 +1240,7 @@
   }
 
   /* Keep only the most useful facts in the strip; the console header already
-     shows whether Ultron is ready, so the Brain panel steps aside here. */
+     shows whether Bakshi is ready, so the Brain panel steps aside here. */
   .shell[data-variant="midnight"] .panel:nth-child(2) .row:nth-child(n + 3),
   .shell[data-variant="midnight"] .panel:nth-child(3) {
     display: none;

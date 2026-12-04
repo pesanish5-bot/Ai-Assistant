@@ -1,8 +1,8 @@
-"""One-turn local conversational voice pipeline for the existing Ultron core.
+"""One-turn local conversational voice pipeline for the existing Bakshi core.
 
 This module intentionally has no authentication entry point. It accepts one
 ordinary conversational utterance, sends only its parsed text to the existing
-loopback Ultron HTTP API, and speaks the returned human response locally.
+loopback Bakshi HTTP API, and speaks the returned human response locally.
 """
 
 from __future__ import annotations
@@ -21,10 +21,10 @@ from typing import Callable, Iterator, Protocol
 
 from .adapters import (
     LocalHudEventAdapter,
-    LocalUltronHttpAdapter,
+    LocalBakshiHttpAdapter,
     SpeechToTextAdapter,
     TextToSpeechAdapter,
-    UltronCoreAdapter,
+    BakshiCoreAdapter,
 )
 from .barge_in import BargeInDetector, BargeInMonitor, BargeInPolicy, is_stop_phrase, looks_like_echo
 from .config import VoiceSettings
@@ -146,16 +146,28 @@ def _edit_distance(left: str, right: str) -> int:
     return previous[-1]
 
 
-# Greetings that commonly precede the wake word ("Hey Ultron", "Hello Ultron").
-_GREETINGS = frozenset({"hey", "hi", "hello", "ok", "okay", "yo", "hay", "hai", "heya", "hiya"})
-# Hesitations that may come first in a captured clip ("Uh, hey Ultron").
+# Greetings that commonly precede the wake word ("Hey Bakshi", "Hello Bakshi",
+# Hindi "अरे बख्शी", Bengali "এই বকশী").
+_GREETINGS = frozenset({
+    "hey", "hi", "hello", "ok", "okay", "yo", "hay", "hai", "heya", "hiya", "arey", "arre",
+    "हे", "अरे", "ओ", "हाय", "हेलो", "हैलो", "এই", "ওহে", "হ্যালো", "হাই",
+})
+# Hesitations that may come first in a captured clip ("Uh, hey Bakshi").
 _LEADING_FILLERS = _GREETINGS | frozenset({"uh", "um", "erm", "so", "oh", "a", "ah", "and"})
-# Real words close to the wake word. Alone they never wake Ultron ("Ultra fast
-# cars", "Alton Towers"); directly after a greeting ("Hey Ultra") they are
-# accepted, because that is how recognizers most often mishear "Hey Ultron".
-_WAKE_LOOKALIKES = frozenset({"ultra", "alton", "elton", "walton", "ultran", "ultrone"})
-_WAKE_WORD_DENYLIST = _WAKE_LOOKALIKES | frozenset({"ultron's"})
-_WORD = re.compile(r"[A-Za-z']+")
+# The name in Hindi and Bengali script, as Whisper writes it when it hears
+# Hindi or Bengali. Matched exactly; edit distance is only used for Latin text.
+_SCRIPT_NAMES = frozenset({"बख्शी", "बक्शी", "बख़्शी", "बकशी", "बक्षी", "বকশী", "বখশী", "বক্সী", "বকসী", "বক্সি"})
+# Real words close to the wake word. Alone they never wake Bakshi ("Baxi
+# boilers", "buckshee"); directly after a greeting ("Hey Baxi") they are
+# accepted, because that is how recognizers most often mishear "Hey Bakshi".
+_WAKE_LOOKALIKES = frozenset({"baxi", "buxi", "buckshee", "baksheesh", "bakshish"})
+# Common names and words within two edits of "Bakshi" that must never wake it
+# ("Sakshi, come here", "Lakshmi Puja", "Rakhi is on Monday").
+_WAKE_WORD_DENYLIST = _WAKE_LOOKALIKES | frozenset({
+    "bakshi's", "sakshi", "lakshmi", "lakshi", "laxmi", "rakhi", "rakshi", "rakshit", "bakri",
+    "kashi", "pakshi", "bakery", "backs", "basic", "bashir", "akshi", "akshay", "makhni",
+})
+_WORD = re.compile(r"[A-Za-z'\u0900-\u0963\u0966-\u097F\u0980-\u09FF]+")
 _MAX_LEADING_WORDS = 3
 
 
@@ -163,12 +175,13 @@ _MAX_LEADING_WORDS = 3
 class WakeWordParser:
     """Recognize a leading wake word, tolerating close recognizer misspellings.
 
-    Whisper regularly writes "Ultron" as "Altron", "Aldron", or "Oltron". A
-    first token within two edits and about the same length is accepted; a longer
-    word that merely begins with the wake word (for example "Ultronic") is not.
+    Whisper sometimes writes "Bakshi" as "Bakhshi", "Bukshi", "Baksi" or
+    "Bakshy". A first token within two edits and about the same length is
+    accepted; a longer word that merely begins with the wake word (for example
+    "Bakshish") is not. Hindi/Bengali spellings (बख्शी, বকশী) match exactly.
     """
 
-    wake_word: str = "Ultron"
+    wake_word: str = "Bakshi"
     max_edits: int = 2
 
     def __post_init__(self) -> None:
@@ -182,8 +195,10 @@ class WakeWordParser:
         target = self.wake_word.casefold()
         if not candidate:
             return False
-        if candidate == target:
+        if candidate == target or candidate in _SCRIPT_NAMES:
             return True
+        if not candidate.isascii():
+            return False
         if candidate in _WAKE_WORD_DENYLIST:
             return False
         if abs(len(candidate) - len(target)) > 1:
@@ -193,16 +208,18 @@ class WakeWordParser:
     def nearest_edits(self, transcript: str) -> int | None:
         """Smallest edit distance from the wake word among the first few words.
 
-        A privacy-safe number for logs: it tells a near miss ("Ultrin" = 1)
+        A privacy-safe number for logs: it tells a near miss ("Bakshy" = 1)
         apart from unrelated speech without recording what was said.
         """
         target = self.wake_word.casefold()
         words = [match.group(0).strip("'").casefold() for match in _WORD.finditer(transcript)]
         candidates = [word for word in words[: _MAX_LEADING_WORDS + 1] if word]
-        # Also try adjacent pairs, as recognizers split the word ("al tron").
+        # Also try adjacent pairs, as recognizers split the word ("bak shi").
         candidates += [a + b for a, b in zip(candidates, candidates[1:])]
         if not candidates:
             return None
+        if any(word in _SCRIPT_NAMES for word in candidates):
+            return 0
         return min(_edit_distance(word, target) for word in candidates)
 
     def _split(self, transcript: str) -> tuple[str, str, bool] | None:
@@ -212,7 +229,7 @@ class WakeWordParser:
         for index, word in enumerate(words[: _MAX_LEADING_WORDS + 1]):
             before = [item.group(0).strip("'").casefold() for item in words[:index]]
             # Everything before the wake word must be greetings/hesitations, so
-            # "I told my friend about Ultron" never wakes it.
+            # "I told my friend about Bakshi" never wakes it.
             if any(token not in _LEADING_FILLERS for token in before):
                 return None
             token = word.group(0)
@@ -221,14 +238,14 @@ class WakeWordParser:
             if not matched and before and before[-1] in _GREETINGS:
                 matched = token.strip("'").casefold() in _WAKE_LOOKALIKES
             if not matched and index + 1 < len(words):
-                # A recognizer may split the word: "Al Tron", "Ul tron".
+                # A recognizer may split the word: "Bak Shi", "Buk she".
                 following = words[index + 1]
                 gap = text[end:following.start()]
                 joined = token + following.group(0)
                 if gap.isspace() and len(token) <= 3 and self.is_wake_token(joined) and joined.casefold() not in _WAKE_LOOKALIKES:
                     matched, token, end = True, joined, following.end()
             if matched:
-                command = re.sub(r"^[\s,.:;!?-]+", "", text[end:]).strip()
+                command = re.sub(r"^[\s,.:;!?।-]+", "", text[end:]).strip()
                 return token, command, any(item in _GREETINGS for item in before)
         return None
 
@@ -240,11 +257,11 @@ class WakeWordParser:
         if split is not None:
             command = split[1]
             if not command and split[2] and not required:
-                # Mid-conversation "Hello Ultron" is a greeting, not a bare wake word.
+                # Mid-conversation "Hello Bakshi" is a greeting, not a bare wake word.
                 return text
             if command and all(
                 self.is_wake_token(piece)
-                for piece in re.split(r"[\s,.:;!?-]+", command)
+                for piece in re.split(r"[\s,.:;!?।-]+", command)
                 if piece
             ):
                 return None  # Repeated wake words are not a user command.
@@ -263,7 +280,7 @@ class LocalConversationalVoicePipeline:
         *,
         capture: UtteranceCapture,
         stt: SpeechToTextAdapter,
-        core: UltronCoreAdapter,
+        core: BakshiCoreAdapter,
         tts: TextToSpeechAdapter,
         events: EventSink,
         tts_gate: TtsPlaybackGate,
@@ -302,7 +319,7 @@ class LocalConversationalVoicePipeline:
         self._barge_in_monitor = barge_in_monitor
         #: A triggered monitor still holding the microphone for the next capture.
         self._handoff: BargeInMonitor | None = None
-        #: Text of the reply being spoken, used to recognize Ultron's own echo.
+        #: Text of the reply being spoken, used to recognize Bakshi's own echo.
         self._speaking_text = ""
         self._after_barge_in = False
         self.state_machine = state_machine
@@ -345,7 +362,7 @@ class LocalConversationalVoicePipeline:
                     raise  # Silence ends a follow-up; do not talk into an empty room.
                 self._require_conversation_allowed()
                 with self._tts_state():
-                    self.tts.speak("I didn't catch that. Please say Ultron and try again.")
+                    self.tts.speak("I didn't catch that. Please say Bakshi and try again.")
                 return VoiceTurnResult(mode, "", None, None, False)
             except VoicePipelineError as error:
                 if mode is ConversationMode.DIRECT or error.stage not in {
@@ -485,7 +502,7 @@ class LocalConversationalVoicePipeline:
         """Transcribe what the user said while interrupting.
 
         Returns the transcript, or ``None`` when the trigger was false (silence,
-        noise, or Ultron's own voice), in which case the caller listens normally.
+        noise, or Bakshi's own voice), in which case the caller listens normally.
         """
 
         genuine = False
@@ -539,7 +556,7 @@ class LocalConversationalVoicePipeline:
             return VoiceTurnResult(mode, transcript, None, None, False)
 
         if self._after_barge_in and is_stop_phrase(command):
-            # "Stop" while Ultron was talking means be quiet, not a new question.
+            # "Stop" while Bakshi was talking means be quiet, not a new question.
             return VoiceTurnResult(mode, transcript, command, None, True)
 
         # Revalidate immediately before ordinary text reaches the shared core.
@@ -659,14 +676,14 @@ class LocalConversationalVoicePipeline:
             except Exception as error:
                 raise VoicePipelineError(
                     VoicePipelineStage.CORE,
-                    "Ultron core could not process the transcribed conversation",
+                    "Bakshi core could not process the transcribed conversation",
                 ) from error
             finally:
                 self._report_timing("core", core_started)
         if not isinstance(response, str) or not response.strip():
             raise VoicePipelineError(
                 VoicePipelineStage.CORE,
-                "Ultron core returned an empty conversational response",
+                "Bakshi core returned an empty conversational response",
             )
         response = response.strip()
         self._require_conversation_allowed()
@@ -723,7 +740,7 @@ class LocalConversationalVoicePipeline:
                 ready.set()
                 wake.set()
 
-        threading.Thread(target=pull, name="UltronFirstUnit", daemon=True).start()
+        threading.Thread(target=pull, name="BakshiFirstUnit", daemon=True).start()
         wake.wait(after)
         if not ready.is_set() and not self.turn_control.is_cancelled():
             self._speak_filler()
@@ -807,7 +824,7 @@ class LocalConversationalVoicePipeline:
             except Exception as error:
                 raise VoicePipelineError(
                     VoicePipelineStage.CORE,
-                    "Ultron core could not process the transcribed conversation",
+                    "Bakshi core could not process the transcribed conversation",
                 ) from error
 
         with self._state(EventName.VOICE_THINKING, "core"):
@@ -831,7 +848,7 @@ class LocalConversationalVoicePipeline:
                     if not response:
                         raise VoicePipelineError(
                             VoicePipelineStage.CORE,
-                            "Ultron core returned an empty conversational response",
+                            "Bakshi core returned an empty conversational response",
                         )
                     if self._latency is not None:
                         self._latency.mark("first_speakable_phrase")
@@ -892,7 +909,7 @@ class LocalConversationalVoicePipeline:
         if not response:
             raise VoicePipelineError(
                 VoicePipelineStage.CORE,
-                "Ultron core returned an empty conversational response",
+                "Bakshi core returned an empty conversational response",
             )
         return response
 
@@ -929,7 +946,7 @@ class LocalConversationalVoicePipeline:
 
     def _capture_and_transcribe(self, timeout_seconds: float | None = None) -> str:
         # An early job may still be reading a stale snapshot when this closes.
-        with tempfile.TemporaryDirectory(prefix="ultron-conversation-", ignore_cleanup_errors=True) as temporary:
+        with tempfile.TemporaryDirectory(prefix="bakshi-conversation-", ignore_cleanup_errors=True) as temporary:
             audio_path = Path(temporary) / "utterance.wav"
             handoff, self._handoff = self._handoff, None
             if handoff is not None:
@@ -1048,7 +1065,7 @@ class LocalConversationalVoicePipeline:
             except Exception:
                 pass  # The real speak() call reports output problems.
 
-        threading.Thread(target=run, name="UltronTtsPrepare", daemon=True).start()
+        threading.Thread(target=run, name="BakshiTtsPrepare", daemon=True).start()
 
     def _signal_microphone_unavailable(self) -> None:
         try:
@@ -1127,7 +1144,7 @@ class LocalConversationalVoicePipeline:
 def build_local_conversation_pipeline(
     *,
     event_sink: EventSink | None = None,
-    core: UltronCoreAdapter | None = None,
+    core: BakshiCoreAdapter | None = None,
     tts_gate: TtsPlaybackGate | None = None,
     hud_token: str | None = None,
     microphone_device: int | None = None,
@@ -1209,7 +1226,7 @@ def build_local_conversation_pipeline(
             hotwords=settings.stt_hotwords,
             beam_size=settings.stt_beam_size,
         ),
-        core=core or LocalUltronHttpAdapter(),
+        core=core or LocalBakshiHttpAdapter(),
         tts=KokoroMichaelAdapter(
             model_directory=kokoro_model_directory(root),
             device=output_device,
@@ -1232,7 +1249,7 @@ def build_local_conversation_pipeline(
         state_machine=state_machine,
         idle_state=idle_state,
     )
-    # The HUD orb spins with Ultron's own voice (same throttled meter as the mic).
+    # The HUD orb spins with Bakshi's own voice (same throttled meter as the mic).
     if hasattr(pipeline.tts, "on_speaker_meter"):
         pipeline.tts.on_speaker_meter = level_publisher.publish_level  # type: ignore[attr-defined]
     pipeline.filler_after_seconds = settings.filler_ms / 1000

@@ -9,7 +9,7 @@ import { assertPublicHttpsUrl } from "./web.ts";
 /**
  * Read-only page reading through agent-browser (Apache-2.0, pinned in
  * package.json). Containment is layered:
- *  - Ultron: https only, host must match a user-written site allowlist, no
+ *  - Bakshi: https only, host must match a user-written site allowlist, no
  *    private/local addresses, model picks only a site id and a URL.
  *  - agent-browser: --allowed-domains blocks navigation, redirects and every
  *    sub-resource outside the site's domains; a deny-by-default action policy
@@ -92,7 +92,7 @@ export function hostMatches(host: string, domains: readonly string[]): boolean {
 }
 
 export function defaultAgentBrowserPath(): string | null {
-  const configured = process.env.ULTRON_AGENT_BROWSER_PATH?.trim();
+  const configured = process.env.BAKSHI_AGENT_BROWSER_PATH?.trim();
   if (configured) return path.isAbsolute(configured) && existsSync(configured) ? configured : null;
   if (process.platform !== "win32" || process.arch !== "x64") return null;
   const bundled = path.join(process.cwd(), "node_modules", "agent-browser", "bin", "agent-browser-win32-x64.exe");
@@ -174,7 +174,7 @@ export function createBrowserReadTool(
       await mkdir(workDir, { recursive: true });
       const policyPath = path.join(workDir, "read-only-policy.json");
       await writeFile(policyPath, JSON.stringify(READ_ONLY_POLICY), "utf8");
-      const session = `ultron-read-${randomBytes(6).toString("hex")}`;
+      const session = `bakshi-read-${randomBytes(6).toString("hex")}`;
       const common = [
         "--session", session,
         "--allowed-domains", site.domains.join(","),

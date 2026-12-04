@@ -1,5 +1,5 @@
 'use strict';
-// Team memory: short, checked facts about the Ultron code that every agent gets with
+// Team memory: short, checked facts about the Bakshi code that every agent gets with
 // each task, so nobody re-reads the repo to rediscover them (saves tokens).
 // Facts come from the owner (/remember) or from a finished task's "Notes for next time",
 // learned only when the owner marks that task done. Stored in tasks/board/memory.md.
@@ -9,7 +9,7 @@ const { dirname, join } = require('node:path');
 const maxFacts = 40;
 const maxFactLength = 300;
 const maxNotesPerTask = 5;
-const header = '# Ultron team memory\n\nShort facts every agent gets with each task. Edit with /remember and /forget in the Agent Room.\n\n';
+const header = '# Bakshi team memory\n\nShort facts every agent gets with each task. Edit with /remember and /forget in the Agent Room.\n\n';
 
 const file = boardDir => join(boardDir, 'memory.md');
 // This PC's date (not UTC), so a fact added at 1 a.m. in India shows today's date.

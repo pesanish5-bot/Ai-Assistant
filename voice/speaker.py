@@ -18,7 +18,7 @@ from .protection import DataProtector, WindowsUserDpapiProtector, default_auth_d
 
 
 MINIMUM_ENROLLMENT_SAMPLES = 3
-SPEAKER_NAME_ENV = "ULTRON_SPEAKER_NAME"
+SPEAKER_NAME_ENV = "BAKSHI_SPEAKER_NAME"
 
 
 def resolve_speaker_name(

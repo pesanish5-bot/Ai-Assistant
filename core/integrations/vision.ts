@@ -97,12 +97,12 @@ function validCapture(capture: ScreenCapture): ScreenCapture {
   return capture;
 }
 
-/** Ultron's own Edge app windows (HUD, island, mini); hidden during a capture. */
-const ULTRON_WINDOW_TITLES = ["Ultron HUD [Local]", "Ultron Island [Local]", "Ultron Mini [Local]"];
+/** Bakshi's own Edge app windows (HUD, island, mini); hidden during a capture. */
+const BAKSHI_WINDOW_TITLES = ["Bakshi HUD [Local]", "Bakshi Island [Local]", "Bakshi Mini [Local]"];
 
 const WINDOW_HELPER = `
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Runtime.InteropServices; using System.Text;
-namespace UltronScreen {
+namespace BakshiScreen {
   public static class Win {
     delegate bool EnumProc(IntPtr hwnd, IntPtr lparam);
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr lparam);
@@ -128,7 +128,7 @@ namespace UltronScreen {
 }`;
 
 /**
- * PowerShell that hides Ultron's own visible windows (minimize, so the capture
+ * PowerShell that hides Bakshi's own visible windows (minimize, so the capture
  * shows the user's work rather than the HUD), captures the monitor holding the
  * then-foreground window, and always restores the hidden windows to their
  * previous size. Scaled JPEGs: longest side <= 1600 px (sent) and 480 px
@@ -139,7 +139,7 @@ function screenCaptureTypes(): string[] {
   return [
     "$ErrorActionPreference = 'Stop'",
     "Add-Type -AssemblyName System.Windows.Forms,System.Drawing",
-    "Add-Type -Namespace UltronScreen -Name Native -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware(); [DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr hwnd, int command); [DllImport(\"user32.dll\")] public static extern IntPtr GetForegroundWindow();'",
+    "Add-Type -Namespace BakshiScreen -Name Native -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware(); [DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr hwnd, int command); [DllImport(\"user32.dll\")] public static extern IntPtr GetForegroundWindow();'",
     `Add-Type -TypeDefinition ${powershellSingleQuoted(WINDOW_HELPER)}`,
   ];
 }
@@ -159,22 +159,22 @@ export async function prewarmScreenCapture(): Promise<void> {
 }
 
 export function screenCaptureScript(sendPath: string, thumbPath: string): string {
-  const titles = ULTRON_WINDOW_TITLES.map(powershellSingleQuoted).join(", ");
+  const titles = BAKSHI_WINDOW_TITLES.map(powershellSingleQuoted).join(", ");
   return [
     ...screenCaptureTypes(),
-    "[void][UltronScreen.Native]::SetProcessDPIAware()",
-    `$hidden = [UltronScreen.Win]::Visible(@(${titles}))`,
+    "[void][BakshiScreen.Native]::SetProcessDPIAware()",
+    `$hidden = [BakshiScreen.Win]::Visible(@(${titles}))`,
     "try {",
-    "  foreach ($hwnd in $hidden) { [void][UltronScreen.Native]::ShowWindow($hwnd, 6) }",
+    "  foreach ($hwnd in $hidden) { [void][BakshiScreen.Native]::ShowWindow($hwnd, 6) }",
     "  if ($hidden.Count) { Start-Sleep -Milliseconds 400 }",
-    "  $screen = [System.Windows.Forms.Screen]::FromHandle([UltronScreen.Native]::GetForegroundWindow())",
+    "  $screen = [System.Windows.Forms.Screen]::FromHandle([BakshiScreen.Native]::GetForegroundWindow())",
     "  $bounds = $screen.Bounds",
     "  $source = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height",
     "  $graphics = [System.Drawing.Graphics]::FromImage($source)",
     "  $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)",
     "  $graphics.Dispose()",
     "} finally {",
-    "  foreach ($hwnd in $hidden) { [void][UltronScreen.Native]::ShowWindow($hwnd, 9) }",
+    "  foreach ($hwnd in $hidden) { [void][BakshiScreen.Native]::ShowWindow($hwnd, 9) }",
     "}",
     "$codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }",
     "function Save-Scaled($max, $file, $quality) {"
@@ -193,7 +193,7 @@ export function screenCaptureScript(sendPath: string, thumbPath: string): string
 }
 
 export async function captureScreenJpeg(): Promise<ScreenCapture> {
-  const directory = await mkdtemp(path.join(tmpdir(), "ultron-screen-"));
+  const directory = await mkdtemp(path.join(tmpdir(), "bakshi-screen-"));
   try {
     const sendPath = path.join(directory, "send.jpg");
     const thumbPath = path.join(directory, "thumb.jpg");
@@ -302,7 +302,7 @@ export function createScreenShare(options: {
       permissionScope: "computer:screen:share",
       approvalSummary: (input) =>
         `Send one screenshot of your main screen to Google Gemini to answer: "${String(input?.question ?? "").slice(0, 200)}". `
-        + "Check the preview in the Ultron window shows nothing private.",
+        + "Check the preview in the Bakshi window shows nothing private.",
       timeoutMs: 60_000,
       async execute(input) {
         const id = typeof input?.captureId === "string" && CAPTURE_ID.test(input.captureId) ? input.captureId : "";

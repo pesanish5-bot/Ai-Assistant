@@ -47,10 +47,10 @@ test('each CLI gets its own way of choosing model and effort', () => {
 test('/model changes one role, is saved, shows in /roles, and can be reset', async () => {
   const root = mkdtempSync(join(tmpdir(), 'agent-room-models-'));
   try {
-    const repoRoot = join(root, 'ultron', 'Ai-Assistant');
+    const repoRoot = join(root, 'bakshi', 'Ai-Assistant');
     mkdirSync(repoRoot, { recursive: true });
     const out = [];
-    const room = createRoom({ repoRoot, mainRepo: repoRoot, workRoot: join(root, 'ultron'), providers: providers(), codexUsage: null, ask: async () => 'x', print: t => out.push(String(t)) });
+    const room = createRoom({ repoRoot, mainRepo: repoRoot, workRoot: join(root, 'bakshi'), providers: providers(), codexUsage: null, ask: async () => 'x', print: t => out.push(String(t)) });
     await room.handle('/roles');
     assert.match(out.join('\n'), /claude-reviewer\s+opus · high\s+ready/);
     await room.handle('/model claude-reviewer sonnet low');

@@ -93,10 +93,10 @@ interface Tuning {
   };
 }
 
-/** Reload for a new Ultron version, but never over a waiting approval or a typed message. */
+/** Reload for a new Bakshi version, but never over a waiting approval or a typed message. */
 function reloadWhenIdle() {
   if (document.querySelector('[aria-label="Approval needed"]')) return;
-  const composer = document.querySelector<HTMLTextAreaElement>("#ultron-command");
+  const composer = document.querySelector<HTMLTextAreaElement>("#bakshi-command");
   if (composer && composer.value.trim()) return;
   window.location.reload();
 }
@@ -207,7 +207,7 @@ export default function HudStatusPanels() {
           if (!response.ok) return;
           const body = (await response.json()) as DiagnosticsSnapshot;
           setDiagnostics(body);
-          // `ultron:update` replaced the server: load the new page once nothing is in progress.
+          // `bakshi:update` replaced the server: load the new page once nothing is in progress.
           if (typeof body.version === "string") {
             if (firstVersion.current !== null && body.version !== firstVersion.current) reloadWhenIdle();
             else firstVersion.current ??= body.version;
@@ -298,11 +298,11 @@ export default function HudStatusPanels() {
   const timerLeft = timer && now ? Date.parse(timer.fireAt) - now.getTime() : null;
 
   let mic: { text: string; tone: Tone };
-  if (host?.reason === "supervisor_limit" && voiceSwitch !== false) mic = { text: "Voice stopped — run ultron:start", tone: "bad" };
+  if (host?.reason === "supervisor_limit" && voiceSwitch !== false) mic = { text: "Voice stopped — run bakshi:start", tone: "bad" };
   else if (voice === "error") mic = { text: "Not available", tone: "bad" };
   else if (voice === "listening") mic = { text: "Hearing you", tone: "live" };
   else if (voice === "transcribing" || voice === "thinking") mic = { text: "Thinking", tone: "live" };
-  else if (voice === "speaking") mic = { text: "Ultron speaking", tone: "live" };
+  else if (voice === "speaking") mic = { text: "Bakshi speaking", tone: "live" };
   else if (!diagnostics) mic = { text: "Checking", tone: undefined };
   else if (voiceSwitch === false) mic = { text: "Paused, voice is off", tone: undefined };
   else if (!host?.running) mic = { text: "Voice host stopped", tone: "bad" };
@@ -367,9 +367,9 @@ export default function HudStatusPanels() {
             return (
               <>
                 <Stepper
-                  label="Ultron's voice"
+                  label="Bakshi's voice"
                   short="Voice"
-                  hint="Ultron's speaking voice, all local. Applies from the next sentence."
+                  hint="Bakshi's speaking voice, all local. Applies from the next sentence."
                   value={voices[voiceIndex].label}
                   canDown={voices.length > 1}
                   canUp={voices.length > 1}
@@ -395,7 +395,7 @@ export default function HudStatusPanels() {
                 <Stepper
                   label="Wait after you stop"
                   short="Wait"
-                  hint="How long Ultron waits in silence before answering. Raise it if it cuts you off mid-sentence."
+                  hint="How long Bakshi waits in silence before answering. Raise it if it cuts you off mid-sentence."
                   value={`${(wait / 1000).toFixed(1)} s`}
                   canDown={wait - 100 >= waitLimits.min}
                   canUp={wait + 100 <= waitLimits.max}
@@ -406,7 +406,7 @@ export default function HudStatusPanels() {
                 <Stepper
                   label="Voice speed"
                   short="Speed"
-                  hint="How fast Ultron speaks. Applies from the next sentence."
+                  hint="How fast Bakshi speaks. Applies from the next sentence."
                   value={`${speed.toFixed(2)}×`}
                   canDown={speed - 0.05 >= speedLimits.min - 1e-9}
                   canUp={speed + 0.05 <= speedLimits.max + 1e-9}
@@ -421,7 +421,7 @@ export default function HudStatusPanels() {
             label="Reply time"
             value={replyTime}
             tone={replyTone}
-            hint="From the end of your speech to Ultron's first sound, last 10 voice turns"
+            hint="From the end of your speech to Bakshi's first sound, last 10 voice turns"
           />
           <Row
             label="Interrupt"
@@ -430,7 +430,7 @@ export default function HudStatusPanels() {
           />
         </dl>
         {!host?.running && host?.reason === "supervisor_limit" && voiceSwitch !== false && (
-          <p className={s.panelHint}>Automatic recovery stopped. Run npm run ultron:stop, then npm run ultron:start.</p>
+          <p className={s.panelHint}>Automatic recovery stopped. Run npm run bakshi:stop, then npm run bakshi:start.</p>
         )}
       </section>
 

@@ -9,15 +9,15 @@ import { MarkdownVault } from "../core/vault.ts";
 test("configuration parses repositories without exposing a required token", () => {
   const config = loadConfig(
     {
-      ULTRON_DATA_DIR: ".private-ultron",
-      ULTRON_TIMEZONE: "Europe/London",
-      ULTRON_GITHUB_REPOSITORIES: "owner/one, owner/two,owner/one",
+      BAKSHI_DATA_DIR: ".private-bakshi",
+      BAKSHI_TIMEZONE: "Europe/London",
+      BAKSHI_GITHUB_REPOSITORIES: "owner/one, owner/two,owner/one",
     },
     "C:\\workspace",
   );
 
-  assert.equal(config.dataDir, path.resolve("C:\\workspace", ".private-ultron"));
-  assert.equal(config.vaultDir, path.resolve("C:\\workspace", ".private-ultron", "vault"));
+  assert.equal(config.dataDir, path.resolve("C:\\workspace", ".private-bakshi"));
+  assert.equal(config.vaultDir, path.resolve("C:\\workspace", ".private-bakshi", "vault"));
   assert.equal(config.timezone, "Europe/London");
   assert.deepEqual(config.github.repositories, ["owner/one", "owner/two"]);
   assert.equal(config.github.token, undefined);
@@ -26,21 +26,21 @@ test("configuration parses repositories without exposing a required token", () =
 test("configuration keeps the default Vault inside ignored local state", () => {
   const config = loadConfig({}, "C:\\workspace");
 
-  assert.equal(config.dataDir, path.resolve("C:\\workspace", ".ultron"));
-  assert.equal(config.vaultDir, path.resolve("C:\\workspace", ".ultron", "vault"));
+  assert.equal(config.dataDir, path.resolve("C:\\workspace", ".bakshi"));
+  assert.equal(config.vaultDir, path.resolve("C:\\workspace", ".bakshi", "vault"));
 });
 
 test("configuration permits an explicit private Vault override", () => {
   const config = loadConfig(
-    { ULTRON_VAULT_DIR: "D:\\PrivateData\\ultron-vault" },
+    { BAKSHI_VAULT_DIR: "D:\\PrivateData\\bakshi-vault" },
     "C:\\workspace",
   );
 
-  assert.equal(config.vaultDir, path.resolve("D:\\PrivateData\\ultron-vault"));
+  assert.equal(config.vaultDir, path.resolve("D:\\PrivateData\\bakshi-vault"));
 });
 
 test("the default private Vault initializes without repository templates", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "ultron-private-vault-config-"));
+  const directory = await mkdtemp(path.join(tmpdir(), "bakshi-private-vault-config-"));
   try {
     const config = loadConfig({}, directory);
     const vault = new MarkdownVault(config.vaultDir);
@@ -58,8 +58,8 @@ test("the default private Vault initializes without repository templates", async
 
 test("configuration rejects an invalid timezone", () => {
   assert.throws(
-    () => loadConfig({ ULTRON_TIMEZONE: "Not/AZone" }, "C:\\workspace"),
-    /Invalid ULTRON_TIMEZONE/,
+    () => loadConfig({ BAKSHI_TIMEZONE: "Not/AZone" }, "C:\\workspace"),
+    /Invalid BAKSHI_TIMEZONE/,
   );
 });
 
@@ -72,7 +72,7 @@ test("configuration selects Gemini when only that key is present", () => {
 
 test("configuration rejects malformed GitHub repository names", () => {
   assert.throws(
-    () => loadConfig({ ULTRON_GITHUB_REPOSITORIES: "not-a-repository" }, "C:\\workspace"),
+    () => loadConfig({ BAKSHI_GITHUB_REPOSITORIES: "not-a-repository" }, "C:\\workspace"),
     /Expected owner\/repository/,
   );
 });

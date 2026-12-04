@@ -43,8 +43,8 @@ function hitTest(point, rects) {
 }
 /** The host picks a random per-launch pipe; anything else is refused. */
 function pipeName(raw) {
-  if (typeof raw !== 'string' || !/^\\\\\.\\pipe\\ultron-island-[0-9a-f]{32}$/.test(raw)) {
-    throw new Error('Overlay requires a private ultron-island pipe name');
+  if (typeof raw !== 'string' || !/^\\\\\.\\pipe\\bakshi-island-[0-9a-f]{32}$/.test(raw)) {
+    throw new Error('Overlay requires a private bakshi-island pipe name');
   }
   return raw;
 }

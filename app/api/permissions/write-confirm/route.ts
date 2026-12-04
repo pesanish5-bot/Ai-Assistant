@@ -1,4 +1,4 @@
-import { getUltronRuntime } from "@/core/runtime";
+import { getBakshiRuntime } from "@/core/runtime";
 import { isAuthorizedInteractionToken, getInteractionStateProjector } from "@/core/interactionState";
 import { authorizeRuntimeRequest } from "@/core/localHttp";
 import { getDeviceTokenStore } from "@/core/deviceAuth";
@@ -13,10 +13,10 @@ const CHALLENGE_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0
 async function resolveWriteAuth(request: Request): Promise<"launcher" | "device" | null> {
   const authorization = request.headers.get("authorization");
   const provided = authorization?.startsWith("Bearer ") ? authorization.slice(7) : null;
-  if (isAuthorizedInteractionToken(provided, process.env.ULTRON_LOCAL_EVENT_TOKEN)) {
+  if (isAuthorizedInteractionToken(provided, process.env.BAKSHI_LOCAL_EVENT_TOKEN)) {
     return "launcher";
   }
-  const deviceToken = provided ?? request.headers.get("x-ultron-device-token");
+  const deviceToken = provided ?? request.headers.get("x-bakshi-device-token");
   if (await getDeviceTokenStore(loadConfig().dataDir).verify(deviceToken)) {
     return "device";
   }
@@ -69,7 +69,7 @@ export async function POST(request: Request) {
     return Response.json({ error: "speakerVerified must be a boolean when provided." }, { status: 400 });
   }
 
-  const pending = getUltronRuntime().permissions.peekChallenge(challengeId);
+  const pending = getBakshiRuntime().permissions.peekChallenge(challengeId);
   if (writeAuth === "device" && pending?.risk === "consequential_write") {
     return Response.json(
       { error: "Consequential writes require the PC trusted confirmation channel." },
@@ -78,7 +78,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await getUltronRuntime().permissions.decideWrite({
+    const result = await getBakshiRuntime().permissions.decideWrite({
       challengeId,
       approve,
       method,

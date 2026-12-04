@@ -121,7 +121,7 @@ class VoiceQualityTests(unittest.TestCase):
         ])
 
     def test_a_stalled_stream_releases_the_complete_words_of_the_first_unit(self) -> None:
-        # Live 2026-11-28: the model sent a few words, then paused ~1 s; Ultron
+        # Live 2026-11-28: the model sent a few words, then paused ~1 s; Bakshi
         # waited for more text before speaking anything.
         units = list(iter_speakable_units(iter(["The capital of Austr", IDLE_TICK, "alia is Canberra."])))
         self.assertEqual(units[0], "The capital of")
@@ -162,10 +162,10 @@ class VoiceQualityTests(unittest.TestCase):
 
     def test_bengali_is_replaced_by_one_spoken_notice(self) -> None:
         # No local voice can read Bengali script; speak a short notice instead.
-        units = list(speakable_language_units(iter(["Here you go.", "আমি আল্ট্রন।", "আপনার টাইমার শেষ।", "Anything else?"])))
+        units = list(speakable_language_units(iter(["Here you go.", "আমি বকশী।", "আপনার টাইমার শেষ।", "Anything else?"])))
         self.assertEqual(units, ["Here you go.", BENGALI_NOTICE, "Anything else?"])
         self.assertEqual(list(speakable_language_units(iter(["नमस्ते।", "Hello."]))), ["नमस्ते।", "Hello."], "Hindi is spoken")
-        self.assertEqual(speakable_language_text("আমি আল্ট্রন। Hello."), BENGALI_NOTICE)
+        self.assertEqual(speakable_language_text("আমি বকশী। Hello."), BENGALI_NOTICE)
         self.assertEqual(speakable_language_text("Hello."), "Hello.")
 
     def test_later_units_return_to_full_sentences(self) -> None:

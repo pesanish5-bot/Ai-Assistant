@@ -1,4 +1,4 @@
-const STORAGE_KEY = "ultron.deviceToken";
+const STORAGE_KEY = "bakshi.deviceToken";
 
 export function readStoredDeviceToken(): string | null {
   if (typeof window === "undefined") return null;
@@ -20,7 +20,7 @@ export function clearStoredDeviceToken(): void {
 
 export function deviceAuthHeaders(): HeadersInit {
   const token = readStoredDeviceToken();
-  return token ? { "x-ultron-device-token": token, Authorization: `Bearer ${token}` } : {};
+  return token ? { "x-bakshi-device-token": token, Authorization: `Bearer ${token}` } : {};
 }
 
 export function isLikelyRemoteHud(): boolean {

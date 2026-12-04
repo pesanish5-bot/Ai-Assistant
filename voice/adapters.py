@@ -1,4 +1,4 @@
-"""Adapters that connect local audio components to the one Ultron core."""
+"""Adapters that connect local audio components to the one Bakshi core."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ class TextToSpeechAdapter(Protocol):
     def speak(self, text: str) -> None: ...
 
 
-class UltronCoreAdapter(Protocol):
+class BakshiCoreAdapter(Protocol):
     def execute(self, message: str) -> str: ...
 
 
@@ -38,20 +38,20 @@ class CoreExecutionResult:
     pending_write: PendingWriteApproval | None = None
 
 
-class LocalUltronHttpAdapter:
-    """Send normal transcribed conversation to the existing `/api/ultron`.
+class LocalBakshiHttpAdapter:
+    """Send normal transcribed conversation to the existing `/api/bakshi`.
 
     Authentication audio, biometrics, scores, and challenges must never use
     this adapter. Only loopback endpoints are accepted.
     """
 
     def __init__(self, endpoint: str | None = None, timeout: float = 35.0) -> None:
-        endpoint = endpoint if endpoint is not None else local_base_url() + "/api/ultron"
+        endpoint = endpoint if endpoint is not None else local_base_url() + "/api/bakshi"
         parsed = urllib.parse.urlparse(endpoint)
         if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
-            raise ValueError("Ultron core endpoint must be loopback HTTP")
-        if parsed.path != "/api/ultron":
-            raise ValueError("Ultron core endpoint path must be /api/ultron")
+            raise ValueError("Bakshi core endpoint must be loopback HTTP")
+        if parsed.path != "/api/bakshi":
+            raise ValueError("Bakshi core endpoint path must be /api/bakshi")
         self.endpoint = endpoint
         self.timeout = timeout
         self._last_pending: PendingWriteApproval | None = None
@@ -90,9 +90,9 @@ class LocalUltronHttpAdapter:
             with error:
                 payload = json.load(error)
             if not isinstance(payload, dict) or payload.get("status") != "error":
-                raise RuntimeError("Ultron core request failed") from None
+                raise RuntimeError("Bakshi core request failed") from None
         if not isinstance(payload, dict):
-            raise RuntimeError("Ultron core returned an invalid response")
+            raise RuntimeError("Bakshi core returned an invalid response")
         return self._result_from_payload(payload, original_message=message)
 
     supports_working_status = True
@@ -128,9 +128,9 @@ class LocalUltronHttpAdapter:
                     try:
                         frame = json.loads(text)
                     except json.JSONDecodeError as error:
-                        raise RuntimeError("Ultron core returned an invalid stream frame") from error
+                        raise RuntimeError("Bakshi core returned an invalid stream frame") from error
                     if not isinstance(frame, dict):
-                        raise RuntimeError("Ultron core returned an invalid stream frame")
+                        raise RuntimeError("Bakshi core returned an invalid stream frame")
                     kind = frame.get("type")
                     if kind == "status" and frame.get("status") == "working":
                         if not working_reported and not pieces and on_working is not None:
@@ -152,19 +152,19 @@ class LocalUltronHttpAdapter:
                             )
                         final_human = self._human_from_stream_response(response_payload)
                         break
-                    raise RuntimeError("Ultron core returned an unknown stream frame")
+                    raise RuntimeError("Bakshi core returned an unknown stream frame")
         except urllib.error.HTTPError as error:
             if error.code != 500:
                 raise
             with error:
                 payload = json.load(error)
             if not isinstance(payload, dict) or payload.get("status") != "error":
-                raise RuntimeError("Ultron core request failed") from None
-            raise RuntimeError("Ultron core request failed") from None
+                raise RuntimeError("Bakshi core request failed") from None
+            raise RuntimeError("Bakshi core request failed") from None
         if final_human is None:
             joined = "".join(pieces).strip()
             if not joined:
-                raise RuntimeError("Ultron core returned no human response")
+                raise RuntimeError("Bakshi core returned no human response")
             return joined
         return final_human
 
@@ -185,20 +185,20 @@ class LocalUltronHttpAdapter:
                     )
                 return CoreExecutionResult(spoken, pending)
             return CoreExecutionResult(
-                "I need your approval in the Ultron HUD before sharing this context with the cloud."
+                "I need your approval in the Bakshi HUD before sharing this context with the cloud."
             )
         if payload.get("status") == "error":
             human = payload.get("human")
             if isinstance(human, str) and human.strip():
                 # Speak the safe local error text; do not invent a success reply.
                 return CoreExecutionResult(human.strip())
-            raise RuntimeError("Ultron core request failed")
+            raise RuntimeError("Bakshi core request failed")
         output = payload.get("output")
         if isinstance(output, dict) and output.get("skill") == "dictation":
-            return CoreExecutionResult("Your words are written in the Ultron HUD.")
+            return CoreExecutionResult("Your words are written in the Bakshi HUD.")
         human = payload.get("human")
         if not isinstance(human, str) or not human.strip():
-            raise RuntimeError("Ultron core returned no human response")
+            raise RuntimeError("Bakshi core returned no human response")
         return CoreExecutionResult(human.strip())
 
     @staticmethod
@@ -231,13 +231,13 @@ class LocalUltronHttpAdapter:
     @classmethod
     def _human_from_stream_response(cls, payload: object) -> str:
         if not isinstance(payload, dict):
-            raise RuntimeError("Ultron core returned an invalid stream response")
+            raise RuntimeError("Bakshi core returned an invalid stream response")
         # Stream error frames keep raising so the pipeline does not play a partial success.
         if payload.get("status") == "error":
             human = payload.get("human")
             if isinstance(human, str) and human.strip():
                 raise RuntimeError(human.strip())
-            raise RuntimeError("Ultron core request failed")
+            raise RuntimeError("Bakshi core request failed")
         return cls._result_from_payload(payload, original_message="").spoken
 
 
@@ -277,12 +277,12 @@ class LocalHudEventAdapter:
         endpoint = endpoint if endpoint is not None else local_base_url() + "/api/interaction"
         parsed = urllib.parse.urlparse(endpoint)
         if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
-            raise ValueError("Ultron HUD endpoint must be loopback HTTP")
+            raise ValueError("Bakshi HUD endpoint must be loopback HTTP")
         if parsed.path != "/api/interaction":
-            raise ValueError("Ultron HUD endpoint path must be /api/interaction")
-        resolved_token = token or os.environ.get("ULTRON_LOCAL_EVENT_TOKEN")
+            raise ValueError("Bakshi HUD endpoint path must be /api/interaction")
+        resolved_token = token or os.environ.get("BAKSHI_LOCAL_EVENT_TOKEN")
         if not resolved_token or len(resolved_token) < 32:
-            raise ValueError("ULTRON_LOCAL_EVENT_TOKEN must contain at least 32 characters")
+            raise ValueError("BAKSHI_LOCAL_EVENT_TOKEN must contain at least 32 characters")
         self.endpoint = endpoint
         self.token = resolved_token
         self.timeout = timeout
@@ -301,4 +301,4 @@ class LocalHudEventAdapter:
         )
         with urllib.request.urlopen(request, timeout=self.timeout) as response:
             if response.status >= 300:
-                raise RuntimeError(f"Ultron HUD bridge returned HTTP {response.status}")
+                raise RuntimeError(f"Bakshi HUD bridge returned HTTP {response.status}")

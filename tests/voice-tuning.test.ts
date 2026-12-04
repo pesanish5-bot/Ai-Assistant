@@ -7,7 +7,7 @@ import { readVoiceTuning, TTS_VOICES, writeVoiceTuning } from "../core/voiceTuni
 import { GET, POST } from "../app/api/voice/tuning/route.ts";
 
 test("voice tuning falls back to defaults and validates every write", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "ultron-tuning-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "bakshi-tuning-"));
   const file = path.join(dir, "state", "voice-tuning.json");
   try {
     assert.deepEqual(readVoiceTuning(file).endSilenceMs, null);
@@ -33,9 +33,9 @@ test("voice tuning falls back to defaults and validates every write", async () =
 });
 
 test("tuning API: HUD same-origin writes only, strict input, effective values", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "ultron-tuning-api-"));
-  const oldDir = process.env.ULTRON_DATA_DIR;
-  process.env.ULTRON_DATA_DIR = dir;
+  const dir = await mkdtemp(path.join(tmpdir(), "bakshi-tuning-api-"));
+  const oldDir = process.env.BAKSHI_DATA_DIR;
+  process.env.BAKSHI_DATA_DIR = dir;
   const url = "http://localhost:3000/api/voice/tuning";
   const hud = { Origin: "http://localhost:3000", "Sec-Fetch-Site": "same-origin", "Content-Type": "application/json" };
   const post = (body: unknown, headers: Record<string, string> = hud) =>
@@ -61,13 +61,13 @@ test("tuning API: HUD same-origin writes only, strict input, effective values", 
     assert.equal(back.effective.endSilenceMs, 800);
     assert.equal(back.ttsSpeed, 1.1);
   } finally {
-    if (oldDir === undefined) delete process.env.ULTRON_DATA_DIR; else process.env.ULTRON_DATA_DIR = oldDir;
+    if (oldDir === undefined) delete process.env.BAKSHI_DATA_DIR; else process.env.BAKSHI_DATA_DIR = oldDir;
     await rm(dir, { recursive: true, force: true });
   }
 });
 
-test("voice choice: only Ultron's built-in voices, stored by id, Michael by default", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "ultron-voice-choice-"));
+test("voice choice: only Bakshi's built-in voices, stored by id, Michael by default", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "bakshi-voice-choice-"));
   const file = path.join(dir, "state", "voice-tuning.json");
   try {
     assert.deepEqual(TTS_VOICES.map((voice) => voice.id), ["michael", "adam", "george", "lewis", "onyx", "fenrir", "echo", "eric", "liam", "puck", "fable", "daniel"]);
@@ -89,9 +89,9 @@ test("voice choice: only Ultron's built-in voices, stored by id, Michael by defa
 });
 
 test("tuning API: voice choice is validated and reported with its options", async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), "ultron-voice-choice-api-"));
-  const oldDir = process.env.ULTRON_DATA_DIR;
-  process.env.ULTRON_DATA_DIR = dir;
+  const dir = await mkdtemp(path.join(tmpdir(), "bakshi-voice-choice-api-"));
+  const oldDir = process.env.BAKSHI_DATA_DIR;
+  process.env.BAKSHI_DATA_DIR = dir;
   const url = "http://localhost:3000/api/voice/tuning";
   const hud = { Origin: "http://localhost:3000", "Sec-Fetch-Site": "same-origin", "Content-Type": "application/json" };
   const post = (body: unknown, headers: Record<string, string> = hud) =>
@@ -120,7 +120,7 @@ test("tuning API: voice choice is validated and reported with its options", asyn
     assert.equal(reset.effective.ttsHindiVoice, "omega");
     assert.equal(reset.effective.ttsVoice, "george");
   } finally {
-    if (oldDir === undefined) delete process.env.ULTRON_DATA_DIR; else process.env.ULTRON_DATA_DIR = oldDir;
+    if (oldDir === undefined) delete process.env.BAKSHI_DATA_DIR; else process.env.BAKSHI_DATA_DIR = oldDir;
     await rm(dir, { recursive: true, force: true });
   }
 });

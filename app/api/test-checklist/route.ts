@@ -1,4 +1,4 @@
-import { resolveUltronDataDir } from "../../../core/dataDir.ts";
+import { resolveBakshiDataDir } from "../../../core/dataDir.ts";
 import { hudSettingsResponse, isTrustedHudMutation, readHudSettingsJson } from "../../../core/hudSettingsHttp.ts";
 import { authorizeRuntimeRequest } from "../../../core/localHttp.ts";
 import { parseChecklistPatch, readTestChecklist, writeTestChecklist } from "../../../core/testChecklistStore.ts";
@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     auth.response.headers.set("Cache-Control", "no-store");
     return auth.response;
   }
-  return hudSettingsResponse({ checks: readTestChecklist(resolveUltronDataDir()) });
+  return hudSettingsResponse({ checks: readTestChecklist(resolveBakshiDataDir()) });
 }
 
 /** Save one mark, or reset it and remove the note. */
@@ -22,9 +22,9 @@ export async function POST(request: Request) {
     auth.response.headers.set("Cache-Control", "no-store");
     return auth.response;
   }
-  const dataDir = resolveUltronDataDir();
+  const dataDir = resolveBakshiDataDir();
   if (!(await isTrustedHudMutation(request, auth.remote, dataDir))) {
-    return hudSettingsResponse({ error: "Checklist changes require the Ultron HUD or an authorized device." }, 401);
+    return hudSettingsResponse({ error: "Checklist changes require the Bakshi HUD or an authorized device." }, 401);
   }
   const patch = parseChecklistPatch(await readHudSettingsJson(request, 1536));
   if (!patch) return hudSettingsResponse({ error: "Invalid checklist mark or note." }, 400);

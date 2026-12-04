@@ -1,17 +1,17 @@
 import path from "node:path";
 
-/** Resolve the private Ultron data root (state, runtime, vault parent). */
-export function resolveUltronDataDir(
+/** Resolve the private Bakshi data root (state, runtime, vault parent). */
+export function resolveBakshiDataDir(
   environment: Record<string, string | undefined> = process.env,
   workingDirectory = process.cwd(),
 ): string {
-  const configured = environment.ULTRON_DATA_DIR?.trim() || ".ultron";
+  const configured = environment.BAKSHI_DATA_DIR?.trim() || ".bakshi";
   return path.resolve(workingDirectory, configured);
 }
 
-export function resolveUltronRuntimeDir(
+export function resolveBakshiRuntimeDir(
   environment: Record<string, string | undefined> = process.env,
   workingDirectory = process.cwd(),
 ): string {
-  return path.join(resolveUltronDataDir(environment, workingDirectory), "runtime");
+  return path.join(resolveBakshiDataDir(environment, workingDirectory), "runtime");
 }

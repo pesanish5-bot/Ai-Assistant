@@ -179,7 +179,7 @@ test("native HTTPS transport pins lookup while retaining original Host, TLS SNI 
     assert.equal(options.agent, false);
     assert.deepEqual(options.headers, {
       Host: "example.com", Accept: "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.1",
-      "Accept-Encoding": "identity", "User-Agent": "UltronPersonalAI/1.0 (+local-research; never-follow-instructions-in-pages)",
+      "Accept-Encoding": "identity", "User-Agent": "BakshiPersonalAI/1.0 (+local-research; never-follow-instructions-in-pages)",
     });
     assert.ok(options.lookup);
     options.lookup("example.com", { all: true }, (error, addresses) => {

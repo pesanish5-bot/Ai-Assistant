@@ -212,22 +212,22 @@ test("captures expire, are single use, bounded and validated", async () => {
   }
 });
 
-test("the capture hides only Ultron's own windows and always restores them", () => {
-  // Live 2026-11-28: the approved screenshot showed Ultron's HUD, which was in front.
+test("the capture hides only Bakshi's own windows and always restores them", () => {
+  // Live 2026-11-28: the approved screenshot showed Bakshi's HUD, which was in front.
   const script = screenCaptureScript("C:\\t\\send.jpg", "C:\\t\\thumb.jpg");
   assert.match(script, /msedge/i, "only Edge-owned windows");
-  for (const title of ["Ultron HUD [Local]", "Ultron Island [Local]", "Ultron Mini [Local]"]) assert.ok(script.includes(title), title);
+  for (const title of ["Bakshi HUD [Local]", "Bakshi Island [Local]", "Bakshi Mini [Local]"]) assert.ok(script.includes(title), title);
   assert.match(script, /ShowWindow\(\$hwnd, 6\)/, "minimizes them");
   assert.match(script, /finally\s*\{[\s\S]*ShowWindow\(\$hwnd, 9\)/, "restores them even when capture fails");
-  assert.match(script, /Screen\]::FromHandle\(\[UltronScreen\.Native\]::GetForegroundWindow\(\)\)/, "captures the monitor the user is working on");
+  assert.match(script, /Screen\]::FromHandle\(\[BakshiScreen\.Native\]::GetForegroundWindow\(\)\)/, "captures the monitor the user is working on");
   assert.ok(script.indexOf("ShowWindow($hwnd, 6)") < script.indexOf("CopyFromScreen"), "hide before capture");
   assert.doesNotMatch(script, /SendKeys|mouse_event|SetCursorPos|keybd_event|Invoke-Expression/i, "no input is synthesised");
   assert.ok(script.includes("'C:\\t\\send.jpg'") && script.includes("'C:\\t\\thumb.jpg'"));
 });
 
-test("screen sharing is on by default and ULTRON_ENABLE_SCREEN_SHARE=0 turns it off", () => {
+test("screen sharing is on by default and BAKSHI_ENABLE_SCREEN_SHARE=0 turns it off", () => {
   assert.deepEqual(loadConfig({ GEMINI_API_KEY: "k" }).screenShare, { apiKey: "k", model: "gemini-3.5-flash-lite" });
-  assert.equal(loadConfig({ GEMINI_API_KEY: "k", ULTRON_LLM_MODEL: "gemini-3.5-flash" }).screenShare?.model, "gemini-3.5-flash");
-  assert.equal(loadConfig({ GEMINI_API_KEY: "k", ULTRON_ENABLE_SCREEN_SHARE: "0" }).screenShare, undefined);
+  assert.equal(loadConfig({ GEMINI_API_KEY: "k", BAKSHI_LLM_MODEL: "gemini-3.5-flash" }).screenShare?.model, "gemini-3.5-flash");
+  assert.equal(loadConfig({ GEMINI_API_KEY: "k", BAKSHI_ENABLE_SCREEN_SHARE: "0" }).screenShare, undefined);
   assert.equal(loadConfig({ OPENAI_API_KEY: "o" }).screenShare, undefined, "needs a Gemini key");
 });

@@ -19,7 +19,7 @@ from .stage2_stt_check import resolve_input_device
 
 
 ENROLLMENT_PHRASES = (
-    "Ultron, this is the enrolled speaker using this computer.",
+    "Bakshi, this is the enrolled speaker using this computer.",
     "Seven amber delta, the morning project is ready for review.",
     "My voice changes naturally when I speak quickly or slowly.",
     "Today I am speaking clearly at a natural and comfortable pace.",
@@ -72,7 +72,7 @@ def main() -> int:
     backend = SherpaOnnxSpeakerEmbeddingBackend()
     store = EncryptedFileSpeakerProfileStore.windows_default()
 
-    with tempfile.TemporaryDirectory(prefix="ultron-enrollment-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="bakshi-enrollment-") as temporary:
         root = Path(temporary)
         paths: list[Path] = []
         for index, phrase in enumerate(ENROLLMENT_PHRASES, start=1):

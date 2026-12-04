@@ -22,7 +22,7 @@ const context = { requestId: "t", logger: new MemoryLogger() };
 const ok = (output = ""): ProcessResult => ({ exitCode: 0, output, timedOut: false, durationMs: 5 });
 
 async function projectFixture() {
-  const directory = await mkdtemp(path.join(tmpdir(), "ultron-dev-test-"));
+  const directory = await mkdtemp(path.join(tmpdir(), "bakshi-dev-test-"));
   const allowlist = parseComputerAllowlist({
     apps: [
       { id: "notepad", label: "Notepad", path: "C:\\Windows\\System32\\notepad.exe", processName: "notepad" },
@@ -71,7 +71,7 @@ test("allowlist parser keeps valid projects and drops unsafe paths and commands"
 test("project status reads branch, changes, and commits, and labels them untrusted", async () => {
   const fixture = await projectFixture();
   const seen: string[][] = [];
-  const tool = createProjectStatusTool(".ultron", {
+  const tool = createProjectStatusTool(".bakshi", {
     loadAllowlist: fixture.load,
     run: async (argv, options) => {
       seen.push(argv);
@@ -100,7 +100,7 @@ test("project status reads branch, changes, and commits, and labels them untrust
 
 test("project status reports a folder that is not a git repository instead of guessing", async () => {
   const fixture = await projectFixture();
-  const tool = createProjectStatusTool(".ultron", {
+  const tool = createProjectStatusTool(".bakshi", {
     loadAllowlist: fixture.load,
     run: async () => ({ exitCode: 128, output: "fatal: not a git repository", timedOut: false, durationMs: 3 }),
   });
@@ -128,7 +128,7 @@ test("project command reports success only from a real zero exit code", async ()
   const fixture = await projectFixture();
   let result: ProcessResult = ok("all 12 tests passed");
   const ran: string[][] = [];
-  const tool = createProjectCommandTool(".ultron", {
+  const tool = createProjectCommandTool(".bakshi", {
     loadAllowlist: fixture.load,
     run: async (argv) => { ran.push(argv); return result; },
   });
@@ -162,15 +162,15 @@ test("project command reports success only from a real zero exit code", async ()
 });
 
 test("the process runner returns real exit codes and stops a command that overruns", async () => {
-  const directory = await mkdtemp(path.join(tmpdir(), "ultron-run-test-"));
+  const directory = await mkdtemp(path.join(tmpdir(), "bakshi-run-test-"));
   try {
-    await writeFile(path.join(directory, "pass.mjs"), "console.log(process.env.ULTRON_TEST_SECRET ? 'leaked' : 'fine');\n");
+    await writeFile(path.join(directory, "pass.mjs"), "console.log(process.env.BAKSHI_TEST_SECRET ? 'leaked' : 'fine');\n");
     await writeFile(path.join(directory, "fail.mjs"), "console.error('boom'); process.exit(3);\n");
     await writeFile(path.join(directory, "hang.mjs"), "setTimeout(() => {}, 60000);\n");
 
-    process.env.ULTRON_TEST_SECRET = "dummy-value";
+    process.env.BAKSHI_TEST_SECRET = "dummy-value";
     const passed = await runProcess(["node", "pass.mjs"], { cwd: directory, timeoutMs: 20_000 })
-      .finally(() => { delete process.env.ULTRON_TEST_SECRET; });
+      .finally(() => { delete process.env.BAKSHI_TEST_SECRET; });
     assert.equal(passed.exitCode, 0);
     assert.match(passed.output, /fine/);
 
@@ -196,7 +196,7 @@ test("app launch can target only an allowlisted project folder and reports wheth
     commands.push(script);
     return { stdout: script.includes("Get-Process") && processVisible ? "running\n" : "", stderr: "" };
   };
-  const tool = createAppOpenTool(".ultron", { loadAllowlist: fixture.load, run });
+  const tool = createAppOpenTool(".bakshi", { loadAllowlist: fixture.load, run });
   try {
     const opened = await tool.execute({ appId: "explorer", projectId: "demo" }, context);
     assert.deepEqual(opened, { appId: "explorer", label: "File Explorer", launched: true, verified: true, projectId: "demo" });

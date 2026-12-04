@@ -27,7 +27,7 @@ export async function POST(request: Request) {
   const config = loadConfig();
   if (FEATURE_KEYS.some(key => patch[key] === true)) {
     if (!(await isTrustedHudMutation(request, auth.remote, config.dataDir))) {
-      return hudSettingsResponse({ error: "Turn features on from the Ultron HUD or an authorized device." }, 401);
+      return hudSettingsResponse({ error: "Turn features on from the Bakshi HUD or an authorized device." }, 401);
     }
     const available = featureAvailability(config);
     if (FEATURE_KEYS.some(key => patch[key] === true && !available[key])) {

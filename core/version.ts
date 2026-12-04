@@ -4,11 +4,11 @@ import path from "node:path";
 const cache = new Map<string, string>();
 
 /**
- * The running Ultron version (package.json next to the server's working
- * directory), or null. Lets an open HUD page notice that `ultron:update`
+ * The running Bakshi version (package.json next to the server's working
+ * directory), or null. Lets an open HUD page notice that `bakshi:update`
  * replaced the server and reload itself.
  */
-export function ultronVersion(root = process.cwd()): string | null {
+export function bakshiVersion(root = process.cwd()): string | null {
   const cached = cache.get(root);
   if (cached) return cached;
   let version: string | null = null;

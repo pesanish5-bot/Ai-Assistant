@@ -9,14 +9,14 @@ import { getDeviceTokenStore } from "../core/deviceAuth.ts";
 import { writeFeatures } from "../core/features.ts";
 import type { LanguageModelProvider } from "../core/llm.ts";
 import { MemoryLogger } from "../core/observability.ts";
-import { UltronRuntime } from "../core/runtime.ts";
+import { BakshiRuntime } from "../core/runtime.ts";
 
 test("features API applies the existing trust rule, only lets trusted requests enable, and never overrides env = 0", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "ultron-features-api-"));
+  const dir = await mkdtemp(join(tmpdir(), "bakshi-features-api-"));
   const env: Record<string, string> = {
-    ULTRON_DATA_DIR: dir, ULTRON_LLM_PROVIDER: "gemini", GEMINI_API_KEY: "fixture",
-    ULTRON_ENABLE_SCREEN_SHARE: "0", ULTRON_ENABLE_WINDOW_READ: "1",
-    ULTRON_ENABLE_UI_ACTIONS: "1", ULTRON_ENABLE_CLIPBOARD_READ: "1", ULTRON_LOCAL_EVENT_TOKEN: "test-local-event-token-only".repeat(2),
+    BAKSHI_DATA_DIR: dir, BAKSHI_LLM_PROVIDER: "gemini", GEMINI_API_KEY: "fixture",
+    BAKSHI_ENABLE_SCREEN_SHARE: "0", BAKSHI_ENABLE_WINDOW_READ: "1",
+    BAKSHI_ENABLE_UI_ACTIONS: "1", BAKSHI_ENABLE_CLIPBOARD_READ: "1", BAKSHI_LOCAL_EVENT_TOKEN: "test-local-event-token-only".repeat(2),
   };
   const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
   Object.assign(process.env, env);
@@ -33,14 +33,14 @@ test("features API applies the existing trust rule, only lets trusted requests e
     assert.equal((await post({ clipboardRead: false }, {})).status, 200);
     assert.equal((await post({ clipboardRead: true }, {})).status, 401);
     assert.equal((await post({ clipboardRead: false }, { Origin: "https://example.invalid" })).status, 403);
-    assert.equal((await post({ clipboardRead: true }, { Authorization: "Bearer " + env.ULTRON_LOCAL_EVENT_TOKEN })).status, 200);
+    assert.equal((await post({ clipboardRead: true }, { Authorization: "Bearer " + env.BAKSHI_LOCAL_EVENT_TOKEN })).status, 200);
     assert.equal((await post({ clipboardRead: false }, hud)).status, 200);
     assert.equal((await post({ clipboardRead: true }, hud)).status, 200);
     assert.equal((await post({ clipboardRead: false, screenShare: true })).status, 409, "no part of an invalid patch is saved");
     const remote = "http://100.64.0.5:3000/api/features";
     assert.equal((await post({ uiAction: false }, {}, remote)).status, 401);
     const { token } = await getDeviceTokenStore(dir).register("Fixture");
-    assert.equal((await post({ uiAction: true }, { "x-ultron-device-token": token }, remote)).status, 200);
+    assert.equal((await post({ uiAction: true }, { "x-bakshi-device-token": token }, remote)).status, 200);
     for (const bad of [{}, [], { clipboardRead: 1 }, { unknown: false }, JSON.parse('{"__proto__":false}'), { x: "a".repeat(2000) }]) {
       assert.equal((await post(bad)).status, 400);
     }
@@ -61,7 +61,7 @@ test("features API applies the existing trust rule, only lets trusted requests e
 });
 
 test("the same runtime offers tools only when enabled for this turn, without rebuilding the runtime", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "ultron-features-runtime-"));
+  const dir = await mkdtemp(join(tmpdir(), "bakshi-features-runtime-"));
   const offered: string[][] = [];
   const provider: LanguageModelProvider = {
     id: "test",
@@ -70,8 +70,8 @@ test("the same runtime offers tools only when enabled for this turn, without reb
       return { model: "test", text: "Fixture response." };
     },
   };
-  const runtime = new UltronRuntime({
-    config: loadConfig({ ULTRON_DATA_DIR: dir, ULTRON_LLM_PROVIDER: "gemini", GEMINI_API_KEY: "fixture", ULTRON_MEMORY_JOURNAL: "0" }),
+  const runtime = new BakshiRuntime({
+    config: loadConfig({ BAKSHI_DATA_DIR: dir, BAKSHI_LLM_PROVIDER: "gemini", GEMINI_API_KEY: "fixture", BAKSHI_MEMORY_JOURNAL: "0" }),
     provider, logger: new MemoryLogger(),
   });
   try {

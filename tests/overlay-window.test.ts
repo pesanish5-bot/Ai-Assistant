@@ -13,14 +13,14 @@ test("desktop host creates private paths, stays inactive, validates IPC and exit
   const electron = require.resolve("electron");
   const previous = require.cache[electron];
   const previousExports = previous?.exports;
-  const previousData = process.env.ULTRON_DATA_DIR;
-  const previousUrl = process.env.ULTRON_LOCAL_BASE_URL;
-  const previousPipe = process.env.ULTRON_ISLAND_PIPE;
-  const root = mkdtempSync(path.join(tmpdir(), "ultron-island-"));
-  const pipe = `\\\\.\\pipe\\ultron-island-${randomBytes(16).toString("hex")}`;
-  process.env.ULTRON_DATA_DIR = root;
-  process.env.ULTRON_LOCAL_BASE_URL = "http://localhost:3000";
-  process.env.ULTRON_ISLAND_PIPE = pipe;
+  const previousData = process.env.BAKSHI_DATA_DIR;
+  const previousUrl = process.env.BAKSHI_LOCAL_BASE_URL;
+  const previousPipe = process.env.BAKSHI_ISLAND_PIPE;
+  const root = mkdtempSync(path.join(tmpdir(), "bakshi-island-"));
+  const pipe = `\\\\.\\pipe\\bakshi-island-${randomBytes(16).toString("hex")}`;
+  process.env.BAKSHI_DATA_DIR = root;
+  process.env.BAKSHI_LOCAL_BASE_URL = "http://localhost:3000";
+  process.env.BAKSHI_ISLAND_PIPE = pipe;
   const app = Object.assign(new EventEmitter(), {
     commandLine: { appendSwitch() {} }, setName() {}, enableSandbox() {},
     setPath(_name: string, value: string) { assert.ok(existsSync(value), "Electron requires paths to exist"); },
@@ -98,9 +98,9 @@ test("desktop host creates private paths, stays inactive, validates IPC and exit
     app.emit("will-quit");
     if (previous) { previous.exports = previousExports; require.cache[electron] = previous; }
     else delete require.cache[electron];
-    if (previousData === undefined) delete process.env.ULTRON_DATA_DIR; else process.env.ULTRON_DATA_DIR = previousData;
-    if (previousUrl === undefined) delete process.env.ULTRON_LOCAL_BASE_URL; else process.env.ULTRON_LOCAL_BASE_URL = previousUrl;
-    if (previousPipe === undefined) delete process.env.ULTRON_ISLAND_PIPE; else process.env.ULTRON_ISLAND_PIPE = previousPipe;
+    if (previousData === undefined) delete process.env.BAKSHI_DATA_DIR; else process.env.BAKSHI_DATA_DIR = previousData;
+    if (previousUrl === undefined) delete process.env.BAKSHI_LOCAL_BASE_URL; else process.env.BAKSHI_LOCAL_BASE_URL = previousUrl;
+    if (previousPipe === undefined) delete process.env.BAKSHI_ISLAND_PIPE; else process.env.BAKSHI_ISLAND_PIPE = previousPipe;
     rmSync(root, { recursive: true, force: true }); // Only the mkdtemp-owned test directory.
   }
 });

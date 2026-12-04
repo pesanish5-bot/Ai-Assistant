@@ -30,7 +30,7 @@ def startup_timing_log():
         runtime = Path(directory)
         logger = stage_logger(runtime)
         try:
-            with patch("voice.run_background.ultron_runtime_dir", return_value=runtime), \
+            with patch("voice.run_background.bakshi_runtime_dir", return_value=runtime), \
                     patch("voice.run_background.stage_logger", return_value=logger):
                 yield runtime / "voice-timings.log"
         finally:
@@ -108,9 +108,9 @@ class WakeWordTests(unittest.TestCase):
                 self.assertIn("hud_ready=False foreground=False visibility_fallback=False", output.getvalue())
                 self.assertNotIn("spoken question", output.getvalue())
 
-    def test_ultron_wakes_the_shared_conversation_pipeline(self) -> None:
+    def test_bakshi_wakes_the_shared_conversation_pipeline(self) -> None:
         capture, pipeline, events = Capture(), Pipeline(), Events()
-        loop = LocalWakeWordLoop(capture, Stt("Ultron"), pipeline, WakeWordParser(), events)
+        loop = LocalWakeWordLoop(capture, Stt("Bakshi"), pipeline, WakeWordParser(), events)
         self.assertTrue(loop.listen_once())
         self.assertEqual(pipeline.modes, [ConversationMode.DIRECT])
         self.assertEqual(events.events[0].name, EventName.VOICE_WAKE_DETECTED)
@@ -125,7 +125,7 @@ class WakeWordTests(unittest.TestCase):
 
     def test_legacy_wake_loop_preserves_question_in_same_utterance(self) -> None:
         pipeline, events = Pipeline(), Events()
-        phrase = "Ultron, when is the match between Brazil and India?"
+        phrase = "Bakshi, when is the match between Brazil and India?"
         loop = LocalWakeWordLoop(Capture(), Stt(phrase), pipeline, WakeWordParser(), events)
         self.assertTrue(loop.listen_once())
         self.assertEqual(pipeline.preheard, [phrase])
@@ -217,7 +217,7 @@ class CompositeWakeDetectorTests(unittest.TestCase):
         return detector, worker, clap
 
     def test_one_stream_produces_both_clap_and_wake_paths(self) -> None:
-        stt = QueueWakeStt("Ultron")
+        stt = QueueWakeStt("Bakshi")
         detector, _worker, clap = self.make_detector(stt)
 
         clap_event = detector.process_samples([9.0] + [0.0] * 511, 16_000, 1.0)
@@ -231,7 +231,7 @@ class CompositeWakeDetectorTests(unittest.TestCase):
         assert wake_event is not None
         self.assertEqual(wake_event.name, EventName.VOICE_WAKE_DETECTED)
         self.assertEqual(dict(wake_event.payload), {})
-        self.assertNotIn("Ultron", repr(wake_event.to_dict()))
+        self.assertNotIn("Bakshi", repr(wake_event.to_dict()))
         self.assertGreaterEqual(clap.calls, 3)
         self.assertTrue(stt.assert_path_exists)
         self.assertFalse(stt.paths[0].exists())
@@ -250,7 +250,7 @@ class CompositeWakeDetectorTests(unittest.TestCase):
     def test_speech_after_impulse_cancels_single_clap_and_preserves_wake(self) -> None:
         vad = FakeFrameVad()
         detector, _worker, _clap = self.make_detector(
-            QueueWakeStt("Ultron, how are you?"), vad=vad, clap=FakeSingleClap()
+            QueueWakeStt("Bakshi, how are you?"), vad=vad, clap=FakeSingleClap()
         )
         self.assertIsNone(detector.process_samples([9.0] + [0.0] * 511, 16_000, 1.0))
         vad.active = True
@@ -274,7 +274,7 @@ class CompositeWakeDetectorTests(unittest.TestCase):
         self.assertIsNone(detector.process_samples([0.0] * 512, 16_000, 1.5))
 
     def test_wake_and_question_are_handed_to_core_once_without_hud_leak(self) -> None:
-        phrase = "Ultron, when is the match between Brazil and India?"
+        phrase = "Bakshi, when is the match between Brazil and India?"
         detector, worker, _clap = self.make_detector(QueueWakeStt(phrase))
         self.assertIsNone(detector.process_samples([1.0] + [0.0] * 511, 16_000, 12.0))
         event = pump_for_event(detector)
@@ -304,7 +304,7 @@ class CompositeWakeDetectorTests(unittest.TestCase):
         gate = TtsPlaybackGate(post_playback_ms=500)
         vad = FakeFrameVad(every_frame=True)
         clap = FakeFrameClap(gate)
-        stt = QueueWakeStt("Ultron")
+        stt = QueueWakeStt("Bakshi")
         detector, worker, _ = self.make_detector(stt, vad=vad, gate=gate, clap=clap)
 
         gate.playback_started(1.0)
@@ -362,7 +362,7 @@ class CompositeWakeDetectorTests(unittest.TestCase):
                 if len(self.paths) == 1:
                     release.wait(1.0)
                     return "television noise"
-                return "Hey Ultron"
+                return "Hey Bakshi"
 
         stt = SlowThenWake()
         vad = FakeFrameVad()
@@ -370,14 +370,14 @@ class CompositeWakeDetectorTests(unittest.TestCase):
         worker = BoundedWakeTranscriber(stt, report=lines.append)
         detector = CompositeActivationDetector(clap=FakeFrameClap(gate), wake_vad=vad, wake_worker=worker, tts_gate=gate)
         detector.process_samples([1.0] + [0.0] * 511, 16_000, 1.0)   # noise segment starts checking
-        detector.process_samples([1.0] + [0.0] * 511, 16_000, 1.5)   # "Hey Ultron" arrives while busy
+        detector.process_samples([1.0] + [0.0] * 511, 16_000, 1.5)   # "Hey Bakshi" arrives while busy
         release.set()
         wake = pump_for_event(detector)
         self.assertIsNotNone(wake)
         assert wake is not None
         self.assertEqual(wake.name, EventName.VOICE_WAKE_DETECTED)
         self.assertEqual([line.split()[1] for line in lines], ["attempt=no_wake", "attempt=wake"])
-        self.assertTrue(all("heard=" not in line and "Ultron" not in line for line in lines))
+        self.assertTrue(all("heard=" not in line and "Bakshi" not in line for line in lines))
 
     def test_quiet_speech_is_boosted_but_hiss_is_not(self) -> None:
         from voice.wake_word import normalize_wake_audio
@@ -412,7 +412,7 @@ class CompositeWakeDetectorTests(unittest.TestCase):
             self.assertFalse(reminders.enabled())
 
     def test_missed_wake_logs_how_close_it_was_as_numbers_only(self) -> None:
-        cases = [("Hey Ultrun, what time is it", "nearest_edits=1"),  # near miss: 1 letter off
+        cases = [("Hey Sakshi, what time is it", "nearest_edits=1"),  # near miss: 1 letter off
                  ("pass the salt please", "nearest_edits=")]
         for heard, expected in cases:
             lines: list[str] = []
@@ -432,10 +432,11 @@ class CompositeWakeDetectorTests(unittest.TestCase):
     def test_nearest_edits_is_none_for_silence_and_small_for_lookalikes(self) -> None:
         parser = WakeWordParser()
         self.assertIsNone(parser.nearest_edits(""))
-        self.assertEqual(parser.nearest_edits("Ultron"), 0)
-        self.assertEqual(parser.nearest_edits("okay Altron"), 1)
-        # A split word is joined: "al" and "dron" alone are further away than "aldron".
-        self.assertEqual(parser.nearest_edits("al dron please"), 2)
+        self.assertEqual(parser.nearest_edits("Bakshi"), 0)
+        self.assertEqual(parser.nearest_edits("okay Bakshy"), 1)
+        self.assertEqual(parser.nearest_edits("बख्शी"), 0)
+        # A split word is joined: "bak" and "shee" alone are further away than "bakshee".
+        self.assertEqual(parser.nearest_edits("bak shee please"), 2)
         self.assertGreaterEqual(parser.nearest_edits("the weather is lovely"), 3)
 
     def test_debug_switch_adds_heard_text_only_when_enabled(self) -> None:
@@ -544,7 +545,7 @@ class CompositeWakeDetectorTests(unittest.TestCase):
                 return [0.2, -0.2] * 800 if samples[0] == 1.0 else None
 
         vad = FlakyVad()
-        worker = BoundedWakeTranscriber(QueueWakeStt("Ultron"))
+        worker = BoundedWakeTranscriber(QueueWakeStt("Bakshi"))
         detector = CompositeActivationDetector(
             clap=FakeFrameClap(TtsPlaybackGate(post_playback_ms=0)),
             wake_vad=vad,

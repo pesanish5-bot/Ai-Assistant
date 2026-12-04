@@ -6,11 +6,11 @@ body:
     attributes:
       value: |
         GitHub issues are public. Never paste `.env.local`, API keys, or tokens.
-        Open and check the `npm run ultron:report` ZIP before attaching it; remove private details.
+        Open and check the `npm run bakshi:report` ZIP before attaching it; remove private details.
   - type: input
-    id: ultron-version
+    id: bakshi-version
     attributes:
-      label: Ultron version
+      label: Bakshi version
       placeholder: v0.1.x
     validations:
       required: true

@@ -1,10 +1,10 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { resolveUltronRuntimeDir } from "./dataDir.ts";
+import { resolveBakshiRuntimeDir } from "./dataDir.ts";
 
 export function voiceInterruptPath(): string {
-  return join(resolveUltronRuntimeDir(), "voice-interrupt.json");
+  return join(resolveBakshiRuntimeDir(), "voice-interrupt.json");
 }
 
 /** Stamp a cancel request the local voice host can observe during thinking/speaking. */

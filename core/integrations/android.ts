@@ -49,7 +49,7 @@ const MEDIA_KEY_CODES: Record<AndroidMediaAction, number> = {
 };
 
 async function adbExecutable(): Promise<string | null> {
-  const configured = process.env.ULTRON_ADB_PATH;
+  const configured = process.env.BAKSHI_ADB_PATH;
   if (configured) {
     if (!path.isAbsolute(configured) || path.basename(configured).toLowerCase() !== "adb.exe") {
       throw new Error("Configured ADB path must be an absolute adb.exe path.");
@@ -124,12 +124,12 @@ async function inspectAndroidDevices(runner: Runner = defaultRunner): Promise<An
 
 async function requireSingleAuthorizedDevice(runner: Runner): Promise<string> {
   const status = await inspectAndroidDevices(runner);
-  if (!status.adbAvailable) throw new Error("ADB is not configured. Set ULTRON_ADB_PATH to an absolute adb.exe path.");
+  if (!status.adbAvailable) throw new Error("ADB is not configured. Set BAKSHI_ADB_PATH to an absolute adb.exe path.");
   if (status.connected !== 1) {
     throw new Error(
       status.connected === 0
         ? "No authorized Android device is connected. Pair/authorize ADB while the phone is unlocked."
-        : "Multiple authorized Android devices are connected. Disconnect extras so Ultron can target exactly one.",
+        : "Multiple authorized Android devices are connected. Disconnect extras so Bakshi can target exactly one.",
     );
   }
   const executable = await adbExecutable();
@@ -224,7 +224,7 @@ export function createAndroidAppOpenTool(
         packageId: entry.id,
         packageName: entry.package,
         launched: true,
-        note: "Works only while the phone is unlocked and ADB-authorized. Ultron cannot bypass the lock screen.",
+        note: "Works only while the phone is unlocked and ADB-authorized. Bakshi cannot bypass the lock screen.",
       };
     },
   };
@@ -257,7 +257,7 @@ export function createAndroidMediaKeyTool(
         action,
         keyCode,
         sent: true,
-        note: "Works only while the phone is unlocked and ADB-authorized. Ultron cannot unlock or auto-message.",
+        note: "Works only while the phone is unlocked and ADB-authorized. Bakshi cannot unlock or auto-message.",
       };
     },
   };

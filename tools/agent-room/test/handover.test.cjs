@@ -18,7 +18,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 50));
 
 function setup({ answers = [], installed = ['codex', 'claude', 'deepseek', 'agy'] } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'agent-room-handover-'));
-  const workRoot = join(root, 'ultron');
+  const workRoot = join(root, 'bakshi');
   const repoRoot = join(workRoot, 'Ai-Assistant');
   mkdirSync(join(repoRoot, 'docs'), { recursive: true });
   const providers = discover({ env: { PATH: 'C:\\fake' }, exists: () => true }).map(p => (installed.includes(p.id) ? p : { ...p, command: undefined }));
@@ -125,7 +125,7 @@ test('with every helper resting the task waits, and the sweep resumes it when on
 test('the sweep also catches a worker that stopped while no room was open', async () => {
   const t = setup();
   try {
-    const { task } = board.createTask({ boardDir: t.boardDir, agent: 'codex', description: 'Long job', workRoot: join(t.root, 'ultron'), forbidden: t.room.forbidden });
+    const { task } = board.createTask({ boardDir: t.boardDir, agent: 'codex', description: 'Long job', workRoot: join(t.root, 'bakshi'), forbidden: t.room.forbidden });
     board.updateTask(t.boardDir, task.id, { status: 'working', pid: 2 ** 22 + 12345 }); // a pid that is not running
     t.log(task.id, 'Claude AI usage limit reached|1796080000\n5-hour limit reached ∙ resets 3:40pm\n');
     await t.room.sweep();
@@ -141,7 +141,7 @@ test('the sweep also catches a worker that stopped while no room was open', asyn
 test('/handover asks first, can name the agent, and refuses a resting one', async () => {
   const t = setup({ answers: [false, true] });
   try {
-    const { task } = board.createTask({ boardDir: t.boardDir, agent: 'codex', description: 'Half-done docs', workRoot: join(t.root, 'ultron'), forbidden: t.room.forbidden });
+    const { task } = board.createTask({ boardDir: t.boardDir, agent: 'codex', description: 'Half-done docs', workRoot: join(t.root, 'bakshi'), forbidden: t.room.forbidden });
     await t.room.handle(`/handover ${task.id} deepseek`);
     assert.match(t.out.at(-1), /Not handed over/);
     assert.equal(t.spawns.length, 0);
@@ -151,7 +151,7 @@ test('/handover asks first, can name the agent, and refuses a resting one', asyn
     await assert.rejects(t.room.handle(`/handover ${task.id} claude`), /Hand over to codex, agy or deepseek/);
     const u = setup({ answers: [true] });
     try {
-      const other = board.createTask({ boardDir: u.boardDir, agent: 'codex', description: 'x', workRoot: join(u.root, 'ultron'), forbidden: u.room.forbidden }).task;
+      const other = board.createTask({ boardDir: u.boardDir, agent: 'codex', description: 'x', workRoot: join(u.root, 'bakshi'), forbidden: u.room.forbidden }).task;
       limits.markResting(u.boardDir, 'agy', { kind: 'limit', reason: 'x' }, now);
       await assert.rejects(u.room.handle(`/handover ${other.id} agy`), /Antigravity can't take it now \(resting until/);
     } finally { u.done(); }
@@ -161,7 +161,7 @@ test('/handover asks first, can name the agent, and refuses a resting one', asyn
 test('a task is handed over at most three times, then waits for the owner', async () => {
   const t = setup();
   try {
-    const { task } = board.createTask({ boardDir: t.boardDir, agent: 'codex', description: 'Tough job', workRoot: join(t.root, 'ultron'), forbidden: t.room.forbidden });
+    const { task } = board.createTask({ boardDir: t.boardDir, agent: 'codex', description: 'Tough job', workRoot: join(t.root, 'bakshi'), forbidden: t.room.forbidden });
     board.updateTask(t.boardDir, task.id, { handovers: handover.maxHandovers });
     assert.equal(await t.room.handOverTask(task.id, { reason: 'plan limit' }), false);
     assert.match(board.loadTasks(t.boardDir)[0].note, /handed over 3 times already; needs the owner/);

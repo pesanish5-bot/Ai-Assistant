@@ -30,7 +30,7 @@ function safeEqualHex(left: string, right: string): boolean {
 }
 
 export function hashDeviceToken(token: string): string {
-  return sha256(`ultron-device-v1:${token}`);
+  return sha256(`bakshi-device-v1:${token}`);
 }
 
 /** Generate a single-use display token; only the hash is persisted. */
@@ -126,9 +126,9 @@ export class DeviceTokenStore {
   }
 }
 
-const shared = globalThis as typeof globalThis & { __ultronDeviceTokens?: DeviceTokenStore };
+const shared = globalThis as typeof globalThis & { __bakshiDeviceTokens?: DeviceTokenStore };
 
 export function getDeviceTokenStore(dataDir: string): DeviceTokenStore {
-  shared.__ultronDeviceTokens ??= new DeviceTokenStore(dataDir);
-  return shared.__ultronDeviceTokens;
+  shared.__bakshiDeviceTokens ??= new DeviceTokenStore(dataDir);
+  return shared.__bakshiDeviceTokens;
 }

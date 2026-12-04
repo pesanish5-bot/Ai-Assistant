@@ -5,9 +5,9 @@ param(
     [switch]$Preview
 )
 
-. (Join-Path $PSScriptRoot 'ultron-doctor.ps1') -ProjectRoot $ProjectRoot -DataRoot $DataRoot
+. (Join-Path $PSScriptRoot 'bakshi-doctor.ps1') -ProjectRoot $ProjectRoot -DataRoot $DataRoot
 
-function Protect-UltronReportText {
+function Protect-BakshiReportText {
     param([AllowEmptyString()][string]$Text, [string[]]$Secrets = @())
     foreach ($secret in @($Secrets | Where-Object { $_ } | Select-Object -Unique | Sort-Object Length -Descending)) {
         # Escaped forms first so removing a raw backslash cannot damage JSON escaping.
@@ -48,7 +48,7 @@ function Protect-UltronReportText {
     return $Text
 }
 
-function Test-UltronReportPath {
+function Test-BakshiReportPath {
     param([string]$Path)
     $part = $Path
     while ($part) {
@@ -58,7 +58,7 @@ function Test-UltronReportPath {
     return $true
 }
 
-function Read-UltronReportFile {
+function Read-BakshiReportFile {
     param([string]$Path, [switch]$Tail)
     # Bound memory use, permit logs currently open for writing, and stage no raw text.
     $limit = 2MB
@@ -100,7 +100,7 @@ function Read-UltronReportFile {
     }
 }
 
-function Get-UltronReportSecrets {
+function Get-BakshiReportSecrets {
     param($Context)
     $secrets = @($Context.Secrets)
     foreach ($name in $Context.Settings.Keys) { if ($name -match 'SPEAKER_NAME') { $secrets += $Context.Settings[$name] } }
@@ -109,49 +109,49 @@ function Get-UltronReportSecrets {
     return $secrets
 }
 
-function Get-UltronReportDoctor {
+function Get-BakshiReportDoctor {
     param($Context,[hashtable]$Hooks)
     if ($Hooks.ContainsKey('Doctor')) { return & $Hooks.Doctor $Context.Root $Context.Data }
     $powershell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $result = Invoke-UltronSetupProcess $powershell @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',(Join-Path $PSScriptRoot 'ultron-doctor.ps1'),'-ProjectRoot',$Context.Root,'-DataRoot',$Context.Data,'-Json','-NoWriteProbe') 65 $Context.Root
+    $result = Invoke-BakshiSetupProcess $powershell @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',(Join-Path $PSScriptRoot 'bakshi-doctor.ps1'),'-ProjectRoot',$Context.Root,'-DataRoot',$Context.Data,'-Json','-NoWriteProbe') 65 $Context.Root
     if ($result.ExitCode -in @(0,1) -and $result.Output.Length -le 2MB) {
         try { return ($result.Output | ConvertFrom-Json -ErrorAction Stop) } catch { }
     }
     return @{ checks=@(@{name='doctor';status='FAIL';message='Diagnostic unavailable or timed out; a timed-out probe may still be running.';fix='Run the doctor privately and check Task Manager before retrying.'});exitCode=1 }
 }
 
-function Get-UltronReportMetadata {
+function Get-BakshiReportMetadata {
     param($Context,$Doctor,[hashtable]$Hooks)
     if ($Hooks.ContainsKey('Metadata')) { return & $Hooks.Metadata }
     $version = 'not present'
     $manifest = Join-Path $Context.Root 'package.json'
-    if ((Test-Path -LiteralPath $manifest -PathType Leaf) -and (Test-UltronReportPath $manifest)) {
-        try { $version = (Read-UltronReportFile $manifest | ConvertFrom-Json -ErrorAction Stop).version } catch { $version='unavailable' }
+    if ((Test-Path -LiteralPath $manifest -PathType Leaf) -and (Test-BakshiReportPath $manifest)) {
+        try { $version = (Read-BakshiReportFile $manifest | ConvertFrom-Json -ErrorAction Stop).version } catch { $version='unavailable' }
     }
     $metadata = [ordered]@{ appVersion=$version; gitCommit='unavailable'; gitTag='unavailable'; windows=[Environment]::OSVersion.Version.ToString(); powershell=$PSVersionTable.PSVersion.ToString(); node='unavailable'; python='unavailable' }
     foreach ($name in @('node','python')) {
         $check = $Doctor.checks | Where-Object name -eq $name | Select-Object -First 1
         if ($check) { $metadata[$name] = $check.message }
     }
-    $git = Find-UltronSetupCommand 'git.exe'
+    $git = Find-BakshiSetupCommand 'git.exe'
     if ($git) {
         foreach ($item in @(@('gitCommit',@('rev-parse','--short=12','HEAD')),@('gitTag',@('describe','--tags','--exact-match','HEAD')))) {
-            $result = Invoke-UltronSetupProcess $git (@('-c',('safe.directory=' + $Context.Root.Replace('\','/')),'-C',$Context.Root) + $item[1]) 5 $Context.Root
+            $result = Invoke-BakshiSetupProcess $git (@('-c',('safe.directory=' + $Context.Root.Replace('\','/')),'-C',$Context.Root) + $item[1]) 5 $Context.Root
             if ($result.ExitCode -eq 0 -and $result.Output.Length -lt 256) { $metadata[$item[0]] = $result.Output.Trim() }
         }
     }
     return $metadata
 }
 
-function Invoke-UltronReport {
+function Invoke-BakshiReport {
     param([string]$ProjectRoot,[string]$DataRoot = '',[string]$OutputDirectory = '',[switch]$Preview,[hashtable]$Hooks = @{})
     $ErrorActionPreference = 'Stop'
-    $context = Get-UltronSetupContext $ProjectRoot $DataRoot $Hooks
-    if (-not (Test-UltronReportPath $context.Root) -or -not (Test-UltronReportPath $context.Data)) { throw 'Report refuses linked paths.' }
+    $context = Get-BakshiSetupContext $ProjectRoot $DataRoot $Hooks
+    if (-not (Test-BakshiReportPath $context.Root) -or -not (Test-BakshiReportPath $context.Data)) { throw 'Report refuses linked paths.' }
     if (-not $OutputDirectory) { $OutputDirectory = Join-Path $context.Data 'reports' }
-    $output = Resolve-UltronLocalPath $OutputDirectory $context.Root
-    if (-not (Test-UltronReportPath $output)) { throw 'Report refuses linked output paths.' }
-    $sources = @([pscustomobject]@{name='.ultron-release.json';path=(Join-Path $context.Root '.ultron-release.json');tail=$false})
+    $output = Resolve-BakshiLocalPath $OutputDirectory $context.Root
+    if (-not (Test-BakshiReportPath $output)) { throw 'Report refuses linked output paths.' }
+    $sources = @([pscustomobject]@{name='.bakshi-release.json';path=(Join-Path $context.Root '.bakshi-release.json');tail=$false})
     foreach ($name in @('voice-status.json','voice-benchmark.json','activation-control.json','activation.out.log','activation.err.log','server.out.log','server.err.log','voice-timings.log')) {
         $sources += [pscustomobject]@{name=('runtime/' + $name);path=(Join-Path $context.Data ('runtime\' + $name));tail=$name.EndsWith('.log')}
     }
@@ -161,7 +161,7 @@ function Invoke-UltronReport {
     foreach ($source in $sources) {
         $status = 'not present (omitted)'
         if (Test-Path -LiteralPath $source.path -PathType Leaf) {
-            if (Test-UltronReportPath $source.path) {
+            if (Test-BakshiReportPath $source.path) {
                 $status = 'present'
                 if ($source.tail) { $status += '; last 400 lines, bounded to 2 MB' }
                 $available += $source
@@ -175,18 +175,18 @@ function Invoke-UltronReport {
         Write-Output 'Excluded: environment files, conversations, journal, permissions, reminders, Vault, models, audio, processes.json and all files outside the fixed list.'
         return
     }
-    $secrets = @(Get-UltronReportSecrets $context)
-    $doctor = Get-UltronReportDoctor $context $Hooks
+    $secrets = @(Get-BakshiReportSecrets $context)
+    $doctor = Get-BakshiReportDoctor $context $Hooks
     $contents = [ordered]@{
         'doctor.json'=($doctor | ConvertTo-Json -Depth 32)
-        'metadata.json'=((Get-UltronReportMetadata $context $doctor $Hooks) | ConvertTo-Json -Depth 12)
+        'metadata.json'=((Get-BakshiReportMetadata $context $doctor $Hooks) | ConvertTo-Json -Depth 12)
     }
     foreach ($source in $available) {
-        try { $contents[$source.name] = Read-UltronReportFile $source.path -Tail:$source.tail }
+        try { $contents[$source.name] = Read-BakshiReportFile $source.path -Tail:$source.tail }
         catch { $inventory += $source.name + ': unreadable or exceeds size limit (omitted)' }
     }
     foreach ($name in @($contents.Keys)) {
-        $text = Protect-UltronReportText ([string]$contents[$name]) $secrets
+        $text = Protect-BakshiReportText ([string]$contents[$name]) $secrets
         if ($name.EndsWith('.json')) {
             try { $null = ConvertFrom-Json -InputObject $text -ErrorAction Stop }
             catch { $text = '{"reportNote":"Malformed JSON or redaction affected its structure; original content omitted."}'; $inventory += $name + ': malformed JSON content omitted' }
@@ -194,19 +194,19 @@ function Invoke-UltronReport {
         $contents[$name] = $text
     }
     $readme = @(
-        'Ultron local problem report. Nothing was uploaded or sent.',
+        'Bakshi local problem report. Nothing was uploaded or sent.',
         'Included sections and source availability:',
         ($inventory -join "`r`n"),
         'Redacted: known KEY/TOKEN/SECRET/PASSWORD/SPEAKER_NAME values, Bearer tokens, profile paths, Windows user/computer names and email addresses.',
         'Deliberately excluded: .env files, conversations, journals, permissions, reminders, Vault, models, audio, processes.json and every non-allowlisted file.',
         'Redaction is not a guarantee of anonymity. Diagnostics/logs may still contain test phrases, application paths or error details. Review every file before sharing. Delete the ZIP when no longer needed.'
     ) -join "`r`n"
-    $contents['README.txt'] = Protect-UltronReportText $readme $secrets
+    $contents['README.txt'] = Protect-BakshiReportText $readme $secrets
     Add-Type -AssemblyName System.IO.Compression
     [void][IO.Directory]::CreateDirectory($output)
-    $target = Join-Path $output ('ultron-report-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.zip')
-    if (Test-Path -LiteralPath $target) { $target = Join-Path $output ('ultron-report-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0,8) + '.zip') }
-    $temporary = Join-Path $output ('.ultron-report-' + [Guid]::NewGuid().ToString('N') + '.tmp')
+    $target = Join-Path $output ('bakshi-report-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.zip')
+    if (Test-Path -LiteralPath $target) { $target = Join-Path $output ('bakshi-report-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0,8) + '.zip') }
+    $temporary = Join-Path $output ('.bakshi-report-' + [Guid]::NewGuid().ToString('N') + '.tmp')
     $file = $null; $zip = $null; $created = $false
     try {
         $file = [IO.File]::Open($temporary,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
@@ -231,11 +231,11 @@ function Invoke-UltronReport {
 
 if ($MyInvocation.InvocationName -ne '.') {
     try {
-        $result = Invoke-UltronReport -ProjectRoot $ProjectRoot -DataRoot $DataRoot -OutputDirectory $OutputDirectory -Preview:$Preview
+        $result = Invoke-BakshiReport -ProjectRoot $ProjectRoot -DataRoot $DataRoot -OutputDirectory $OutputDirectory -Preview:$Preview
         if ($Preview) { $result; exit 0 }
         # Do not let a configured output path disclose an embedded credential in console output.
-        $context = Get-UltronSetupContext $ProjectRoot $DataRoot
-        Write-Output ('Report created: ' + (Protect-UltronReportText $result.Path @(Get-UltronReportSecrets $context)) + ' (' + $result.Size + ' bytes). Review it before sharing; nothing was sent.')
+        $context = Get-BakshiSetupContext $ProjectRoot $DataRoot
+        Write-Output ('Report created: ' + (Protect-BakshiReportText $result.Path @(Get-BakshiReportSecrets $context)) + ' (' + $result.Size + ' bytes). Review it before sharing; nothing was sent.')
         exit 0
     } catch {
         Write-Output 'Report could not be created safely. Check local folder permissions, ordinary non-linked paths and free space. No report was uploaded; sensitive native errors were withheld.'

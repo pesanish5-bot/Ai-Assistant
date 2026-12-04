@@ -53,7 +53,7 @@ export function createVoiceSettingsSkill(path: () => string = () => voiceTuningP
   return {
     id: "voice-settings",
     name: "Voice settings",
-    description: "Change Ultron's speaking speed, voice, or how long it waits after you stop.",
+    description: "Change Bakshi's speaking speed, voice, or how long it waits after you stop.",
     priority: 9,
     routes: [{ phrases: [...FASTER, ...SLOWER, ...NORMAL_SPEED, ...VOICE, ...WAIT_LONGER, ...WAIT_SHORTER], weight: 14 }],
     async execute(context): Promise<SkillResult<VoiceSettingsData>> {

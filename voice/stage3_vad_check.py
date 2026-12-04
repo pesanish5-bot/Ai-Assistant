@@ -21,8 +21,8 @@ if hasattr(sys.stdout, "reconfigure"):
 
 
 def default_vad_model() -> Path:
-    configured = os.environ.get("ULTRON_VOICE_MODEL_DIR")
-    root = Path(configured).expanduser() if configured else Path.home() / ".cache" / "ultron-voice" / "models"
+    configured = os.environ.get("BAKSHI_VOICE_MODEL_DIR")
+    root = Path(configured).expanduser() if configured else Path.home() / ".cache" / "bakshi-voice" / "models"
     return root.resolve() / "sherpa-onnx" / "silero_vad.onnx"
 
 

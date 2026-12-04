@@ -1,10 +1,10 @@
-"""Download one supported faster-whisper model into the private Ultron model cache.
+"""Download one supported faster-whisper model into the private Bakshi model cache.
 
 Usage (from the repository root, inside the voice environment):
 
     python -m voice.download_stt_model large-v3-turbo
 
-Then set ``ULTRON_VOICE_STT_MODEL=large-v3-turbo`` in ``.env.local``. The host
+Then set ``BAKSHI_VOICE_STT_MODEL=large-v3-turbo`` in ``.env.local``. The host
 loads models with ``local_files_only=True``, so nothing is fetched at runtime.
 """
 
@@ -35,7 +35,7 @@ def main() -> int:
         print(f"Download failed: {type(error).__name__}")
         return 1
     print(f"Ready: {path}")
-    print(f"Set ULTRON_VOICE_STT_MODEL={model} in .env.local and restart Ultron.")
+    print(f"Set BAKSHI_VOICE_STT_MODEL={model} in .env.local and restart Bakshi.")
     return 0
 
 
