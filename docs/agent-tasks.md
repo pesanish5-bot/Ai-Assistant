@@ -40,6 +40,8 @@ git switch -c deepseek/<card-id>
 | D-19 | Router regression test: "ताज बोलो" must not match "तेज़ बोलो" | Tests only | done |
 | D-20 | Setup-scripts test: run native probes from the project root | PowerShell | todo |
 | D-21 | Windows helper: separate start-up limit from the request timer | TypeScript + tests | todo |
+| D-22 | DeepSeek rules: own clone, sandbox test limits | Docs | todo |
+| D-23 | Report: does doctor warn when the model-cache drive is low | Report | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -461,3 +463,31 @@ _Proposed by Claude (Agent Room), approved by the owner._
 **Do:** Read tasks/board/reports/T-009.md and core/integrations/windowsHelper.ts L104–110 first. Add a "ready" step after PowerShell start-up with its own time limit, and start the existing request timer only after ready. Add a test that a slow start-up within the start-up limit no longer counts against the request timer, and keep a test that a request that never answers still times out. Assumption: the helper may also drive computer actions that sit behind the Windows Yes/No box. If the timer logic touches approval code, stop and report instead of changing it.
 
 **Done when:** The diff touches only those two files and stays under about 200 changed lines. `npm run typecheck` passes. `node --test --test-concurrency=1 tests/windows-helper.test.ts` passes on this PC, including the 2 tests that timed out before, and the helper attaches that output. No approval-related code is changed.
+
+---
+
+## D-22 — DeepSeek rules: own clone, sandbox test limits
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md Known gaps says "DeepSeek worked in `F:\ultron\Ai-Assistant` instead of its own clone; it should use `F:\ultron\Ultron-DeepSeek`. Its sandbox can't run `test:launcher` (Start-Process denied) and needs `--test-concurrency=2` for `test:node` when RAM is low." The 2026-11-29 review note also asks DeepSeek to "work in `F:\ultron\Ultron-DeepSeek`, not the main checkout, and commit your report."
+
+**Files:** docs/DEEPSEEK_RULES.md (Assumption: the path is docs/, since docs/agent-tasks.md links it as a sibling file. Confirm before editing.)
+
+**Do:** Read DEEPSEEK_RULES.md first. I was not given it, so it may already cover some of this. Add only what is missing, in the same plain style: always work in F:\ultron\Ultron-DeepSeek, never F:\ultron\Ai-Assistant; if test:launcher fails with "Start-Process denied", say so in the hand-off instead of skipping it silently; when RAM is low, run test:node with --test-concurrency=2; commit your report. Add nothing that STATUS.md or agent-tasks.md does not already say.
+
+**Done when:** The diff touches only DEEPSEEK_RULES.md and stays under about 40 lines. Each added sentence can be traced to the Known gaps line or the review note quoted above, and no rule appears twice.
+
+---
+
+## D-23 — Report: does doctor warn when the model-cache drive is low
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md Known gaps says "Fresh-PC install never tested before the co-founder's run," and the Agent Room row says "Open: C: down to ~1.5 GB free." Team memory item 28 says "The default model cache is in the current user's profile. Doctor's disk-space probes cover only the project and data drives."
+
+**Files:** read only (the report goes in docs/agent-reports/<card-id>.md, following the D-04 convention)
+
+**Do:** Find the doctor's disk-space probe. Not verified: which file holds it. Start from scripts/setup-ultron.ps1, which runs doctor in preview with -NoWriteProbe (memory item 24), and follow the calls. Report which drives are checked, the thresholds, whether the user-profile model cache drive is checked, and what a fresh install does when that drive has less room than the downloads need. Not verified: the download sizes; quote them only from code or docs, with file and line. End with a proposed fix and do not apply it.
+
+**Done when:** The report exists and is committed, and only that file changed. Every claim has a file:line reference or is marked "Not verified". It answers yes or no to "Is the model-cache drive probed?" and gives one proposed fix.
