@@ -50,6 +50,16 @@ git switch -c deepseek/<card-id>
 | D-29 | Router test: nukta-less "तेज बोलो" routes like "तेज़ बोलो" | Tests only | done |
 | D-30 | CHANGELOG.md: add an Unreleased section for work since v0.1.22 | Docs | todo |
 | D-31 | Doctor: warn when the model-cache drive is low on space | PowerShell | todo |
+| D-32 | Student Mode: knowledge-pack validator script | Node + tests | todo |
+| D-33 | Student Mode: research brief and official-source allowlist | Docs | todo |
+| D-34 | Student Mode: database schema and security rules (SQL file) | SQL + docs | todo |
+| D-35 | Student Mode: owner setup (code location, accounts, keys, installs) | Owner | todo (needs owner input) |
+| D-36 | Student Mode: web app skeleton and Maths tutor chat | Web app (Codex) | blocked (after D-35) |
+| D-37 | Student Mode: sign-up, onboarding chat, guardian consent | Web app (Codex) | blocked (after D-34, D-36) |
+| D-38 | Student Mode: admin panel, owner only | Web app (Codex) | blocked (after D-37) |
+| D-39 | Student Mode: import Class 10 Maths as the first approved pack | Web app | blocked (after D-32, D-34, D-36) |
+| D-40 | Student Mode: Ultron researches a new subject (draft, verify, approve) | Web app (Codex) | blocked (after D-32, D-33, D-38) |
+| D-41 | Student Mode: security and privacy review before real students | Report | blocked (after D-37, D-38, D-40) |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -625,3 +635,188 @@ _Proposed by Claude (Agent Room), approved by the owner._
 [Excerpt ends here]
 
 **Done when:** The diff touches only those two files and is under about 200 lines. `npm run test:launcher` passes when run outside the agent sandbox on the owner's PC; per the Known gaps note in STATUS.md, sandbox FIX FIRST results for PowerShell tests don't count. Doctor output shows a model-space line only when the cache is on a separate drive.
+
+---
+
+## Student Mode cards (D-32 to D-41)
+
+_Added by Claude, 2026-12-05, at the owner's request. Read
+[student-mode/PLAN.md](student-mode/PLAN.md) first: it has the stack, roles,
+tables, admin panel and research pipeline. Student Mode is a separate web app:
+never add PC-control features to it and never change desktop Ultron's auth
+(`core/localHttp.ts`) for it. No installs, accounts or keys without the
+owner (card D-35)._
+
+---
+
+## D-32 — Student Mode: knowledge-pack validator script
+
+**Why:** Every subject pack (the first is
+`docs/student-mode/class10-maths-knowledge.md`) must have the same shape and
+must never contain answer keys, so the research pipeline (D-40) has something
+to check its drafts against.
+
+**Files:** `tools/student-mode/check-pack.mjs` (new),
+`tools/student-mode/PACK-FORMAT.md` (new), `tests/student-pack.test.ts` (new).
+
+**Do:** Write PACK-FORMAT.md describing the required sections, based on the
+Maths pack: scope and exam pattern, chapter priority, plans, how to teach,
+marking and mistakes, key facts/formulas, verified questions, official
+sources. Write `check-pack.mjs <file>` (Node built-ins only, no packages) that
+prints PASS or a list of problems and exits 1 on problems. Check: every
+required heading is present; every question row has a label from VERIFIED
+PYQ / OFFICIAL SQP / PYQ-BASED / EXPECTED QUESTION / practice; every
+VERIFIED PYQ and OFFICIAL SQP row names a year or session; the Official
+sources section has at least one https link on an allowlisted domain
+(cbseacademic.nic.in, cbse.gov.in, ncert.nic.in); and the text has no answer
+key (headings or lines like "Answer key", "Answers:", "Solutions:" or
+"Rubric"). Tests: the real Maths pack passes; a copy with a missing heading,
+an unlabelled question, an answer-key line and a non-allowlisted source link
+each fails with a clear message.
+
+**Done when:** `node tools/student-mode/check-pack.mjs
+docs/student-mode/class10-maths-knowledge.md` prints PASS, `npm run
+test:node` passes, and the diff touches only the three new files.
+
+---
+
+## D-33 — Student Mode: research brief and official-source allowlist
+
+**Why:** When Ultron researches a new subject (D-40) it needs fixed rules,
+like the ones Codex followed for Maths, so it doesn't use wrong syllabus years
+or invent past-paper questions.
+
+**Files:** `docs/student-mode/RESEARCH-BRIEF.md` (new),
+`docs/student-mode/sources.json` (new).
+
+**Do:** RESEARCH-BRIEF.md: the step-by-step instructions the research agent
+follows (gather only from allowlisted sources, save each source's link and
+date, confirm the syllabus year and subject code first, build the pack in the
+PACK-FORMAT shape, label every question, put answers only in a separate
+answers file, list anything it could not verify). Include what to do when a
+source is missing or a page won't load: say so, never guess. sources.json: the
+allowlist per board (start with CBSE: cbseacademic.nic.in, cbse.gov.in,
+ncert.nic.in) with what each site has (syllabus, sample papers, marking
+schemes, past papers, textbooks). Take URLs only from the Official sources
+list in `class10-maths-knowledge.md`; don't add sites from memory.
+
+**Done when:** the two files exist, the diff touches only them, sources.json
+is valid JSON (`node -e "JSON.parse(require('fs').readFileSync('docs/student-mode/sources.json','utf8'))"`),
+and the brief says plainly that nothing goes live without owner approval.
+
+---
+
+## D-34 — Student Mode: database schema and security rules (SQL file)
+
+**Why:** The web app needs accounts, memory and an owner-only admin. Writing
+the schema first lets Claude review the security rules before any code uses
+them.
+
+**Files:** `docs/student-mode/schema.sql` (new),
+`docs/student-mode/SCHEMA.md` (new).
+
+**Do:** Postgres SQL for Supabase, following the Database section of PLAN.md:
+`profiles`, `guardian_links`, `subject_packs`, `questions`, `sessions`,
+`attempts`, `chapter_status`, `revision_due`, `subject_requests`, `usage`.
+Turn on row-level security for every table, with policies: a student reads
+and writes only their own rows; a guardian reads only confirmed linked
+students; the admin (role `admin` in `profiles`, set by hand) reads
+everything. Students can read only `approved` packs and can never read the
+`questions.answer` column (put answers in a separate table with no student
+policy). No surname, phone, address or school columns. SCHEMA.md explains
+each table and policy in plain English. Don't run it anywhere; there is no
+database yet.
+
+**Done when:** the diff touches only the two files, every table has
+`enable row level security` and at least one policy, and SCHEMA.md has a
+"who can see what" table. Claude reviews the policies before D-37 starts.
+
+---
+
+## D-35 — Student Mode: owner setup
+
+_Owner card. No agent starts it._
+
+**Owner decides and does:** where the code lives (`student-web/` in this repo
+is recommended); create the Supabase project, the Vercel project and a Gemini
+API key (keys only in Vercel/Supabase settings and a local `.env.local`, never
+in git or chat); OK the `npm install` of Next.js, `@supabase/supabase-js`,
+`@supabase/ssr` and KaTeX; decide free vs paid Gemini tier (free tier prompts
+may be used by Google to improve products; children's data is involved).
+Then change D-36 to `todo`.
+
+---
+
+## D-36 — Student Mode: web app skeleton and Maths tutor chat
+
+**Do (after D-35):** a Next.js app in the folder the owner chose, mobile
+first. One chat page that sends messages to a server route, which calls
+Gemini with `tutor-instructions.md` and the Maths pack as the system prompt.
+The key is read on the server only. KaTeX renders maths. Photo upload for
+CHECK ANSWER. No login yet; behind a single owner preview password in an env
+variable so it isn't public. **Done when:** it runs locally, a TEACH
+Probability chat works on a phone-size screen, and no key appears in the
+browser's network tab or the bundle.
+
+---
+
+## D-37 — Student Mode: sign-up, onboarding chat, guardian consent
+
+**Do (after D-34, D-36):** Supabase Auth with Google and email link. The first
+login starts the get-to-know-you chat (the questions in
+`tutor-instructions.md` section 1) and saves the answers to `profiles`. A
+student who says they're under 18 must link a guardian; the guardian confirms
+by email link before tutoring starts. Session summaries, chapter status and
+revision dates are saved to the database instead of the profile file.
+**Done when:** a new student account, a guardian confirmation and a second
+login that greets the student by name all work, and a second student can't
+read the first student's rows (tested).
+
+---
+
+## D-38 — Student Mode: admin panel, owner only
+
+**Do (after D-37):** `/admin` pages for users and guardian links, subject
+requests, the research queue (start research, read the draft and the
+validator result, approve or send back), packs and versions, the daily AI
+cost meter and a kill switch that pauses AI calls, and flagged answers. Every
+admin page and route checks the `admin` role on the server. **Done when:** a
+non-admin account gets "not allowed" on every admin page and route (tested),
+and the owner can approve a pack.
+
+---
+
+## D-39 — Student Mode: import Class 10 Maths as the first approved pack
+
+**Do (after D-32, D-34, D-36):** a script that loads
+`class10-maths-knowledge.md` (after it passes `check-pack.mjs`) into
+`subject_packs` and its verified questions into `questions`, with status
+`approved`. Diagnostic Test 01 answers go only into the hidden answers table.
+**Done when:** the pack shows in the app, and a student account can't get the
+diagnostic answers through the chat or the database.
+
+---
+
+## D-40 — Student Mode: Ultron researches a new subject
+
+**Do (after D-32, D-33, D-38):** the pipeline in PLAN.md "Ultron researches a
+new subject by itself": the owner presses Research for a subject; Ultron
+gathers from the `sources.json` allowlist only, drafts a pack following
+RESEARCH-BRIEF.md, runs a separate verify pass (re-solve answers, match each
+label to a saved source, run `check-pack.mjs`), and puts the draft in the
+admin research queue. Nothing reaches students until the owner approves.
+Students who asked for that subject are told when it's ready. **Done when:**
+a test run for one CBSE Class 10 subject produces a draft that passes the
+validator, lists its sources and unverified items, and stays invisible to
+students until approved.
+
+---
+
+## D-41 — Student Mode: security and privacy review before real students
+
+**Do (after D-37, D-38, D-40):** a report-only review: row-level security
+(try reading another student's rows and the answers table), admin checks,
+key handling, what personal data is stored and for how long, photo
+retention, guardian consent flow, and AI cost limits. **Done when:** the
+report lists each check as pass/fail with evidence, and the owner decides
+whether real students can start.
