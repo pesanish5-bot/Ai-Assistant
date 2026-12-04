@@ -9,11 +9,23 @@ The original face, local gestures, local speech pipeline, clap activation, focus
 ## Next increments
 
 1. **Communication with review.** Connect the actual Outlook/Gmail account using OAuth and supported APIs. Preview recipient, account, subject, body, and attachments before a scoped sending approval. Use appropriate WhatsApp-supported integration; do not pretend a personal account is connected or bypass its platform restrictions.
+
+   **Status:** Partly done. Ultron drafts email and WhatsApp replies for review. Account connections and approved sending are pending.
 2. **Multilingual voice.** Benchmark Hindi, Bengali, English, and mixed-language speech on the user's microphone. Add locally licensed TTS voices appropriate to each language; Michael is not a promise of multilingual speech quality.
+
+   **Status:** Partly done. Local speech supports English and opt-in Hindi. Bengali replies appear on screen, and the four-way microphone benchmark is pending.
 3. **Project continuity.** Maintain a small project record with next outcome, blocker, decision, and last verified state. Resume the correct repository rather than flooding every request with all notes.
+
+   **Status:** Partly done. The Vault saves project goals and blockers, and Ultron can inspect allowlisted repositories. Resuming from a verified project record is pending.
 4. **Permission-controlled computer use.** Build a supported Windows UI Automation or isolated browser driver on top of the existing tool registry. First add a trusted action-time confirmation channel, exact target scopes, cancellation, and an audit trail; then allow one small approved test-workspace workflow. Current app-name observation is not desktop control. Keep shell access outside ordinary chat.
+
+   **Status:** Done. Windows UI Automation targets named controls in allowlisted apps with a native Yes/No prompt and an audit trail. Opt-in patch tools support reviewed edits in an allowlisted workspace.
 5. **Safe follow-through.** Add explicit scheduled jobs, progress checkpoints, cancellation, and meaningful notifications. Each job records permitted tools and write scope. Do not claim monitoring until a scheduler is running.
+
+   **Status:** Partly done. Timers and repeating reminders support cancellation and local alerts. Scheduled tool jobs with progress checkpoints and write scopes are pending.
 6. **Cable-free Android development.** Use Android's paired Wi-Fi debugging on an explicitly authorized test device, not Bluetooth as an ADB substitute. Add SDK/toolchain preflight, exact device selection, a constrained Gradle build, separately approved debug-APK install, smoke tests, and bounded log collection. A companion app and authenticated device gateway come only after the local development workflow is verified.
+
+   **Status:** Partly done. ADB discovery, connection counts, and actions on one authorized device exist. The wireless build, install, and smoke-test workflow is pending.
 
 ## What should distinguish Ultron
 
