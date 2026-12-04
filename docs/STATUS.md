@@ -52,6 +52,7 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Known gaps
 
+- PC storage risk (checked 2026-12-05): F: is a USB Seagate HDD with exFAT, marked dirty with health Warning, 231 disk I/O errors in November, crashes on 30 Nov and 4 Dec. %APPDATA% (Roaming) is a junction to F:RelocatedCachesAppsClaudeRoaming and lost its npm folder (Codex/OpenCode reinstalled 2026-12-05) and gh login. 51 commits since 641de8a exist only on F:. Owner: back up, run chkdsk F: /f, move Roaming back to C:.
 - Reply time ~3.4–3.7 s median (target 3.0); biggest part is Kokoro on CPU.
   Kokoro now uses at most 4 threads (Agent Room T-001: 4 threads 1.95 s vs
   8 threads 2.66 s to first audio on the owner's i7-13650HX); live reply time
