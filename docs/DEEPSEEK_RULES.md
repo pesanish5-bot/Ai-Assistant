@@ -9,7 +9,8 @@ and Codex plan and review; you do **small, well-defined tasks** from
 
 1. **One task card per session.** Do only what the card says. If you notice
    other problems, write them in your report instead of fixing them.
-2. **Work on your own branch:** `git switch -c deepseek/<card-id>` from the
+2. **Work only in `F:\ultron\Ultron-DeepSeek`.** Never work in
+   `F:\ultron\Ai-Assistant`. Use `git switch -c deepseek/<card-id>` from the
    latest `production-pass`. Never commit to `main` or `production-pass`.
 3. **Never push**, never run `git push`, never change remotes or tags.
 4. **No installs or downloads:** no `npm install`/`npm ci`/`pip install`, no
@@ -45,6 +46,11 @@ and Codex plan and review; you do **small, well-defined tasks** from
    npm run test:voice
    npm run test:launcher
    ```
+
+   When RAM is low, run the Node tests with
+   `node --test --test-concurrency=2 tests/*.test.ts`. If `npm run test:launcher`
+   fails because the sandbox denies `Start-Process`, report that failure in
+   your handoff.
 
    Docs-only cards need no tests, but check that every link and command you
    wrote actually exists in the repo.
