@@ -48,6 +48,8 @@ git switch -c deepseek/<card-id>
 | D-27 | Report: where the Kokoro 4-thread cap lives and if a test covers it | Report | done |
 | D-28 | Report: what CI would need to also test production-pass | Report | done |
 | D-29 | Router test: nukta-less "तेज बोलो" routes like "तेज़ बोलो" | Tests only | done |
+| D-30 | CHANGELOG.md: add an Unreleased section for work since v0.1.22 | Docs | todo |
+| D-31 | Doctor: warn when the model-cache drive is low on space | PowerShell | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -594,3 +596,32 @@ _Proposed by Claude (Agent Room), approved by the owner._
 **Do:** First search `tests/router.test.ts` for an existing test that routes "तेज बोलो" (no nukta). If one exists, stop and report its line instead of adding a duplicate. If none exists, add one test showing that "तेज बोलो" and "तेज़ बोलो" give the same routing decision. Register `createVoiceSettingsSkill()` before constructing `IntentRouter`, following team memory 6 and 7. Do not change `core/skills/router.ts`. If the test fails, report the failure output instead of fixing the router.
 
 **Done when:** `node --test --test-concurrency=1 tests/router.test.ts` passes with the new test included, or the report cites the existing test. The diff touches only `tests/router.test.ts`.
+
+---
+
+## D-30 — CHANGELOG.md: add an Unreleased section for work since v0.1.22
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** The T-018 report found "CHANGELOG.md still ends at v0.1.22" and lists "16 missing changes and one planning item marked unclear". STATUS.md Next 1 lists that work as "Since v0.1.22 (2026-12-03, not pushed): Agent Room /continue + ready DeepSeek checkouts (Codex), auto-merge copies node_modules on exFAT instead of failing, …".
+
+**Files:** CHANGELOG.md
+
+**Do:** Add an "Unreleased" section above v0.1.22 with one short line for each item T-018 marked "missing". Take the items from tasks/board/reports/T-018.md, which is local and git-ignored. If that file isn't readable from the helper's checkout, use only the items listed under Next 1 in STATUS.md. Leave out "Brief Codex batch 7" because T-018 marked it unclear. Use the full git log rather than first-parent (team memory 25), and credit the T-006 tester-guide change to 8338608, not to the merge be5785a (team memory 26).
+
+**Done when:** `git diff --stat` shows only CHANGELOG.md changed. The new section sits above v0.1.22, and each line matches an item in T-018 or STATUS.md Next 1. Nothing is listed that isn't in those sources, and there is no version number or date for an unreleased tag.
+
+---
+
+## D-31 — Doctor: warn when the model-cache drive is low on space
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** The T-017 report says "Doctor checks free space on the project and data drive roots… A separate cache drive gets no free-space warning." Team memory 15 also records "Doctor's disk-space probes cover only the project and data drives."
+
+**Files:** scripts/ultron-doctor.ps1, tests/setup-scripts.test.ps1
+
+**Do:** Add a "model-space" check next to project-space and data-space (scripts/ultron-doctor.ps1:208–215). Read the model root the way T-017 describes: ULTRON_VOICE_MODEL_DIR, or `.cache\ultron-voice\models` under the user profile. Use the same 10 GiB WARN threshold and FAIL-on-throw behavior. Skip the check, or mark it as covered, when the model root is on the same drive as the project or data folder, so the same drive isn't reported twice. Add a test case for a separate cache drive and one for a shared drive. Not verified: whether tests/setup-scripts.test.ps1 already has doctor space-check cases to
+[Excerpt ends here]
+
+**Done when:** The diff touches only those two files and is under about 200 lines. `npm run test:launcher` passes when run outside the agent sandbox on the owner's PC; per the Known gaps note in STATUS.md, sandbox FIX FIRST results for PowerShell tests don't count. Doctor output shows a model-space line only when the cache is on a separate drive.
