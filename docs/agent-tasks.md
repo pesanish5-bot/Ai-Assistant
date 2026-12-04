@@ -631,8 +631,7 @@ _Proposed by Claude (Agent Room), approved by the owner._
 
 **Files:** scripts/ultron-doctor.ps1, tests/setup-scripts.test.ps1
 
-**Do:** Add a "model-space" check next to project-space and data-space (scripts/ultron-doctor.ps1:208–215). Read the model root the way T-017 describes: ULTRON_VOICE_MODEL_DIR, or `.cache\ultron-voice\models` under the user profile. Use the same 10 GiB WARN threshold and FAIL-on-throw behavior. Skip the check, or mark it as covered, when the model root is on the same drive as the project or data folder, so the same drive isn't reported twice. Add a test case for a separate cache drive and one for a shared drive. Not verified: whether tests/setup-scripts.test.ps1 already has doctor space-check cases to
-[Excerpt ends here]
+**Do:** Add a "model-space" check next to project-space and data-space (scripts/ultron-doctor.ps1:208–215). Read the model root the way T-017 describes: ULTRON_VOICE_MODEL_DIR, or `.cache\ultron-voice\models` under the user profile. Use the same 10 GiB WARN threshold and FAIL-on-throw behavior. Skip the check, or mark it as covered, when the model root is on the same drive as the project or data folder, so the same drive isn't reported twice. Add a test case for a separate cache drive and one for a shared drive. First check whether tests/setup-scripts.test.ps1 already has doctor space-check cases; if it does, add the new cases next to them.
 
 **Done when:** The diff touches only those two files and is under about 200 lines. `npm run test:launcher` passes when run outside the agent sandbox on the owner's PC; per the Known gaps note in STATUS.md, sandbox FIX FIRST results for PowerShell tests don't count. Doctor output shows a model-space line only when the cache is on a separate drive.
 
