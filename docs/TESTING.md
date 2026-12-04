@@ -175,6 +175,16 @@ Windows PowerShell 5.1. No installs/downloads, voice recordings, model loading,
 or application build ran in this task. Real friend-PC setup, voice and report
 review remain pending after Claude's branch review.
 
+## Rerun Node tests on a low-RAM PC
+
+When RAM is low, `npm run test:node` can crash whole test files with
+`VirtualAlloc failed` before they report results. Rerun the affected files
+one at a time. This example reruns the router tests from the checkout.
+
+```powershell
+node --test --test-concurrency=1 tests/router.test.ts
+```
+
 ## Suggested follow-ups
 
 - Claude can wire report tests/the report command into `package.json`; it was
