@@ -1,6 +1,8 @@
 # Plan: move Bakshi from F: to D:
 
-Written by Claude, 2026-12-05. Not started. The owner says when.
+Written by Claude, 2026-12-05; updated for the rename to Bakshi
+(`docs/RENAME-TO-BAKSHI.md`). Not started. The owner says when. Do it after
+the rename has shipped (v0.2.0) and `npm run bakshi:migrate` has run.
 
 ## Why
 
@@ -14,8 +16,10 @@ Afterwards F: becomes the backup drive.
 
 ## What moves
 
-All of `F:\ultron` → `D:\bakshi`, same layout:
-`Ai-Assistant`, `Ultron-Release`, `Ultron-DeepSeek`, `data`, `models` (10.7 GB),
+All of `F:\ultron` → `D:\bakshi`, same layout, with the last two old folder
+names changed on the way (the rename's last step):
+`Ai-Assistant`, `Ultron-Release` → `Bakshi-Release`,
+`Ultron-DeepSeek` → `Bakshi-DeepSeek`, `data`, `models` (10.7 GB),
 `python-env` (2.5 GB, a standalone Python, safe to move), `ollama` (3.3 GB),
 `cache`, `checkpoints`, `logs`, and the Codex worktrees still in use.
 
@@ -26,14 +30,15 @@ Also moved off F: while we're at it: Windows TEMP/TMP (now `F:\EA-Temp\pesan`)
 
 | Thing | Fix |
 | --- | --- |
-| 41 git worktrees (37 `codex-*` on F:, 2 in `C:\Users\pesan\.codex\worktrees`, 1 Claude, `Ultron-Release`) | Remove the 36 merged `codex-*` worktrees first (branches stay). `git worktree repair` the rest after the copy |
-| `Ultron-DeepSeek` clones from `F:/ultron/Ai-Assistant` | `git remote set-url origin D:/bakshi/Ai-Assistant` |
+| 41 git worktrees (37 `codex-*` on F:, 2 in `C:\Users\pesan\.codex\worktrees`, 1 Claude, `Ultron-Release`) | Remove the 36 merged `codex-*` worktrees first (branches stay). `git worktree repair` the rest after the copy (the release copy lands as `D:\bakshi\Bakshi-Release`) |
+| `Ultron-DeepSeek` clones from `F:/ultron/Ai-Assistant` | Lands as `D:\bakshi\Bakshi-DeepSeek`; `git remote set-url origin D:/bakshi/Ai-Assistant` |
+| Code that defaults to the old folder names: `scripts/update-bakshi.ps1` (`Ultron-Release`), `scripts/migrate-old-name.ps1`, `tools/agent-room/board.cjs` and `room.cjs` (`Ultron-Release`, `Ultron-DeepSeek`), `tools/agent-room/test/board.test.cjs` | Same commit as the path text: `Bakshi-Release`, `Bakshi-DeepSeek`. Then `git grep -i ultron` lists only the items in `docs/RENAME-TO-BAKSHI.md` |
 | User env `OLLAMA_MODELS=F:\ultron\models\ollama`, `F:\ultron\ollama` in PATH | Point both at D: |
 | User env `TEMP`/`TMP` = `F:\EA-Temp\pesan` | `D:\Temp` |
-| Desktop shortcut `Bakshi.lnk` → `F:\ultron\Ultron-Release\scripts\open-bakshi.ps1` | Re-run `scripts\install-shortcut.ps1 -Root D:\bakshi\Ultron-Release` |
+| Desktop shortcut `Bakshi.lnk` → `F:\ultron\Ultron-Release\scripts\open-bakshi.ps1` | Re-run `scripts\install-shortcut.ps1 -Root D:\bakshi\Bakshi-Release` |
 | `.env.local` (data, vault, models, python paths, probably) | **Owner** replaces `F:/ultron` with `D:/bakshi` (agents never open this file) |
-| Text in CLAUDE.md, AGENTS.md, README, docs, `tools/agent-room/board.cjs` (agent rules), `providers.cjs` (Ollama path), a few tests, `.env.example` | One commit replacing `F:\ultron` with `D:\bakshi`. Old task briefs and reports stay as history |
-| Claude memory folder `C:\Users\pesan\.claude\projects\F--ultron-Ai-Assistant` | Copy `memory\` to `D--bakshi-Ai-Assistant\memory\` |
+| Text in CLAUDE.md, AGENTS.md, README, docs, `tools/agent-room/board.cjs` (agent rules), `providers.cjs` (Ollama path), a few tests, `.env.example` | One commit replacing `F:\ultron` with `D:\bakshi`, `Ultron-Release` with `Bakshi-Release` and `Ultron-DeepSeek` with `Bakshi-DeepSeek` everywhere, task briefs too (the owner asked for no old name anywhere) |
+| Claude memory folder `C:\Users\pesan\.claude\projects\F--ultron-Ai-Assistant` | Copy `memory\` to `D--bakshi-Ai-Assistant\memory\` and replace the old name in the notes |
 | Codex trusted-project settings (`~\.codex\config.toml`), if they list F: paths | Add the D: paths |
 | Open Claude/Codex sessions and the Agent Room wall working in F: | Close them; open new ones in `D:\bakshi\Ai-Assistant` |
 
@@ -56,7 +61,8 @@ code changes beyond the lines above.
 3. Copy with robocopy (`/E /COPY:DAT /DCOPY:T /XJ /R:2 /W:2 /MT:8`, with a log).
    Check the file counts match and `git fsck` passes in `D:\bakshi\Ai-Assistant`.
 4. Rename `F:\ultron` to `F:\ultron-old-<date>`, so anything still pointing at
-   F: fails loudly instead of quietly using the old copy.
+   F: fails loudly instead of quietly using the old copy. From here on no
+   folder name says the old name.
 5. Apply the fixes in the table (worktree repair, DeepSeek remote, env vars,
    TEMP, shortcut, memory copy, path text commit).
 6. Owner edits `.env.local`.

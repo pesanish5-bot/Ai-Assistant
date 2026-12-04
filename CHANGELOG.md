@@ -2,6 +2,31 @@
 
 Versions are git tags (`v0.1.0`). See [docs/RELEASES.md](docs/RELEASES.md).
 
+## v0.2.0 — Bakshi (not tagged yet)
+
+The assistant has a new name: **Bakshi** (बख्शी, বকশী). Everything you see
+says Bakshi: the HUD, the desktop shortcut, the voice, the Agent Room, the
+commands (`npm run bakshi:start`, `bakshi:update`, `bakshi:smoke` …) and the
+docs. Details and the full list: [docs/RENAME-TO-BAKSHI.md](docs/RENAME-TO-BAKSHI.md).
+
+- **Wake word:** say "Hey Bakshi". Close mishearings ("Bakhshi", "Bukshi")
+  and Hindi/Bengali spellings (बख्शी, বকশী) work too; names like Sakshi,
+  Lakshmi or Rakhi don't wake it.
+- **Settings:** every setting in `.env.local` now starts with `BAKSHI_`.
+  Run `npm run bakshi:migrate` once (Bakshi stopped): it renames the setting
+  names (values untouched, never shown) and the old folders (voice login,
+  Agent Room tmux, model cache). Bakshi won't start until this is done, so
+  memory and keys are never lost by accident.
+- **After updating:** make the new desktop shortcut with
+  `npm run bakshi:shortcut` (run `bakshi:migrate` again to remove the old
+  one), and pair your phone again once.
+- Not changed yet: the folders `F:\ultron`, `Ultron-Release` and
+  `Ultron-DeepSeek`. They get their new names in the move to `D:\bakshi`
+  (`docs/MOVE-TO-D-DRIVE.md`).
+
+Shipping steps for the owner: "Owner steps" in
+[docs/RENAME-TO-BAKSHI.md](docs/RENAME-TO-BAKSHI.md).
+
 ## v0.1.22 — Hindi voice download, clearer key messages, faster voice start (2026-12-03)
 
 From Codex, DeepSeek helpers and Claude, reviewed by Claude:

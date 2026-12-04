@@ -711,7 +711,7 @@ Read this before continuing development. It describes the **current local checko
 
 **Canonical live path:** `F:\ultron\Ai-Assistant` (Expansion SSD). Private data: `F:\ultron\data`, models `F:\ultron\models`, Python `F:\ultron\python-env`.
 
-The older Codex mirror at `C:\Users\pesan\Documents\Codex\2026-08-10\https-github-com-sagar-tamang-ultron\work\bakshi-by-sagar-builds` may still open in Cursor as a workspace root — prefer editing and running from `F:\ultron\Ai-Assistant`.
+An older Codex mirror under `C:\Users\pesan\Documents\Codex\2026-08-10\` may still open in Cursor as a workspace root — prefer editing and running from `F:\ultron\Ai-Assistant`.
 
 Git remote: `https://github.com/pesanish5-bot/Ai-Assistant.git`. Active engineering branch: `production-pass` (do not force-push).
 

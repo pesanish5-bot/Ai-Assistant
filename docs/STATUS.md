@@ -1,6 +1,6 @@
 # Bakshi status — where we are
 
-Updated 2026-12-03. Keep this to one page; replace old lines instead of
+Updated 2026-12-05. Keep this to one page; replace old lines instead of
 adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
@@ -13,6 +13,11 @@ adding history (history lives in CHANGELOG.md and git).
   commands ("तेज़ बोलो") now change speed + Codex batch 6 (merged 2026-12-03:
   opt-in Hindi voice download `-MultiLangVoice`, clear AI-key messages, issue
   forms, doctor next steps). Tagged **v0.1.22** (e2d7a64).
+- **Renamed to Bakshi** (2026-12-05, local commits, version 0.2.0 not tagged):
+  code, settings (`BAKSHI_*`), npm commands (`bakshi:*`), wake word "Bakshi"
+  (also बख्शी / বকশী), HUD, Agent Room, docs. Owner steps, what stays and
+  live tests: `docs/RENAME-TO-BAKSHI.md`. Folder names (`F:\ultron`,
+  `Ultron-Release`, `Ultron-DeepSeek`) change with the move to `D:\bakshi`.
 - **GitHub:** `production-pass` (up to 05bddcb, 2026-11-29) and tags
   v0.1.0–v0.1.21 pushed. `main` on
   GitHub is still the old Nov 9 version.
@@ -74,7 +79,12 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Owner decisions waiting
 
-- Move Bakshi from F: (USB, exFAT, disk errors) to D: (internal NVMe): plan in docs/MOVE-TO-D-DRIVE.md. Run chkdsk F: /f first, then say when.
+- Ship the rename: close the wall, stop the daily copy, `npm run
+  bakshi:migrate`, tag v0.2.0, `npm run bakshi:update`, new shortcut, pair
+  the phone again (steps in `docs/RENAME-TO-BAKSHI.md`). Don't run
+  `/continue` in the Agent Room before this.
+
+- Move Bakshi from F: (USB, exFAT, disk errors) to `D:\bakshi` (internal NVMe) after the rename ships; it also renames the last old folder names. Plan in docs/MOVE-TO-D-DRIVE.md. Run chkdsk F: /f first, then say when.
 - Student Mode (card D-35): where the web app code lives, Supabase/Vercel/Gemini accounts and keys, package installs, free vs paid Gemini tier (children's data).
 - Bengali voice: approve a ~76 MB offline evaluation (`docs/BENGALI_TTS.md`)?
 - Disk clean-up (~3 GB: unused Whisper large-v3-turbo, int8 Kokoro,

@@ -1,6 +1,6 @@
 {
   "name": "ai-assistant",
-  "version": "0.1.22",
+  "version": "0.2.0",
   "description": "A modular personal AI operating system with focused skills, tools, permissions, and a private local Vault.",
   "type": "module",
   "private": true,
