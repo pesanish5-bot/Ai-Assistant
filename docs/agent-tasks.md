@@ -43,6 +43,8 @@ git switch -c deepseek/<card-id>
 | D-22 | DeepSeek rules: own clone, sandbox test limits | Docs | done |
 | D-23 | Report: does doctor warn when the model-cache drive is low | Report | todo |
 | D-24 | Natural voice backchanneling | Voice | blocked (reminder only: after voice turn-taking and echo handling are reliable) |
+| D-25 | Report: does CHANGELOG.md cover the work since v0.1.22 | Report | todo |
+| D-26 | TESTING.md: PowerShell tests must be checked outside the sandbox | Docs | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -519,3 +521,31 @@ like "What time is it?" get no acknowledgement.
 **Done when (live, owner's PC):** tested with the PC mic and with the Echo
 Dot: Ultron never transcribes its own acknowledgement sounds, never talks over
 the owner, and the reply time is unchanged.
+
+---
+
+## D-25 — Report: does CHANGELOG.md cover the work since v0.1.22
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md Next 1 lists many changes "Since v0.1.22 (2026-12-03, not pushed)", such as Agent Room /continue, auto-merge copying node_modules on exFAT, and the router fix where "ताज बोलो" no longer matches "तेज़ बोलो". Not verified: whether CHANGELOG.md already records any of them.
+
+**Files:** read only (CHANGELOG.md, docs/STATUS.md, git log of production-pass since tag v0.1.22)
+
+**Do:** Compare each item in STATUS.md Next 1 with CHANGELOG.md and with `git -c safe.directory=* log v0.1.22..production-pass --oneline`. List each change as "in CHANGELOG", "missing" or "unclear", with the commit hash where you can find one. Propose the exact missing lines, but do not edit CHANGELOG.md. Put any commit you could not match to a STATUS.md item in its own list.
+
+**Done when:** The report has one row for every item in STATUS.md Next 1, each row has a status and a commit hash or "not found", and no tracked file changed.
+
+---
+
+## D-26 — TESTING.md: PowerShell tests must be checked outside the sandbox
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md Known gaps says "Codex's sandbox can't run PowerShell, so its reviews say FIX FIRST for these; check them on the owner's PC", for tests/setup-scripts.test.ps1 (187/187) and tests/windows-helper.test.ts (6/6). Not verified: whether TESTING.md already says this.
+
+**Files:** docs/TESTING.md
+
+**Do:** Read docs/TESTING.md first. If it does not already say so, add a short plain note. The note should say that tests/setup-scripts.test.ps1 and tests/windows-helper.test.ts need a real PowerShell, that agent sandboxes can't run them, and that a reviewer's FIX FIRST on those files alone should be checked on the owner's PC. Use only the facts in STATUS.md Known gaps and add no new pass counts or commands. If the note is already there, change nothing and say so in the task notes.
+
+**Done when:** The diff touches only docs/TESTING.md, is under about 20 lines, and every sentence matches the STATUS.md Known gaps lines. If nothing changed, the task notes quote the existing TESTING.md lines that already cover this.
