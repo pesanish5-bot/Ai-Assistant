@@ -74,6 +74,7 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Owner decisions waiting
 
+- Move Ultron from F: (USB, exFAT, disk errors) to D: (internal NVMe): plan in docs/MOVE-TO-D-DRIVE.md. Run chkdsk F: /f first, then say when.
 - Student Mode (card D-35): where the web app code lives, Supabase/Vercel/Gemini accounts and keys, package installs, free vs paid Gemini tier (children's data).
 - Bengali voice: approve a ~76 MB offline evaluation (`docs/BENGALI_TTS.md`)?
 - Disk clean-up (~3 GB: unused Whisper large-v3-turbo, int8 Kokoro,
