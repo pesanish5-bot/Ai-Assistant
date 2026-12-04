@@ -40,8 +40,9 @@ git switch -c deepseek/<card-id>
 | D-19 | Router regression test: "ताज बोलो" must not match "तेज़ बोलो" | Tests only | done |
 | D-20 | Setup-scripts test: run native probes from the project root | PowerShell | done |
 | D-21 | Windows helper: separate start-up limit from the request timer | TypeScript + tests | done |
-| D-22 | DeepSeek rules: own clone, sandbox test limits | Docs | todo |
+| D-22 | DeepSeek rules: own clone, sandbox test limits | Docs | done |
 | D-23 | Report: does doctor warn when the model-cache drive is low | Report | todo |
+| D-24 | Natural voice backchanneling | Voice | blocked (reminder only: after voice turn-taking and echo handling are reliable) |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -491,3 +492,30 @@ _Proposed by Claude (Agent Room), approved by the owner._
 **Do:** Find the doctor's disk-space probe. Not verified: which file holds it. Start from scripts/setup-ultron.ps1, which runs doctor in preview with -NoWriteProbe (memory item 24), and follow the calls. Report which drives are checked, the thresholds, whether the user-profile model cache drive is checked, and what a fresh install does when that drive has less room than the downloads need. Not verified: the download sizes; quote them only from code or docs, with file and line. End with a proposed fix and do not apply it.
 
 **Done when:** The report exists and is committed, and only that file changed. Every claim has a file:line reference or is marked "Not verified". It answers yes or no to "Is the model-cache drive probed?" and gives one proposed fix.
+
+---
+
+## D-24 — Natural voice backchanneling
+
+_Backlog reminder from the owner, 2026-12-04. **Do not implement yet.** No
+agent starts this card; only the owner changes it to `todo`._
+
+**Wait until:** the existing voice turn-taking and echo handling are reliable
+in live tests on the owner's PC.
+
+**Idea:** Ultron should feel like it is listening while the owner speaks. In
+an active conversation, during a natural pause in a longer explanation, it can
+now and then give a brief, quiet "mm-hmm", "yeah" or a subtle nonverbal sound.
+A soft tongue click is optional, only if it sounds natural. Short questions
+like "What time is it?" get no acknowledgement.
+
+**Rules:**
+- It stays quiet if the owner keeps speaking.
+- An acknowledgement never ends the owner's turn and never submits a partial
+  transcript.
+- Optional (a setting), off in Quiet Mode, and spoken in Ultron's own voice.
+- It must not delay the actual reply.
+
+**Done when (live, owner's PC):** tested with the PC mic and with the Echo
+Dot: Ultron never transcribes its own acknowledgement sounds, never talks over
+the owner, and the reply time is unchanged.
