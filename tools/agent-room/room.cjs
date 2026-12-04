@@ -105,6 +105,18 @@ function createRoom(options) {
   const byId = id => providers.find(p => p.id === id);
 
   const state = { enabled: new Set(ids.filter(id => byId(id)?.command)), files: new Map(), previous: undefined, project: options.project ?? repoRoot, active: undefined };
+  // An agent installed (or reinstalled) after the room opened: look again instead of
+  // reporting it unavailable until the room restarts. Only fills in missing agents.
+  const rediscover = options.discover ?? (() => providersModule.discover());
+  const refreshProviders = () => {
+    for (const fresh of rediscover()) {
+      const p = byId(fresh.id);
+      if (!p || p.command || !fresh.command) continue;
+      Object.assign(p, { command: fresh.command, prefix: fresh.prefix, args: fresh.args });
+      state.enabled.add(p.id);
+      print(`${p.name} is installed now; the room found it.`);
+    }
+  };
 
   // /roles: who does which job, on which model, and whether it can run right now.
   function rolesTable() {
@@ -374,6 +386,7 @@ function createRoom(options) {
   // ---- Handover of half-done work (plan limits, step 2) ----
 
   const workerFree = agent => {
+    if (board.taskAgents[agent]?.canStart && !byId(agent)?.command) refreshProviders();
     const p = byId(agent);
     return Boolean(board.taskAgents[agent]?.canStart && p?.command && p.signedIn !== false && !restingFor(agent));
   };

@@ -10,7 +10,7 @@ const { createRoom, openCodePolicy } = require('../room.cjs');
 const { discover, describeProvider } = require('../providers.cjs');
 const board = require('../board.cjs');
 
-function setup({ installed = ['codex', 'claude', 'deepseek', 'agy'], answers = [], ghResults, plannerAnswer = '', gitReply } = {}) {
+function setup({ installed = ['codex', 'claude', 'deepseek', 'agy'], answers = [], ghResults, plannerAnswer = '', gitReply, rediscover = () => [] } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'agent-room-room-'));
   const workRoot = join(root, 'ultron');
   const repoRoot = join(workRoot, 'Ai-Assistant');
@@ -26,6 +26,7 @@ function setup({ installed = ['codex', 'claude', 'deepseek', 'agy'], answers = [
   const replies = [...answers];
   const room = createRoom({
     repoRoot, mainRepo: repoRoot, workRoot, providers, runtime: root, codexUsage: null,
+    discover: () => rediscover(),
     print: text => out.push(String(text)),
     confirm: async question => { questions.push(question); return replies.shift() ?? false; },
     ask: async (provider, prompt) => {
@@ -82,6 +83,23 @@ test('continue resumes an existing queued task only after approval, without crea
     assert.equal(t.questions.length, 2);
     assert.match(t.questions[1], /First approved scope/);
     assert.equal(t.spawns.length, 1);
+  } finally { t.done(); }
+});
+
+test('continue finds an agent installed after the room opened instead of calling it unavailable', async () => {
+  let codexInstalled = false;
+  const fresh = () => discover({ env: { PATH: 'C:\\fake' }, exists: () => true }).map(p => (p.id === 'codex' && !codexInstalled ? { ...p, command: undefined } : p));
+  const t = setup({ installed: ['claude', 'deepseek', 'agy'], answers: [false], rediscover: fresh });
+  try {
+    writeFileSync(join(t.repoRoot, 'docs', 'agent-tasks.md'), '| D-30 | Changelog section | Docs | todo |\n');
+    await t.room.handle('/continue');
+    assert.match(t.out.at(-1), /D-30.*Codex is unavailable/);
+    assert.equal(t.questions.length, 0);
+    codexInstalled = true;
+    await t.room.handle('/continue');
+    assert.ok(t.out.some(line => /Codex is installed now/.test(line)));
+    assert.match(t.questions.at(-1), /Codex on D-30/);
+    assert.ok(t.room.state.enabled.has('codex'));
   } finally { t.done(); }
 });
 
