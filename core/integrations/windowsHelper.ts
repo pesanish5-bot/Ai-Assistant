@@ -12,6 +12,8 @@ import { createInterface } from "node:readline";
 export const HELPER_SCRIPT = [
   "$ErrorActionPreference = 'Continue'",
   "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
+  "[Console]::Out.WriteLine('{\"ready\":true}')",
+  "[Console]::Out.Flush()",
   "while ($true) {",
   "  $line = [Console]::In.ReadLine()",
   "  if ($null -eq $line) { break }",
@@ -39,24 +41,58 @@ interface Pending {
   timer: NodeJS.Timeout;
 }
 
+interface RunningHelper {
+  ready: Promise<ChildProcessWithoutNullStreams>;
+  startupTimer: NodeJS.Timeout;
+  stop: (error: Error) => void;
+}
+
+const STARTUP_TIMEOUT_MS = 30_000;
+
 export class WarmPowerShell {
-  private child: ChildProcessWithoutNullStreams | null = null;
+  private helper: RunningHelper | null = null;
   private nextId = 0;
   private readonly pending = new Map<number, Pending>();
   /** Requests run one at a time, in order. */
   private queue: Promise<unknown> = Promise.resolve();
 
-  private start(): ChildProcessWithoutNullStreams {
-    if (this.child && this.child.exitCode === null && !this.child.killed) return this.child;
+  private start(): RunningHelper {
+    if (this.helper) return this.helper;
     const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", HELPER_SCRIPT], {
       windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
     });
     child.stdin.setDefaultEncoding("utf8");
     child.stderr.resume(); // never shown; drained so the helper cannot block
+    const { promise: ready, resolve, reject } = Promise.withResolvers<ChildProcessWithoutNullStreams>();
+    const stop = (error: Error) => {
+      if (this.helper !== helper) return;
+      this.helper = null;
+      clearTimeout(startupTimer);
+      reject(error);
+      for (const pending of this.pending.values()) {
+        clearTimeout(pending.timer);
+        pending.reject(error);
+      }
+      this.pending.clear();
+      child.kill();
+    };
+    const startupTimer = setTimeout(() => {
+      stop(new Error("The PowerShell helper timed out during startup."));
+    }, STARTUP_TIMEOUT_MS).unref();
+    const helper = { ready, startupTimer, stop };
+    this.helper = helper;
+
     createInterface({ input: child.stdout }).on("line", (line) => {
-      let message: { id?: unknown; ok?: unknown; stdout?: unknown; error?: unknown };
+      if (this.helper !== helper) return;
+      let message: { ready?: unknown; id?: unknown; ok?: unknown; stdout?: unknown; error?: unknown };
       try { message = JSON.parse(line) as typeof message; } catch { return; }
+      if (message?.ready === true) {
+        clearTimeout(startupTimer);
+        resolve(child);
+        return;
+      }
+      if (!message) return;
       const pending = typeof message.id === "number" ? this.pending.get(message.id) : undefined;
       if (!pending) return;
       this.pending.delete(message.id as number);
@@ -65,29 +101,21 @@ export class WarmPowerShell {
       else if (message.error === "timeout") pending.reject(new Error("The PowerShell helper timed out."));
       else pending.reject(new Error("The PowerShell helper script failed."));
     });
-    // An idle helper must never keep Node (tests, scripts) running; pending
-    // requests keep the process alive through their timers.
+    // Only timers for awaited work should keep Node (tests, scripts) running.
     child.unref();
     for (const stream of [child.stdin, child.stdout, child.stderr]) {
       (stream as unknown as { unref?: () => void }).unref?.();
     }
-    const fail = () => {
-      if (this.child === child) this.child = null;
-      for (const [id, pending] of this.pending) {
-        this.pending.delete(id);
-        clearTimeout(pending.timer);
-        pending.reject(new Error("The PowerShell helper stopped."));
-      }
-    };
+    const fail = () => stop(new Error("The PowerShell helper stopped."));
     child.on("exit", fail);
     child.on("error", fail);
-    this.child = child;
-    return child;
+    child.stdin.on("error", fail);
+    return helper;
   }
 
   /** Starts the helper ahead of the first request (best effort). */
   warm(): void {
-    try { this.start(); } catch { /* the first request will retry */ }
+    try { void this.start().ready.catch(() => undefined); } catch { /* the first request will retry */ }
   }
 
   run(script: string, timeoutMs: number): Promise<string> {
@@ -96,17 +124,17 @@ export class WarmPowerShell {
     return task;
   }
 
-  private send(script: string, timeoutMs: number): Promise<string> {
-    const child = this.start();
+  private async send(script: string, timeoutMs: number): Promise<string> {
+    const helper = this.start();
+    helper.startupTimer.ref();
+    const child = await helper.ready;
+    if (this.helper !== helper) throw new Error("The PowerShell helper stopped.");
     const id = ++this.nextId;
     const limit = Math.max(100, Math.min(timeoutMs, 120_000));
     return new Promise<string>((resolve, reject) => {
       const timer = setTimeout(() => {
-        this.pending.delete(id);
         // A stuck script may hold UI Automation or the screen: start afresh next time.
-        if (this.child === child) this.child = null;
-        child.kill();
-        reject(new Error("The PowerShell helper timed out."));
+        helper.stop(new Error("The PowerShell helper timed out."));
       }, limit + 2_000);
       this.pending.set(id, { resolve, reject, timer });
       child.stdin.write(`${JSON.stringify({ id, script, timeoutMs: limit })}\n`);
@@ -114,9 +142,7 @@ export class WarmPowerShell {
   }
 
   close(): void {
-    const child = this.child;
-    this.child = null;
-    if (child) { child.stdin.end(); child.kill(); }
+    this.helper?.stop(new Error("The PowerShell helper stopped."));
   }
 }
 

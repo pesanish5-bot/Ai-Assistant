@@ -22,7 +22,7 @@ adding history (history lives in CHANGELOG.md and git).
 | Who | What | Where | State |
 | --- | --- | --- | --- |
 | Codex | Batch 6: Hindi model download option (23), clear "AI key missing/rejected" message (24), GitHub issue forms (25), doctor "next steps" (26) | `tasks/codex-batch-6.md` | Merged 2026-12-03 (fb1ddfc); free for batch 7 |
-| DeepSeek | D-01–D-07, D-09–D-11 done (D-09/D-11 via Codex in the room; D-10 applied by hand from DeepSeek's T-003). D-12–D-19 done in the room (T-006–T-013; D-19 was already covered). Room proposed D-20/D-21 itself; T-014 (Codex) works on D-20. D-08 needs tester feedback | `F:\ultron\Ultron-DeepSeek`, `docs/agent-tasks.md` | Room proposes next cards |
+| DeepSeek | D-01–D-07, D-09–D-11 done (D-09/D-11 via Codex in the room; D-10 applied by hand from DeepSeek's T-003). D-12–D-19 done in the room (T-006–T-013; D-19 was already covered). D-20/D-21 merged (T-014/T-015). T-016 (Codex) works on D-22; D-23 next. D-08 needs tester feedback | `F:\ultron\Ultron-DeepSeek`, `docs/agent-tasks.md` | Room proposes next cards |
 | Claude + Codex | Agent Room: `/team` roles each on their own model (`/roles`, `/model`), tmux wall (`npm --prefix F:\ultron\Ai-Assistant run agents:wall`), `/task` board, `/review`, `/idea`, plan-limit resting + backups (`/limits`) + handover of half-done tasks (`/handover`) + free Local model (Ollama `gemma4:e2b`, last backup for every role); `tools/agent-room/README.md` | `production-pass` | Steps 1–3 merged 2026-12-01. Models in `F:\ultron\models\ollama`. Gemma's GPU fix (`GGML_CUDA_PDL=0`, `OLLAMA_LLM_LIBRARY=cuda_v12`) saved in HKCU\Environment with `OLLAMA_MODELS`. The wall rebuilds itself when the room code changes. Agents get the whole STATUS.md + a team memory (`/memory`, `/remember`; `/done` learns a task's "Notes for next time") and no-guessing rules. Auto-merge (`/automerge`, `/merge`): finished tasks fast-forward `production-pass` when Claude says MERGE and the room's own tests pass; risky changes wait; never pushes. Open: C: down to ~1.5 GB free |
 | Co-founder | First outside install from `docs/BETA.md`, reports as GitHub Issues | his PC | Starting |
 
@@ -55,16 +55,11 @@ adding history (history lives in CHANGELOG.md and git).
   Kokoro now uses at most 4 threads (Agent Room T-001: 4 threads 1.95 s vs
   8 threads 2.66 s to first audio on the owner's i7-13650HX); live reply time
   not re-measured yet.
-- `tests/setup-scripts.test.ps1` fails on this PC: temp folder "in use".
-  D-14 (report `tasks/board/reports/T-008.md`): the native probes at test
-  lines 235, 243 and 245 use the fixture as their working directory, and the
-  timed-out child at 245 can outlive cleanup. Proposed fix: give those
-  probes the project root as working directory. Not applied yet.
-- `tests/windows-helper.test.ts`: 2 tests time out (22 s each). D-15
-  (report T-009.md): the Node timer in `core/integrations/windowsHelper.ts`
-  L104–110 also covers PowerShell start-up. Proposed fix: a "ready" signal
-  after start-up with its own time limit, then start the request timer.
-  Not applied yet; slow start-up on this PC (low RAM, many agents) is likely.
+- Fixed 2026-12-04 (T-014/D-20, T-015/D-21; checked outside the agent sandbox):
+  `tests/setup-scripts.test.ps1` 187/187 with probes run from the project root;
+  `tests/windows-helper.test.ts` 6/6 with a separate 30 s PowerShell start-up
+  limit before the request timer. Codex's sandbox can't run PowerShell, so
+  its reviews say FIX FIRST for these; check them on the owner's PC.
 - Fresh-PC install never tested before the co-founder's run.
 - CI (`.github/workflows/ci.yml`) runs only on pushes/PRs to `main`, which is
   still the Nov 9 version, so it doesn't test `production-pass` yet.
