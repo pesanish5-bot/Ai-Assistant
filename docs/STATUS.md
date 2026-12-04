@@ -42,9 +42,9 @@ adding history (history lives in CHANGELOG.md and git).
    (D-10), and
    router fix: "ताज बोलो" no longer matches "तेज़ बोलो" (vowel signs kept, nukta
    ignored).
-2. Room cards D-13–D-16 ready (README voice line, why setup-scripts and
-   windows-helper tests fail on this PC, roadmap status). After those,
-   `/continue` proposes new cards itself.
+2. Room cards D-13–D-16 done (README voice line, roadmap status, two test
+   investigations with proposed fixes; see Known gaps). Next `/continue`
+   proposes new cards itself (it can pick the two test fixes).
 3. Owner live test of the batch (voice ready time, smoke check, Hindi, and
    say "तेज़ बोलो"/"tez bolo" — Hindi/Bengali speed commands now work typed).
 
@@ -54,10 +54,16 @@ adding history (history lives in CHANGELOG.md and git).
   Kokoro now uses at most 4 threads (Agent Room T-001: 4 threads 1.95 s vs
   8 threads 2.66 s to first audio on the owner's i7-13650HX); live reply time
   not re-measured yet.
-- `tests/setup-scripts.test.ps1` and `tests/windows-helper.test.ts` fail on
-  this PC as of 2026-12-03 even without batch 6 (temp folder "in use",
-  PowerShell helper timeouts). Likely PC state (C: ~1.5 GB free, many agents
-  running); recheck after a reboot and clean-up.
+- `tests/setup-scripts.test.ps1` fails on this PC: temp folder "in use".
+  D-14 (report `tasks/board/reports/T-008.md`): the native probes at test
+  lines 235, 243 and 245 use the fixture as their working directory, and the
+  timed-out child at 245 can outlive cleanup. Proposed fix: give those
+  probes the project root as working directory. Not applied yet.
+- `tests/windows-helper.test.ts`: 2 tests time out (22 s each). D-15
+  (report T-009.md): the Node timer in `core/integrations/windowsHelper.ts`
+  L104–110 also covers PowerShell start-up. Proposed fix: a "ready" signal
+  after start-up with its own time limit, then start the request timer.
+  Not applied yet; slow start-up on this PC (low RAM, many agents) is likely.
 - Fresh-PC install never tested before the co-founder's run.
 - CI (`.github/workflows/ci.yml`) runs only on pushes/PRs to `main`, which is
   still the Nov 9 version, so it doesn't test `production-pass` yet.

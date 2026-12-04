@@ -31,10 +31,10 @@ git switch -c deepseek/<card-id>
 | D-10 | CI uses Node 24 like the app | Config | done |
 | D-11 | More tests for the command router | Tests only | done |
 | D-12 | Fix tester docs after Codex batch 6 | Docs | done |
-| D-13 | README voice sentence after batch 6 | Docs | todo |
-| D-14 | Why the setup-scripts test fails to clean up (report only) | Report | todo |
-| D-15 | Why the PowerShell helper tests time out (report only) | Report | todo |
-| D-16 | Mark what the roadmap already has | Docs | todo |
+| D-13 | README voice sentence after batch 6 | Docs | done |
+| D-14 | Why the setup-scripts test fails to clean up (report only) | Report | done |
+| D-15 | Why the PowerShell helper tests time out (report only) | Report | done |
+| D-16 | Mark what the roadmap already has | Docs | done |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
