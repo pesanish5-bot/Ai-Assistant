@@ -22,7 +22,7 @@ adding history (history lives in CHANGELOG.md and git).
 | Who | What | Where | State |
 | --- | --- | --- | --- |
 | Codex | Batch 6: Hindi model download option (23), clear "AI key missing/rejected" message (24), GitHub issue forms (25), doctor "next steps" (26) | `tasks/codex-batch-6.md` | Merged 2026-12-03 (fb1ddfc); free for batch 7 |
-| DeepSeek | D-01–D-07, D-09–D-11 done (D-09/D-11 via Codex in the room; D-10 applied by hand from DeepSeek's T-003). D-12–D-16 done in the room (T-006–T-010). D-08 needs tester feedback | `F:\ultron\Ultron-DeepSeek`, `docs/agent-tasks.md` | Room proposes next cards |
+| DeepSeek | D-01–D-07, D-09–D-11 done (D-09/D-11 via Codex in the room; D-10 applied by hand from DeepSeek's T-003). D-12–D-19 done in the room (T-006–T-013; D-19 was already covered). Room proposed D-20/D-21 itself; T-014 (Codex) works on D-20. D-08 needs tester feedback | `F:\ultron\Ultron-DeepSeek`, `docs/agent-tasks.md` | Room proposes next cards |
 | Claude + Codex | Agent Room: `/team` roles each on their own model (`/roles`, `/model`), tmux wall (`npm --prefix F:\ultron\Ai-Assistant run agents:wall`), `/task` board, `/review`, `/idea`, plan-limit resting + backups (`/limits`) + handover of half-done tasks (`/handover`) + free Local model (Ollama `gemma4:e2b`, last backup for every role); `tools/agent-room/README.md` | `production-pass` | Steps 1–3 merged 2026-12-01. Models in `F:\ultron\models\ollama`. Gemma's GPU fix (`GGML_CUDA_PDL=0`, `OLLAMA_LLM_LIBRARY=cuda_v12`) saved in HKCU\Environment with `OLLAMA_MODELS`. The wall rebuilds itself when the room code changes. Agents get the whole STATUS.md + a team memory (`/memory`, `/remember`; `/done` learns a task's "Notes for next time") and no-guessing rules. Auto-merge (`/automerge`, `/merge`): finished tasks fast-forward `production-pass` when Claude says MERGE and the room's own tests pass; risky changes wait; never pushes. Open: C: down to ~1.5 GB free |
 | Co-founder | First outside install from `docs/BETA.md`, reports as GitHub Issues | his PC | Starting |
 
@@ -37,6 +37,7 @@ adding history (history lives in CHANGELOG.md and git).
    `/continue` starts the auto-merge of finished tasks itself (T-006/D-12
    tester docs auto-merged be5785a), when the cards run out `/continue` has
    Claude propose new ones (added and committed only on the owner's yes),
+   a room opened with older room code stops watching the board and says to reopen,
    new cards D-13–D-16,
    T-005 router tests merged, CI on Node 24
    (D-10), and

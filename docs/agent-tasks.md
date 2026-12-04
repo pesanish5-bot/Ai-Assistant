@@ -35,9 +35,9 @@ git switch -c deepseek/<card-id>
 | D-14 | Why the setup-scripts test fails to clean up (report only) | Report | done |
 | D-15 | Why the PowerShell helper tests time out (report only) | Report | done |
 | D-16 | Mark what the roadmap already has | Docs | done |
-| D-17 | Document the low-RAM test:node rerun in TESTING.md | Docs | todo |
-| D-18 | Fresh-PC install check: owner-only paths in setup (report only) | Report | todo |
-| D-19 | Router regression test: "ताज बोलो" must not match "तेज़ बोलो" | Tests only | todo |
+| D-17 | Document the low-RAM test:node rerun in TESTING.md | Docs | done |
+| D-18 | Fresh-PC install check: owner-only paths in setup (report only) | Report | done |
+| D-19 | Router regression test: "ताज बोलो" must not match "तेज़ बोलो" | Tests only | done |
 | D-20 | Setup-scripts test: run native probes from the project root | PowerShell | todo |
 | D-21 | Windows helper: separate start-up limit from the request timer | TypeScript + tests | todo |
 
