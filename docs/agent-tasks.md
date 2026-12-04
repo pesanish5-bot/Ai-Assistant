@@ -38,6 +38,8 @@ git switch -c deepseek/<card-id>
 | D-17 | Document the low-RAM test:node rerun in TESTING.md | Docs | todo |
 | D-18 | Fresh-PC install check: owner-only paths in setup (report only) | Report | todo |
 | D-19 | Router regression test: "ताज बोलो" must not match "तेज़ बोलो" | Tests only | todo |
+| D-20 | Setup-scripts test: run native probes from the project root | PowerShell | todo |
+| D-21 | Windows helper: separate start-up limit from the request timer | TypeScript + tests | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -431,3 +433,31 @@ _Proposed by Claude (Agent Room), approved by the owner._
 **Do:** Read tests/router.test.ts first. If no test covers this case, add tests for three things: "ताज बोलो" does not route to the speed-up command, "तेज़ बोलो" and "तेज बोलो" (with and without the nukta) both do, and an equivalent Bengali vowel-sign pair is told apart if the existing speed phrases include one. Register createVoiceSettingsSkill() before constructing IntentRouter (team memory 9 and 10). Do not change core/skills/router.ts. If a test fails, report it instead of fixing it, and if the case is already covered, report that and stop.
 
 **Done when:** `node --test tests/router.test.ts` passes on Node 24, and the diff touches only tests/router.test.ts. Or a short report says the case is already covered, or which new test fails and why.
+
+---
+
+## D-20 — Setup-scripts test: run native probes from the project root
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md Known gaps: "`tests/setup-scripts.test.ps1` fails on this PC: temp folder "in use"." D-14's report says "Proposed fix: give those probes the project root as working directory. Not applied yet."
+
+**Files:** tests/setup-scripts.test.ps1
+
+**Do:** Read tasks/board/reports/T-008.md first. For the native probes at test lines 235, 243 and 245 (re-check the line numbers, since they may have moved), use the project root as the working directory instead of the temp fixture. Leave the probes' arguments, the assertions and the cleanup logic unchanged. If a probe can't run from the project root without changing what it tests, stop and write that in the branch's notes instead of reworking the test.
+
+**Done when:** The diff touches only tests/setup-scripts.test.ps1 and only the working-directory part of those probes. The setup-scripts test runs on this PC with no "in use" cleanup failure, and the helper attaches the before and after output. Not verified: which npm script runs this file. The helper should find it in package.json (read only) and name it in the notes.
+
+---
+
+## D-21 — Windows helper: separate start-up limit from the request timer
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md Known gaps: "`tests/windows-helper.test.ts`: 2 tests time out (22 s each)." D-15's report says "Proposed fix: a "ready" signal after start-up with its own time limit, then start the request timer. Not applied yet".
+
+**Files:** core/integrations/windowsHelper.ts, tests/windows-helper.test.ts
+
+**Do:** Read tasks/board/reports/T-009.md and core/integrations/windowsHelper.ts L104–110 first. Add a "ready" step after PowerShell start-up with its own time limit, and start the existing request timer only after ready. Add a test that a slow start-up within the start-up limit no longer counts against the request timer, and keep a test that a request that never answers still times out. Assumption: the helper may also drive computer actions that sit behind the Windows Yes/No box. If the timer logic touches approval code, stop and report instead of changing it.
+
+**Done when:** The diff touches only those two files and stays under about 200 changed lines. `npm run typecheck` passes. `node --test --test-concurrency=1 tests/windows-helper.test.ts` passes on this PC, including the 2 tests that timed out before, and the helper attaches that output. No approval-related code is changed.
