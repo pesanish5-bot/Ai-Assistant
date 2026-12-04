@@ -38,8 +38,8 @@ git switch -c deepseek/<card-id>
 | D-17 | Document the low-RAM test:node rerun in TESTING.md | Docs | done |
 | D-18 | Fresh-PC install check: owner-only paths in setup (report only) | Report | done |
 | D-19 | Router regression test: "ताज बोलो" must not match "तेज़ बोलो" | Tests only | done |
-| D-20 | Setup-scripts test: run native probes from the project root | PowerShell | todo |
-| D-21 | Windows helper: separate start-up limit from the request timer | TypeScript + tests | todo |
+| D-20 | Setup-scripts test: run native probes from the project root | PowerShell | done |
+| D-21 | Windows helper: separate start-up limit from the request timer | TypeScript + tests | done |
 | D-22 | DeepSeek rules: own clone, sandbox test limits | Docs | todo |
 | D-23 | Report: does doctor warn when the model-cache drive is low | Report | todo |
 
