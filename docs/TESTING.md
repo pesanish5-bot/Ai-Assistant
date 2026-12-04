@@ -175,6 +175,13 @@ Windows PowerShell 5.1. No installs/downloads, voice recordings, model loading,
 or application build ran in this task. Real friend-PC setup, voice and report
 review remain pending after Claude's branch review.
 
+## Verify PowerShell tests outside the sandbox
+
+`tests/setup-scripts.test.ps1` and `tests/windows-helper.test.ts` need a real
+PowerShell session. Agent sandboxes cannot run these tests.
+If a reviewer reports **FIX FIRST** based on these files alone, check the
+tests on the owner's PC.
+
 ## Rerun Node tests on a low-RAM PC
 
 When RAM is low, `npm run test:node` can crash whole test files with
