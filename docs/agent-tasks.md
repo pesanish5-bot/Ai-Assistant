@@ -41,13 +41,13 @@ git switch -c deepseek/<card-id>
 | D-20 | Setup-scripts test: run native probes from the project root | PowerShell | done |
 | D-21 | Windows helper: separate start-up limit from the request timer | TypeScript + tests | done |
 | D-22 | DeepSeek rules: own clone, sandbox test limits | Docs | done |
-| D-23 | Report: does doctor warn when the model-cache drive is low | Report | todo |
+| D-23 | Report: does doctor warn when the model-cache drive is low | Report | done |
 | D-24 | Natural voice backchanneling | Voice | blocked (reminder only: after voice turn-taking and echo handling are reliable) |
-| D-25 | Report: does CHANGELOG.md cover the work since v0.1.22 | Report | todo |
-| D-26 | TESTING.md: PowerShell tests must be checked outside the sandbox | Docs | todo |
-| D-27 | Report: where the Kokoro 4-thread cap lives and if a test covers it | Report | todo |
-| D-28 | Report: what CI would need to also test production-pass | Report | todo |
-| D-29 | Router test: nukta-less "तेज बोलो" routes like "तेज़ बोलो" | Tests only | todo |
+| D-25 | Report: does CHANGELOG.md cover the work since v0.1.22 | Report | done |
+| D-26 | TESTING.md: PowerShell tests must be checked outside the sandbox | Docs | done |
+| D-27 | Report: where the Kokoro 4-thread cap lives and if a test covers it | Report | done |
+| D-28 | Report: what CI would need to also test production-pass | Report | done |
+| D-29 | Router test: nukta-less "तेज बोलो" routes like "तेज़ बोलो" | Tests only | done |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;

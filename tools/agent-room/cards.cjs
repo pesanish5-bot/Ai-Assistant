@@ -9,8 +9,21 @@ const maxCards = 3;
 const fields = ['CARD', 'KIND', 'FILES', 'WHY', 'DO', 'DONE WHEN'];
 
 // The card table rows only, so the planner always sees every card however long the file gets.
-function cardTable(backlog) {
-  return [...String(backlog ?? '').matchAll(/^\|\s*D-\d+\s*\|.*\|[ \t]*$/gm)].map(m => m[0].trim()).join('\n');
+// `onBoard` maps a card id to its board task (the table's own status can lag behind).
+function cardTable(backlog, onBoard = {}) {
+  return [...String(backlog ?? '').matchAll(/^\|\s*(D-\d+)\s*\|.*\|[ \t]*$/gm)]
+    .map(m => (onBoard[m[1]] ? `${m[0].trim()} board: ${onBoard[m[1]]}` : m[0].trim())).join('\n');
+}
+
+// Card id → "T-x done (report)" for every board task that names a card.
+function boardCards(tasks = []) {
+  const map = {};
+  for (const task of tasks) {
+    for (const id of new Set(String(task.task ?? '').toUpperCase().match(/\bD-\d+\b/g) ?? [])) {
+      map[id] = `${task.id} ${task.status}${task.autoState ? ` (${task.autoState})` : ''}`;
+    }
+  }
+  return map;
 }
 
 // The start of the newest task reports (not reviews): what recent work found and proposed.
@@ -23,7 +36,7 @@ function recentResults(reportsDir, { count = 6, chars = 900 } = {}) {
     .map(({ name }) => `${name}: ${excerpt(plain(readFileSync(join(reportsDir, name), 'utf8')).replace(/\s+/g, ' '), chars)}`);
 }
 
-function proposalPrompt({ status, backlog, recent = [] }) {
+function proposalPrompt({ status, backlog, recent = [], onBoard = {} }) {
   return [
     'You are Claude, the planner in the Ultron Agent Room. Text only, no tools.',
     'Every task card in docs/agent-tasks.md is done or waits for the owner. Propose the next 1 to 3 small cards a helper agent can finish alone in one session.',
@@ -45,7 +58,7 @@ function proposalPrompt({ status, backlog, recent = [] }) {
     'DONE WHEN: <how the reviewer can check it>',
     '',
     `Project context JSON\n${JSON.stringify(status ?? '')}`,
-    `Card table JSON (every card and its status)\n${JSON.stringify(cardTable(backlog))}`,
+    `Card table JSON (every card and its status)\n${JSON.stringify(cardTable(backlog, onBoard))}`,
     `Recent results JSON (newest task reports, start only)\n${JSON.stringify(recent)}`,
   ].join('\n');
 }
@@ -88,4 +101,4 @@ function appendCards(file, cards, { by = 'Claude (Agent Room), approved by the o
   return ids;
 }
 
-module.exports = { proposalPrompt, parseProposals, appendCards, cardTable, recentResults, maxCards };
+module.exports = { proposalPrompt, parseProposals, appendCards, cardTable, boardCards, recentResults, maxCards };

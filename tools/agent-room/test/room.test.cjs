@@ -209,6 +209,8 @@ test('the card planner sees every card and the newest task results, and is told 
     const rows = Array.from({ length: 40 }, (_, i) => `| D-${String(i + 1).padStart(2, '0')} | Card ${i + 1} | Docs | done |`);
     const backlog = ['# Task cards', '', '| Card | Title | Kind | Status |', '| --- | --- | --- | --- |', ...rows, '', 'x'.repeat(20_000)].join('\n');
     assert.equal(cards.cardTable(backlog).split('\n').length, 40, 'every row, however long the file');
+    const onBoard = cards.boardCards([{ id: 'T-007', task: 'Complete only D-07 — x', status: 'done', autoState: 'report' }]);
+    assert.match(cards.cardTable(backlog, onBoard), /^\| D-07 \| Card 7 \| Docs \| done \| board: T-007 done \(report\)$/m, 'the board status sits next to the card');
     for (const [name, text, age] of [['T-001.md', 'old result', 3], ['T-002.md', 'D-19 is already covered by tests/router.test.ts', 1], ['T-002-review.md', 'VERDICT: MERGE', 0]]) {
       writeFileSync(join(dir, name), text);
       const when = new Date(Date.now() - age * 60_000);
