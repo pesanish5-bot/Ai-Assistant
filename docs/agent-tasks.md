@@ -45,6 +45,9 @@ git switch -c deepseek/<card-id>
 | D-24 | Natural voice backchanneling | Voice | blocked (reminder only: after voice turn-taking and echo handling are reliable) |
 | D-25 | Report: does CHANGELOG.md cover the work since v0.1.22 | Report | todo |
 | D-26 | TESTING.md: PowerShell tests must be checked outside the sandbox | Docs | todo |
+| D-27 | Report: where the Kokoro 4-thread cap lives and if a test covers it | Report | todo |
+| D-28 | Report: what CI would need to also test production-pass | Report | todo |
+| D-29 | Router test: nukta-less "तेज बोलो" routes like "तेज़ बोलो" | Tests only | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -549,3 +552,45 @@ _Proposed by Claude (Agent Room), approved by the owner._
 **Do:** Read docs/TESTING.md first. If it does not already say so, add a short plain note. The note should say that tests/setup-scripts.test.ps1 and tests/windows-helper.test.ts need a real PowerShell, that agent sandboxes can't run them, and that a reviewer's FIX FIRST on those files alone should be checked on the owner's PC. Use only the facts in STATUS.md Known gaps and add no new pass counts or commands. If the note is already there, change nothing and say so in the task notes.
 
 **Done when:** The diff touches only docs/TESTING.md, is under about 20 lines, and every sentence matches the STATUS.md Known gaps lines. If nothing changed, the task notes quote the existing TESTING.md lines that already cover this.
+
+---
+
+## D-27 — Report: where the Kokoro 4-thread cap lives and if a test covers it
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md Known gaps says "Kokoro now uses at most 4 threads (Agent Room T-001: 4 threads 1.95 s vs 8 threads 2.66 s to first audio on the owner's i7-13650HX); live reply time not re-measured yet." Not verified: which file sets the cap, and whether any test would catch it if it were removed.
+
+**Files:** read only
+
+**Do:** Find where the Kokoro thread count is set for the live app, not the benchmark. Team memory 4 only covers `benchmark.KokoroMichaelAdapter` passing `num_threads`. Report the exact file and line, whether the value is hard-coded or configurable, and whether any existing test checks it. If no test exists, propose a small test in the report without writing it, naming the test file it would belong in. Do not time anything or run a live voice test.
+
+**Done when:** The report names the file:line of the live thread setting, quotes the line, lists any covering tests by file:line or says "none found", and changes no tracked files.
+
+---
+
+## D-28 — Report: what CI would need to also test production-pass
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md Known gaps says "CI (`.github/workflows/ci.yml`) runs only on pushes/PRs to `main`, which is still the Nov 9 version, so it doesn't test `production-pass` yet."
+
+**Files:** read only
+
+**Do:** Read `.github/workflows/ci.yml` without editing it, and quote its trigger section. List which `npm` scripts it runs, and which of those need PowerShell or Windows (see the Known gaps note on PowerShell tests). In the report, propose the smallest trigger change that would include `production-pass`, as text only. Leave the choice between that and updating `main` for the owner.
+
+**Done when:** The report quotes the current trigger lines with line numbers, lists the jobs and steps it runs, and gives one proposed trigger snippet. `git status` shows no tracked changes, and nothing under `.github/` is modified.
+
+---
+
+## D-29 — Router test: nukta-less "तेज बोलो" routes like "तेज़ बोलो"
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md Next 1 says the router fix keeps "vowel signs kept, nukta ignored". D-19 tested the vowel-sign half ("ताज बोलो" must not match). Not verified: whether a router-level test covers the nukta-ignored half.
+
+**Files:** tests/router.test.ts
+
+**Do:** First search `tests/router.test.ts` for an existing test that routes "तेज बोलो" (no nukta). If one exists, stop and report its line instead of adding a duplicate. If none exists, add one test showing that "तेज बोलो" and "तेज़ बोलो" give the same routing decision. Register `createVoiceSettingsSkill()` before constructing `IntentRouter`, following team memory 6 and 7. Do not change `core/skills/router.ts`. If the test fails, report the failure output instead of fixing the router.
+
+**Done when:** `node --test --test-concurrency=1 tests/router.test.ts` passes with the new test included, or the report cites the existing test. The diff touches only `tests/router.test.ts`.
