@@ -35,6 +35,9 @@ git switch -c deepseek/<card-id>
 | D-14 | Why the setup-scripts test fails to clean up (report only) | Report | done |
 | D-15 | Why the PowerShell helper tests time out (report only) | Report | done |
 | D-16 | Mark what the roadmap already has | Docs | done |
+| D-17 | Document the low-RAM test:node rerun in TESTING.md | Docs | todo |
+| D-18 | Fresh-PC install check: owner-only paths in setup (report only) | Report | todo |
+| D-19 | Router regression test: "ताज बोलो" must not match "तेज़ बोलो" | Tests only | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -386,3 +389,45 @@ don't add new items.
 
 **Done when:** each increment has a Status line backed by a file or
 CHANGELOG entry named in the report.
+
+---
+
+## D-17 — Document the low-RAM test:node rerun in TESTING.md
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md Known gaps: "`npm run test:node` can crash whole test files with "VirtualAlloc failed" when the PC is low on RAM; rerun those files with `--test-concurrency=1`." Not verified: whether docs/TESTING.md already mentions this.
+
+**Files:** docs/TESTING.md
+
+**Do:** Search docs/TESTING.md for "VirtualAlloc" and "test-concurrency". If neither appears, add a short note in the same plain style next to the existing test:node instructions, saying that crashes with "VirtualAlloc failed" on a low-RAM PC are not real test failures, and that you can rerun the affected files with --test-concurrency=1. Use only the wording facts in the STATUS.md line above. If the note is already there, change nothing and say so in the branch's commit message.
+
+**Done when:** The diff touches only docs/TESTING.md, adds at most about 10 lines, and every claim in it matches the STATUS.md Known gaps line. Or there is no diff and the commit message says the note already exists.
+
+---
+
+## D-18 — Fresh-PC install check: owner-only paths in setup (report only)
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md Known gaps: "Fresh-PC install never tested before the co-founder's run." and In progress: "Co-founder / First outside install from `docs/BETA.md`".
+
+**Files:** read only (write docs/agent-reports/<card-id>.md)
+
+**Do:** Follow docs/BETA.md step by step without running anything. For each step, read the script it calls (for example scripts/setup-ultron.ps1 and scripts/start-ultron.ps1) and list every hard-coded path, drive letter, user name, or file that only exists on the owner's PC (such as F:\ultron). Also list anything a fresh PC would need that BETA.md does not mention. Write a table with the doc or script file + line, what it assumes, and why it could break on a fresh PC, and change no other files.
+
+**Done when:** docs/agent-reports/<card-id>.md exists, every row has a file + line reference, and no other files are changed.
+
+---
+
+## D-19 — Router regression test: "ताज बोलो" must not match "तेज़ बोलो"
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md Next 1: "router fix: "ताज बोलो" no longer matches "तेज़ बोलो" (vowel signs kept, nukta ignored)." Not verified: whether tests/router.test.ts (T-005) already covers this.
+
+**Files:** tests/router.test.ts
+
+**Do:** Read tests/router.test.ts first. If no test covers this case, add tests for three things: "ताज बोलो" does not route to the speed-up command, "तेज़ बोलो" and "तेज बोलो" (with and without the nukta) both do, and an equivalent Bengali vowel-sign pair is told apart if the existing speed phrases include one. Register createVoiceSettingsSkill() before constructing IntentRouter (team memory 9 and 10). Do not change core/skills/router.ts. If a test fails, report it instead of fixing it, and if the case is already covered, report that and stop.
+
+**Done when:** `node --test tests/router.test.ts` passes on Node 24, and the diff touches only tests/router.test.ts. Or a short report says the case is already covered, or which new test fails and why.
