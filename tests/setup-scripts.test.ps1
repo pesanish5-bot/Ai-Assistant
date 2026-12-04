@@ -232,7 +232,7 @@ try {
     try {
         [Environment]::SetEnvironmentVariable('ULTRON_SETUP_TEST_SECRET','test-secret-value-123')
         $cmdFile = Join-Path $env:SystemRoot 'System32\cmd.exe'
-        $boundary = Invoke-UltronSetupProcess $cmdFile @('/d','/s','/c',('""' + $stubCommand + '" ci"')) 5 $fixture
+        $boundary = Invoke-UltronSetupProcess $cmdFile @('/d','/s','/c',('""' + $stubCommand + '" ci"')) 5 $repoRoot
         Assert-SetupTest ($boundary.ExitCode -eq 0 -and $boundary.Output -match 'isolated' -and $boundary.Output -match 'argument:ci') 'npm.cmd process quoting or child credential isolation failed.'
     } finally { [Environment]::SetEnvironmentVariable('ULTRON_SETUP_TEST_SECRET',$previousSecret) }
     $powershellExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
@@ -240,9 +240,9 @@ try {
     $quotePath = Join-Path $stubFolder 'arguments.ps1'
     [IO.File]::WriteAllText($quotePath, $quoteProbe)
     $argumentValue = 'value with spaces and trailing backslash\'
-    $quoted = Invoke-UltronSetupProcess $powershellExe @('-NoProfile','-File',$quotePath,$argumentValue) 5 $fixture
+    $quoted = Invoke-UltronSetupProcess $powershellExe @('-NoProfile','-File',$quotePath,$argumentValue) 5 $repoRoot
     Assert-SetupTest ($quoted.ExitCode -eq 0 -and $quoted.Output.Trim() -eq $argumentValue) 'Native argv quoting damaged a path with spaces or trailing backslashes.'
-    $timed = Invoke-UltronSetupProcess $powershellExe @('-NoProfile','-Command','Start-Sleep -Seconds 2') 1 $fixture
+    $timed = Invoke-UltronSetupProcess $powershellExe @('-NoProfile','-Command','Start-Sleep -Seconds 2') 1 $repoRoot
     Assert-SetupTest ($timed.TimedOut -and $timed.ExitCode -eq -1) 'External probe timeout was not enforced.'
     Start-Sleep -Seconds 2 # Own harmless timed-out probe exits naturally; never kill it.
     $copiedEnvHooks = $applyHooks.Clone(); $copiedEnvHooks.Model = $hooks.Model
