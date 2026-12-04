@@ -1,22 +1,22 @@
-# Building a dependable personal Ultron
+# Building a dependable personal Bakshi
 
 The goal is one assistant that remembers useful project context, communicates naturally, and finishes authorized work. A powerful model alone does not provide account access, operating-system authority, or reliable automation.
 
 ## Available foundation
 
-The original face, local gestures, local speech pipeline, clap activation, focused skills, Markdown Vault, permissions, and conversation brain belong to one core. The brain can converse, draft messages, translate text, request approved saved context, inspect a shallow outline of this ULTRON checkout, list visible app names, and report Android ADB connection counts after approval. Local dictation writes into the HUD. It cannot send messages, run tests, edit files, pair a phone, or operate arbitrary applications yet.
+The original face, local gestures, local speech pipeline, clap activation, focused skills, Markdown Vault, permissions, and conversation brain belong to one core. The brain can converse, draft messages, translate text, request approved saved context, inspect a shallow outline of this BAKSHI checkout, list visible app names, and report Android ADB connection counts after approval. Local dictation writes into the HUD. It cannot send messages, run tests, edit files, pair a phone, or operate arbitrary applications yet.
 
 ## Next increments
 
 1. **Communication with review.** Connect the actual Outlook/Gmail account using OAuth and supported APIs. Preview recipient, account, subject, body, and attachments before a scoped sending approval. Use appropriate WhatsApp-supported integration; do not pretend a personal account is connected or bypass its platform restrictions.
 
-   **Status:** Partly done. Ultron drafts email and WhatsApp replies for review. Account connections and approved sending are pending.
+   **Status:** Partly done. Bakshi drafts email and WhatsApp replies for review. Account connections and approved sending are pending.
 2. **Multilingual voice.** Benchmark Hindi, Bengali, English, and mixed-language speech on the user's microphone. Add locally licensed TTS voices appropriate to each language; Michael is not a promise of multilingual speech quality.
 
    **Status:** Partly done. Local speech supports English and opt-in Hindi. Bengali replies appear on screen, and the four-way microphone benchmark is pending.
 3. **Project continuity.** Maintain a small project record with next outcome, blocker, decision, and last verified state. Resume the correct repository rather than flooding every request with all notes.
 
-   **Status:** Partly done. The Vault saves project goals and blockers, and Ultron can inspect allowlisted repositories. Resuming from a verified project record is pending.
+   **Status:** Partly done. The Vault saves project goals and blockers, and Bakshi can inspect allowlisted repositories. Resuming from a verified project record is pending.
 4. **Permission-controlled computer use.** Build a supported Windows UI Automation or isolated browser driver on top of the existing tool registry. First add a trusted action-time confirmation channel, exact target scopes, cancellation, and an audit trail; then allow one small approved test-workspace workflow. Current app-name observation is not desktop control. Keep shell access outside ordinary chat.
 
    **Status:** Mostly done. Windows UI Automation targets named controls in allowlisted apps with a native Yes/No prompt and an audit trail. Opt-in patch tools support reviewed edits in an allowlisted workspace. Not verified yet: cancellation, and a live run on a test workspace.
@@ -27,7 +27,7 @@ The original face, local gestures, local speech pipeline, clap activation, focus
 
    **Status:** Partly done. ADB discovery, connection counts, and actions on one authorized device exist. The wireless build, install, and smoke-test workflow is pending.
 
-## What should distinguish Ultron
+## What should distinguish Bakshi
 
 - Honest capability status: connected, configured, unavailable, or awaiting approval.
 - Small, outcome-oriented updates grounded in real projects and verified tool results.

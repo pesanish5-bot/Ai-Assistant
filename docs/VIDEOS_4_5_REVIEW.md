@@ -36,11 +36,11 @@ Important limits found in code:
   before claiming it can run.
 - The inspected writer joins model-provided filenames with the output folder
   without an explicit containment check in that function. Do not reuse that
-  pattern for Ultron's code-writing boundary.
+  pattern for Bakshi's code-writing boundary.
 - DOM/network-derived data goes into the model prompt. Redaction, untrusted-data
   handling and authorized-site restrictions would be necessary for our version.
 
-**Ultron gap:** no registered browser-inspection/site-generation workflow.
+**Bakshi gap:** no registered browser-inspection/site-generation workflow.
 Its existing allowlisted project runner and operator-only patch reviewer should
 be extended incrementally, rather than adding unrestricted code generation.
 For authorized projects, require a diff preview, confined output directory,
@@ -74,7 +74,7 @@ What the public source actually implements:
   [manifest](https://github.com/titechprabhasolutions/Brahma-Ai-Evo/blob/3d04d907a54233e18d70e7aa0d904fe3fbcbc6f6/brahma-connect-android/app/src/main/AndroidManifest.xml).
 
 The presence of an unlock-related command is not proof of reliable or secure OS
-authentication; Ultron must not copy password/PIN-driven unlock automation.
+authentication; Bakshi must not copy password/PIN-driven unlock automation.
 Likewise, an Android companion does not itself provide a Gradle build, wireless
 ADB installation and instrumentation-test workflow. Those are separate concerns.
 No wireless-development acceptance test was performed here.
@@ -91,13 +91,13 @@ Network reachability still depends on configuration and firewall rules.
 The current [license](https://github.com/titechprabhasolutions/Brahma-Ai-Evo/blob/3d04d907a54233e18d70e7aa0d904fe3fbcbc6f6/LICENSE)
 is personal/private non-commercial source-available, with redistribution and
 commercial-use restrictions. Do not transplant its implementation into a public
-Ultron release without appropriate permission. The public title's “free” does
+Bakshi release without appropriate permission. The public title's “free” does
 not establish free cloud inference: the official description explicitly notes
 API/provider costs may apply.
 
 ## Practical distinction and next step
 
-Compared with Ultron's limited approved ADB status/battery/app/media actions,
+Compared with Bakshi's limited approved ADB status/battery/app/media actions,
 the public companion is broader in UI and device integration. That is a genuine
 gap, not demonstrated superior safety or everyday reliability. Independently
 implement a minimal paired companion later with encrypted transport, revocable

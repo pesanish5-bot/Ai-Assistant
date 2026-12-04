@@ -1,6 +1,6 @@
 # Third-party local voice models
 
-Ultron keeps these model files outside the Git repository under the configured
+Bakshi keeps these model files outside the Git repository under the configured
 private model cache. Their notices and licenses must remain available whenever
 the models are redistributed.
 

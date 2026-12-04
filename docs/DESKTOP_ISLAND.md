@@ -40,7 +40,7 @@ remain authoritative. The overlay cannot approve a write through IPC.
 
 The child receives a minimal Windows environment: no cloud keys, native event
 token, `NODE_OPTIONS`, or `ELECTRON_RUN_AS_NODE`. Its private directories are
-under `ULTRON_DATA_DIR/island-electron`; its session partition is memory-only.
+under `BAKSHI_DATA_DIR/island-electron`; its session partition is memory-only.
 Host EOF/stop closes it. Startup (including a blocked Windows CreateProcess)
 is bounded; unavailable Electron falls back to the previous Edge panel for
 that host session. Hide timers cannot relaunch a dead process or outlive stop.
@@ -82,7 +82,7 @@ layers are inert, and live content contains no preview controls/sample requests.
    new `island-smoke-*` folder under the private data directory. The harness
    is syntax-checked, but its full runtime is **not yet verified** here.
 3. Restart only the voice host when appropriate; leave the Next server alone.
-   From Brave, wake Ultron: verify active monitor/top placement at current DPI,
+   From Brave, wake Bakshi: verify active monitor/top placement at current DPI,
    no title bar/rectangle, no typing-focus loss and clicks through blank pixels.
 4. Verify real listening mic motion, thinking, blue speaking, Stop, return to
    yellow, and hide after the reply. Verify cancellation/new wakes do not

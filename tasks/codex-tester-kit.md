@@ -5,10 +5,10 @@ Paste everything below the line into Codex. Start Codex in
 
 ---
 
-You are working on ULTRON, a local Windows voice assistant (Next.js 16 +
+You are working on BAKSHI, a local Windows voice assistant (Next.js 16 +
 TypeScript on Node 24, Python 3.12 voice host). Your previous task added
-`scripts/ultron-doctor.ps1` and `scripts/setup-ultron.ps1`; Claude reviewed and
-merged them. Thank you. This task gets Ultron ready for 2–3 friends to test it
+`scripts/bakshi-doctor.ps1` and `scripts/setup-bakshi.ps1`; Claude reviewed and
+merged them. Thank you. This task gets Bakshi ready for 2–3 friends to test it
 on their own Windows PCs. Claude Code is editing the voice code in the main
 checkout at the same time and will review your branch afterwards.
 
@@ -27,10 +27,10 @@ checkout at the same time and will review your branch afterwards.
 
 ## Files you may change
 
-- `scripts/start-ultron.ps1` (only the voice-Python discovery, see 1)
+- `scripts/start-bakshi.ps1` (only the voice-Python discovery, see 1)
 - `scripts/voice-tool.ps1` (only voice-Python discovery)
 - `tests/launcher-scripts.test.ps1` (add tests; keep every existing assertion)
-- new `scripts/ultron-report.ps1`
+- new `scripts/bakshi-report.ps1`
 - new `tests/report-scripts.test.ps1`
 - new `docs/TESTING.md`
 
@@ -40,33 +40,33 @@ suggestions for other files under "Suggested follow-ups" in `docs/TESTING.md`.
 
 ## 1. Portable voice-Python discovery
 
-`start-ultron.ps1` still falls back to the owner's `F:\ultron\python-env\python.exe`,
-and `voice-tool.ps1` does not find the venv that `setup-ultron.ps1` creates.
+`start-bakshi.ps1` still falls back to the owner's `F:\ultron\python-env\python.exe`,
+and `voice-tool.ps1` does not find the venv that `setup-bakshi.ps1` creates.
 Make both use the same order, in one shared way that the tests can call:
-1. `ULTRON_VOICE_PYTHON` (from `.env.local` / environment);
+1. `BAKSHI_VOICE_PYTHON` (from `.env.local` / environment);
 2. the setup default: `<parent of the data dir>\python-env\Scripts\python.exe`
    (data dir resolved exactly as the launcher already resolves it);
 3. a conda-style `<parent of the data dir>\python-env\python.exe`
    (this keeps the owner's current install working without the F: literal);
-4. `%USERPROFILE%\.conda\envs\ultron-voice\python.exe`;
+4. `%USERPROFILE%\.conda\envs\bakshi-voice\python.exe`;
 5. `python.exe` on PATH last.
 Remove the hard-coded `F:\ultron\...` literal. Error messages must say which
 setting to change. Prove with tests (temporary folders, no real Python needed:
 fake `python.exe` files are enough for discovery) that each step is chosen in
-order and that the owner's layout (data `X:\ultron\data`, Python
-`X:\ultron\python-env\python.exe`) still resolves.
+order and that the owner's layout (data `X:\bakshi\data`, Python
+`X:\bakshi\python-env\python.exe`) still resolves.
 
-## 2. `scripts/ultron-report.ps1` — problem report for testers
+## 2. `scripts/bakshi-report.ps1` — problem report for testers
 
 One command a tester runs after something goes wrong; it writes a zip they can
-send the owner. Output: `<data dir>\reports\ultron-report-<yyyyMMdd-HHmmss>.zip`
+send the owner. Output: `<data dir>\reports\bakshi-report-<yyyyMMdd-HHmmss>.zip`
 and prints its path and size. `-OutputDirectory` overrides the folder. `-Preview`
 lists exactly which files/sections would be included and changes nothing.
 
 Include ONLY:
-- doctor JSON (`scripts/ultron-doctor.ps1 -Json -NoWriteProbe`);
+- doctor JSON (`scripts/bakshi-doctor.ps1 -Json -NoWriteProbe`);
 - app version (`package.json` version), git commit/tag if available,
-  `.ultron-release.json` if present, Windows/PowerShell/Node/Python versions;
+  `.bakshi-release.json` if present, Windows/PowerShell/Node/Python versions;
 - from `<data>\runtime`: `voice-status.json`, `voice-benchmark.json`,
   `activation-control.json`, and the last 400 lines of `activation.out.log`,
   `activation.err.log`, `server.out.log`, `server.err.log`, `voice-timings.log`;
@@ -92,7 +92,7 @@ Write the zip atomically (temp file, then move). Never upload or send anything.
 
 Temporary fake project/data folders only. Cover at least:
 - a fake `.env.local` with `GEMINI_API_KEY=test-secret-abc123` and
-  `ULTRON_SPEAKER_NAME=Test Person`: neither value appears anywhere in the zip;
+  `BAKSHI_SPEAKER_NAME=Test Person`: neither value appears anywhere in the zip;
 - a log line containing `Bearer abc.def`, `C:\Users\someone\x`,
   `C:\\Users\\someone\\x`, `someone@example.com`, the current user and
   computer names: all redacted in the zip;
@@ -109,19 +109,19 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests/launcher-scripts.test.
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/setup-scripts.test.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/release-scripts.test.ps1
 ```
-All must pass. Also run `scripts/ultron-report.ps1 -Preview` once against
+All must pass. Also run `scripts/bakshi-report.ps1 -Preview` once against
 `-ProjectRoot F:\ultron\Ai-Assistant` (read-only) and put its output in the doc.
 Do not generate a real zip from the owner's data.
 
 ## 4. `docs/TESTING.md` — guide for friend testers
 
 Plain and short:
-- what Ultron is and what it does/doesn't do with their data (audio and
+- what Bakshi is and what it does/doesn't do with their data (audio and
   transcripts stay local except the conversation text sent to the chosen AI
   provider; read README "privacy"-related sections and state only what the
   code does);
 - setup via `docs/SETUP.md`, then a 10-minute first session: turn Voice on,
-  "Hey Ultron, what time is it?", a follow-up, a timer, Stop/Esc, Quiet Mode,
+  "Hey Bakshi, what time is it?", a follow-up, a timer, Stop/Esc, Quiet Mode,
   a typed question;
 - how to send a problem report (the command above) and what it contains;
 - the 5 feedback questions, numbered, each answerable in one line:

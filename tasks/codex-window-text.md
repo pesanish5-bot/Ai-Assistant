@@ -5,8 +5,8 @@ Paste everything below the line into Codex. Start Codex in
 
 ---
 
-You are working on ULTRON (Next.js 16 + TypeScript on Node 24, Windows 11).
-Step 1 of computer use is done: one approved screenshot. Step 2 lets Ultron
+You are working on BAKSHI (Next.js 16 + TypeScript on Node 24, Windows 11).
+Step 1 of computer use is done: one approved screenshot. Step 2 lets Bakshi
 read the *text* of one allowlisted app's window through Windows UI Automation
 (faster and more exact than a screenshot, read-only). You build the reader
 module only. Claude wires it into the brain/permissions afterwards (it will

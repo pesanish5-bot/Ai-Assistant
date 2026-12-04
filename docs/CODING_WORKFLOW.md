@@ -12,13 +12,13 @@ allowlist; the flag and ids are checked again when a model calls a tool.
 
 ## Enable after review
 
-Privately set `ULTRON_ENABLE_PATCH_TOOLS=1` in `.env.local` and restart the
+Privately set `BAKSHI_ENABLE_PATCH_TOOLS=1` in `.env.local` and restart the
 reviewed build. Other values, including `true`, do not enable it. Add the test
 repository to `projects[]` in the existing computer allowlist. Configure a
-private `ULTRON_DATA_DIR` **outside** the repository; an in-repo `.ultron`
+private `BAKSHI_DATA_DIR` **outside** the repository; an in-repo `.bakshi`
 folder is refused for patch backups. Do not move existing data automatically.
 
-Start with a disposable approved test repository, not the running Ultron copy.
+Start with a disposable approved test repository, not the running Bakshi copy.
 No settings, real projects, data or release files were changed during development.
 
 ## Workflow
@@ -124,7 +124,7 @@ Mutations are serialized per file within one tool instance, with a pre-commit
 time-budget check beneath the registry timeout. This is **not** an OS sandbox:
 filesystem checks cannot defeat a malicious local process swapping paths between
 checks, and separate app instances/editors are not locked out. Do not run
-concurrent Ultron instances on the same project. Running approved tests executes
+concurrent Bakshi instances on the same project. Running approved tests executes
 project code as your account; review unfamiliar code before granting that action.
 Atomic replacement does not promise preservation of custom Windows ACLs or
 alternate metadata; use ordinary test-source files and review that limitation

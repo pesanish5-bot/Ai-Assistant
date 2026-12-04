@@ -1,17 +1,17 @@
 # Encrypted backups
 
-Ultron keeps running from the Expansion SSD (`F:\ultron`). Backups go to another
-drive — by default Google Drive for desktop at `E:\UltronBackups` — so a lost or
+Bakshi keeps running from the Expansion SSD (`F:\ultron`). Backups go to another
+drive — by default Google Drive for desktop at `E:\BakshiBackups` — so a lost or
 failed SSD does not lose memory, settings or history.
 
-Do **not** run Ultron, its Python environment or models from Google Drive: it
+Do **not** run Bakshi, its Python environment or models from Google Drive: it
 streams files from the cloud, sync fights with live writes, and private memory
 would sit unencrypted on a server.
 
 ## Make a backup
 
 ```powershell
-npm run ultron:backup
+npm run bakshi:backup
 ```
 
 You type a password twice (hidden, 12+ characters). It is never stored. **If you
@@ -25,21 +25,21 @@ What is included:
 | `F:\ultron\checkpoints` | `.env.local` keys — rotate/re-enter them instead |
 | Git history of every branch (bundle) | |
 
-Each run writes `ultron-backup-YYYYMMDD-HHMMSS.ultbk`, decrypts it once to verify
-it, and keeps the newest 10 (older Ultron backups go to Google Drive's trash).
+Each run writes `bakshi-backup-YYYYMMDD-HHMMSS.ultbk`, decrypts it once to verify
+it, and keeps the newest 10 (older Bakshi backups go to Google Drive's trash).
 
 Options: `--dry-run` (list only), `--dest D:\Somewhere`, `--keep 5`.
-`ULTRON_BACKUP_DEST` also sets the destination.
+`BAKSHI_BACKUP_DEST` also sets the destination.
 
 ## Restore
 
 ```powershell
-npm run ultron:restore -- "E:\UltronBackups\ultron-backup-20261121-120000.ultbk"
+npm run bakshi:restore -- "E:\BakshiBackups\bakshi-backup-20261121-120000.ultbk"
 ```
 
 It decrypts into a new `F:\ultron\restore-<time>` folder (or `--into <empty
-folder>`) and never changes live data. Stop Ultron, review the folder, then copy
-`data\` back yourself. Code: `git clone <restore>\ultron-repo.bundle`.
+folder>`) and never changes live data. Stop Bakshi, review the folder, then copy
+`data\` back yourself. Code: `git clone <restore>\bakshi-repo.bundle`.
 
 ## How it is protected
 

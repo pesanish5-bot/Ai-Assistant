@@ -1,11 +1,11 @@
 # First video: Brahma Echo source review
 
 Reviewed 2026-11-21. Research only: no downloaded installer/APK, dependency
-installation, application execution, account sign-in, or Ultron runtime change.
+installation, application execution, account sign-in, or Bakshi runtime change.
 
 ## Identity and evidence boundary
 
-The first supplied video is **Your Own ULTRON AI in 5 Minutes (Free & Open
+The first supplied video is **Your Own BAKSHI AI in 5 Minutes (Free & Open
 Source)** by **Buildonaut**, confirmed through YouTube's official oEmbed metadata:
 [video](https://www.youtube.com/watch?v=vk-nU1CVvZg),
 [metadata endpoint](https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=vk-nU1CVvZg&format=json).
@@ -25,7 +25,7 @@ This current source may include improvements made after the original video.
 
 | Area | Static evidence | What remains unverified |
 | --- | --- | --- |
-| Voice | [main.py](https://github.com/titechprabhasolutions/Brahma-Echo/blob/33d758bdf976f2bc65abe2d45d3cc65a350d1567/main.py) creates a Gemini Live audio session, sends microphone audio, requests input/output transcription and receives native audio; configured input is mono 16 kHz and output 24 kHz. | Actual latency, accent accuracy, provider availability and complete live interaction. This cloud-audio path differs from Ultron's local STT/TTS. |
+| Voice | [main.py](https://github.com/titechprabhasolutions/Brahma-Echo/blob/33d758bdf976f2bc65abe2d45d3cc65a350d1567/main.py) creates a Gemini Live audio session, sends microphone audio, requests input/output transcription and receives native audio; configured input is mono 16 kHz and output 24 kHz. | Actual latency, accent accuracy, provider availability and complete live interaction. This cloud-audio path differs from Bakshi's local STT/TTS. |
 | Browser | [browser_control.py](https://github.com/titechprabhasolutions/Brahma-Echo/blob/33d758bdf976f2bc65abe2d45d3cc65a350d1567/actions/browser_control.py) implements Playwright browser/page/tab operations. | Reliability on real websites and coverage of sensitive-action confirmations. |
 | Files | [file_controller.py](https://github.com/titechprabhasolutions/Brahma-Echo/blob/33d758bdf976f2bc65abe2d45d3cc65a350d1567/actions/file_controller.py) implements creation, moves, trash deletion and undo hooks; its allowed root is the user's home directory. | End-to-end safety across all dispatch paths. A home-directory boundary is broader than a project-only allowlist. |
 | Android | [mobile_autopilot.py](https://github.com/titechprabhasolutions/Brahma-Echo/blob/33d758bdf976f2bc65abe2d45d3cc65a350d1567/actions/mobile_autopilot.py) obtains a device UI tree, asks Gemini for a next action, and dispatches tap/swipe/type through its gateway. | Physical-device operation, Android policy suitability and robust completion checks. The loop returns success even after its step limit or an internal break; that does not prove task completion. |
@@ -50,7 +50,7 @@ requires hardware testing. Do not treat the README's sub-50-ms barge-in claim as
 an independently reproduced end-to-end measurement. The dependency list is
 largely unpinned, further limiting reproducibility.
 
-## License: do not import this as an Ultron replacement
+## License: do not import this as a Bakshi replacement
 
 The current [LICENSE](https://github.com/titechprabhasolutions/Brahma-Echo/blob/33d758bdf976f2bc65abe2d45d3cc65a350d1567/LICENSE)
 calls itself **Brahma Source-Available License**, explicitly not OSI open source.
@@ -61,10 +61,10 @@ also prohibits presenting a renamed fork as an original assistant. The video's
 title is therefore not a sufficient basis for assuming permissive reuse.
 
 Study general approaches and use independently licensed underlying tools where
-appropriate. Do not copy this project's code/branding into a public Ultron
+appropriate. Do not copy this project's code/branding into a public Bakshi
 release without checking permissions. This review is not legal advice.
 
-## Comparison with the existing Ultron checkout
+## Comparison with the existing Bakshi checkout
 
 Local code was read, not inferred from old status documents:
 
@@ -86,7 +86,7 @@ Local code was read, not inferred from old status documents:
 
 Brahma's broader action surface is a genuine capability gap to consider, not
 proof of a better or safer product. Its native cloud-audio approach is a different
-latency/privacy trade-off, not a measured win on this user's hardware. Ultron's
+latency/privacy trade-off, not a measured win on this user's hardware. Bakshi's
 loopback-first transport and scoped approvals should be retained, without
 claiming that its own security or voice acceptance work is complete.
 
@@ -95,6 +95,6 @@ claiming that its own security or voice acceptance work is complete.
 Brahma Echo has broader implemented browser/mobile/file/document integrations
 than a narrow voice demo alone suggests. That is worth learning from, not
 evidence that it has solved everyday reliability, privacy or production security.
-For Ultron, retain the working architecture; complete measured live acceptance,
+For Bakshi, retain the working architecture; complete measured live acceptance,
 then build one limited browser/desktop workflow with explicit permissions and
 honest completion evidence before adding broad unattended control.

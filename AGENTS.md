@@ -1,6 +1,6 @@
-# Ultron — notes for Codex and other coding agents
+# Bakshi — notes for Codex and other coding agents
 
-Ultron is a personal AI assistant for Windows (Next.js 16 + TypeScript core on
+Bakshi is a personal AI assistant for Windows (Next.js 16 + TypeScript core on
 Node 24, Python 3.12 voice host, PowerShell scripts, Gemini cloud model).
 
 **Start here:** read [docs/STATUS.md](docs/STATUS.md) (one page), then your task

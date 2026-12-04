@@ -1,6 +1,6 @@
 # Live check — November 27, 2026 (23:41–23:44), v0.1.7 (0.8 s wait + early recognition)
 
-User talked with Ultron (including pauses mid-sentence) and reported: heard
+User talked with Bakshi (including pauses mid-sentence) and reported: heard
 correctly, answered quickly, nothing cut off. From `voice-timings.log` (numbers
 only):
 
@@ -35,7 +35,7 @@ Mode**, where Alt+Space did nothing. Recorder (event types + timings only):
 - No crackle report on the new gapless speech (user said everything else fine).
 
 **Gate status: PASSED.** Steps 1–8 and 10 on v0.1.2 (user report); step 9
-re-checked on v0.1.3: in Quiet Mode "Hey Ultron" stays silent and Alt+Space
+re-checked on v0.1.3: in Quiet Mode "Hey Bakshi" stays silent and Alt+Space
 works (user confirmed 2026-11-27).
 
 # Live voice gate attempt — November 25, 2026 (22:10–22:55)
@@ -61,7 +61,7 @@ were not yet supplied when this was written, so correctness is NOT rated here.
   1.4–1.9 s (one outlier 12.5 s); TTS first audio 1.0–2.3 s.
 - Wake detection: 2 wake-word activations, 3 speech clips judged `no_wake`
   (0.5 s, 2.5 s, 6.4 s); one wake attempt's STT took 12.2 s. Whether the user
-  said "Hey Ultron" in the `no_wake` clips needs their notes.
+  said "Hey Bakshi" in the `no_wake` clips needs their notes.
 - Claps: 1 accepted double clap; ~30 single impulses rejected
   (`too_smooth`/`too_tonal`), mostly speech/room sounds, as intended.
 - Not reached: date, maths follow-up, timer, Quiet Mode test, memory question.

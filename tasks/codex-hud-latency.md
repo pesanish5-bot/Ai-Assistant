@@ -6,7 +6,7 @@ the main folder.
 
 ---
 
-You are working on ULTRON (Next.js 16 + TypeScript on Node 24, Python voice
+You are working on BAKSHI (Next.js 16 + TypeScript on Node 24, Python voice
 host). The owner tunes the end-of-speech wait from the HUD Voice panel
 ("Wait after you stop"), but cannot see what the change does to reply time.
 The voice host already measures it: every completed voice turn writes lines
@@ -77,7 +77,7 @@ Returns `{ last, medianReplyMs, count, earlyHits }` (numbers / nulls only),
 In the Voice panel, under "Wait after you stop" / "Voice speed", a row
 "Reply time": e.g. `2.9 s · median 3.2 s (10)`; tone ok ≤ 3.0 s median, warn
 above, nothing coloured when there is no data ("No voice turns yet"). A
-`title` hint: "From the end of your speech to Ultron's first sound, last 10
+`title` hint: "From the end of your speech to Bakshi's first sound, last 10
 voice turns". Refresh when a voice turn ends (the component already listens
 to `voice.speaking` events — refetch when speaking goes inactive) and on
 mount; no polling faster than every 30 s. Reuse the existing `Row` and

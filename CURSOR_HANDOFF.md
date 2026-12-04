@@ -1,4 +1,4 @@
-# ULTRON handoff for Cursor
+# BAKSHI handoff for Cursor
 
 **v0.1.21 (Claude Code, 2026-11-28).** Merged codex/batch-4 (core/features.ts: enabled = env-available AND not HUD-off, damaged file -> all off; Test checklist; voice/supervisor.py restarts the activation host max 3/10 min; guide). Node 0 fail, Python 332, launcher OK. Codex now: tasks/codex-batch-5.md in F:\ultron\codex-batch-5.
 
@@ -27,10 +27,10 @@ keep-developing-batch-testing).
   (core/integrations/windowsHelper.ts; find 2.1->0.09 s, click 1.1->0.04 s,
   screenshot ~2.5->~1.0 s warm; precompiled at runtime start).
 - `8ef2d9b` merged codex/beta-report; `2643c7a` fix: `--env-file-if-exists`
-  (read ./.ultron otherwise) + rounding. Owner's numbers: 30 turns ✅,
+  (read ./.bakshi otherwise) + rounding. Owner's numbers: 30 turns ✅,
   5 sessions ✅, median 3.67 s ❌, p95 7.21 s ❌.
 - `47f0908` "One moment." filler after 2 s without answer text
-  (ULTRON_VOICE_FILLER_MS; own metric speech_end_to_filler).
+  (BAKSHI_VOICE_FILLER_MS; own metric speech_end_to_filler).
 - `af21ff9` stalled-stream first words (idle_ticks / IDLE_TICK, 0.25 s).
 - `86a8690` ApprovalFollower speaks the answer after a Windows-dialog Yes.
 - Codex now: tasks/codex-clipboard-read.md in F:\ultron\codex-clipboard
@@ -74,7 +74,7 @@ the outcome or test Deny / Voice ‹ › (voice-tuning.json never got ttsVoice).
   Add-Type compile), beta checks.
 
 **v0.1.10 RUNNING (Claude Code, 2026-11-28 ~02:10): fixes from the owner's
-first screen test.** `b71f1be`: screenshot hides Ultron's own Edge windows
+first screen test.** `b71f1be`: screenshot hides Bakshi's own Edge windows
 (HUD/Island/Mini) and captures the foreground window's monitor (the approved
 shot had shown the HUD); `windows_hud.py` activate uses SW_RESTORE only when
 minimized (was un-maximizing the HUD on Alt+Space/wake); native dialog owned
@@ -93,7 +93,7 @@ Ctrl+R once (the open page predates the reload code). actions.log showed 2x
 voice choice, reply time.** `f470a97` merged `codex/screen-preview` (HUD
 ScreenPreview; review fix `ba0ba37`: `screenPreview.ts` -> `screenPreviewCheck.ts`,
 case clash with `ScreenPreview.tsx` on Windows, TS1149). Release `ff14ea8`,
-tag `v0.1.9`, `ultron:update` done; tuning API lists the 4 voices; Voice
+tag `v0.1.9`, `bakshi:update` done; tuning API lists the 4 voices; Voice
 switch still OFF (user's). tsc clean, Node 243 pass / 1 skipped, Python
 295/295, launcher tests pass.
 - NOT yet live-checked: "what's on my screen?" (preview, Windows-dialog
@@ -122,7 +122,7 @@ OpenAI-compatible `POST /v1/audio/speech` (streams PCM, `require_consumer`
 auth). OmniVoice weights are downloaded but CC-BY-NC (non-commercial) and the
 licence is not accepted in the app yet, so its engine does not load; 2.1 GB
 free RAM, RTX 3050 6 GB (4 GB free). Not integrated; measure first-audio
-latency through that endpoint before any "Voice Studio" engine in Ultron.
+latency through that endpoint before any "Voice Studio" engine in Bakshi.
 `.claude/launch.json` (dev HUD on 3100) is local and untracked.
 
 **Computer use step 1 (one approved screenshot) built, NOT released;
@@ -138,7 +138,7 @@ hud-latency merged (Claude Code, 2026-11-28).**
   `geminiScreenDescriber`. Tool `computer.screen.look` is consequential_write
   (`computer:screen:share`): Windows dialog / authenticated UI only, never
   voice, never remembered. Config `screenShare` = Gemini key and
-  `ULTRON_ENABLE_SCREEN_SHARE` != 0. Real capture: 2560x1440 -> 1600x900,
+  `BAKSHI_ENABLE_SCREEN_SHARE` != 0. Real capture: 2560x1440 -> 1600x900,
   182 KB, ~2.6 s. tsc clean, Node 234/0/1 skipped, Python 293/293.
 - Codex now: `tasks/codex-screen-preview.md`, worktree
   `F:\ultron\codex-screen-preview`, branch `codex/screen-preview` (HUD
@@ -161,7 +161,7 @@ Measured Kokoro on CPU: ~0.6 s fixed + ~16 ms/char, 8 threads fastest (12/16
 slower). Old vs new splitter, real Kokoro, 8 answers, same run: median first
 audio 1530 -> 905 ms (1576 -> 1212 ms at 60% CPU), gaps 1554 -> 579 ms. Python
 293/293. NOT yet heard live: listen for choppy first phrases; rollback
-`npm run ultron:update -- -Version v0.1.7`. Voice switch is OFF (user turned it
+`npm run bakshi:update -- -Version v0.1.7`. Voice switch is OFF (user turned it
 off at 23:44 after the live check; untouched). Next ideas: Kokoro int8 or GPU
 (needs a download/install: ask first), Context slice, beta checks.
 
@@ -175,7 +175,7 @@ commits); the brief still has to be pasted.
 **v0.1.7: early speech recognition; patch binding merged; Codex next on the
 HUD reply-time readout (Claude Code, 2026-11-27 ~20:30).**
 - `0dc72e1` early recognition: `SileroVadMicrophoneCapture` runs a second
-  Silero VAD (0.3 s silence, `ULTRON_VOICE_EARLY_STT_MS`, 0 = off) and writes
+  Silero VAD (0.3 s silence, `BAKSHI_VOICE_EARLY_STT_MS`, 0 = off) and writes
   `utterance.earlyN.wav` snapshots; `voice/early_transcript.py`
   `EarlyTranscriber` (one worker, newest snapshot only) recognises them while
   the 0.8 s wait runs. Used only if `snapshot_covers` the final VAD segment
@@ -187,7 +187,7 @@ HUD reply-time readout (Claude Code, 2026-11-27 ~20:30).**
   turns. Python 287/287.
 - `ff84f93` merged `codex/patch-binding` (Codex `bef5673`, `61e3e6d`,
   `a7808a9`): brain bindings `propose/apply/undo_code_change` (only with
-  `ULTRON_ENABLE_PATCH_TOOLS=1` and a code-change message; apply only a
+  `BAKSHI_ENABLE_PATCH_TOOLS=1` and a code-change message; apply only a
   proposalId this server stored for the session), preview attached to the
   apply challenge from the stored proposal, HUD `DiffView` in the approval
   card. Review: preview is not persisted (conversation store saves messages
@@ -209,12 +209,12 @@ HUD reply-time readout (Claude Code, 2026-11-27 ~20:30).**
 **Patch workflow merged (Claude Code, 2026-11-27 night).** `829ce1f` merges
 `codex/patch-workflow` (core/integrations/patches.ts, tests, docs/CODING_WORKFLOW.md);
 `838555f` fixes Next ProcessEnv typing. Tools register only with
-`ULTRON_ENABLE_PATCH_TOOLS=1` and are NOT yet bound for the model. Node 204/0/1
+`BAKSHI_ENABLE_PATCH_TOOLS=1` and are NOT yet bound for the model. Node 204/0/1
 skipped (junction test needs admin); one unexplained single failure seen once
 under load, not reproduced in 3 more runs. Codex next: `codex/patch-binding`
 in `F:\ultron\codex-patch-binding` (brief `tasks/codex-patch-binding.md`):
 brain bindings + HUD DiffView. Do not edit core/brain.ts,
-components/AssistantConsole.tsx, app/api/ultron|conversation routes,
+components/AssistantConsole.tsx, app/api/bakshi|conversation routes,
 core/permissions.ts in the main checkout until that is merged.
 
 **v0.1.5–v0.1.6 (Claude Code, 2026-11-27 evening).** Running: v0.1.6 release.
@@ -242,16 +242,16 @@ merged; Codex on patch workflow (Claude Code, 2026-11-27).**
   reminders. User confirmed Alt+Space works in Quiet.
 - `c5ac684` (v0.1.4): `end_silence_ms` default 1100 -> 800 (saves ~0.3 s per
   turn). NOT yet checked live for mid-sentence cut-offs; fallback
-  `ULTRON_VOICE_END_SILENCE_MS=1000`. Ruled out by measurement: Gemini thinking
+  `BAKSHI_VOICE_END_SILENCE_MS=1000`. Ruled out by measurement: Gemini thinking
   config (default fastest; `thinkingBudget=0` -> HTTP 400 on
   gemini-3.5-flash-lite), connection warm-up (~0.1 s), profile load (2-11 ms).
-- Merged `codex/tester-kit` (`8e625fa`): portable `Resolve-UltronVoicePython`
-  in start-ultron.ps1 (no F: literal), `npm run ultron:report` (redacted zip;
+- Merged `codex/tester-kit` (`8e625fa`): portable `Resolve-BakshiVoicePython`
+  in start-bakshi.ps1 (no F: literal), `npm run bakshi:report` (redacted zip;
   verified on the real install: no key or key fragment, names, paths, email,
   transcripts), docs/TESTING.md.
 - Codex now on `codex/patch-workflow` in `F:\ultron\codex-patch-workflow`
   (brief `tasks/codex-patch-workflow.md`): dev.patch.propose/apply/undo,
-  opt-in `ULTRON_ENABLE_PATCH_TOOLS=1`. Do not edit core/runtime.ts or
+  opt-in `BAKSHI_ENABLE_PATCH_TOOLS=1`. Do not edit core/runtime.ts or
   core/integrations/patches.ts in the main checkout until merged.
 - Workflow rule (user): always brief Codex first, check/review its work before
   each improvement.
@@ -269,10 +269,10 @@ merged; Codex on patch workflow (Claude Code, 2026-11-27).**
   (`_raise_if_stopped`), closing the gap left by `87268a5`.
 - Merged `codex/setup-doctor` (`bf5f96b`) with review fix `5549338` (doctor
   port check accepts the release copy; instant comparison). `npm run
-  ultron:doctor` -> 0 FAIL on this PC. Setup tests in `test:launcher`.
+  bakshi:doctor` -> 0 FAIL on this PC. Setup tests in `test:launcher`.
 - Codex now works on `codex/tester-kit` in `F:\ultron\codex-tester-kit`
   (brief `tasks/codex-tester-kit.md`): portable Python discovery in
-  start-ultron/voice-tool, `scripts/ultron-report.ps1` redacted problem zip,
+  start-bakshi/voice-tool, `scripts/bakshi-report.ps1` redacted problem zip,
   `docs/TESTING.md`. Do not edit those files in the main checkout until merged.
 - Merged worktrees `F:\ultron\codex-web-fetch` and `F:\ultron\codex-setup`
   can be removed (branches stay).
@@ -280,16 +280,16 @@ merged; Codex on patch workflow (Claude Code, 2026-11-27).**
 **App mode, versions, faster first audio (Claude Code, 2026-11-26).**
 - **Two folders now.** `F:\ultron\Ai-Assistant` = development (`next dev`).
   `F:\ultron\Ultron-Release` = stable daily copy, a detached worktree at a
-  version tag, production build. Only `npm run ultron:update [-- -Version vX]`
+  version tag, production build. Only `npm run bakshi:update [-- -Version vX]`
   changes it (copies matching node_modules, copies `.env.local`, builds,
   restarts from it). Never edit the release folder. See
   [docs/RELEASES.md](docs/RELEASES.md), [CHANGELOG.md](CHANGELOG.md).
-- Ultron is now RUNNING FROM THE RELEASE COPY (processes.json project_root).
-  To stop it use `F:\ultron\Ultron-Release\scripts\stop-ultron.ps1`. For UI
+- Bakshi is now RUNNING FROM THE RELEASE COPY (processes.json project_root).
+  To stop it use `F:\ultron\Ultron-Release\scripts\stop-bakshi.ps1`. For UI
   work in development, run `next dev` on another port (e.g. 3100) from the
   dev checkout; only one voice host may run.
-- Desktop shortcut "Ultron" -> release `scripts/open-ultron.ps1` (starts if
-  needed, opens an Edge `--app` window). New icon `public/ultron.ico`,
+- Desktop shortcut "Bakshi" -> release `scripts/open-bakshi.ps1` (starts if
+  needed, opens an Edge `--app` window). New icon `public/bakshi.ico`,
   `app/icon.png`. Tags: `v0.1.0` (62da519).
 - `87268a5` voice off / Quiet / lock mid-conversation = quiet stop
   (ConversationStoppedError), no more "microphone unavailable".
@@ -297,12 +297,12 @@ merged; Codex on patch workflow (Claude Code, 2026-11-27).**
   audio 1698->1100, 1436->1241, 1256->612 ms on this PC (real Kokoro).
 - Codex is working in worktree `F:\ultron\codex-setup` (branch
   `codex/setup-doctor`, brief `tasks/codex-setup-doctor.md`): new files only
-  (`scripts/ultron-doctor.ps1`, `scripts/setup-ultron.ps1`,
+  (`scripts/bakshi-doctor.ps1`, `scripts/setup-bakshi.ps1`,
   `tests/setup-scripts.test.ps1`, `docs/SETUP.md`). Review before merging.
 - Still pending from the user: the 10-turn live voice gate (script in
   docs/LIVE_ACCEPTANCE.md history; recorder script in Claude's scratchpad).
 - Latency left to try (needs the live gate to judge): end-of-speech wait
-  1.1 s (`ULTRON_VOICE_END_SILENCE_MS`, 800-900 may cut slow speakers off);
+  1.1 s (`BAKSHI_VOICE_END_SILENCE_MS`, 800-900 may cut slow speakers off);
   gap between sentences (next unit synthesised only after the previous one).
 
 **Codex web.fetch hardening reviewed and merged (Claude Code, 2026-11-25).**
@@ -333,14 +333,14 @@ Code, 2026-11-25 ~21:30).**
   installed); it is the likely blocker of the unsigned `electron.exe`. The user
   decides whether to trust it in 360. Do not work around it.
 - **HUD reload loop** (page reloaded every ~4 s on every route) came from a
-  stale Turbopack cache after the drive dropped out. Fixed by stopping Ultron
+  stale Turbopack cache after the drive dropped out. Fixed by stopping Bakshi
   and moving `.next/dev` to `.next/dev.stale-20261125` (safe to delete). The
   Today panel timer/next reminder was then checked visually with a faked
   `/api/reminders` response in the browser only (no real timer created).
 
 **Unattended polish while the user is away (Claude Code, 2026-11-22 ~14:30).**
-The F: drive dropped out mid-session; it came back intact and Ultron was
-restarted via `scripts/start-ultron.ps1` (voice switch left OFF). Commits, all
+The F: drive dropped out mid-session; it came back intact and Bakshi was
+restarted via `scripts/start-bakshi.ps1` (voice switch left OFF). Commits, all
 local, none pushed:
 - `533f7ed` Today panel shows a running timer (counts down each second) and
   the next reminder/alarm ("18:30, call home" / "Tomorrow 07:05, ..."). New
@@ -379,7 +379,7 @@ notices, camera panel, hints, Stop). Fonts via next/font in `app/page.tsx`
   colour-coded tones. Removed placeholder Schedule/Context rows.
 - `AssistantConsole.tsx`: same logic; new markup (header status dot, Vault/
   Access/Clear, bubbles, copy on hover, typing dots, cards, approval card for
-  read vs write, composer). Sends `ultron:approval` window event
+  read vs write, composer). Sends `bakshi:approval` window event
   (`lib/hudEvents.ts`) so the stage shows "Waiting for you". Grants load
   timeout 2 s -> 5 s (first dev compile exceeded 2 s).
 - Not available live, so NOT shown: focus countdown and next reminder (no
@@ -393,7 +393,7 @@ notices, camera panel, hints, Stop). Fonts via next/font in `app/page.tsx`
 **HUD preview now has three looks (Claude Code, 2026-11-22 ~10:30).** User
 asked to see the refined HUD again plus two alternatives. `/design/hud` has a
 "Look" switcher in the preview bar: **A Ember** (refined current HUD),
-**B Iron** (Ultron's comic colours: gunmetal/brushed-chrome panels, silver
+**B Iron** (Bakshi's comic colours: gunmetal/brushed-chrome panels, silver
 type, red core; orb recoloured with CSS `hue-rotate(-30deg) saturate(1.3)`),
 **C Midnight** (night-blue sky, amber orb takes the full stage, conversation
 as a floating card at the bottom, controls and compact Today/Voice chips in a
@@ -402,7 +402,7 @@ top strip; Brain panel hidden there). Colours are now tokens
 `components/design/RefinedHud.module.css`; the preview orb uses
 `transparentBackground: true` (no blend trick), so it floats on any sky.
 Checked all three at 1536x864. No user verdict yet; main HUD unchanged.
-Earlier today: Ultron restarted with the island code (voice switch still OFF
+Earlier today: Bakshi restarted with the island code (voice switch still OFF
 by the user's choice, so the island has not prewarmed or been voice-tested).
 
 **Desktop island UNBLOCKED (Claude Code, 2026-11-22 ~02:30, commit 224d27f).**
@@ -413,8 +413,8 @@ antivirus scanning). Electron 45.2.3 runs here.
   **stdin end ~19 ms after start**, so `overlay.cjs` quit before its page
   loaded (`ERR_FAILED (-2)`, `{"event":"failed"}`), even when launched from
   Python with `stdin=PIPE`. Commands now use a private per-launch named pipe:
-  the host makes `\\.\pipe\ultron-island-<32 hex>` (`new_pipe_name()`) and
-  passes it in `ULTRON_ISLAND_PIPE`; the overlay validates it
+  the host makes `\\.\pipe\bakshi-island-<32 hex>` (`new_pipe_name()`) and
+  passes it in `BAKSHI_ISLAND_PIPE`; the overlay validates it
   (`policy.pipeName`), listens, prints `{"event":"listening"}`, accepts exactly
   ONE client (others destroyed), and quits on disconnect or if nobody connects
   within 30 s. Python opens the pipe after "listening" and writes JSON lines;
@@ -483,7 +483,7 @@ refinement of the current HUD, as a preview page with sample data, at
 `http://localhost:3000/design/hud` (the user's :3000 server is `next dev`, so
 new routes appear without a rebuild; a second `next dev` refuses to start).
 Files: `app/design/hud/page.tsx` (hidden in production unless
-`ULTRON_DESIGN_PREVIEW=1`), `components/design/RefinedHudPreview.tsx`,
+`BAKSHI_DESIGN_PREVIEW=1`), `components/design/RefinedHudPreview.tsx`,
 `components/design/RefinedHud.module.css`. Main HUD untouched.
 - Kept: molten orb centre stage, warm black, amber glow, chamfered panels,
   console left / instruments right, scanlines.
@@ -494,8 +494,8 @@ Files: `app/design/hud/page.tsx` (hidden in production unless
   one bottom dock (voice switch, Quiet, Gestures, zoom); right rail cut to
   Today (clock, live focus countdown, next reminder), Voice, Brain with
   colour-coded health (green ok, orange warn, red error); placeholder rows
-  (Teacher/Coach/Outlook/Profile/Location) removed; duplicate ULTRON title
-  removed; chat bubbles distinguish you vs Ultron, copy on hover; approval card
+  (Teacher/Coach/Outlook/Profile/Location) removed; duplicate BAKSHI title
+  removed; chat bubbles distinguish you vs Bakshi, copy on hover; approval card
   in the console; warm ember haze behind the orb (canvas uses screen blend).
 - Preview-only switcher at the top (keys 1–6) shows every state.
 - Checked at 1536x864, 1100x700 and 375x812 in the browser pane; typecheck
@@ -510,8 +510,8 @@ Files: `app/design/hud/page.tsx` (hidden in production unless
 - User's reference video (`F:\WhatsApp Video 2026-11-21 at 11.05.37 PM.mp4`,
   MacBook): a dark orb drops out of the top-centre notch and hangs below it
   while listening, then the notch grows into a black rounded panel flush with
-  the top edge (waveform + time), then tucks back. Wanted for Ultron's
-  drop-down: a black "island" flush with the top of the screen that Ultron's
+  the top edge (waveform + time), then tucks back. Wanted for Bakshi's
+  drop-down: a black "island" flush with the top of the screen that Bakshi's
   orb drops out of. Plan: browser preview at `/design/island` first, then the
   transparent overlay (Step 2 above) for the real desktop version.
 - Island preview BUILT: `http://localhost:3000/design/island`
@@ -536,7 +536,7 @@ Files: `app/design/hud/page.tsx` (hidden in production unless
 The user handed implementation to Claude Code; Codex is paused. Only one
 assistant edits at a time.
 - Fixed the capture-thread shutdown ownership finding. `PerUserActivationHost.run`
-  now joins the `UltronClapDetector` thread *before* closing the microphone or
+  now joins the `BakshiClapDetector` thread *before* closing the microphone or
   resetting the detector; if the join times out it logs
   `capture_join_timeout=true` and leaves closing to the capture thread's own
   `finally`. A failing `service.stop()` no longer skips the remaining cleanup.
@@ -554,8 +554,8 @@ assistant edits at a time.
   (user-approved direction 2026-11-21), after the live voice gate.
 
 **Later the same day (Claude Code), all committed locally, not pushed:**
-- `28bf827` encrypted backup/restore: `npm run ultron:backup` / `ultron:restore`
-  ([docs/BACKUP.md](docs/BACKUP.md)); default destination `E:\UltronBackups`
+- `28bf827` encrypted backup/restore: `npm run bakshi:backup` / `bakshi:restore`
+  ([docs/BACKUP.md](docs/BACKUP.md)); default destination `E:\BakshiBackups`
   (Google Drive for desktop). The user has not made a first real backup yet
   (needs their password).
 - `a372230` Alt+Space thread survives callback errors; status clears on exit.
@@ -566,7 +566,7 @@ assistant edits at a time.
   output. [docs/BROWSER_READ.md](docs/BROWSER_READ.md). Live check: example.com
   and a Wikipedia article read in ~26–29 s each; off-site URL refused; no
   leftover processes. No allowlist file has been created in the user's data
-  dir, so the tool is not yet offered in their running Ultron.
+  dir, so the tool is not yet offered in their running Bakshi.
 - Checks: `npm test` (160 Node, 216 Python, launcher) exit 0; typecheck and
   production build pass.
 - User actions pending: update Google Chrome (157 lacked 204 CVE fixes in 158);
@@ -578,12 +578,12 @@ assistant edits at a time.
 **Siri-style drop-down panel (Claude Code, 2026-11-21):**
 - `voice/mini_hud.py`: `AdaptiveHudController` uses the full HUD only when it is
   already the active, non-minimised window; otherwise it shows a small
-  always-on-top Edge app window (`/mini`, title `Ultron Mini [Local]`) at the
+  always-on-top Edge app window (`/mini`, title `Bakshi Mini [Local]`) at the
   top-centre of the monitor you are working on, with `SW_SHOWNOACTIVATE`,
   `SWP_NOACTIVATE` and `WS_EX_NOACTIVATE|WS_EX_TOOLWINDOW` — it never takes
   keyboard focus. It hides 4 s after the turn unless re-activated, is prewarmed
   hidden after `models_ready`, and falls back to the full HUD if Edge/the panel
-  fails. `ULTRON_HUD_MODE=full` restores the old behaviour.
+  fails. `BAKSHI_HUD_MODE=full` restores the old behaviour.
 - Web: `app/mini/page.tsx`, `components/MiniPanel.tsx` (small orb face, status,
   last heard text, reply, STOP via `/api/voice/interrupt`, "approval needed"
   notice), styles appended to `app/globals.css`.
@@ -598,7 +598,7 @@ assistant edits at a time.
   terminal.
 - Approvals in the panel (follow-up commit): read approvals show ALLOW ONCE /
   ALWAYS / DENY; write approvals show the Windows-dialog hint with CONTINUE /
-  DENY. They use exactly the full HUD's requests (`POST /api/ultron` with
+  DENY. They use exactly the full HUD's requests (`POST /api/bakshi` with
   `confirmationId`, `PATCH /api/conversation`), so a panel click never gains
   more authority than a HUD click and writes still need the trusted channel.
   While `/api/conversation` reports an unexpired pending confirmation the panel
@@ -609,21 +609,22 @@ assistant edits at a time.
 - Known gaps: reminders do not use the panel yet.
 
 **Wake word / clap reliability (Claude Code, 2026-11-21):** user live test:
-Alt+Space instant, but "Hey Ultron" and claps often need 5–6 tries.
+Alt+Space instant, but "Hey Bakshi" and claps often need 5–6 tries.
 Code-proven causes and changes (not yet live-verified):
 - Wake phrase matcher (`voice/conversation.py`): wake word may follow up to 3
-  greeting/hesitation words ("Hello Ultron", "Uh, hey Ultron"); split
-  recognition ("Hey Al Tron") joins; look-alikes ("Ultra", "Alton", "Elton",
-  "Walton") count only right after a greeting. Still rejected: "Ultra fast
-  cars", "Alton Towers", "I told my friend about Ultron", "Ultron's project".
-  Mid-conversation "Hello Ultron" passes through as a message.
+  greeting/hesitation words ("Hello Bakshi", "Uh, hey Bakshi"); split
+  recognition ("Hey Bak Shi") joins; look-alikes ("Baxi", "Buxi",
+  "Buckshee") count only right after a greeting. Still rejected: "Baxi
+  boilers", "Sakshi come here", "I told my friend about Bakshi", "Bakshi's project".
+  Hindi/Bengali spellings (बख्शी, বকশী) wake it too.
+  Mid-conversation "Hello Bakshi" passes through as a message.
 - `voice/wake_word.py`: quiet clips boosted up to +20 dB (hiss below -50 dBFS
   untouched); a candidate arriving while another is being transcribed is
   queued (newest only) instead of dropped; wake VAD threshold 0.5 -> 0.4;
-  default `ULTRON_VOICE_WAKE_SILENCE_MS` 900 -> 600.
-- Diagnostics in `activation.out.log`: one `ultron.voice.wake attempt=...
+  default `BAKSHI_VOICE_WAKE_SILENCE_MS` 900 -> 600.
+- Diagnostics in `activation.out.log`: one `bakshi.voice.wake attempt=...
   clip_ms peak_dbfs gain_db stt_ms` line per candidate (no words unless
-  `ULTRON_VOICE_WAKE_DEBUG=1`), and `ultron.voice.clap impulse=accepted|rejected
+  `BAKSHI_VOICE_WAKE_DEBUG=1`), and `bakshi.voice.clap impulse=accepted|rejected
   failed=<checks> peak rms crest ...` at most once a second for loud impulses.
 - Clap thresholds deliberately unchanged: a measured laptop clap had crest
   7.18 vs max 7.5 and keyboard 8.0, so tune from the new clap lines, not guesses.
@@ -633,7 +634,7 @@ Code-proven causes and changes (not yet live-verified):
   user's display is 125 %/120 DPI and coordinates were being virtualised),
   the window is enlarged and clipped with a rounded `SetWindowRgn` to exactly
   the panel (Edge chrome measured: page 30.4 DIP down, 7.2 DIP in; panel drawn
-  4 DIP inside the page; override `ULTRON_MINI_TITLEBAR_DIP`). Panel is a fixed
+  4 DIP inside the page; override `BAKSHI_MINI_TITLEBAR_DIP`). Panel is a fixed
   480x136 CSS box in `components/MiniPanel.module.css` (old `.mini-*` rules
   removed from `app/globals.css`); smoked-amber glass, orb in a lens, and
   `components/MoltenSeam.tsx` (canvas line: ripples with mic level while
@@ -671,8 +672,8 @@ Code-proven causes and changes (not yet live-verified):
   lines ({"cmd":"show"}/{"cmd":"hide"}), spawned once at prewarm.
   Step 3 TODO: `voice/mini_hud.py` uses the overlay when available, falling
   back to the shaped Edge window. Note: never rebuild `.next` while the user's
-  Ultron server runs on :3000 (it 404s their assets); test on another port.
-- Next: user repeats "Hey Ultron" x10 and claps x10, shares those log lines;
+  Bakshi server runs on :3000 (it 404s their assets); test on another port.
+- Next: user repeats "Hey Bakshi" x10 and claps x10, shares those log lines;
   then tune. Larger option: a dedicated streaming keyword spotter (sherpa-onnx
   KWS) instead of Whisper-per-clip for ~instant wake.
 - Speed-up (follow-up commit): the panel's hwnd is remembered and re-validated
@@ -681,7 +682,7 @@ Code-proven causes and changes (not yet live-verified):
   focus still unchanged. Tests cover stale/reused handles.
 
 **Latest implementation — 2026-11-21:** Claude Code is open on the canonical F:
-checkout in the session **ULTRON checkout code review**, using Opus 5.5 Medium.
+checkout in the session **BAKSHI checkout code review**, using Opus 5.5 Medium.
 The user approved workspace trust. Claude completed a read-only review; Codex
 remains the implementation owner. Review details and next task:
 [Claude collaboration checkpoint](docs/CLAUDE_REVIEW_2026-11-21.md).
@@ -710,11 +711,11 @@ Read this before continuing development. It describes the **current local checko
 
 **Canonical live path:** `F:\ultron\Ai-Assistant` (Expansion SSD). Private data: `F:\ultron\data`, models `F:\ultron\models`, Python `F:\ultron\python-env`.
 
-The older Codex mirror at `C:\Users\pesan\Documents\Codex\2026-08-10\https-github-com-sagar-tamang-ultron\work\ultron-by-sagar-builds` may still open in Cursor as a workspace root — prefer editing and running from `F:\ultron\Ai-Assistant`.
+The older Codex mirror at `C:\Users\pesan\Documents\Codex\2026-08-10\https-github-com-sagar-tamang-ultron\work\bakshi-by-sagar-builds` may still open in Cursor as a workspace root — prefer editing and running from `F:\ultron\Ai-Assistant`.
 
 Git remote: `https://github.com/pesanish5-bot/Ai-Assistant.git`. Active engineering branch: `production-pass` (do not force-push).
 
-Never copy `.env.local`, `.ultron/`, cached voice models, credentials, raw audio, or speaker profiles into a public commit or a handoff prompt. **User action required:** rotate the Gemini API key in Google AI Studio (it appeared in past chat sessions) and confirm the previously exposed OpenAI key is revoked. Update `.env.local` locally only. Do not print key values. This handoff contains no credentials.
+Never copy `.env.local`, `.bakshi/`, cached voice models, credentials, raw audio, or speaker profiles into a public commit or a handoff prompt. **User action required:** rotate the Gemini API key in Google AI Studio (it appeared in past chat sessions) and confirm the previously exposed OpenAI key is revoked. Update `.env.local` locally only. Do not print key values. This handoff contains no credentials.
 
 ## Progress (2026-11-09 companion brief)
 
@@ -723,7 +724,7 @@ Capability matrix: `docs/COMPANION_CAPABILITY.md`. Companion slices B–D are im
 This checkout also contains **uncommitted safety hardening** (inspect `git diff` before continuing):
 
 - Expired 24-hour conversations disappear from local conversation state; they are **not** silently archived into the Vault.
-- A static `ULTRON_SPEAKER_SESSION_VERIFIED` environment value no longer authorizes voice writes. Live session-bound speaker verification is not installed, so voice write approval fails closed.
+- A static `BAKSHI_SPEAKER_SESSION_VERIFIED` environment value no longer authorizes voice writes. Live session-bound speaker verification is not installed, so voice write approval fails closed.
 - Native Windows write approval shows the exact action; a missing/unsafe summary is denied.
 - `computer.text.type`, `web.fetch`, and `computer.media.analyze` are not registered or offered by the production brain.
 - Live hardware behavior, key rotation, and remote mobile access remain unverified.
@@ -732,18 +733,18 @@ This checkout also contains **uncommitted safety hardening** (inspect `git diff`
 
 - Privacy-safe turn latency marks (`mark_*`, `end_silence_observed`, stage durations) without transcripts/audio.
 - Earlier speakable units (clause soft-limit 72) for streamed TTS onset.
-- Coordinated cancel: `POST /api/voice/interrupt`, HUD STOP + Esc, runtime stamp under `.ultron/runtime/voice-interrupt.json`; cancels further TTS units and stops Kokoro playback. Cancelled text is not treated as a full spoken reply.
-- Mic barge-in is implemented (`voice/barge_in.py`, `ULTRON_VOICE_BARGE_IN=auto`) with echo guards and auto-disable after false triggers. Synthetic tests pass; **real Echo Dot path is unvalidated** — user must run `npm run voice:barge-in-check`.
+- Coordinated cancel: `POST /api/voice/interrupt`, HUD STOP + Esc, runtime stamp under `.bakshi/runtime/voice-interrupt.json`; cancels further TTS units and stops Kokoro playback. Cancelled text is not treated as a full spoken reply.
+- Mic barge-in is implemented (`voice/barge_in.py`, `BAKSHI_VOICE_BARGE_IN=auto`) with echo guards and auto-disable after false triggers. Synthetic tests pass; **real Echo Dot path is unvalidated** — user must run `npm run voice:barge-in-check`.
 - Live-log diagnosis (see `docs/COMPANION_CAPABILITY.md` latency section): STT prewarm, reused Bluetooth speaker stream, speech-start-only capture timeout (20 s utterance budget), unclear-audio recovery, fuzzy wake word + hotwords, quiet-mic normalization.
-- All Ultron private storage now lives on the Expansion SSD (`F:\ultron\`): models, vault/runtime data, Hugging Face/torch cache, and the `ultron-voice` Python env. `.env.local` points `ULTRON_DATA_DIR`, `ULTRON_VAULT_DIR`, `ULTRON_VOICE_MODEL_DIR`, `ULTRON_VOICE_PYTHON`, `HF_HOME`, and `TORCH_HOME` there. Keep Expansion attached. `large-v3-turbo` is present under `F:\ultron\models` but **not** default (RAM pressure).
+- All Bakshi private storage now lives on the Expansion SSD (`F:\ultron\`): models, vault/runtime data, Hugging Face/torch cache, and the `bakshi-voice` Python env. `.env.local` points `BAKSHI_DATA_DIR`, `BAKSHI_VAULT_DIR`, `BAKSHI_VOICE_MODEL_DIR`, `BAKSHI_VOICE_PYTHON`, `HF_HOME`, and `TORCH_HOME` there. Keep Expansion attached. `large-v3-turbo` is present under `F:\ultron\models` but **not** default (RAM pressure).
 - **2026-11-10 live log check:** a turn captured speech before `stt_warmup` finished (~13.5 s), then HUD `HTTPError` and no completion stages — first listen was racing model warmup. Fix: wake/clap stay muted until `models_ready` after STT-then-TTS prewarm.
 - **Still needed:** restart the host, wait for `models_ready` in the log, then re-check latency + audible cancel. C: drive was ~0.17 GB free — free more disk before heavy CUDA use.
 
 ### 2026-11-09 intermittent wake/response investigation
 
 - The user reported two consecutive successful live wake → transcript → spoken replies after a restart, but another activation logged `voice_pipeline_unavailable` immediately after STT. Do **not** call intermittent voice reliability solved from the two successes.
-- First-turn capture timeout or transcription failure now speaks a short retry message; a silent follow-up timeout still exits quietly. STT failures report exception **types only** through `ultron.voice.stage`, never audio or transcript content. The next live failure should be classified from these diagnostics.
-- `LocalUltronHttpAdapter` read timeout is now 35 seconds rather than 90; this bounds a stalled local model connection but does not yet provide true cancellation during a blocked HTTP read.
+- First-turn capture timeout or transcription failure now speaks a short retry message; a silent follow-up timeout still exits quietly. STT failures report exception **types only** through `bakshi.voice.stage`, never audio or transcript content. The next live failure should be classified from these diagnostics.
+- `LocalBakshiHttpAdapter` read timeout is now 35 seconds rather than 90; this bounds a stalled local model connection but does not yet provide true cancellation during a blocked HTTP read.
 - Next.js build workers are capped at 2 in `next.config.ts`: the 14-worker build ran out of memory while voice was active; the 2-worker production build passed.
 - Verification: 92 Node tests, 142 Python voice tests, launcher tests, typecheck, and 2-worker production build passed (the Python changes after the build were covered by the 142 voice tests).
 - The HUD/activation host was restarted on `http://localhost:3000`; the user-controlled Voice switch was observed **Off** afterward. Do not silently turn it On. Obtain a live repeat with Voice On and inspect the new failure-type logs before tuning VAD or replacing STT.
@@ -754,7 +755,7 @@ This checkout also contains **uncommitted safety hardening** (inspect `git diff`
 Secrets scan clean; unpublished work committed in six chunks; CI workflow; pushed.
 
 ### Phase 1 — Voice latency streaming — DONE (code; live mic eval still needs user)
-Gemini SSE streaming → NDJSON `/api/ultron` → sentence-chunked Kokoro. Capture capped at 12s. Mic-loss HUD event.
+Gemini SSE streaming → NDJSON `/api/bakshi` → sentence-chunked Kokoro. Capture capped at 12s. Mic-loss HUD event.
 **Unverified on hardware:** audible first-audio speedup, 30–50 phrase WER. Run `python -m voice.evaluate_stt --live` privately when ready.
 
 ### Phase 2 — Activation route gap — DONE
@@ -764,18 +765,18 @@ Gemini SSE streaming → NDJSON `/api/ultron` → sentence-chunked Kokoro. Captu
 `web.search` remains available with a Brave key. `web.fetch` is temporarily disabled in production pending network hardening.
 
 ### Phase 4 — Trusted confirmation channel — DONE (code; native dialog + live voice stamp need user)
-Writes need launcher Bearer stamp or native MessageBox; voice yes only for reversible + speaker verified; `.ultron/state/actions.log`.
+Writes need launcher Bearer stamp or native MessageBox; voice yes only for reversible + speaker verified; `.bakshi/state/actions.log`.
 
 ### Phase 5 — Computer use (PC action tools) — DONE (code; hardware needs user)
-- Allowlisted `computer.app.open`, `computer.window.focus` (edit `.ultron/config/computer-allowlist.json`; example in `config/computer-allowlist.example.json`).
+- Allowlisted `computer.app.open`, `computer.window.focus` (edit `.bakshi/config/computer-allowlist.json`; example in `config/computer-allowlist.example.json`).
 - `computer.media.play` — YouTube/Spotify search URL templates only.
 - `computer.media.analyze` — currently disabled in production pending network hardening.
 - `computer.text.type` — currently disabled in production pending reliable target binding.
 - Brain honesty + `needs*` gates + runTool re-checks. No unrestricted shell.
 
 ### Phase 6 — Tailscale mobile remote — DONE (code; Tailscale install needs user)
-- `scripts/start-ultron.ps1 -Tailscale` binds Next to Tailscale IPv4 only (never `0.0.0.0`).
-- Hashed device tokens (`.ultron/state/device-tokens.json`); minted once at Tailscale start.
+- `scripts/start-bakshi.ps1 -Tailscale` binds Next to Tailscale IPv4 only (never `0.0.0.0`).
+- Hashed device tokens (`.bakshi/state/device-tokens.json`); minted once at Tailscale start.
 - `authorizeRuntimeRequest` + separate remote rate limits; mobile layout + device-token unlock gate.
 - Docs: `docs/TAILSCALE_REMOTE.md`. Device token can stamp **reversible** writes; consequential stays PC-only.
 
@@ -798,12 +799,12 @@ Writes need launcher Bearer stamp or native MessageBox; voice yes only for rever
 ## Still for the user (hands required)
 1. Rotate Gemini / confirm old OpenAI revoked
 2. Add `BRAVE_SEARCH_API_KEY` if live web answers are wanted
-3. Copy `config/computer-allowlist.example.json` → `.ultron/config/computer-allowlist.json` and edit paths
+3. Copy `config/computer-allowlist.example.json` → `.bakshi/config/computer-allowlist.json` and edit paths
 4. Install Tailscale on PC + phone; start with `-Tailscale`; paste the printed device token on the phone
 5. Voice write approval needs a real, live session-bound speaker verifier; do **not** use a static environment flag.
-6. ADB: set `ULTRON_ADB_PATH`, authorize one unlocked device; never expect lockscreen bypass
+6. ADB: set `BAKSHI_ADB_PATH`, authorize one unlocked device; never expect lockscreen bypass
 7. Live mic WER / MessageBox / phone monkey checks on hardware. Focused-window typing is disabled pending target binding.
-8. Ten short live conversations; note `ultron.voice.stage` mark timings only (no transcripts in shared notes). Try STOP / Esc while Ultron is speaking.
+8. Ten short live conversations; note `bakshi.voice.stage` mark timings only (no transcripts in shared notes). Try STOP / Esc while Bakshi is speaking.
 
 ## Architecture reality
 - No general shell, GUI click-automation beyond focus/type/SendKeys, email send, or phone unlock.

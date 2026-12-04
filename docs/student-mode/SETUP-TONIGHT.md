@@ -1,9 +1,9 @@
-# Ultron Student Mode — set up tonight (about 20 minutes)
+# Bakshi Student Mode — set up tonight (about 20 minutes)
 
-This is Student Mode, phase 0: Ultron's teaching rules running inside a Gemini
+This is Student Mode, phase 0: Bakshi's teaching rules running inside a Gemini
 "Gem" (a custom Gemini). Nothing to install. It works on his phone and on the
 PC browser, even when your laptop is off. The same files become the brain of
-the real Ultron Student Mode later.
+the real Bakshi Student Mode later.
 
 ## The files
 
@@ -38,7 +38,7 @@ as "practice".
 1. Go to gemini.google.com and sign in with the account he will use (or
    yours, if you'll share it).
 2. Left menu → **Gems** (or **Explore Gems**) → **New Gem**.
-3. Name: **Ultron**.
+3. Name: **Bakshi**.
 4. Instructions: paste everything below the line in `tutor-instructions.md`.
 5. Knowledge: upload `class10-maths-knowledge.md`, `student-profile.md` and any
    official papers.

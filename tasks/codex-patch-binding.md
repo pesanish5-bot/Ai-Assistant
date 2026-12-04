@@ -5,9 +5,9 @@ Paste everything below the line into Codex. Start Codex in
 
 ---
 
-You are working on ULTRON (Next.js 16 + TypeScript on Node 24, Python voice
+You are working on BAKSHI (Next.js 16 + TypeScript on Node 24, Python voice
 host). Your patch workflow (`core/integrations/patches.ts`,
-`dev.patch.propose/apply/undo`, opt-in `ULTRON_ENABLE_PATCH_TOOLS=1`) was
+`dev.patch.propose/apply/undo`, opt-in `BAKSHI_ENABLE_PATCH_TOOLS=1`) was
 reviewed and merged — Claude only had to fix one Next `ProcessEnv` typing issue
 (`NODE_ENV` is required there; type env objects as `Record<string, string |
 undefined>` and cast at the call). Your docs correctly noted the tools are not
@@ -30,7 +30,7 @@ both gaps. Claude works on other files in the main checkout and reviews after.
 - `core/permissions.ts` — only if needed to carry a bounded read-only preview
   on a confirmation challenge (see 2). Do not weaken any rule.
 - `core/runtime.ts` — only to pass the enable flag / preview through.
-- `app/api/ultron/route.ts` and `app/api/conversation/route.ts` — only to
+- `app/api/bakshi/route.ts` and `app/api/conversation/route.ts` — only to
   include the preview in the existing `confirmation` object.
 - `components/AssistantConsole.tsx` — only the approval card: render the
   preview with the new component. Keep every existing behaviour.
@@ -39,7 +39,7 @@ both gaps. Claude works on other files in the main checkout and reviews after.
 - new/extended tests in `tests/` (new files preferred).
 - `docs/CODING_WORKFLOW.md` (update).
 
-## 1. Brain bindings (only when `ULTRON_ENABLE_PATCH_TOOLS=1`)
+## 1. Brain bindings (only when `BAKSHI_ENABLE_PATCH_TOOLS=1`)
 
 Read how `BINDINGS` in `core/brain.ts` offer tools (`offered(message)`,
 `schema(catalog)`, mapping to registry tool names). Add three bindings:

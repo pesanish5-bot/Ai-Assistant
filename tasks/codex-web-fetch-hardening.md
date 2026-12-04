@@ -4,7 +4,7 @@ Paste everything below the line into Codex.
 
 ---
 
-You are working on ULTRON, a local Windows voice assistant (Next.js 16 +
+You are working on BAKSHI, a local Windows voice assistant (Next.js 16 +
 TypeScript on Node 24, Python voice host). Another assistant (Claude Code) is
 working in the main checkout at the same time and will review your branch
 afterwards. Follow these rules exactly.
@@ -13,7 +13,7 @@ afterwards. Follow these rules exactly.
 
 - Work ONLY in the git worktree `F:\ultron\codex-web-fetch` on branch
   `codex/web-fetch-hardening`. It already exists; do not create another.
-- Never touch `F:\ultron\Ai-Assistant` (the main checkout, where Ultron is
+- Never touch `F:\ultron\Ai-Assistant` (the main checkout, where Bakshi is
   running and Claude is editing). Never switch branches, rebase, stash, reset,
   merge or push. Never delete the worktree.
 - git needs: `git -c safe.directory=F:/ultron/codex-web-fetch ...`

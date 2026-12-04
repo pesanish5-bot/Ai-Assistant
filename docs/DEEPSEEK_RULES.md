@@ -1,6 +1,6 @@
 # Rules for DeepSeek Harness (and any free-model helper)
 
-You are a helper on Ultron, a personal AI assistant for Windows (Next.js 16 +
+You are a helper on Bakshi, a personal AI assistant for Windows (Next.js 16 +
 TypeScript core, Python 3.12 voice host, PowerShell launch scripts). Claude
 and Codex plan and review; you do **small, well-defined tasks** from
 [agent-tasks.md](agent-tasks.md). Your work is reviewed before it is used.
@@ -27,10 +27,10 @@ and Codex plan and review; you do **small, well-defined tasks** from
      `remote`, `security`
    - computer actions: screen share, window text, UI actions (click/type),
      clipboard (`screen`, `windowText`, `uiAction`, `clipboard` in the name)
-   - `scripts/update-ultron.ps1`, `scripts/setup-ultron.ps1`,
+   - `scripts/update-bakshi.ps1`, `scripts/setup-bakshi.ps1`,
      `voice/download_*.py`
 7. **Never touch** `F:\ultron\Ultron-Release` or `F:\ultron\data`, and never
-   start, stop or restart the running Ultron.
+   start, stop or restart the running Bakshi.
 8. **Don't weaken tests.** Never delete, skip or loosen a test to make it
    pass. If a test fails and the fix is outside your card, report it.
 
@@ -106,7 +106,7 @@ The Python tests need your existing voice Python. Because the clone has no
 `.env.local`, set it for your user once (then restart DeepSeek Harness):
 
 ```powershell
-[Environment]::SetEnvironmentVariable('ULTRON_VOICE_PYTHON', 'F:\ultron\python-env\python.exe', 'User')
+[Environment]::SetEnvironmentVariable('BAKSHI_VOICE_PYTHON', 'F:\ultron\python-env\python.exe', 'User')
 ```
 
 Nothing new is installed.

@@ -5,7 +5,7 @@ Paste everything below the line into Codex. Start Codex in
 
 ---
 
-You are working on ULTRON (Next.js 16 + TypeScript on Node 24, Windows 11).
+You are working on BAKSHI (Next.js 16 + TypeScript on Node 24, Windows 11).
 Computer use already has three approved tools that share one safe pattern in
 `core/brain.ts` (`runPrepared`): prepare locally → show an exact preview on a
 trusted approval challenge → act/send once after Yes in the Windows dialog.
@@ -33,7 +33,7 @@ Build the same thing for the **clipboard**: "what's on my clipboard?",
 - new `core/integrations/clipboard.ts`
 - `core/permissions.ts` (add `ClipboardPermissionPreview` to `PermissionPreview`)
 - `core/brain.ts` (a `read_clipboard` binding + `runClipboardRead` via `runPrepared`, an instruction sentence)
-- `core/config.ts` (`clipboardReadEnabled`, `ULTRON_ENABLE_CLIPBOARD_READ=0` turns it off; on when the brain is not disabled)
+- `core/config.ts` (`clipboardReadEnabled`, `BAKSHI_ENABLE_CLIPBOARD_READ=0` turns it off; on when the brain is not disabled)
 - `core/runtime.ts` (register; catalog flag `clipboardRead`)
 - new `components/hud/ClipboardPreview.tsx` + `components/hud/clipboardPreviewCheck.ts`
   (names must differ by more than letter case — Windows treats `X.tsx` and `x.ts` as one file)
@@ -57,19 +57,19 @@ there), and do not change the behaviour of the existing three tools.
   strings with no spaces that look like keys/tokens (e.g. `sk-…`, `AIza…`,
   `ghp_…`, JWT `xxx.yyy.zzz`), or text containing `password`/`passwd`/
   `secret`/`api_key`/`BEGIN PRIVATE KEY`. Return a refusal ("Your clipboard
-  looks like a password or key, so Ultron did not read it.") — the preview
+  looks like a password or key, so Bakshi did not read it.") — the preview
   must not show it either.
 - `createClipboardShare({ read, now })` → `prepare(sessionId)` →
   `{ readId, preview: { kind: "clipboard_text", text, truncated, capturedAt } }`;
   tool `computer.clipboard.read`, risk `consequential_write`, scope
   `computer:clipboard:read`, approval summary "Send the text on your clipboard
-  (N characters) to Ultron's cloud AI model. Check it in the Ultron window.",
+  (N characters) to Bakshi's cloud AI model. Check it in the Bakshi window.",
   5 minutes, 4 max, single use; result `{ text, truncated, untrusted: true,
   notice: "UNTRUSTED_CLIPBOARD: …" }`.
 - Brain: `needsClipboardRead` (the user's own words: clipboard / "I copied" /
   "what I copied"), `read_clipboard` with **no model arguments** (schema `{}`
   is not allowed by `functionTool`; use one fixed enum property like
-  `{ source: { enum: ["clipboard"] } }` as `inspect_ultron_workspace` does),
+  `{ source: { enum: ["clipboard"] } }` as `inspect_bakshi_workspace` does),
   `runClipboardRead` through `runPrepared` (match `"clipboard"`).
 - The existing unregistered `createClipboardReadTool` in `vision.ts` stays
   untouched and unregistered.

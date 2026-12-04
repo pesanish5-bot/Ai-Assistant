@@ -58,7 +58,7 @@ git switch -c deepseek/<card-id>
 | D-37 | Student Mode: sign-up, onboarding chat, guardian consent | Web app (Codex) | blocked (after D-34, D-36) |
 | D-38 | Student Mode: admin panel, owner only | Web app (Codex) | blocked (after D-37) |
 | D-39 | Student Mode: import Class 10 Maths as the first approved pack | Web app | blocked (after D-32, D-34, D-36) |
-| D-40 | Student Mode: Ultron researches a new subject (draft, verify, approve) | Web app (Codex) | blocked (after D-32, D-33, D-38) |
+| D-40 | Student Mode: Bakshi researches a new subject (draft, verify, approve) | Web app (Codex) | blocked (after D-32, D-33, D-38) |
 | D-41 | Student Mode: security and privacy review before real students | Report | blocked (after D-37, D-38, D-40) |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
@@ -74,16 +74,16 @@ out the "some FAILs are normal" doctor note. Next time: work in
 **Why:** `scripts/test-voice.ps1` has its own copy of "find the voice
 Python". It misses places the launcher checks (a `python-env` folder next to
 the data folder), so `npm run test:voice` can fail on a tester's PC even when
-Ultron itself starts fine.
+Bakshi itself starts fine.
 
 **Files:** `scripts/test-voice.ps1`. Read `scripts/voice-tool.ps1` (lines
-11–15) to see how it reuses `Resolve-UltronVoicePython` from
-`scripts/start-ultron.ps1`.
+11–15) to see how it reuses `Resolve-BakshiVoicePython` from
+`scripts/start-bakshi.ps1`.
 
-**Do:** make `test-voice.ps1` dot-source `start-ultron.ps1` and call
-`Resolve-UltronVoicePython -ProjectRoot $repoRoot`, the same way
+**Do:** make `test-voice.ps1` dot-source `start-bakshi.ps1` and call
+`Resolve-BakshiVoicePython -ProjectRoot $repoRoot`, the same way
 `voice-tool.ps1` does. Remove the duplicated lookup. Keep the rest
-(`unittest discover` call) unchanged. Do **not** edit `start-ultron.ps1`.
+(`unittest discover` call) unchanged. Do **not** edit `start-bakshi.ps1`.
 
 **Done when:** `npm run test:voice` and `npm run test:launcher` both pass,
 and the diff only touches `scripts/test-voice.ps1`.
@@ -150,7 +150,7 @@ what the code actually shows (file + line), and "wrong / outdated / ok but
 unclear". Only list problems. **Don't change any docs.**
 
 Known starting point: `docs/BETA.md` says the launcher only knows the owner's
-Python path. `scripts/start-ultron.ps1` (`Resolve-UltronVoicePython`) now
+Python path. `scripts/start-bakshi.ps1` (`Resolve-BakshiVoicePython`) now
 also checks a `python-env` folder next to the data folder. Confirm and list it.
 
 **Done when:** the report exists and every row has a file + line reference.
@@ -318,16 +318,16 @@ must be merged first; it edits `docs/BETA.md` and `docs/SETUP.md`).
 **Do:** for each statement below, check it against the code and fix it only
 if it is still wrong:
 - "the launcher has a fallback path that only exists on the owner's PC"
-  (BETA.md, both quick starts) and "`start-ultron.ps1` still has an
+  (BETA.md, both quick starts) and "`start-bakshi.ps1` still has an
   owner-specific `F:\ultron\python-env\python.exe` fallback" (SETUP.md
-  "Suggested follow-ups"). The truth is `Resolve-UltronVoicePython` in
-  `scripts/start-ultron.ps1`.
+  "Suggested follow-ups"). The truth is `Resolve-BakshiVoicePython` in
+  `scripts/start-bakshi.ps1`.
 - "Hindi/Bengali voice commands ("तेज़ बोलो") are not reliable yet" (BETA.md
   known issues). They were fixed on 2026-11-29 (commit 05bddcb): typed
   commands work in either script or English letters; spoken ones depend on
   speech-to-text. Copy the wording from `docs/USER_GUIDE.md`.
 - "English voice only … setup does not download yet" (BETA.md and both quick
-  starts): check what batch 6 changed in `scripts/setup-ultron.ps1`.
+  starts): check what batch 6 changed in `scripts/setup-bakshi.ps1`.
 Keep the quick starts in step with BETA.md: same commands, same known issues.
 
 **Done when:** each item is fixed or confirmed still true (say which in the
@@ -341,7 +341,7 @@ BETA.md.
 **Why:** `README.md` line 75 says "the installed Michael TTS voice remains
 English-oriented; multilingual audio quality is not claimed". Batch 6 added
 an opt-in multilingual Kokoro model with Hindi voices (`-MultiLangVoice` in
-`scripts/setup-ultron.ps1`), and line 24 of the same README already says so.
+`scripts/setup-bakshi.ps1`), and line 24 of the same README already says so.
 
 **Files:** `README.md` only.
 
@@ -360,7 +360,7 @@ old and new sentence and names the code lines you checked.
 
 **Why:** on the owner's PC `npm run test:launcher` fails in
 `tests/setup-scripts.test.ps1`: the `finally` block's `Remove-Item` on the
-`ultron-setup-test-<guid>` temp folder says the folder is "in use". It also
+`bakshi-setup-test-<guid>` temp folder says the folder is "in use". It also
 failed before batch 6, so it is not a new bug in setup.
 
 **Files:** read `tests/setup-scripts.test.ps1` and the scripts it calls.
@@ -436,7 +436,7 @@ _Proposed by Claude (Agent Room), approved by the owner._
 
 **Files:** read only (write docs/agent-reports/<card-id>.md)
 
-**Do:** Follow docs/BETA.md step by step without running anything. For each step, read the script it calls (for example scripts/setup-ultron.ps1 and scripts/start-ultron.ps1) and list every hard-coded path, drive letter, user name, or file that only exists on the owner's PC (such as F:\ultron). Also list anything a fresh PC would need that BETA.md does not mention. Write a table with the doc or script file + line, what it assumes, and why it could break on a fresh PC, and change no other files.
+**Do:** Follow docs/BETA.md step by step without running anything. For each step, read the script it calls (for example scripts/setup-bakshi.ps1 and scripts/start-bakshi.ps1) and list every hard-coded path, drive letter, user name, or file that only exists on the owner's PC (such as F:\ultron). Also list anything a fresh PC would need that BETA.md does not mention. Write a table with the doc or script file + line, what it assumes, and why it could break on a fresh PC, and change no other files.
 
 **Done when:** docs/agent-reports/<card-id>.md exists, every row has a file + line reference, and no other files are changed.
 
@@ -506,7 +506,7 @@ _Proposed by Claude (Agent Room), approved by the owner._
 
 **Files:** read only (the report goes in docs/agent-reports/<card-id>.md, following the D-04 convention)
 
-**Do:** Find the doctor's disk-space probe. Not verified: which file holds it. Start from scripts/setup-ultron.ps1, which runs doctor in preview with -NoWriteProbe (memory item 24), and follow the calls. Report which drives are checked, the thresholds, whether the user-profile model cache drive is checked, and what a fresh install does when that drive has less room than the downloads need. Not verified: the download sizes; quote them only from code or docs, with file and line. End with a proposed fix and do not apply it.
+**Do:** Find the doctor's disk-space probe. Not verified: which file holds it. Start from scripts/setup-bakshi.ps1, which runs doctor in preview with -NoWriteProbe (memory item 24), and follow the calls. Report which drives are checked, the thresholds, whether the user-profile model cache drive is checked, and what a fresh install does when that drive has less room than the downloads need. Not verified: the download sizes; quote them only from code or docs, with file and line. End with a proposed fix and do not apply it.
 
 **Done when:** The report exists and is committed, and only that file changed. Every claim has a file:line reference or is marked "Not verified". It answers yes or no to "Is the model-cache drive probed?" and gives one proposed fix.
 
@@ -520,7 +520,7 @@ agent starts this card; only the owner changes it to `todo`._
 **Wait until:** the existing voice turn-taking and echo handling are reliable
 in live tests on the owner's PC.
 
-**Idea:** Ultron should feel like it is listening while the owner speaks. In
+**Idea:** Bakshi should feel like it is listening while the owner speaks. In
 an active conversation, during a natural pause in a longer explanation, it can
 now and then give a brief, quiet "mm-hmm", "yeah" or a subtle nonverbal sound.
 A soft tongue click is optional, only if it sounds natural. Short questions
@@ -530,11 +530,11 @@ like "What time is it?" get no acknowledgement.
 - It stays quiet if the owner keeps speaking.
 - An acknowledgement never ends the owner's turn and never submits a partial
   transcript.
-- Optional (a setting), off in Quiet Mode, and spoken in Ultron's own voice.
+- Optional (a setting), off in Quiet Mode, and spoken in Bakshi's own voice.
 - It must not delay the actual reply.
 
 **Done when (live, owner's PC):** tested with the PC mic and with the Echo
-Dot: Ultron never transcribes its own acknowledgement sounds, never talks over
+Dot: Bakshi never transcribes its own acknowledgement sounds, never talks over
 the owner, and the reply time is unchanged.
 
 ---
@@ -629,9 +629,9 @@ _Proposed by Claude (Agent Room), approved by the owner._
 
 **Why:** The T-017 report says "Doctor checks free space on the project and data drive roots… A separate cache drive gets no free-space warning." Team memory 15 also records "Doctor's disk-space probes cover only the project and data drives."
 
-**Files:** scripts/ultron-doctor.ps1, tests/setup-scripts.test.ps1
+**Files:** scripts/bakshi-doctor.ps1, tests/setup-scripts.test.ps1
 
-**Do:** Add a "model-space" check next to project-space and data-space (scripts/ultron-doctor.ps1:208–215). Read the model root the way T-017 describes: ULTRON_VOICE_MODEL_DIR, or `.cache\ultron-voice\models` under the user profile. Use the same 10 GiB WARN threshold and FAIL-on-throw behavior. Skip the check, or mark it as covered, when the model root is on the same drive as the project or data folder, so the same drive isn't reported twice. Add a test case for a separate cache drive and one for a shared drive. First check whether tests/setup-scripts.test.ps1 already has doctor space-check cases; if it does, add the new cases next to them.
+**Do:** Add a "model-space" check next to project-space and data-space (scripts/bakshi-doctor.ps1:208–215). Read the model root the way T-017 describes: BAKSHI_VOICE_MODEL_DIR, or `.cache\bakshi-voice\models` under the user profile. Use the same 10 GiB WARN threshold and FAIL-on-throw behavior. Skip the check, or mark it as covered, when the model root is on the same drive as the project or data folder, so the same drive isn't reported twice. Add a test case for a separate cache drive and one for a shared drive. First check whether tests/setup-scripts.test.ps1 already has doctor space-check cases; if it does, add the new cases next to them.
 
 **Done when:** The diff touches only those two files and is under about 200 lines. `npm run test:launcher` passes when run outside the agent sandbox on the owner's PC; per the Known gaps note in STATUS.md, sandbox FIX FIRST results for PowerShell tests don't count. Doctor output shows a model-space line only when the cache is on a separate drive.
 
@@ -642,7 +642,7 @@ _Proposed by Claude (Agent Room), approved by the owner._
 _Added by Claude, 2026-12-05, at the owner's request. Read
 [student-mode/PLAN.md](student-mode/PLAN.md) first: it has the stack, roles,
 tables, admin panel and research pipeline. Student Mode is a separate web app:
-never add PC-control features to it and never change desktop Ultron's auth
+never add PC-control features to it and never change desktop Bakshi's auth
 (`core/localHttp.ts`) for it. No installs, accounts or keys without the
 owner (card D-35)._
 
@@ -681,7 +681,7 @@ test:node` passes, and the diff touches only the three new files.
 
 ## D-33 — Student Mode: research brief and official-source allowlist
 
-**Why:** When Ultron researches a new subject (D-40) it needs fixed rules,
+**Why:** When Bakshi researches a new subject (D-40) it needs fixed rules,
 like the ones Codex followed for Maths, so it doesn't use wrong syllabus years
 or invent past-paper questions.
 
@@ -796,10 +796,10 @@ diagnostic answers through the chat or the database.
 
 ---
 
-## D-40 — Student Mode: Ultron researches a new subject
+## D-40 — Student Mode: Bakshi researches a new subject
 
-**Do (after D-32, D-33, D-38):** the pipeline in PLAN.md "Ultron researches a
-new subject by itself": the owner presses Research for a subject; Ultron
+**Do (after D-32, D-33, D-38):** the pipeline in PLAN.md "Bakshi researches a
+new subject by itself": the owner presses Research for a subject; Bakshi
 gathers from the `sources.json` allowlist only, drafts a pack following
 RESEARCH-BRIEF.md, runs a separate verify pass (re-solve answers, match each
 label to a saved source, run `check-pack.mjs`), and puts the draft in the

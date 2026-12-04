@@ -5,8 +5,8 @@ Paste everything below the line into Codex. Start Codex in
 
 ---
 
-You are working on ULTRON (Next.js 16 + TypeScript on Node 24, Python 3.12
-voice host, Windows 11). The beta report (`npm run ultron:beta-report`) shows
+You are working on BAKSHI (Next.js 16 + TypeScript on Node 24, Python 3.12
+voice host, Windows 11). The beta report (`npm run bakshi:beta-report`) shows
 the median reply 3.67 s and p95 7.21 s against targets 3.0 s / 6.0 s. The slow
 tail is **tool turns** (open an app, screenshot, window read, click): the
 brain makes a non-streamed model call to pick the tool, runs it, then a second
@@ -37,7 +37,7 @@ When the brain offers tools for a turn (see `ConversationBrain.toolsFor` /
 `replyStream` in `core/brain.ts`), that turn is non-streamed and slow. Let the
 voice know immediately:
 - `replyStream` (or the runtime's stream path in `core/runtime.ts` /
-  `app/api/ultron/route.ts`, whichever is cleaner) emits one new NDJSON frame
+  `app/api/bakshi/route.ts`, whichever is cleaner) emits one new NDJSON frame
   `{"type":"status","status":"working"}` before the slow call, only for voice
   stream requests where tools are offered. Existing frames (`delta`, `done`,
   `error`) and the HUD console's stream parser must keep working — the HUD
@@ -71,9 +71,9 @@ Tests: one model call instead of two for each listed tool on success; two
 calls on failure/unverified; reads unchanged; the reply never claims success
 on a failed result.
 
-## Task 3 — doctor checks the voice models Ultron now prefers
+## Task 3 — doctor checks the voice models Bakshi now prefers
 
-`scripts/ultron-doctor.ps1` (and its tests in `tests/setup-scripts.test.ps1`,
+`scripts/bakshi-doctor.ps1` (and its tests in `tests/setup-scripts.test.ps1`,
 run by `npm run test:launcher`) should report: Kokoro v1.0
 (`<model dir>/sherpa-onnx/kokoro-multi-lang-v1_0` with `model.onnx`,
 `voices.bin`, `tokens.txt`, `lexicon-us-en.txt`, `espeak-ng-data`) as OK, or

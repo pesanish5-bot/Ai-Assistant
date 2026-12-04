@@ -1,8 +1,8 @@
-# Ultron: first tester session
+# Bakshi: first tester session
 
 This Windows preview is for 2–3 invited testers, not a finished public product.
 New tester? Read [BETA.md](BETA.md) first: current status, known issues and what to try.
-For everyday commands and controls, see the [Ultron user guide](USER_GUIDE.md).
+For everyday commands and controls, see the [Bakshi user guide](USER_GUIDE.md).
 It combines voice/text conversation, local time, timers, memory and narrowly
 approved computer actions. Expect rough edges; report what actually happened.
 
@@ -13,7 +13,7 @@ privately in `.env.local`, and your own local data/model/Python folders. Do not
 copy the owner's keys, Vault or personal data. Run the doctor first, then:
 
 ```powershell
-.\scripts\start-ultron.ps1
+.\scripts\start-bakshi.ps1
 ```
 
 Use a quiet room and the intended microphone/speaker. Turn **Voice On** in the
@@ -33,7 +33,7 @@ Windows security or blindly allow an executable—ask the owner for help.
   Provider retention is governed by that provider, not this local application.
 - Conversation history persists locally in the configured data folder. Sessions
   become ineligible after 24 hours idle and are cleaned on later loading/saving;
-  this is **not** automatic secure deletion while Ultron is stopped. Clear Chat
+  this is **not** automatic secure deletion while Bakshi is stopped. Clear Chat
   clears the current session, not saved Vault notes or all stored data.
 - Cloud sharing of protected read-tool context requires its scope-specific
   approval. Use Access to review/revoke saved grants. Reject unexpected actions.
@@ -47,7 +47,7 @@ Windows security or blindly allow an executable—ask the owner for help.
 
 ## Ten-minute first session
 
-1. Say **“Hey Ultron, what time is it?”** Check that the HUD shows the words,
+1. Say **“Hey Bakshi, what time is it?”** Check that the HUD shows the words,
    the time matches your PC, and you hear the complete response.
 2. Ask **“What can you help me with?”**, then ask **“Can you make that shorter?”**
    when it returns to listening. Note any lost follow-up or unrelated answer.
@@ -57,7 +57,7 @@ Windows security or blindly allow an executable—ask the owner for help.
    stop and recover normally. Try spoken interruption separately; do not assume
    barge-in works with every speaker/Bluetooth setup.
 5. Turn **Quiet Mode On**. Say the wake word and clap twice: neither should
-   activate Ultron. Type a simple question; text should still work. Turn Quiet
+   activate Bakshi. Type a simple question; text should still work. Turn Quiet
    Mode Off using its HUD button or type `quiet mode off`, then test wake again.
 6. From another application try **Alt+Space**, then speak a short question.
    Record shortcut conflicts or a HUD that fails to come forward.
@@ -74,17 +74,17 @@ of production reliability.
 Run in the same checkout you tested (or use `-ProjectRoot` for that checkout):
 
 ```powershell
-.\scripts\ultron-report.ps1 -Preview
-.\scripts\ultron-report.ps1
+.\scripts\bakshi-report.ps1 -Preview
+.\scripts\bakshi-report.ps1
 ```
 
 Preview lists the exact fixed source list without creating directories, running
 the doctor, capturing audio or writing a report. Export prints the archive path
-and size. The default is `<data folder>\reports\ultron-report-YYYYMMDD-HHMMSS.zip`;
+and size. The default is `<data folder>\reports\bakshi-report-YYYYMMDD-HHMMSS.zip`;
 a short suffix avoids overwriting an existing report. To choose another folder:
 
 ```powershell
-.\scripts\ultron-report.ps1 -OutputDirectory "$env:USERPROFILE\Desktop\UltronReports"
+.\scripts\bakshi-report.ps1 -OutputDirectory "$env:USERPROFILE\Desktop\BakshiReports"
 ```
 
 The ZIP contains only doctor JSON; app/git/release/OS/PowerShell/Node/Python
@@ -108,10 +108,10 @@ private, ordinary local folder, not a shared or linked directory.
 
 ## Check beta usage targets
 
-From the tested checkout, run `npm run ultron:beta-report` or
-`npm run ultron:beta-report -- --days 14`. The default is seven local
+From the tested checkout, run `npm run bakshi:beta-report` or
+`npm run bakshi:beta-report -- --days 14`. The default is seven local
 calendar days including today (range: 1–90). If you configured a custom data
-directory only in `.env.local`, set `$env:ULTRON_DATA_DIR` to that same folder in
+directory only in `.env.local`, set `$env:BAKSHI_DATA_DIR` to that same folder in
 PowerShell before running; this command does not load the dotenv file.
 
 The command reads the current and three rotated voice timing logs and the local
@@ -148,7 +148,7 @@ From the isolated tester-kit worktree, only a preview was run against the real
 owner installation; **no real report ZIP or log content was copied**:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ultron-report.ps1 -ProjectRoot F:\ultron\Ai-Assistant -Preview
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bakshi-report.ps1 -ProjectRoot F:\ultron\Ai-Assistant -Preview
 ```
 
 ```text
@@ -156,7 +156,7 @@ Preview only: no files written, no diagnostic processes started.
 doctor.json: generated on export (read-only, no audio)
 metadata.json: generated on export (versions and git identity)
 README.txt: generated on export
-.ultron-release.json: not present (omitted)
+.bakshi-release.json: not present (omitted)
 runtime/voice-status.json: present
 runtime/voice-benchmark.json: present
 runtime/activation-control.json: present
@@ -196,11 +196,11 @@ node --test --test-concurrency=1 tests/router.test.ts
 
 - Claude can wire report tests/the report command into `package.json`; it was
   intentionally not changed here. The doctor has its own discovery logic: keep
-  `ULTRON_VOICE_PYTHON` explicit until a later scoped unification.
+  `BAKSHI_VOICE_PYTHON` explicit until a later scoped unification.
 - Update stale README/CHANGELOG claims: setup is now implemented but clean-PC
   success remains unverified; README's “barge-in/streaming not implemented”
   sentence predates the newer implementation. Code existence is not live proof.
-- Shared Python discovery is defined in `start-ultron.ps1` and dot-sourced by
+- Shared Python discovery is defined in `start-bakshi.ps1` and dot-sourced by
   `voice-tool.ps1` without launching anything. An invalid explicit Python path
   fails closed, rather than silently choosing another interpreter. Discovery
   checks existence only; the doctor checks Python/package versions.

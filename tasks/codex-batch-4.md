@@ -5,7 +5,7 @@ Paste everything below the line into Codex. Start Codex in
 
 ---
 
-You are working on ULTRON (Next.js 16 + TypeScript on Node 24, Python 3.12
+You are working on BAKSHI (Next.js 16 + TypeScript on Node 24, Python 3.12
 voice host, Windows 11). Batch 3 is merged. Work ONLY in
 `F:\ultron\codex-batch-4` on branch `codex/batch-4` (already created from the
 latest code). Same rules as before: never touch `F:\ultron\Ai-Assistant`,
@@ -25,8 +25,8 @@ Claude is working meanwhile in `voice/speech_text.py`,
 ## Task 15 — Features panel in the HUD (no file editing for the owner)
 
 Today the computer-use features and voice extras are switched off only by
-`.env.local` lines (`ULTRON_ENABLE_SCREEN_SHARE`, `ULTRON_ENABLE_WINDOW_READ`,
-`ULTRON_ENABLE_UI_ACTIONS`, `ULTRON_ENABLE_CLIPBOARD_READ`) plus a restart.
+`.env.local` lines (`BAKSHI_ENABLE_SCREEN_SHARE`, `BAKSHI_ENABLE_WINDOW_READ`,
+`BAKSHI_ENABLE_UI_ACTIONS`, `BAKSHI_ENABLE_CLIPBOARD_READ`) plus a restart.
 Add `<dataDir>/state/features.json` with on/off overrides for exactly those
 four, read at **call time** (not only at startup) by the brain's catalog /
 tool offering, so a change applies to the next request. Rules: the env var
@@ -52,19 +52,19 @@ spoken); a new voice via Voice ‹ › and by saying "change your voice to Onyx"
 "what's on my clipboard?" with something harmless. Stored in
 `<dataDir>/state/test-checklist.json` (ids, status, note, time — the list
 itself is static in code). `GET/POST /api/test-checklist` (HUD trust rule for
-writes). `npm run ultron:beta-report` adds a "## Checklist" section with the
+writes). `npm run bakshi:beta-report` adds a "## Checklist" section with the
 counts and the ids marked ✗ (notes are not printed). Tests.
 
 ## Task 17 — restart the voice host if it crashes
 
-Check `scripts/start-ultron.ps1`, the launcher state and the voice host
+Check `scripts/start-bakshi.ps1`, the launcher state and the voice host
 (`voice/run_background.py`). If nothing restarts a crashed voice host, add a
 small supervised restart: when the activation host process exits
-unexpectedly while Ultron is running, restart it at most 3 times in 10
+unexpectedly while Bakshi is running, restart it at most 3 times in 10
 minutes with a short backoff, write numbers-only events to
 `<dataDir>/runtime/voice-supervisor.log`, and stop (and show "Voice stopped
-— run ultron:start" in the HUD Voice panel via the existing status file)
-after the limit. A deliberate stop (`stop-ultron.ps1`, Voice switch off,
+— run bakshi:start" in the HUD Voice panel via the existing status file)
+after the limit. A deliberate stop (`stop-bakshi.ps1`, Voice switch off,
 update) must never be fought. Tests in the launcher test style.
 
 ## Task 18 — keep the user guide current

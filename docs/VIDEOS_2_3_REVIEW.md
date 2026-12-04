@@ -9,7 +9,7 @@ was executed. Only this research note was added.
 
 | User link | Official title / creator | Linked project |
 | --- | --- | --- |
-| [Video 2](https://www.youtube.com/watch?v=_IdhuFd6TZ8) | Your own Ultron AI V3 - step by step guide — Buildonaut | Its description links [Brahma Echo](https://brahma-echo.netlify.app/), whose site links [Brahma-Echo](https://github.com/titechprabhasolutions/Brahma-Echo). |
+| [Video 2](https://www.youtube.com/watch?v=_IdhuFd6TZ8) | Your own Bakshi AI V3 - step by step guide — Buildonaut | Its description links [Brahma Echo](https://brahma-echo.netlify.app/), whose site links [Brahma-Echo](https://github.com/titechprabhasolutions/Brahma-Echo). |
 | [Video 3](https://www.youtube.com/watch?v=x80JzhHeV0w) | This AI Can Edit Its Own Code and Evolve (its free) — Buildonaut | Its description links [Brahma Evo](https://brahma-evo.netlify.app/), whose site links [Brahma-Ai-Evo](https://github.com/titechprabhasolutions/Brahma-Ai-Evo). |
 
 Titles/creator were also confirmed through YouTube's official oEmbed endpoints:
@@ -38,10 +38,10 @@ Google Calendar synchronization or Google Drive uploads. The dispatcher also
 treats a `draft` action as a send action; without reviewing every caller, this
 cannot establish a safe user-confirmed draft-before-send workflow.
 
-**Ultron comparison:** Ultron already has local conversation/Vault/journal memory,
+**Bakshi comparison:** Bakshi already has local conversation/Vault/journal memory,
 style preferences, limited actions, reminders, tool traces and quiet controls.
 General browser interaction, cloud email/calendar integrations and automatic
-desktop-context coaching are not equivalent completed features in Ultron.
+desktop-context coaching are not equivalent completed features in Bakshi.
 Echo's current implementation has more action breadth; it does not establish
 better accent accuracy, interruption, privacy or end-to-end reliability.
 
@@ -58,10 +58,10 @@ that distinction:
   loads Python modules and exposes their execution functions as model tools.
 - [Main voice host](https://github.com/titechprabhasolutions/Brahma-Ai-Evo/blob/3d04d907a54233e18d70e7aa0d904fe3fbcbc6f6/main.py)
   uses Gemini native-audio conversation, with 16 kHz microphone input and 24 kHz
-  output. This sends audio to a cloud provider, unlike Ultron's local STT/TTS
+  output. This sends audio to a cloud provider, unlike Bakshi's local STT/TTS
   design. No measured latency comparison was performed.
 
-This is a meaningful capability beyond Ultron's current restricted operator
+This is a meaningful capability beyond Bakshi's current restricted operator
 patch script. It is not evidence of consciousness, stronger base-model reasoning
 or an ability to perform arbitrary tasks reliably.
 
@@ -76,7 +76,7 @@ and syntax check do not confine filesystem/network authority or prove semantic
 correctness. Automatically installing generated dependencies also adds supply-
 chain exposure. No exploit was run in this review.
 
-**Ultron lesson:** eventually allow a proposed skill/patch, show the diff and
+**Bakshi lesson:** eventually allow a proposed skill/patch, show the diff and
 requested capabilities, use an actually restricted test environment, and require
 approval before activation. Do not enable self-modification merely to match a
 demo.
@@ -98,11 +98,11 @@ Evo's [current license](https://github.com/titechprabhasolutions/Brahma-Ai-Evo/b
 restricts use to specified private/personal/noncommercial purposes and prohibits
 redistribution. Echo has separate source-available restrictions described in the
 first-video review. Neither title's word “free” grants permission to incorporate
-the code into a publicly distributed Ultron product. Obtain suitable permission
+the code into a publicly distributed Bakshi product. Obtain suitable permission
 before code reuse; this is a source-license observation, not legal advice.
 
 **Disposition:** use Echo as a reference for practical browser/app workflows and
-Evo as a reference for proposed skill lifecycle UX. Preserve Ultron's existing
+Evo as a reference for proposed skill lifecycle UX. Preserve Bakshi's existing
 core and permission boundaries. Defer automatic generated-code execution and
 unattended self-repair until isolation, authorization and independent result
 verification exist. Neither project was proved production-ready in this review.

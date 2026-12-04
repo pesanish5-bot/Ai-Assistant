@@ -1,10 +1,10 @@
-# AirLLM: relevance to Ultron
+# AirLLM: relevance to Bakshi
 
 Checked 2026-11-20. Documentation/source review only; no model was installed or benchmarked on the Dell.
 
 ## Verdict
 
-The memory-saving technique is real. The video overgeneralizes compatibility and turns memory claims into a laptop-performance promise. **Do not replace Ultron's conversational provider with a giant disk-streamed model based on this video.**
+The memory-saving technique is real. The video overgeneralizes compatibility and turns memory claims into a laptop-performance promise. **Do not replace Bakshi's conversational provider with a giant disk-streamed model based on this video.**
 
 ## Verified distinctions
 
@@ -19,7 +19,7 @@ The memory-saving technique is real. The video overgeneralizes compatibility and
 - “One to three minutes per response” is not a portable benchmark. Prompt/output length, disk throughput, RAM, precision and GPU matter; it could take considerably longer. No Dell measurement was performed.
 - Offline inference is possible after compatible dependencies and weights are available locally. “100% private” requires auditing the whole application, downloads/remote model code and telemetry; a local inference library alone cannot guarantee it.
 
-## Ultron decision
+## Bakshi decision
 
 Keep the current working voice path. A future offline fallback should first benchmark a smaller, appropriately licensed quantized model within the laptop's actual free RAM/VRAM, while STT and TTS are also loaded. AirLLM belongs in an isolated experiment for latency-tolerant work, not the live voice loop until measured.
 

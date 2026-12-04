@@ -2,9 +2,9 @@
 
 ## Purpose and current boundary
 
-Ultron is one orchestration layer for skills, tools, memory, and natural interaction. Voice, hand gestures, and clap activation are input methods for the same core. The restored yellow/orange structure is the shared visual state surface.
+Bakshi is one orchestration layer for skills, tools, memory, and natural interaction. Voice, hand gestures, and clap activation are input methods for the same core. The restored yellow/orange structure is the shared visual state surface.
 
-The repository currently contains a working browser HUD, face, browser-local gestures, skill runtime, Vault, local speech pipeline, speaker enrollment, and a composed per-user Windows activation host. `scripts/start-ultron.ps1` launches the host manually; nothing is registered at Windows startup. The locked-session prototype never unlocks Windows.
+The repository currently contains a working browser HUD, face, browser-local gestures, skill runtime, Vault, local speech pipeline, speaker enrollment, and a composed per-user Windows activation host. `scripts/start-bakshi.ps1` launches the host manually; nothing is registered at Windows startup. The locked-session prototype never unlocks Windows.
 
 ## System map
 
@@ -15,7 +15,7 @@ flowchart TD
   User --> Clap["Double clap"]
 
   Gesture --> BrowserEvents["Typed browser interaction events"]
-  Voice --> Host["Python UltronActivationHost"]
+  Voice --> Host["Python BakshiActivationHost"]
   Clap --> Host
   Host --> LocalAudio["Local VAD / STT / TTS"]
   Host --> NativeController["WTS-aware activation controller"]
@@ -23,11 +23,11 @@ flowchart TD
   Bridge --> BrowserEvents
 
   BrowserEvents --> FaceController["Face controller"]
-  FaceController --> HUD["Ultron face + terminal HUD"]
-  LocalAudio --> API["POST /api/ultron"]
+  FaceController --> HUD["Bakshi face + terminal HUD"]
+  LocalAudio --> API["POST /api/bakshi"]
   HUD --> API
 
-  API --> Runtime["Ultron runtime"]
+  API --> Runtime["Bakshi runtime"]
   Runtime --> Router["Deterministic skill router"]
   Router --> Skills["Focused skills / workflows"]
   Skills --> Tools["Permission-gated tools"]
@@ -47,7 +47,7 @@ Authentication audio, speaker embeddings, challenges, detailed scores, phrases, 
 | Browser events | `interaction/events.ts` | Typed in-process `on`, `off`, and `emit` contract for all interaction families |
 | Native bridge | `components/NativeInteractionBridge.tsx`, `app/api/interaction/route.ts`, `core/interactionState.ts`, `core/localHttp.ts` | Loopback-only, token-gated projection of coarse native events into the HUD |
 | Conversation UI | `components/AssistantConsole.tsx` | Text requests, structured responses, and confirmation cards |
-| AI API | `app/api/ultron/route.ts` | Validates local requests and returns runtime responses |
+| AI API | `app/api/bakshi/route.ts` | Validates local requests and returns runtime responses |
 | Runtime | `core/runtime.ts` | Dependency wiring, execution, morning workflow, and graceful failures |
 | Conversation brain | `core/brain.ts`, `core/llm.ts`, `core/providers.ts`, `core/modelRouter.ts` | Provider stack (primary / fallback / tiers), bounded tool loop, approved Vault context |
 | Working memory | `core/conversationMemory.ts`, `core/conversationStore.ts`, `core/journal.ts` | Bounded chat history plus local activity journal with approval-gated recall |
@@ -58,7 +58,7 @@ Authentication audio, speaker embeddings, challenges, detailed scores, phrases, 
 | Observability | `core/observability.ts`, `core/metrics.ts`, `core/voiceStatus.ts`, `app/api/diagnostics/route.ts` | Turn metrics, voice host status, HUD diagnostics (no prompts or keys) |
 | Voice | `voice/` | Local STT/VAD/TTS, clap, barge-in, speaker verification, authentication, Windows activation |
 | Activation host | `voice/run_background.py`, `voice/state.py`, `voice/barge_in.py` | Explicit voice states, one mic stream, clap/wake, barge-in, WTS routing, HUD events |
-| Manual launcher | `scripts/start-ultron.ps1`, `scripts/stop-ultron.ps1` | Starts/stops Next + voice host; withholds cloud credentials from the voice process |
+| Manual launcher | `scripts/start-bakshi.ps1`, `scripts/stop-bakshi.ps1` | Starts/stops Next + voice host; withholds cloud credentials from the voice process |
 | Tests | `tests/`, `voice/tests/` | Hardware-free unit/integration coverage with mocked browser, audio, and Windows boundaries |
 
 See also: [VOICE_PIPELINE](VOICE_PIPELINE.md), [TOOLS](TOOLS.md), [MEMORY](MEMORY.md), [SECURITY](SECURITY.md), [MODEL_PROVIDERS](MODEL_PROVIDERS.md), [TROUBLESHOOTING](TROUBLESHOOTING.md), [PRODUCTION_CHECKLIST](PRODUCTION_CHECKLIST.md).
@@ -107,11 +107,11 @@ MediaPipe hand landmark processing stays in `lib/handTracker.ts`. Classification
 1. One pinched hand (thumb plus index finger) moved across the frame emits a spin/rotation intent.
 2. Two pinched hands spreading apart or closing together emit a zoom intent.
 
-The internal gesture modes are only `idle`, `spin`, and `zoom`. There is no gesture-based authentication and no invented select, dismiss, or system-write gesture. Camera frames remain in the browser and are not posted to Ultron APIs. The UI shows `CAMERA` and `GESTURES` readiness and lets the user toggle tracking with `G`. Reviewed MediaPipe 0.10.35 WebAssembly files and the pinned hand model are served same-origin from `public/mediapipe/`; `ASSETS.md` records their hashes/source and `LICENSE.txt` preserves the upstream Apache 2.0 terms. Gesture initialization therefore needs no runtime CDN fetch.
+The internal gesture modes are only `idle`, `spin`, and `zoom`. There is no gesture-based authentication and no invented select, dismiss, or system-write gesture. Camera frames remain in the browser and are not posted to Bakshi APIs. The UI shows `CAMERA` and `GESTURES` readiness and lets the user toggle tracking with `G`. Reviewed MediaPipe 0.10.35 WebAssembly files and the pinned hand model are served same-origin from `public/mediapipe/`; `ASSETS.md` records their hashes/source and `LICENSE.txt` preserves the upstream Apache 2.0 terms. Gesture initialization therefore needs no runtime CDN fetch.
 
 ## Native event bridge
 
-Native Python components may POST a narrow allowlist of coarse events to `/api/interaction`; the browser polls the same loopback route for newer sequence numbers. The route accepts loopback clients only. POST is disabled unless `ULTRON_LOCAL_EVENT_TOKEN` is configured, and the bearer token must contain at least 32 characters.
+Native Python components may POST a narrow allowlist of coarse events to `/api/interaction`; the browser polls the same loopback route for newer sequence numbers. The route accepts loopback clients only. POST is disabled unless `BAKSHI_LOCAL_EVENT_TOKEN` is configured, and the bearer token must contain at least 32 characters.
 
 The manual launcher generates a fresh random 32-byte token in memory for each run. The Next and Python child processes inherit the same value. It is not written to `.env.local`, runtime state, or logs; the launcher's previous environment value is restored after process creation. A manually composed host outside that launcher must still provide its own matching high-entropy token.
 
@@ -123,7 +123,7 @@ A skill decides what the user needs and formats the result. It does not contain 
 
 A tool performs one external action. It declares a stable name, permission scope, risk level, and input/output contract. Skills invoke tools only through `ToolRegistry`.
 
-The conversational brain advertises only intent-relevant read tools: approved Vault search, a bounded ULTRON source-tree outline, names of visible Windows applications, and Android ADB connection counts. The two device-status tools accept no model-supplied command, path, click, device identifier, or APK. Desktop observation uses a fixed local Windows process query and omits window titles; Android status runs only fixed `adb devices` and omits serials. Both require the existing scoped read approval before their results enter cloud model context. ADB pairing, installation, app control, screenshots, arbitrary browser or shell actions, and mobile assistance remain unimplemented.
+The conversational brain advertises only intent-relevant read tools: approved Vault search, a bounded BAKSHI source-tree outline, names of visible Windows applications, and Android ADB connection counts. The two device-status tools accept no model-supplied command, path, click, device identifier, or APK. Desktop observation uses a fixed local Windows process query and omits window titles; Android status runs only fixed `adb devices` and omits serials. Both require the existing scoped read approval before their results enter cloud model context. ADB pairing, installation, app control, screenshots, arbitrary browser or shell actions, and mobile assistance remain unimplemented.
 
 The initial skills are:
 
@@ -138,13 +138,13 @@ The initial skills are:
 ## Memory and authentication storage
 
 - Working memory is the current request and its in-process results. It disappears after execution.
-- Persistent AI memory is stable user context in `.ultron/vault/wiki/` by default.
-- Raw evidence is preserved in `.ultron/vault/raw/` by default.
-- Dated plans, briefings, metrics, and trends live in `.ultron/vault/outputs/` by default.
-- Permission grants live separately in `.ultron/state/permissions.json`.
-- Speaker profiles and security events live separately under `%LOCALAPPDATA%\Ultron\Auth\` and use current-user Windows DPAPI.
+- Persistent AI memory is stable user context in `.bakshi/vault/wiki/` by default.
+- Raw evidence is preserved in `.bakshi/vault/raw/` by default.
+- Dated plans, briefings, metrics, and trends live in `.bakshi/vault/outputs/` by default.
+- Permission grants live separately in `.bakshi/state/permissions.json`.
+- Speaker profiles and security events live separately under `%LOCALAPPDATA%\Bakshi\Auth\` and use current-user Windows DPAPI.
 
-The Vault initializes its empty `raw/`, `wiki/`, and `outputs/` structure plus `INDEX.md`, `CHANGELOG.md`, and `AGENTS.md` on first use. Personal profiles, projects, permission preferences, plans, and trend snapshots are local user data and are not repository templates. Both the default `.ultron/vault/` path and the legacy repository-root `/vault/` path are ignored by Git. Existing legacy files are left in place; a user may explicitly point `ULTRON_VAULT_DIR` at that directory or privately migrate them.
+The Vault initializes its empty `raw/`, `wiki/`, and `outputs/` structure plus `INDEX.md`, `CHANGELOG.md`, and `AGENTS.md` on first use. Personal profiles, projects, permission preferences, plans, and trend snapshots are local user data and are not repository templates. Both the default `.bakshi/vault/` path and the legacy repository-root `/vault/` path are ignored by Git. Existing legacy files are left in place; a user may explicitly point `BAKSHI_VAULT_DIR` at that directory or privately migrate them.
 
 The Markdown Vault is the canonical user-controlled knowledge source. It must never contain passwords, OTPs, API keys, bank details, speaker embeddings, authentication audio, or anything marked not to remember. Authentication storage is a separate security boundary, not another memory category.
 
@@ -156,7 +156,7 @@ Each tool action is classified as:
 - `reversible_write`: changes external state that can normally be undone
 - `consequential_write`: sends, deletes, publishes, deploys, pays, or performs another high-impact action
 
-Read actions ask for a confirmation bound to the exact tool, input, and original request; a remembered read grant remains narrow and revocable. Reversible and consequential writes create the same bound challenges, but a bare `/api/ultron` confirmation id cannot unlock them. Writes require a trusted stamp from `POST /api/permissions/write-confirm` with the launcher bearer token (native Windows approval dialog for UI, or verified voice “yes, do it” for reversible writes only). Approvals and denials append to `.ultron/state/actions.log`. Gesture input never bypasses this service.
+Read actions ask for a confirmation bound to the exact tool, input, and original request; a remembered read grant remains narrow and revocable. Reversible and consequential writes create the same bound challenges, but a bare `/api/bakshi` confirmation id cannot unlock them. Writes require a trusted stamp from `POST /api/permissions/write-confirm` with the launcher bearer token (native Windows approval dialog for UI, or verified voice “yes, do it” for reversible writes only). Approvals and denials append to `.bakshi/state/actions.log`. Gesture input never bypasses this service.
 
 Writing inside the configured Vault is an internal operation. Other filesystem destinations require a description of what, where, and why before writing.
 
@@ -164,16 +164,16 @@ Writing inside the configured Vault is an internal operation. Other filesystem d
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `ULTRON_DATA_DIR` | No | Private local state directory; defaults to `.ultron` |
-| `ULTRON_VAULT_DIR` | No | Private Markdown knowledge directory; defaults to `.ultron/vault` |
-| `ULTRON_TIMEZONE` | No | IANA timezone used by plans; defaults to the system timezone |
-| `ULTRON_GITHUB_REPOSITORIES` | For GitHub metrics | Comma-separated `owner/repository` names |
-| `ULTRON_SPEAKER_NAME` | For speaker auth | Private enrolled display name; there is no repository default |
+| `BAKSHI_DATA_DIR` | No | Private local state directory; defaults to `.bakshi` |
+| `BAKSHI_VAULT_DIR` | No | Private Markdown knowledge directory; defaults to `.bakshi/vault` |
+| `BAKSHI_TIMEZONE` | No | IANA timezone used by plans; defaults to the system timezone |
+| `BAKSHI_GITHUB_REPOSITORIES` | For GitHub metrics | Comma-separated `owner/repository` names |
+| `BAKSHI_SPEAKER_NAME` | For speaker auth | Private enrolled display name; there is no repository default |
 | `GITHUB_TOKEN` | No for public repos | Raises API limits and later enables private-repository reads |
-| `ULTRON_VOICE_MODEL_DIR` | No | Private cache for optional local STT, VAD, TTS, and speaker models |
-| `ULTRON_LOCAL_EVENT_TOKEN` | No | Enables authenticated loopback native-event POSTs; the launcher supplies an ephemeral value automatically |
+| `BAKSHI_VOICE_MODEL_DIR` | No | Private cache for optional local STT, VAD, TTS, and speaker models |
+| `BAKSHI_LOCAL_EVENT_TOKEN` | No | Enables authenticated loopback native-event POSTs; the launcher supplies an ephemeral value automatically |
 
-Credentials are server/native-process configuration only. They must remain in `.env.local` or an operating-system credential manager, never prompts, logs, source, or the Vault. Leaving `ULTRON_LOCAL_EVENT_TOKEN` empty keeps event POSTs disabled when processes are started separately; the manual launcher overrides that blank value only in its child-process environments.
+Credentials are server/native-process configuration only. They must remain in `.env.local` or an operating-system credential manager, never prompts, logs, source, or the Vault. Leaving `BAKSHI_LOCAL_EVENT_TOKEN` empty keeps event POSTs disabled when processes are started separately; the manual launcher overrides that blank value only in its child-process environments.
 
 ## Integration status
 
@@ -190,7 +190,7 @@ Credentials are server/native-process configuration only. They must remain in `.
 | News and web sources | Not connected | Trends compares stored snapshots only |
 | Local conversational voice | Composed manual host | CPU Silero/Kokoro, CUDA-or-CPU faster-whisper, and loopback core are connected for wake and on-demand turns |
 | Speaker enrollment | Working locally | Multi-sample WeSpeaker embedding stored with user-scoped DPAPI |
-| Double clap / Windows activation | Manually runnable | `start-ultron.ps1` launches the detector, WTS observer, warm HUD controller, and deferred listening/authentication |
+| Double clap / Windows activation | Manually runnable | `start-bakshi.ps1` launches the detector, WTS observer, warm HUD controller, and deferred listening/authentication |
 | Locked Windows authentication | Prototype only | Challenge/liveness/speaker flow cannot unlock the OS and always requires native sign-in |
 | Conversational LLM | Implemented; key required | Gemini or OpenAI text drafting/translation, temporary history, and approved Vault search |
 | Coding execution | Deferred | No shell/file-edit/commit tools exposed to the model |
@@ -200,13 +200,13 @@ Credentials are server/native-process configuration only. They must remain in `.
 The intended conversational path is:
 
 ```text
-microphone -> Silero VAD -> faster-whisper STT -> /api/ultron
+microphone -> Silero VAD -> faster-whisper STT -> /api/bakshi
            -> response.human -> Kokoro TTS (am_michael)
 ```
 
 `voice/conversation.py` composes one normal turn and supports direct, wake-word-prefixed, and clap-activated modes (the internal compatibility enum remains `double_clap`). It deletes the temporary utterance WAV before calling the core, sends only accepted conversational text to the loopback API, speaks the human response locally, and publishes coarse listening/transcribing/speaking state. Audio is not written to the Vault.
 
-The running host uses one 16 kHz microphone stream for both activators. `SherpaSileroFrameVad` endpoints possible wake phrases; `BoundedWakeTranscriber` asynchronously runs local faster-whisper `small` by default, on CUDA float16 when available or CPU int8 otherwise. At most one candidate runs at a time; later candidates are dropped while busy. A transcript beginning with `Ultron` produces a coarse `voice.wake_detected` HUD event; any following command text is handed directly to the core in memory and never sent over the HUD event bridge. A wake word alone opens the HUD and starts a separate command recording, then a bounded follow-up window. `ULTRON_VOICE_STT_MODEL=base` trades accuracy for lower latency. The separate locked-authentication path uses `small`. This is local speech endpointing plus Whisper recognition, not a dedicated low-power keyword model. TTS suppresses and resets both clap and wake paths. Barge-in is not implemented, and wake activation is rejected while Windows is locked.
+The running host uses one 16 kHz microphone stream for both activators. `SherpaSileroFrameVad` endpoints possible wake phrases; `BoundedWakeTranscriber` asynchronously runs local faster-whisper `small` by default, on CUDA float16 when available or CPU int8 otherwise. At most one candidate runs at a time; later candidates are dropped while busy. A transcript beginning with `Bakshi` produces a coarse `voice.wake_detected` HUD event; any following command text is handed directly to the core in memory and never sent over the HUD event bridge. A wake word alone opens the HUD and starts a separate command recording, then a bounded follow-up window. `BAKSHI_VOICE_STT_MODEL=base` trades accuracy for lower latency. The separate locked-authentication path uses `small`. This is local speech endpointing plus Whisper recognition, not a dedicated low-power keyword model. TTS suppresses and resets both clap and wake paths. Barge-in is not implemented, and wake activation is rejected while Windows is locked.
 
 ## Double-clap and Windows activation
 
@@ -226,7 +226,7 @@ The running per-user path is:
 
 The Windows layer uses [WTS session notifications](https://learn.microsoft.com/en-us/windows/win32/api/wtsapi32/nf-wtsapi32-wtsregistersessionnotification) for lock state and supported Win32 window-management calls for HUD visibility. It does not infer lock state from the visible window or generate keyboard/mouse input. Windows intentionally restricts which processes may call [SetForegroundWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow), so the HUD controller falls back to a brief non-input topmost visibility pulse when foreground focus is denied.
 
-`scripts/start-ultron.ps1` starts the loopback Next node server, waits for its token-authenticated interaction API, then starts Python `UltronActivationHost`. The launcher creates an ephemeral event token, records only process IDs, executable paths, start times, and a repository fingerprint in `.ultron/runtime/processes.json`, and redirects logs to `server.*.log` and `activation.*.log` in that ignored directory. `scripts/stop-ultron.ps1` verifies those fingerprints before terminating both recorded process trees and removing the state file. The launch remains manual and installs no Windows service, scheduled task, startup item, Registry entry, or Credential Provider.
+`scripts/start-bakshi.ps1` starts the loopback Next node server, waits for its token-authenticated interaction API, then starts Python `BakshiActivationHost`. The launcher creates an ephemeral event token, records only process IDs, executable paths, start times, and a repository fingerprint in `.bakshi/runtime/processes.json`, and redirects logs to `server.*.log` and `activation.*.log` in that ignored directory. `scripts/stop-bakshi.ps1` verifies those fingerprints before terminating both recorded process trees and removing the state file. The launch remains manual and installs no Windows service, scheduled task, startup item, Registry entry, or Credential Provider.
 
 ### Startup approval rule
 
@@ -267,7 +267,7 @@ Third-party speech software and downloaded model artifacts retain their own lice
 1. Create one small module in `core/skills/` returning a `SkillDefinition`.
 2. Define distinctive route phrases and structured output data.
 3. Reuse Vault and tools through `SkillExecutionContext`.
-4. Register the skill in `UltronRuntime`.
+4. Register the skill in `BakshiRuntime`.
 5. Add discovery, routing, success, and graceful-failure tests.
 
 Avoid global prompt growth. A future model router may handle ambiguity, but deterministic routes should remain available for common commands.

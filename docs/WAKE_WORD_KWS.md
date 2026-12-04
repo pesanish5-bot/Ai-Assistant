@@ -1,4 +1,4 @@
-# Local wake-word spotting for Ultron
+# Local wake-word spotting for Bakshi
 
 Research only, 2026-11-28. No models were downloaded, no packages were installed,
 and no detection, latency, or CPU figures were measured on the owner's PC.
@@ -18,7 +18,7 @@ not working memory or installed disk usage. The
 [upstream model guide](https://k2-fsa.github.io/sherpa/onnx/kws/pretrained_models/index.html)
 lists model components, supported languages, and token formats.
 
-| Official release asset | Approach and size | Fit for Ultron |
+| Official release asset | Approach and size | Fit for Bakshi |
 | --- | --- | --- |
 | `sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01` | 16.8 MB download; English BPE, about 5.0 MiB total for the documented INT8 encoder, decoder and joiner (`ls -lh` source sizes, not measured memory). FP32 also included. | First candidate: simplest token setup for the English trigger, including trials in Bengali-accented or mixed-language speech. No accuracy evidence for the owner's pronunciation yet. |
 | `sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20` | 31.4 MB download; English phone and Mandarin partial-pinyin units, with matching 8- and 16-chunk exports. One quantized encoder/joiner plus FP32 decoder totals about 5.2 MiB in ONNX files, excluding the setup lexicon. | Second candidate if English BPE misses the owner's pronunciation. Try a verified English phone entry and compare 8 vs. 16. It is not a Bengali acoustic model. |
@@ -42,19 +42,19 @@ reviewed does not establish the license of every ancillary item (including
 model-specific license; [WenetSpeech's own data page](https://wenet-e2e.github.io/WenetSpeech/)
 describes non-commercial dataset access. Before bundling, redistributing, or
 presenting commercial use as cleared, review the exact chosen files, notices,
-and relevant rights. Do not redistribute sample audio as part of Ultron.
+and relevant rights. Do not redistribute sample audio as part of Bakshi.
 
-## Can it spot “Ultron” without training?
+## Can it spot “Bakshi” without training?
 
 Yes in principle: these are open-vocabulary spotters, not classifiers with a
 fixed set of trigger words. The [English instructions](https://k2-fsa.github.io/sherpa/onnx/kws/pretrained_models/index.html#sherpa-onnx-kws-zipformer-gigaspeech-3-3m-2024-01-01-english)
 use the model's `bpe.model` and `tokens.txt` to turn text into a keyword token
 sequence. Use the official [tokenizer tool](https://github.com/k2-fsa/sherpa-onnx/blob/v1.13.5/scripts/text2token.py)
-for `ULTRON` and `HEY ULTRON`, verify every emitted token against the model
-vocabulary and reject unknown tokens. Start with just `ULTRON`; test whether
-also listing `HEY ULTRON` helps instead of producing duplicate overlapping
+for `BAKSHI` and `HEY BAKSHI`, verify every emitted token against the model
+vocabulary and reject unknown tokens. Start with just `BAKSHI`; test whether
+also listing `HEY BAKSHI` helps instead of producing duplicate overlapping
 triggers. Do not guess the BPE segmentation. For the bilingual model use its
-documented `phone+ppinyin` path with `en.phone`; if `ULTRON` is absent, test a
+documented `phone+ppinyin` path with `en.phone`; if `BAKSHI` is absent, test a
 reviewed local pronunciation using only supported phones rather than assuming
 a spelling or adding training. Lexicon presence, correct tokenization, and
 recognition of the owner's pronunciation have not been verified for either
@@ -64,7 +64,7 @@ tune these on a calibration set, then freeze them for held-out tests.
 **CPU and latency.** Start with one CPU thread and INT8, and keep an FP32
 comparison if needed. Upstream reports 160 ms for its bilingual 8-chunk export
 and 320 ms for 16, with the usual accuracy trade-off; these are published
-model chunk latencies, not Ultron activation delay or CPU time. Smaller files
+model chunk latencies, not Bakshi activation delay or CPU time. Smaller files
 do not prove a lower overall CPU cost: Whisper only runs on VAD candidates
 today, whereas running KWS continuously adds steady compute. Measure idle and
 active CPU, first-load and resident memory, decode real-time factor (compute
@@ -104,10 +104,10 @@ proposal.
 4. **Consider direct streaming only later.** `KeywordSpotter` returns a
    keyword, not the command transcript. A direct trigger must preserve a
    bounded audio pre-roll and the post-keyword command tail across the mic
-   handoff, or “Ultron, what time is it?” can lose words that work today. No
+   handoff, or “Bakshi, what time is it?” can lose words that work today. No
    default change until direct streaming beats the tested prefilter.
 
-Use an explicit proposed setting, e.g. `ULTRON_VOICE_WAKE_KWS_MODE=whisper|shadow|prefilter`,
+Use an explicit proposed setting, e.g. `BAKSHI_VOICE_WAKE_KWS_MODE=whisper|shadow|prefilter`,
 with rollback to `whisper`. Keep queue size bounded; invalidate old results
 after suppression, an activation, a reset, or a listening generation/state
 change. Preserve the existing TTS suppression, double-clap priority and
@@ -130,8 +130,8 @@ a `wake` in a TV clip can be false. Use labeled trials and time in which
 
 | Metric | How to compare on the same local input |
 | --- | --- |
-| Miss rate | Missed intentional triggers within a fixed window ÷ intentional trials. Include quiet/loud, near/far, the owner's normal and Bengali-accented/mixed-language speech, bare wake, `Hey Ultron`, and wake-plus-command without a pause. |
-| False wakes per enabled hour | Unintended activations ÷ eligible negative hours. Include near-homophones, incidental name mentions within a sentence, unrelated speech, TV/media, fan noise, claps, and Ultron's own playback. Also report candidate-stage versus emitted false wakes in shadow mode. |
+| Miss rate | Missed intentional triggers within a fixed window ÷ intentional trials. Include quiet/loud, near/far, the owner's normal and Bengali-accented/mixed-language speech, bare wake, `Hey Bakshi`, and wake-plus-command without a pause. |
+| False wakes per enabled hour | Unintended activations ÷ eligible negative hours. Include near-homophones, incidental name mentions within a sentence, unrelated speech, TV/media, fan noise, claps, and Bakshi's own playback. Also report candidate-stage versus emitted false wakes in shadow mode. |
 | Speed and resource use | Compare p50/p95 from the end of the spoken wake word (and from end of utterance for inline commands) to the actual emitted activation. Compare p50/p95 decode time, Whisper submissions/drops, process CPU and peak memory, and startup cost; `stt_ms` alone excludes VAD wait and action routing. |
 | Regression gates | Verify inline command success, both clap modes, Alt+Space in and out of Quiet Mode, Voice Off, TTS suppression, locked-session refusal, missing/corrupt models, and queue overflow. Track duplicate events separately. |
 

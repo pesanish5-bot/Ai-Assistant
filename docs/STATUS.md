@@ -1,4 +1,4 @@
-# Ultron status — where we are
+# Bakshi status — where we are
 
 Updated 2026-12-03. Keep this to one page; replace old lines instead of
 adding history (history lives in CHANGELOG.md and git).
@@ -8,7 +8,7 @@ adding history (history lives in CHANGELOG.md and git).
 - **Daily copy:** v0.1.22 in `F:\ultron\Ultron-Release` (updated 2026-12-03;
   smoke check 7/7 OK).
 - **production-pass:** v0.1.21 + Codex batch 5 (start-up timing, `npm run
-  ultron:smoke`, Bengali TTS and wake-word research) + tester/helper docs +
+  bakshi:smoke`, Bengali TTS and wake-word research) + tester/helper docs +
   DeepSeek D-01–D-07 (merged 2026-11-29) + fix: Hindi/Bengali-script speed
   commands ("तेज़ बोलो") now change speed + Codex batch 6 (merged 2026-12-03:
   opt-in Hindi voice download `-MultiLangVoice`, clear AI-key messages, issue
@@ -24,7 +24,7 @@ adding history (history lives in CHANGELOG.md and git).
 | Codex | Batch 6: Hindi model download option (23), clear "AI key missing/rejected" message (24), GitHub issue forms (25), doctor "next steps" (26) | `tasks/codex-batch-6.md` | Merged 2026-12-03 (fb1ddfc); free for batch 7 |
 | DeepSeek | D-01–D-07, D-09–D-11 done (D-09/D-11 via Codex in the room; D-10 applied by hand from DeepSeek's T-003). D-12–D-19 done in the room (T-006–T-013; D-19 was already covered). D-20/D-21 merged (T-014/T-015). T-016 (Codex) works on D-22; D-23 next. D-08 needs tester feedback | `F:\ultron\Ultron-DeepSeek`, `docs/agent-tasks.md` | Room proposes next cards |
 | Claude + Codex | Agent Room: `/team` roles each on their own model (`/roles`, `/model`), tmux wall (`npm --prefix F:\ultron\Ai-Assistant run agents:wall`), `/task` board, `/review`, `/idea`, plan-limit resting + backups (`/limits`) + handover of half-done tasks (`/handover`) + free Local model (Ollama `gemma4:e2b`, last backup for every role); `tools/agent-room/README.md` | `production-pass` | Steps 1–3 merged 2026-12-01. Models in `F:\ultron\models\ollama`. Gemma's GPU fix (`GGML_CUDA_PDL=0`, `OLLAMA_LLM_LIBRARY=cuda_v12`) saved in HKCU\Environment with `OLLAMA_MODELS`. The wall rebuilds itself when the room code changes. Agents get the whole STATUS.md + a team memory (`/memory`, `/remember`; `/done` learns a task's "Notes for next time") and no-guessing rules. Auto-merge (`/automerge`, `/merge`): finished tasks fast-forward `production-pass` when Claude says MERGE and the room's own tests pass; risky changes wait; never pushes. Open: C: down to ~1.5 GB free |
-| Owner + Claude | Student Mode phase 0: Gemini Gem tutor for Class 10 CBSE Maths (onboarding chat, "other subjects coming soon", answer key kept away from the student). Phase 1 web app (accounts, database, owner-only admin, Ultron researches new subjects with owner approval) planned as cards D-32 to D-41 | `docs/student-mode/` (start with SETUP-TONIGHT.md, PLAN.md) | Gem kit ready 2026-12-05 (owner sets it up); D-32 to D-34 runnable, D-35 needs the owner |
+| Owner + Claude | Student Mode phase 0: Gemini Gem tutor for Class 10 CBSE Maths (onboarding chat, "other subjects coming soon", answer key kept away from the student). Phase 1 web app (accounts, database, owner-only admin, Bakshi researches new subjects with owner approval) planned as cards D-32 to D-41 | `docs/student-mode/` (start with SETUP-TONIGHT.md, PLAN.md) | Gem kit ready 2026-12-05 (owner sets it up); D-32 to D-34 runnable, D-35 needs the owner |
 | Co-founder | First outside install from `docs/BETA.md`, reports as GitHub Issues | his PC | Starting |
 
 ## Next
@@ -74,7 +74,7 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Owner decisions waiting
 
-- Move Ultron from F: (USB, exFAT, disk errors) to D: (internal NVMe): plan in docs/MOVE-TO-D-DRIVE.md. Run chkdsk F: /f first, then say when.
+- Move Bakshi from F: (USB, exFAT, disk errors) to D: (internal NVMe): plan in docs/MOVE-TO-D-DRIVE.md. Run chkdsk F: /f first, then say when.
 - Student Mode (card D-35): where the web app code lives, Supabase/Vercel/Gemini accounts and keys, package installs, free vs paid Gemini tier (children's data).
 - Bengali voice: approve a ~76 MB offline evaluation (`docs/BENGALI_TTS.md`)?
 - Disk clean-up (~3 GB: unused Whisper large-v3-turbo, int8 Kokoro,

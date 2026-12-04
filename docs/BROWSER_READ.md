@@ -1,13 +1,13 @@
 # Read-only browser (`browser.read`)
 
-Ultron can read the visible text of one https page on a site **you** allowlist,
+Bakshi can read the visible text of one https page on a site **you** allowlist,
 using a locked-down browser. It cannot click, type, log in, download, upload,
 run page scripts or submit anything. Every read asks for approval first.
 
 ## Set up
 
 Copy `config/browser-allowlist.example.json` to
-`<ULTRON_DATA_DIR>\config\browser-allowlist.json` (normally
+`<BAKSHI_DATA_DIR>\config\browser-allowlist.json` (normally
 `F:\ultron\data\config\browser-allowlist.json`) and edit the sites. With no file,
 the tool is not offered to the brain at all.
 
@@ -26,7 +26,7 @@ summarize it."
 
 | Layer | Control |
 | --- | --- |
-| Ultron | https only; URL host must belong to the chosen allowlisted site; no credentials in URLs, localhost or private IPs; the model chooses only a site id and URL; final address re-checked after redirects; text capped at 12,000 characters and labelled untrusted. |
+| Bakshi | https only; URL host must belong to the chosen allowlisted site; no credentials in URLs, localhost or private IPs; the model chooses only a site id and URL; final address re-checked after redirects; text capped at 12,000 characters and labelled untrusted. |
 | agent-browser 0.41.2 (Apache-2.0, pinned) | `--allowed-domains` blocks navigation, redirects, sub-resources, WebSocket/EventSource/beacon and WebRTC outside the site; deny-by-default action policy allows only launch/navigate/read text/url/title/wait/close; `--content-boundaries`; `--max-output`. |
 | Session | A new random session with a temporary Chrome profile, closed after every read (also after failures). Your own Chrome/Brave profiles, cookies and logins are never used. Inherited `AGENT_BROWSER_*` settings are removed. The browser version check is off, so the tool contacts no extra sites. |
 
@@ -42,4 +42,4 @@ notes). Keep allowlisted sites to ones you trust.
 - Clicking, forms and logins are intentionally not supported. A later write
   workflow must add per-action confirmation and verified completion.
 - Windows x64 only for now (bundled native binary). Override with
-  `ULTRON_AGENT_BROWSER_PATH` (absolute path).
+  `BAKSHI_AGENT_BROWSER_PATH` (absolute path).

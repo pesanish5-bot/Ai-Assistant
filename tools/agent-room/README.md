@@ -1,6 +1,6 @@
-# Ultron Agent Room
+# Bakshi Agent Room
 
-One terminal where your AI helpers work together on Ultron:
+One terminal where your AI helpers work together on Bakshi:
 
 - **Claude**: planner and reviewer
 - **Codex**: builder
@@ -154,7 +154,7 @@ Start it with `npm --prefix F:\ultron\Ai-Assistant run agents:wall`. The five co
 
 The lower pane is the shared feed, where you type the room commands. The Tests column also shows the optional DeepSeek role. Antigravity Verify shows both Antigravity roles.
 
-On Windows the wall uses upstream tmux inside portable MSYS2 and opens in mintty. Its default MSYS2 root is `%LOCALAPPDATA%\UltronTmux`. Set `ULTRON_MSYS_ROOT` for another MSYS2 installation with `tmux`, `winpty`, and `mintty`. On a Unix host, the launcher uses the available Bash and tmux. The wall has a dedicated tmux socket, and reopening it attaches to the existing session. Press Ctrl+B followed by Z to zoom the focused pane, or D to detach. You can click panes when mouse support is on.
+On Windows the wall uses upstream tmux inside portable MSYS2 and opens in mintty. Its default MSYS2 root is `%LOCALAPPDATA%\BakshiTmux`. Set `BAKSHI_MSYS_ROOT` for another MSYS2 installation with `tmux`, `winpty`, and `mintty`. On a Unix host, the launcher uses the available Bash and tmux. The wall has a dedicated tmux socket, and reopening it attaches to the existing session. Press Ctrl+B followed by Z to zoom the focused pane, or D to detach. You can click panes when mouse support is on.
 
 ## Dashboard on Windows or tmux
 
@@ -164,7 +164,7 @@ Start the dashboard from the checkout.
 npm run agents:room -- --dashboard
 ```
 
-The dashboard opens one interactive room plus read-only panes for team activity, the task board, and the Codex Builder log. It uses `psmux` or `tmux` when found, with Windows Terminal as the Windows fallback. Set `ULTRON_MUX` to the absolute executable path for a multiplexer outside PATH. The multiplexer launcher reattaches to its named session when it already exists.
+The dashboard opens one interactive room plus read-only panes for team activity, the task board, and the Codex Builder log. It uses `psmux` or `tmux` when found, with Windows Terminal as the Windows fallback. Set `BAKSHI_MUX` to the absolute executable path for a multiplexer outside PATH. The multiplexer launcher reattaches to its named session when it already exists.
 
 A separate pane can follow a specific role.
 
@@ -232,7 +232,7 @@ winget install --id Ollama.Ollama -e --location "F:\ultron\ollama"
 ollama pull gemma4:e2b
 ```
 
-Ollama runs in the tray. If `/status` says "Ollama is not running", start **Ollama** from the Start menu. To try another model, set `ULTRON_LOCAL_MODEL` (for example `qwen3.5:4b`, about 3.3 GB) and pull it first.
+Ollama runs in the tray. If `/status` says "Ollama is not running", start **Ollama** from the Start menu. To try another model, set `BAKSHI_LOCAL_MODEL` (for example `qwen3.5:4b`, about 3.3 GB) and pull it first.
 
 If Gemma hits a CUDA PTX compilation error on this RTX 3050, start the Ollama server with `GGML_CUDA_PDL=0` and `OLLAMA_LLM_LIBRARY=cuda_v12` in its process environment. Keep `OLLAMA_MODELS` set to `F:\ultron\models\ollama`.
 
@@ -267,7 +267,7 @@ After installing, close and reopen the room. `/status` should then say
   push, merge, rebase, stash or reset. They never install anything. They never
   read `.env.local`, keys or tokens. They never weaken approvals, auth or
   tests. Every brief repeats these rules.
-- Reviews are advice. You merge, tag and ship (`npm run ultron:update`).
+- Reviews are advice. You merge, tag and ship (`npm run bakshi:update`).
 
 ## Files
 

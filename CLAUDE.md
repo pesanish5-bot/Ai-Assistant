@@ -1,6 +1,6 @@
-# Ultron — notes for Claude
+# Bakshi — notes for Claude
 
-Ultron is a personal AI assistant for Windows: Next.js 16 + React 19 HUD and a
+Bakshi is a personal AI assistant for Windows: Next.js 16 + React 19 HUD and a
 TypeScript core (Node 24), a Python 3.12 voice host (faster-whisper "small",
 Silero VAD, Kokoro TTS via sherpa-onnx), PowerShell for Windows actions and
 scripts, Gemini as the cloud model. Built by the owner and a co-founder, with
@@ -15,7 +15,7 @@ only the files the task needs. Update STATUS.md at the end of each task.
 | Folder | What |
 | --- | --- |
 | `F:\ultron\Ai-Assistant` | Development checkout, branch `production-pass` (main work branch) |
-| `F:\ultron\Ultron-Release` | Daily copy pinned to a `vX.Y.Z` tag. Never edit; ship with a tag + `npm run ultron:update` |
+| `F:\ultron\Ultron-Release` | Daily copy pinned to a `vX.Y.Z` tag. Never edit; ship with a tag + `npm run bakshi:update` |
 | `F:\ultron\codex-<task>` | Codex worktrees, branch `codex/<task>`, brief in `tasks/codex-<task>.md` |
 | `F:\ultron\Ultron-DeepSeek` | Clone for free-model helpers (`docs/DEEPSEEK_RULES.md`, `docs/agent-tasks.md`) |
 | `F:\ultron\data`, `F:\ultron\models`, `F:\ultron\python-env` | Private data, voice models, voice Python. Not in git |

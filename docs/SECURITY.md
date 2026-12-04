@@ -24,7 +24,7 @@
 ## Logging
 
 - Structured events: route, duration, tool names, provider/model ids.
-- Debug mode (`ULTRON_DEBUG=1`) adds more events but still must not log prompts, transcripts, or keys.
+- Debug mode (`BAKSHI_DEBUG=1`) adds more events but still must not log prompts, transcripts, or keys.
 - Voice status file holds state names and settings only.
 
 ## Dependencies
@@ -34,7 +34,7 @@
 
 ## What you should still do
 
-1. Keep Expansion (`F:`) attached when Ultron runs (data + models live there).
+1. Keep Expansion (`F:`) attached when Bakshi runs (data + models live there).
 2. Run `npm run voice:doctor` after hardware or driver changes.
 3. Review `F:\ultron\data\runtime\*.log` yourself if a session misbehaved; rotate large logs.
 4. Rotate `GEMINI_API_KEY` if it was ever pasted into chat or a screenshot.

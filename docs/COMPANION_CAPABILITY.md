@@ -1,4 +1,4 @@
-# Ultron companion capability matrix
+# Bakshi companion capability matrix
 
 Scope: this checkout as of the companion brief (responsive daily companion). Status labels:
 
@@ -14,7 +14,7 @@ Scope: this checkout as of the companion brief (responsive daily companion). Sta
 | Capability | Status | Notes |
 |---|---|---|
 | Wake / clap activation + follow-ups | Not live-verified | Host in `voice/run_background.py`; follow-up window exists |
-| Local VAD → STT → core → Kokoro | Not live-verified | Default end-silence **1100 ms** (`ULTRON_VOICE_END_SILENCE_MS`) |
+| Local VAD → STT → core → Kokoro | Not live-verified | Default end-silence **1100 ms** (`BAKSHI_VOICE_END_SILENCE_MS`) |
 | Gemini text streaming → NDJSON → sentence/clause TTS | Verified (unit) / Not live-verified (audible) | Streaming skipped when tools or confirmations are required |
 | Privacy-safe turn latency marks | Verified | Marks/stages only; no transcripts or audio in logs |
 | Coordinated STOP cancel (HUD/Esc/API) | Verified (unit) / Not live-verified | Stops further speakable units + TTS playback; mic barge-in not enabled |
@@ -63,7 +63,7 @@ Scope: this checkout as of the companion brief (responsive daily companion). Sta
 | Voicebox | Evaluate later as optional speech backend after baseline latency numbers exist; keep Kokoro until a measured win |
 | peerd | Defer until companion foundation (A–D) works |
 | Hermes Agent / OpenClaw / Rakazo | Do not replace the existing runtime; revisit only for a demonstrated gap |
-| Meridian | Reference only; prefer Ultron task events + git history |
+| Meridian | Reference only; prefer Bakshi task events + git history |
 | Grok Bot / Grovebots / Remiss / OpenCloud | Identity unresolved; no integration |
 | Prompt leaks collections | Untrusted reference; never auto-load |
 | LiveKit | Evaluate only if turn-taking/interrupt transport clearly beats the current host |
@@ -85,10 +85,10 @@ Diagnosis and fixes applied:
 - TTS first audio: Bluetooth (Echo Dot) output stream reopened per sentence → **one reused speaker stream** per session, pre-opened during transcription.
 - "Stops while I'm speaking": capture deadline (12 s / 8 s follow-up) counted from capture start, not from speech start → **timeout now bounds speech start only; up to 20 s utterance**.
 - Silent session death on quiet/short audio → now says "I couldn't hear that clearly" and keeps the session.
-- Wake misses ("Aldron"/"Altron") → fuzzy wake token (≤2 edits, similar length) + Whisper `hotwords="Ultron"`; wake VAD silence 1.25 → 0.9 s.
+- Wake misses ("Bakhshi"/"Bukshi") → fuzzy wake token (≤2 edits, similar length) + Whisper `hotwords="Bakshi"`; wake VAD silence 1.25 → 0.9 s.
 - Mic level: quiet captures normalized before recognition; validation only rejects near-silence/clipping.
 
-Hardware constraints measured on this PC: RTX 3050 6 GB (fine), 16 GB RAM with ~2 GB free during use. Ultron private storage (models, vault/runtime, Python env, HF/torch caches) lives on Expansion `F:\ultron\` so C: stays usable. `large-v3-turbo` is on `F:\ultron\models` but fails to load under current RAM pressure; it is opt-in via `ULTRON_VOICE_STT_MODEL=large-v3-turbo` after freeing memory. Kokoro runs on CPU (sherpa-onnx CPU wheel).
+Hardware constraints measured on this PC: RTX 3050 6 GB (fine), 16 GB RAM with ~2 GB free during use. Bakshi private storage (models, vault/runtime, Python env, HF/torch caches) lives on Expansion `F:\ultron\` so C: stays usable. `large-v3-turbo` is on `F:\ultron\models` but fails to load under current RAM pressure; it is opt-in via `BAKSHI_VOICE_STT_MODEL=large-v3-turbo` after freeing memory. Kokoro runs on CPU (sherpa-onnx CPU wheel).
 
 Re-measure after restart: expect transcription ~0.3–0.5 s warm, and TTS first audio bounded by Kokoro synthesis of the first clause rather than device open time.
 
@@ -101,7 +101,7 @@ Observed pipeline structure for a simple warm streamed turn:
 5. First TTS audio (`tts_first_audio`)
 6. Completion or `mark_cancellation`
 
-Tune after measurement with `ULTRON_VOICE_END_SILENCE_MS` (500–2000) and watch `ultron.voice.stage` lines from the voice host.
+Tune after measurement with `BAKSHI_VOICE_END_SILENCE_MS` (500–2000) and watch `bakshi.voice.stage` lines from the voice host.
 
 ## Next exact steps
 

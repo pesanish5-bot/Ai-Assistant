@@ -1,6 +1,6 @@
 # MediaPipe offline gesture assets
 
-These files are vendored so Ultron's browser-local hand tracking does not
+These files are vendored so Bakshi's browser-local hand tracking does not
 download executable WebAssembly or a camera-processing model at runtime.
 
 - Runtime: `@mediapipe/tasks-vision` 0.10.35, Apache License 2.0

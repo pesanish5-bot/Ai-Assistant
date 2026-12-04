@@ -5,10 +5,10 @@ Paste everything below the line into Codex. Start Codex in
 
 ---
 
-You are working on ULTRON, a local Windows voice assistant (Next.js 16 +
+You are working on BAKSHI, a local Windows voice assistant (Next.js 16 +
 TypeScript on Node 24, Python 3.12 voice host). Your last two tasks (setup +
 doctor, tester kit) were reviewed and merged — the tester kit needed no fixes.
-This task builds the release plan's "one approved patch/test workflow": Ultron
+This task builds the release plan's "one approved patch/test workflow": Bakshi
 may propose a small code change, the owner sees the exact diff, it is applied
 only after a trusted approval, it can be undone, and the project's approved
 tests can then be run. Claude Code is working on the voice pipeline in the
@@ -43,7 +43,7 @@ voice), `core/runtime.ts` (tool registration), `tests/` style for these.
 - new `tests/patch-tools.test.ts`
 - new `docs/CODING_WORKFLOW.md`
 - `core/runtime.ts`: ONLY to register the new tools, behind an opt-in setting
-  `ULTRON_ENABLE_PATCH_TOOLS=1` (default off). Read it the way runtime reads
+  `BAKSHI_ENABLE_PATCH_TOOLS=1` (default off). Read it the way runtime reads
   other settings. Do not change anything else in runtime.ts.
 - `core/config.ts` only if needed to read that one setting.
 
@@ -106,7 +106,7 @@ test (init, add, commit with `-c user.name/-c user.email`) and a fake allowlist:
   `consequential_write`, and with a real `PermissionService` an apply without
   a trusted confirmation throws the permission-required error and changes
   nothing;
-- runtime registers the tools only when `ULTRON_ENABLE_PATCH_TOOLS=1`.
+- runtime registers the tools only when `BAKSHI_ENABLE_PATCH_TOOLS=1`.
 
 Run: `node --test tests/patch-tools.test.ts` and the full
 `node --test tests/*.test.ts`. Report the counts honestly (some existing tests

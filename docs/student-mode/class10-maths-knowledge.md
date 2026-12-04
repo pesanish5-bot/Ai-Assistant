@@ -1,6 +1,6 @@
-# Class 10 Mathematics — Ultron tutor knowledge
+# Class 10 Mathematics — Bakshi tutor knowledge
 
-Source: "Ultron Student Mode — Class 10 Mathematics Handbook" (Codex, edition
+Source: "Bakshi Student Mode — Class 10 Mathematics Handbook" (Codex, edition
 1.0, December 2026; math checked by Claude on 2026-12-04). This file has the
 teaching parts only. **The diagnostic answer key and homework answers are
 deliberately not here.** Compute and double-check answers yourself, and only

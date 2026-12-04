@@ -1,7 +1,7 @@
-# Six Buildonaut videos compared with Ultron
+# Six Buildonaut videos compared with Bakshi
 
 Reviewed 2026-11-21. Research only; no competitor application, installer, APK,
-generated skill, dependency or model was executed. Existing Ultron implementation
+generated skill, dependency or model was executed. Existing Bakshi implementation
 and private configuration were not changed. No push was performed.
 
 ## Evidence and limitations
@@ -24,16 +24,16 @@ assistants that have each demonstrated production reliability.
 
 ## Each supplied link
 
-| Video | Project / implementation evidence | Difference from current Ultron | Qualification |
+| Video | Project / implementation evidence | Difference from current Bakshi | Qualification |
 | --- | --- | --- | --- |
-| [1: Your Own ULTRON AI in 5 Minutes](https://youtu.be/vk-nU1CVvZg) | Echo: native Gemini cloud audio, Playwright, file and document actions, device gateway. | More integrations and distribution work; Ultron keeps local STT/TTS and narrower approved actions. | Installation speed is not a development-time or reliability benchmark. |
-| [2: Your own Ultron AI V3](https://youtu.be/_IdhuFd6TZ8) | Echo V3: desktop/clipboard context, memory, richer actions and email code. | Ultron has memory, profiles, quiet controls, reminders and traces, but not equivalent proactive desktop awareness or full browser control. | Inspected Calendar/Drive wrappers operate locally; they do not establish cloud synchronization. Gmail draft dispatch is not safely separated from send. |
-| [3: This AI Can Edit Its Own Code and Evolve](https://youtu.be/x80JzhHeV0w) | Evo: model-generated Python skills, tests, persistence and dynamic registration. | Ultron's patch reviewer is restricted and operator-only, not a model-accessible skill author. | This changes application code, not model weights; ordinary child-process tests are not an OS security sandbox. |
-| [4: I Let My AI Reverse Engineer an entire site](https://youtu.be/Yo_m9PHF3nw) | Evo: browser observations feed generation of a new frontend and mock backend. | Ultron lacks this registered browser-to-project generation workflow. | Does not recover private backend code; inspected completion reporting does not prove generated output passes builds/tests. |
-| [5: An AI That Rewrites Its Code and Runs Your Phone](https://youtu.be/r4T_3yZia5s) | Video advertises Android AI; linked public source includes a Kotlin gateway companion with device/UI actions. | Broader phone control than Ultron's limited ADB status/battery/app/media tools. | Exact advertised standalone APK/source match is unverified. Companion Wi-Fi control is not wireless ADB build/install/test automation. |
-| [6: This AI lives on my screen like a human](https://youtu.be/Mzb5fW5wBNQ) | SOL: local Ollama model path, Kokoro TTS, desktop overlay, broad actions and generated skills. | Actual local inference and broader actions are useful references; Ultron already has Kokoro, a face, memory and configurable providers. | Some speech paths and skill synthesis use cloud services, so blanket fully-offline operation was not established. |
+| [1: Your Own BAKSHI AI in 5 Minutes](https://youtu.be/vk-nU1CVvZg) | Echo: native Gemini cloud audio, Playwright, file and document actions, device gateway. | More integrations and distribution work; Bakshi keeps local STT/TTS and narrower approved actions. | Installation speed is not a development-time or reliability benchmark. |
+| [2: Your own Bakshi AI V3](https://youtu.be/_IdhuFd6TZ8) | Echo V3: desktop/clipboard context, memory, richer actions and email code. | Bakshi has memory, profiles, quiet controls, reminders and traces, but not equivalent proactive desktop awareness or full browser control. | Inspected Calendar/Drive wrappers operate locally; they do not establish cloud synchronization. Gmail draft dispatch is not safely separated from send. |
+| [3: This AI Can Edit Its Own Code and Evolve](https://youtu.be/x80JzhHeV0w) | Evo: model-generated Python skills, tests, persistence and dynamic registration. | Bakshi's patch reviewer is restricted and operator-only, not a model-accessible skill author. | This changes application code, not model weights; ordinary child-process tests are not an OS security sandbox. |
+| [4: I Let My AI Reverse Engineer an entire site](https://youtu.be/Yo_m9PHF3nw) | Evo: browser observations feed generation of a new frontend and mock backend. | Bakshi lacks this registered browser-to-project generation workflow. | Does not recover private backend code; inspected completion reporting does not prove generated output passes builds/tests. |
+| [5: An AI That Rewrites Its Code and Runs Your Phone](https://youtu.be/r4T_3yZia5s) | Video advertises Android AI; linked public source includes a Kotlin gateway companion with device/UI actions. | Broader phone control than Bakshi's limited ADB status/battery/app/media tools. | Exact advertised standalone APK/source match is unverified. Companion Wi-Fi control is not wireless ADB build/install/test automation. |
+| [6: This AI lives on my screen like a human](https://youtu.be/Mzb5fW5wBNQ) | SOL: local Ollama model path, Kokoro TTS, desktop overlay, broad actions and generated skills. | Actual local inference and broader actions are useful references; Bakshi already has Kokoro, a face, memory and configurable providers. | Some speech paths and skill synthesis use cloud services, so blanket fully-offline operation was not established. |
 
-## What was inspected in Ultron
+## What was inspected in Bakshi
 
 - `core/runtime.ts`: actual registered skills/tools; screen/clipboard drafts are
   intentionally not registered. No general browser interaction tool is connected.
@@ -65,7 +65,7 @@ dependencies or activate generated skills merely to match a demo.
 
 Echo and Evo have restrictive source-available licenses. SOL's LICENSE contains
 GPLv3, while its README badge makes conflicting personal-use claims. Do not
-generalize one license to all three or import code into a public Ultron release
+generalize one license to all three or import code into a public Bakshi release
 without checking applicable permissions, dependency notices and obligations.
 Use underlying independently licensed tools and independently implement useful
 general approaches. No source code was transplanted here.
@@ -94,7 +94,7 @@ general approaches. No source code was transplanted here.
 The defensible differentiation is measured reliability, understandable permissions,
 privacy controls and evidence-backed actions for a developer/student workflow.
 Neither a longer tool list nor a 3D character establishes better reasoning or
-production readiness. Retain Ultron's face and stack; do not restart the project.
+production readiness. Retain Bakshi's face and stack; do not restart the project.
 
 ## Primary evidence and detailed notes
 

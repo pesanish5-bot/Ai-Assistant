@@ -1,19 +1,19 @@
-# Ultron beta: start here
+# Bakshi beta: start here
 
 Prefer Hinglish or Banglish? Start here: [Hinglish quick start](BETA_HINGLISH.md) · [Banglish quick start](BETA_BANGLISH.md).
 
 Welcome, and thanks for testing! This page is the one place that says what
-Ultron is, how to install it, what has been checked, what hasn't, and what
+Bakshi is, how to install it, what has been checked, what hasn't, and what
 comes next. It describes **v0.1.21** (2026-11-28).
 
-Ultron is a personal AI assistant for Windows that you talk to. It runs on
+Bakshi is a personal AI assistant for Windows that you talk to. It runs on
 your own PC: wake word, speech-to-text and the voice are local, and the
 conversation goes to Google Gemini using **your own** API key. It can set
 timers and reminders, open approved apps, and — only after you click **Yes**
 in a white Windows box — look at your screen, read an app window, click or
 type once, or read what you copied.
 
-**You are the first person to install Ultron on a PC other than the owner's.**
+**You are the first person to install Bakshi on a PC other than the owner's.**
 The install itself may break. That is one of the most useful things to find.
 
 ## What you need
@@ -34,22 +34,22 @@ Full steps and troubleshooting are in [SETUP.md](SETUP.md). In PowerShell,
 from the folder you cloned (not as Administrator):
 
 1. Check your PC (changes nothing; some FAILs are normal on a fresh PC):
-   `npm run ultron:doctor`
+   `npm run bakshi:doctor`
 2. Preview setup, then apply it (use your own folders):
    ```powershell
-   .\scripts\setup-ultron.ps1 -DataRoot C:\UltronData\data -PythonEnv C:\UltronData\python-env
-   .\scripts\setup-ultron.ps1 -DataRoot C:\UltronData\data -PythonEnv C:\UltronData\python-env -Apply
+   .\scripts\setup-bakshi.ps1 -DataRoot C:\BakshiData\data -PythonEnv C:\BakshiData\python-env
+   .\scripts\setup-bakshi.ps1 -DataRoot C:\BakshiData\data -PythonEnv C:\BakshiData\python-env -Apply
    ```
 3. Open `.env.local` and set the paths and your key as shown in
-   [SETUP.md](SETUP.md) step 3. Set `ULTRON_VOICE_PYTHON` if your Python
+   [SETUP.md](SETUP.md) step 3. Set `BAKSHI_VOICE_PYTHON` if your Python
    environment is outside the default location (see below).
 4. Choose one command to download the voice models (several GB). The second
    opts in to Hindi speech and more English voices.
    ```powershell
-   .\scripts\setup-ultron.ps1 -DataRoot C:\UltronData\data -PythonEnv C:\UltronData\python-env -Apply -DownloadModels
-   .\scripts\setup-ultron.ps1 -DataRoot C:\UltronData\data -PythonEnv C:\UltronData\python-env -Apply -DownloadModels -MultiLangVoice
+   .\scripts\setup-bakshi.ps1 -DataRoot C:\BakshiData\data -PythonEnv C:\BakshiData\python-env -Apply -DownloadModels
+   .\scripts\setup-bakshi.ps1 -DataRoot C:\BakshiData\data -PythonEnv C:\BakshiData\python-env -Apply -DownloadModels -MultiLangVoice
    ```
-5. Run `npm run ultron:doctor` again, then `npm run ultron:start` and open
+5. Run `npm run bakshi:doctor` again, then `npm run bakshi:start` and open
    http://localhost:3000.
 6. Optional, for "open Notepad" and other app actions: copy
    `config/computer-allowlist.example.json` to your data folder as described
@@ -61,7 +61,7 @@ Never share your `.env.local` or API key with anyone, including the owner.
 
 - **Voice Python path.** the launcher checks for `python-env\Scripts\python.exe`
   beside the data folder. If you used a custom location, set
-  `ULTRON_VOICE_PYTHON` in `.env.local` to that Python executable.
+  `BAKSHI_VOICE_PYTHON` in `.env.local` to that Python executable.
 - **Voice defaults to English (Michael):** Hindi speech and 12 English
   voice choices require the optional Kokoro v1.0 bundle. Add
   `-MultiLangVoice` to setup with `-Apply -DownloadModels` (about 350 MB).
@@ -85,7 +85,7 @@ Never share your `.env.local` or API key with anyone, including the owner.
 
 | Feature | Notes |
 | --- | --- |
-| Voice loop: wake word "Ultron", two claps, Alt+Space, follow-ups, Stop/Esc | Passed a 10-turn live check (v0.1.2); later checks 7/7 turns heard correctly |
+| Voice loop: wake word "Bakshi", two claps, Alt+Space, follow-ups, Stop/Esc | Passed a 10-turn live check (v0.1.2); later checks 7/7 turns heard correctly |
 | Quiet Mode | Wake word and claps pause, Alt+Space still works (fixed in v0.1.3) |
 | Timers and reminders, including in Quiet Mode | Ring on time |
 | "What's on my screen?" with the Windows Yes/No box | Fixes from live use in v0.1.10 and v0.1.18 |
@@ -120,7 +120,7 @@ Never share your `.env.local` or API key with anyone, including the owner.
 - App and project actions only work for what is listed in your allowlist; no
   free-form shell commands, no file editing, no Windows unlock, no sending
   emails or messages, no purchases.
-- API keys stay in `.env.local`; the voice part of Ultron is started without
+- API keys stay in `.env.local`; the voice part of Bakshi is started without
   them, and logs record timings and event names, not what you said.
 - Web and tool results are marked "untrusted" so instructions hidden in them
   are not followed. Clipboard reading refuses text that looks like a password
@@ -144,7 +144,7 @@ Never share your `.env.local` or API key with anyone, including the owner.
 
 Turn **Voice On**, wait until it says it's ready, then:
 
-1. "Ultron, what time is it?" — then ask a follow-up without the wake word.
+1. "Bakshi, what time is it?" — then ask a follow-up without the wake word.
 2. Interrupt a long answer with **Stop** or **Esc**.
 3. "Set a timer for twenty seconds."
 4. "Remind me every weekday at 8 am to stretch", then "list reminders" and
@@ -154,7 +154,7 @@ Turn **Voice On**, wait until it says it's ready, then:
    white Windows box. Try **No** once too. (Close private windows first.)
 7. If you set up the allowlist: "Open Notepad", type something, then
    "Read the text in my Notepad window."
-8. Turn on Quiet Mode and say "Ultron" (should stay silent), then press Alt+Space.
+8. Turn on Quiet Mode and say "Bakshi" (should stay silent), then press Alt+Space.
 9. Open **Test checklist** in the HUD and mark what passed or failed.
 
 More phrases: the **What can I say?** button, and [USER_GUIDE.md](USER_GUIDE.md).
@@ -167,9 +167,9 @@ on this repo or send it on chat.
 Use the [tester issue forms](https://github.com/pesanish5-bot/Ai-Assistant/issues/new/choose) for a bug, setup problem, or idea.
 
 Helpful extras:
-- `npm run ultron:beta-report` — numbers only (reply times, approvals,
+- `npm run bakshi:beta-report` — numbers only (reply times, approvals,
   checklist totals), no transcripts.
-- `npm run ultron:report` — a diagnostic ZIP. **Open and check it before
+- `npm run bakshi:report` — a diagnostic ZIP. **Open and check it before
   sharing**; filtering does not guarantee it is anonymous.
 
 We'd also love to hear: what felt great, what was confusing, and what you
@@ -189,7 +189,7 @@ Bigger ideas on the [roadmap](ROADMAP.md):
 - Scheduled jobs with progress and cancel
 - Phone companion (Android), after the PC side is solid
 
-Before Ultron goes to anyone beyond a few trusted testers it needs: user
+Before Bakshi goes to anyone beyond a few trusted testers it needs: user
 accounts, encrypted credentials, a proper installer and uninstaller, a
 security review, and trials on many more PCs.
 

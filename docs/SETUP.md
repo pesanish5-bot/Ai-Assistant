@@ -1,8 +1,8 @@
-# Set up Ultron on another Windows PC
+# Set up Bakshi on another Windows PC
 
 Use a reviewed copy of this repository. These tools do not change the assistant,
 register startup tasks, alter Windows security, or install Node/Python for you.
-Do not run setup as Administrator. Stop Ultron normally before using `-Apply`.
+Do not run setup as Administrator. Stop Bakshi normally before using `-Apply`.
 
 ## Install first
 
@@ -14,7 +14,7 @@ Do not run setup as Administrator. Stop Ultron normally before using `-Apply`.
   and the small voice model. Larger models need more. This is planning headroom,
   not a measured installation size. The doctor warns below 10 GB per drive.
 
-Open a normal PowerShell window in your Ultron checkout. Replace the example
+Open a normal PowerShell window in your Bakshi checkout. Replace the example
 paths below with your own. Keep private data/models/Python outside the source
 checkout. Never copy someone else's `.env.local`, Vault or biometric data.
 
@@ -24,14 +24,14 @@ checkout. Never copy someone else's `.env.local`, Vault or biometric data.
    Initial FAILs are expected on a fresh PC.
 
    ```powershell
-   .\scripts\ultron-doctor.ps1 -NoWriteProbe
-   .\scripts\setup-ultron.ps1 -DataRoot C:\UltronData\data -PythonEnv C:\UltronData\python-env
+   .\scripts\bakshi-doctor.ps1 -NoWriteProbe
+   .\scripts\setup-bakshi.ps1 -DataRoot C:\BakshiData\data -PythonEnv C:\BakshiData\python-env
    ```
 
 2. Read the plan. To authorize dependency installation and folder creation:
 
    ```powershell
-   .\scripts\setup-ultron.ps1 -DataRoot C:\UltronData\data -PythonEnv C:\UltronData\python-env -Apply
+   .\scripts\setup-bakshi.ps1 -DataRoot C:\BakshiData\data -PythonEnv C:\BakshiData\python-env -Apply
    ```
 
    No voice models are downloaded yet. Existing `.env.local` is never edited or
@@ -41,31 +41,31 @@ checkout. Never copy someone else's `.env.local`, Vault or biometric data.
 3. Open `.env.local` in your editor privately. Set these lines to your paths:
 
    ```dotenv
-   ULTRON_DATA_DIR=C:\UltronData\data
-   ULTRON_VAULT_DIR=C:\UltronData\data\vault
-   ULTRON_VOICE_PYTHON=C:\UltronData\python-env\Scripts\python.exe
-   ULTRON_VOICE_MODEL_DIR=C:\UltronData\models
-   ULTRON_VOICE_STT_MODEL=small
-   ULTRON_LLM_PROVIDER=gemini
+   BAKSHI_DATA_DIR=C:\BakshiData\data
+   BAKSHI_VAULT_DIR=C:\BakshiData\data\vault
+   BAKSHI_VOICE_PYTHON=C:\BakshiData\python-env\Scripts\python.exe
+   BAKSHI_VOICE_MODEL_DIR=C:\BakshiData\models
+   BAKSHI_VOICE_STT_MODEL=small
+   BAKSHI_LLM_PROVIDER=gemini
    GEMINI_API_KEY=
    ```
 
    Fill the last line with your own key **in that local file only**. Never send
-   it to chat or commit it. Keep `ULTRON_LOCAL_EVENT_TOKEN` blank: the launcher
+   it to chat or commit it. Keep `BAKSHI_LOCAL_EVENT_TOKEN` blank: the launcher
    creates its own temporary token. Other supported providers and settings are
    documented in `.env.example`. A key-presence check does not prove the key is
    valid, rotated, or has quota. This doctor never contacts a provider.
 
    The launcher and `scripts/voice-tool.ps1` both look for
-   `python-env\Scripts\python.exe` beside the data folder when `ULTRON_VOICE_PYTHON`
+   `python-env\Scripts\python.exe` beside the data folder when `BAKSHI_VOICE_PYTHON`
    is blank. Set the executable explicitly if you put the environment elsewhere.
 
 4. Preview again, then explicitly authorize model downloads if needed:
 
    ```powershell
-   .\scripts\setup-ultron.ps1 -DataRoot C:\UltronData\data -PythonEnv C:\UltronData\python-env
-   .\scripts\setup-ultron.ps1 -DataRoot C:\UltronData\data -PythonEnv C:\UltronData\python-env -Apply -DownloadModels
-   .\scripts\ultron-doctor.ps1
+   .\scripts\setup-bakshi.ps1 -DataRoot C:\BakshiData\data -PythonEnv C:\BakshiData\python-env
+   .\scripts\setup-bakshi.ps1 -DataRoot C:\BakshiData\data -PythonEnv C:\BakshiData\python-env -Apply -DownloadModels
+   .\scripts\bakshi-doctor.ps1
    ```
 
    Downloads use the repository's existing faster-whisper and Silero/Kokoro
@@ -84,7 +84,7 @@ checkout. Never copy someone else's `.env.local`, Vault or biometric data.
 5. When required checks pass, start the existing launcher:
 
    ```powershell
-   .\scripts\start-ultron.ps1
+   .\scripts\start-bakshi.ps1
    ```
 
    Open the HUD, turn Voice On, and wait for model readiness. Check one spoken
@@ -111,20 +111,20 @@ Each check has `name`, `status`, `message`, `fix`. `[FAIL]` needs attention;
 FAIL, otherwise 0. For structured output:
 
 ```powershell
-.\scripts\ultron-doctor.ps1 -Json -NoWriteProbe
+.\scripts\bakshi-doctor.ps1 -Json -NoWriteProbe
 ```
 
 | Check | What to do when it fails |
 | --- | --- |
 | Windows / PowerShell / drive | Use a supported Windows PC, PowerShell 5.1+, and reconnect the selected local drive. UNC/mapped network paths are not supported. |
 | Node | Install Node 24+, reopen PowerShell, retry. Setup never installs it. |
-| Node packages | Stop Ultron, then use setup `-Apply`. Exact pins are checked; semver ranges, transitive integrity and binary postinstalls are not. |
-| Python / packages | Install Python 3.12 and create a new venv using setup. Correct `ULTRON_VOICE_PYTHON`; pinned versions/imports must match. Never overwrite an existing unrelated environment. |
+| Node packages | Stop Bakshi, then use setup `-Apply`. Exact pins are checked; semver ranges, transitive integrity and binary postinstalls are not. |
+| Python / packages | Install Python 3.12 and create a new venv using setup. Correct `BAKSHI_VOICE_PYTHON`; pinned versions/imports must match. Never overwrite an existing unrelated environment. |
 | Provider / key | Fill `.env.local` privately. Only presence is checked; never post the key. |
 | STT / Silero / Kokoro assets | Correct the model path, then explicitly use `-Apply -DownloadModels`. Assets are inspected, not loaded; presence alone is not an integrity/quality guarantee. |
-| Data | Connect the drive or create the folder via setup. Without `-NoWriteProbe`, doctor creates/deletes only its uniquely named `.ultron-doctor-*.tmp` probe. |
-| Microphone / speakers | Check Windows Sound settings and microphone privacy permissions; select/test devices in Ultron separately. |
-| Port 3000 | An unknown listener is not assumed to be Ultron. Check Resource Monitor; stop only an application you recognize. Doctor/setup never kill it. |
+| Data | Connect the drive or create the folder via setup. Without `-NoWriteProbe`, doctor creates/deletes only its uniquely named `.bakshi-doctor-*.tmp` probe. |
+| Microphone / speakers | Check Windows Sound settings and microphone privacy permissions; select/test devices in Bakshi separately. |
+| Port 3000 | An unknown listener is not assumed to be Bakshi. Check Resource Monitor; stop only an application you recognize. Doctor/setup never kill it. |
 
 The doctor makes no API/network calls, opens no audio streams, and strips
 KEY/TOKEN/SECRET/PASSWORD-named variables from its probe children. It suppresses
@@ -145,10 +145,10 @@ reports FAIL and names the missing assets. Doctor never downloads a model.
 ## Real owner-install check — 2026-11-26
 
 Run read-only against the owner's install (development checkout, shared data
-folder) while Ultron was running from the release copy:
+folder) while Bakshi was running from the release copy:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ultron-doctor.ps1 -ProjectRoot F:\ultron\Ai-Assistant -DataRoot F:\ultron\data
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bakshi-doctor.ps1 -ProjectRoot F:\ultron\Ai-Assistant -DataRoot F:\ultron\data
 ```
 
 Result (device names summarised; no credential values):
@@ -161,7 +161,7 @@ Result (device names summarised; no credential values):
 [OK] microphones, speakers (several devices listed by name)
 [OK] stt-model (small), silero, kokoro-model/voices/tokens/license/language
 [OK] data-directory: writable; temporary probe removed.
-[OK] port-3000: belongs to the fingerprint-verified running Ultron server (started from F:\ultron\Ultron-Release).
+[OK] port-3000: belongs to the fingerprint-verified running Bakshi server (started from F:\ultron\Ultron-Release).
 [OK] gpu: NVIDIA GeForce RTX 3050 6GB Laptop GPU; CUDA inference not tested.
 [WARN] tailscale: optional, not installed.
 [WARN] antivirus: third-party products present; some block unsigned electron.exe.
@@ -169,27 +169,27 @@ Summary: 23 OK, 2 WARN, 0 FAIL. Exit 0.
 ```
 
 Review fix (Claude): the first version reported port 3000 as an unverified
-process because it accepted only an Ultron started from the same folder and
+process because it accepted only a Bakshi started from the same folder and
 compared start times as text (ConvertFrom-Json may already return a DateTime).
-It now accepts any fingerprint-verified Ultron sharing the data folder, compares
-instants within one second like `stop-ultron.ps1`, and names the folder.
+It now accepts any fingerprint-verified Bakshi sharing the data folder, compares
+instants within one second like `stop-bakshi.ps1`, and names the folder.
 
-## Optional: start Ultron when you sign in
+## Optional: start Bakshi when you sign in
 
-After installing the daily release, run `npm run ultron:autostart` from the
-Ultron checkout or the release folder. This is a separate opt-in: setup,
-updates, and opening Ultron do not enable it. The Windows task launches the
+After installing the daily release, run `npm run bakshi:autostart` from the
+Bakshi checkout or the release folder. This is a separate opt-in: setup,
+updates, and opening Bakshi do not enable it. The Windows task launches the
 release for this signed-in user without elevation or a console window. Keep
 the release drive available at sign-in. Doctor reports the task's status,
 not whether a past launch succeeded.
 
-Run `npm run ultron:autostart -- -Remove` to turn it off without stopping
-Ultron. A same-name task with an unexpected action or user is left unchanged.
+Run `npm run bakshi:autostart -- -Remove` to turn it off without stopping
+Bakshi. A same-name task with an unexpected action or user is left unchanged.
 
 ## Remove the beta launch entries
 
 From the checkout you started and linked (normally the release folder), run
-`npm run ultron:uninstall`. It invokes the existing verified stop command, then
+`npm run bakshi:uninstall`. It invokes the existing verified stop command, then
 removes the verified release sign-in task and this checkout's installer-created
 desktop shortcut if their details match. If stop refuses, neither entry is
 removed. The data folder, models,

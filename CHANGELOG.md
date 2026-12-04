@@ -12,9 +12,9 @@ From Codex, DeepSeek helpers and Claude, reviewed by Claude:
   rejected", with where to fix it. The key itself is never shown. The HUD
   shows **AI key: Set / Missing**.
 - **Doctor "Next steps":** after the checks, up to five numbered fixes, or
-  "Start Ultron with: npm run ultron:start" when everything passed.
+  "Start Bakshi with: npm run bakshi:start" when everything passed.
 - **Voice ready time:** the HUD shows "Voice ready in X s";
-  `npm run ultron:smoke` checks a running Ultron in seconds (read-only).
+  `npm run bakshi:smoke` checks a running Bakshi in seconds (read-only).
 - Hindi/Bengali-script speed commands ("तेज़ बोलो", "tez bolo") now change
   speed; Romanized Hindi/Bengali command variants added.
 - Kokoro uses at most 4 CPU threads (faster first audio on this PC).
@@ -31,8 +31,8 @@ From Codex, reviewed by Claude:
   turned off in `.env.local` stays off; a damaged settings file turns them
   off, never on. Every use still needs Yes in the Windows box.
 - **Test checklist** in the HUD: tick ✓ / ✗ as you try each feature (with a
-  short note); `npm run ultron:beta-report` counts them.
-- If the voice part of Ultron crashes, it restarts itself (at most 3 times in
+  short note); `npm run bakshi:beta-report` counts them.
+- If the voice part of Bakshi crashes, it restarts itself (at most 3 times in
   10 minutes); a deliberate stop or Voice off is never fought.
 - `docs/USER_GUIDE.md` covers everything up to this version.
 
@@ -41,9 +41,9 @@ From Codex, reviewed by Claude:
 From Codex, reviewed by Claude:
 - **Repeating reminders:** "remind me every day at 8 am to …", "every
   weekday at …", "every Monday at …", "every 30 minutes …" (at least 5 min).
-- When you click **No** in the Windows box, Ultron now says "Okay,
+- When you click **No** in the Windows box, Bakshi now says "Okay,
   cancelled." The spoken prompt names the "white Windows box".
-- **Start Ultron when you sign in** (opt-in): `npm run ultron:autostart`
+- **Start Bakshi when you sign in** (opt-in): `npm run bakshi:autostart`
   (`-- -Remove` to undo). Only for your account, never automatic.
 - **"What can I say?"** button in the HUD with example phrases.
 - Toggling or selecting something in an app can now be confirmed by Windows,
@@ -57,17 +57,17 @@ From Codex, reviewed by Claude:
   longer"** (or "don't cut me off") / **"answer quicker"** — the same settings
   as the HUD Voice panel, changed instantly on your PC (no AI call). Hindi and
   Bengali: "धीरे बोलो", "तेज़ बोलो", "আস্তে বলো", "তাড়াতাড়ি বলো".
-- When an answer is in **Bengali**, Ultron says "I've written that in Bengali
+- When an answer is in **Bengali**, Bakshi says "I've written that in Bengali
   on screen" instead of garbled sound (no local voice can read Bengali yet).
 - A Hindi question now loads the Hindi voice while the AI is still thinking
   (it used to add ~6 s before the first Hindi word).
 
 ## v0.1.18 — answers spoken after approval, clearer approvals, faster tool turns (2026-11-28)
 
-- **Fixed:** after "what's on my screen?" and Yes in the Windows box, Ultron
-  only wrote the answer. It now speaks it. (Ultron was listening for a
+- **Fixed:** after "what's on my screen?" and Yes in the Windows box, Bakshi
+  only wrote the answer. It now speaks it. (Bakshi was listening for a
   follow-up question at that moment, which cancelled the spoken answer.)
-- **Clearer approvals:** the card in the Ultron window now says "Approve in
+- **Clearer approvals:** the card in the Bakshi window now says "Approve in
   the white Windows box" and explains why there are two: the card only shows
   what will happen; the Windows box is the real lock because no website or
   program can click it. The Windows box says "Yes = allow it once, No = cancel".
@@ -75,109 +75,109 @@ From Codex, reviewed by Claude:
   focusing a window or typing no longer waits for a second AI call
   ("Opened Notepad."); the beta report separates slow tool turns; choose the
   **Hindi voice** (Omega, Psi, Alpha, Beta) in the Voice panel; **Recent
-  approvals** list in the HUD; `npm run ultron:uninstall` (removes only the
-  Ultron shortcut, never your data); `docs/USER_GUIDE.md` for testers; the
+  approvals** list in the HUD; `npm run bakshi:uninstall` (removes only the
+  Bakshi shortcut, never your data); `docs/USER_GUIDE.md` for testers; the
   doctor checks the voice model.
 
 ## v0.1.17 — ask about what you copied (2026-11-28)
 
-- "What's on my clipboard?" / "explain what I copied" (from Codex): Ultron
+- "What's on my clipboard?" / "explain what I copied" (from Codex): Bakshi
   reads the copied text, shows it to you, and sends it only after Yes in the
   Windows dialog. It refuses anything that looks like a password or key without
   showing it. The answer is shown (and spoken) once but **never saved** in your
   chat history or activity journal, and never retried with a backup AI.
-  Turn it off with `ULTRON_ENABLE_CLIPBOARD_READ=0`.
+  Turn it off with `BAKSHI_ENABLE_CLIPBOARD_READ=0`.
 
 ## v0.1.16 — 12 voices and Hindi replies (2026-11-28)
 
-- Ultron now uses the newer Kokoro v1.0 voice model (downloaded with your OK):
+- Bakshi now uses the newer Kokoro v1.0 voice model (downloaded with your OK):
   the Voice ‹ › row has 12 male voices — Michael, Adam, George, Lewis, Onyx,
   Fenrir, Echo, Eric, Liam, Puck, Fable and Daniel. Same speed as before.
-- When Ultron answers in Hindi, it speaks with a Hindi voice automatically
+- When Bakshi answers in Hindi, it speaks with a Hindi voice automatically
   (the Hindi part loads the first time it is needed, ~6 s once). Kokoro has no
   Bengali voice yet.
-- Ultron warms its voice when it starts, so the first reply is not slow.
+- Bakshi warms its voice when it starts, so the first reply is not slow.
 
-## v0.1.15 — Ultron says the answer after you approve (2026-11-28)
+## v0.1.15 — Bakshi says the answer after you approve (2026-11-28)
 
 - When you ask by voice for something that needs the Windows dialog ("what's
-  on my screen?", "read my VS Code window", "click Run"), Ultron now **speaks
+  on my screen?", "read my VS Code window", "click Run"), Bakshi now **speaks
   the answer** after you click Yes. Before, it only appeared in the HUD. If you
   click No, or start talking about something else, it stays quiet.
 
 ## v0.1.14 — no more long silences (2026-11-28)
 
 - When an answer is slow (opening an app, a screenshot, reading a window),
-  Ultron now says "One moment." after 2 s instead of staying silent for 4–10 s.
-  `ULTRON_VOICE_FILLER_MS` changes the delay (0 turns it off). The beta report
+  Bakshi now says "One moment." after 2 s instead of staying silent for 4–10 s.
+  `BAKSHI_VOICE_FILLER_MS` changes the delay (0 turns it off). The beta report
   still measures the real answer, not the filler.
-- If the AI sends a few words and then pauses, Ultron speaks those words right
+- If the AI sends a few words and then pauses, Bakshi speaks those words right
   away instead of waiting for more (one turn waited ~1 s for this).
 
-## v0.1.13 — the orb spins while Ultron talks; computer use is much faster (2026-11-28)
+## v0.1.13 — the orb spins while Bakshi talks; computer use is much faster (2026-11-28)
 
-- While Ultron speaks, the orb now spins like a hand flick, a little faster on
+- While Bakshi speaks, the orb now spins like a hand flick, a little faster on
   louder words, and coasts to a stop when it finishes (instead of mostly
-  pulsing). It follows Ultron's own voice. Turned off if Windows "reduce
+  pulsing). It follows Bakshi's own voice. Turned off if Windows "reduce
   motion" (animation effects) is off.
-- Looking, reading and clicking are much faster: Ultron keeps one PowerShell
+- Looking, reading and clicking are much faster: Bakshi keeps one PowerShell
   helper running instead of starting a new one each time. Measured: finding a
   button 2.1 s → 0.09 s, clicking 1.1 s → 0.04 s, a screenshot ~2.5 s → ~1.0 s.
-- `npm run ultron:beta-report` (from Codex): your last 7 days in numbers —
+- `npm run bakshi:beta-report` (from Codex): your last 7 days in numbers —
   voice turns, sessions, reply-time median/p95, early-recognition rate,
   approvals by tool — and the beta targets with ✅/❌. Numbers only. Today:
   30 turns ✅, 5 sessions ✅, median 3.67 s ❌ (target 3.0), p95 7.21 s ❌ (6.0).
 
-## v0.1.12 — Ultron can click or type once, with your OK (2026-11-28)
+## v0.1.12 — Bakshi can click or type once, with your OK (2026-11-28)
 
 - Ask "click Run in VS Code", "press Save in Notepad" or "type hello into the
-  search box" (apps in your allowlist). Ultron finds that exact control, shows
-  it in the card ("Let Ultron do this?"), and after Yes in the Windows dialog
+  search box" (apps in your allowlist). Bakshi finds that exact control, shows
+  it in the card ("Let Bakshi do this?"), and after Yes in the Windows dialog
   does that one thing. It refuses if the window changed, never touches password
   fields, and only types into an empty field so nothing you wrote is
   overwritten. It uses Windows' accessibility actions, not fake mouse clicks.
-  Turn it off with `ULTRON_ENABLE_UI_ACTIONS=0`.
+  Turn it off with `BAKSHI_ENABLE_UI_ACTIONS=0`.
 
-## v0.1.11 — Ultron can read an app's window text (with your OK) (2026-11-28)
+## v0.1.11 — Bakshi can read an app's window text (with your OK) (2026-11-28)
 
 - Ask "read the error in my VS Code window" or "what does Notepad say?" (apps in
-  your allowlist). Ultron reads the text of that window on your PC (buttons,
+  your allowlist). Bakshi reads the text of that window on your PC (buttons,
   labels, editor text; never password fields), shows you the exact text, and
   only after you click Yes in the Windows dialog does it get that text to
   answer. Faster and more exact than a screenshot. It cannot click or type.
-  Turn it off with `ULTRON_ENABLE_WINDOW_READ=0`.
+  Turn it off with `BAKSHI_ENABLE_WINDOW_READ=0`.
 - The spoken approval prompt is shorter: "Check it on screen, then click Yes
   in the Windows dialog."
 
 ## v0.1.10 — fixes from your first screen test (2026-11-28)
 
-- "What's on my screen?" now hides Ultron's own window for a moment, so the
-  screenshot shows your work (and the screen it is on), not the Ultron HUD.
+- "What's on my screen?" now hides Bakshi's own window for a moment, so the
+  screenshot shows your work (and the screen it is on), not the Bakshi HUD.
 - The Windows approval dialog opens on top (No is the default). After you click
-  Yes, Ultron continues by itself; No cancels. If an approval was not confirmed,
-  Ultron now says so instead of a vague error.
-- Alt+Space, the wake word and claps no longer shrink a full-screen Ultron
+  Yes, Bakshi continues by itself; No cancels. If an approval was not confirmed,
+  Bakshi now says so instead of a vague error.
+- Alt+Space, the wake word and claps no longer shrink a full-screen Bakshi
   window to half size.
-- After an update the Ultron window reloads itself (when no approval or typed
+- After an update the Bakshi window reloads itself (when no approval or typed
   message is waiting), so new controls such as Voice ‹ › appear without a
-  manual refresh. This one time, press Ctrl+R in the Ultron window.
+  manual refresh. This one time, press Ctrl+R in the Bakshi window.
 
-## v0.1.9 — Ultron can look at your screen (with your OK) and change voice (2026-11-28)
+## v0.1.9 — Bakshi can look at your screen (with your OK) and change voice (2026-11-28)
 
-- **"What's on my screen?"** Ultron takes one screenshot on your PC and shows
+- **"What's on my screen?"** Bakshi takes one screenshot on your PC and shows
   it in the approval card. Only if you approve in the Windows dialog is that
-  same image sent once to Gemini; Ultron gets back a text description and the
+  same image sent once to Gemini; Bakshi gets back a text description and the
   image is deleted. You approve every time (never remembered, never by voice);
   denying or waiting 5 minutes sends nothing. It can only look, not click or
-  type. Turn it off with `ULTRON_ENABLE_SCREEN_SHARE=0` in `.env.local`.
+  type. Turn it off with `BAKSHI_ENABLE_SCREEN_SHARE=0` in `.env.local`.
 - **Voice choice:** the Voice panel has **Voice ‹ Michael ›** to switch between
   Michael, Adam, George and Lewis (British). Same speed, no download.
 - **Reply time** row in the Voice panel: your last and median time from the
-  end of your speech to Ultron's first sound.
+  end of your speech to Bakshi's first sound.
 
-## v0.1.8 — Ultron's first word comes sooner (2026-11-28)
+## v0.1.8 — Bakshi's first word comes sooner (2026-11-28)
 
-- Ultron's voice prepares a whole phrase before it makes a sound, and that
+- Bakshi's voice prepares a whole phrase before it makes a sound, and that
   takes longer the longer the phrase is. The first phrase is now at most about
   five words (cut at a natural break, never inside a number), and the next
   phrases grow step by step so each is ready before the previous one ends.
@@ -187,17 +187,17 @@ From Codex, reviewed by Claude:
 - Live check of v0.1.7: early recognition was used on 7 of 7 turns, nothing
   was cut off, reply time median 3.4 s (was 4.7 s on 11-25).
 - If the first phrase sounds choppy, go back with
-  `npm run ultron:update -- -Version v0.1.7`.
+  `npm run bakshi:update -- -Version v0.1.7`.
 
-## v0.1.7 — Ultron starts recognising you while it waits (2026-11-27)
+## v0.1.7 — Bakshi starts recognising you while it waits (2026-11-27)
 
-- After about 0.3 s of silence Ultron already starts turning your words into
+- After about 0.3 s of silence Bakshi already starts turning your words into
   text, while the 0.8 s wait still runs. If you keep talking, that early text is
   thrown away and your whole sentence is recognised as before, so nothing is
   cut off. Measured with test speech on this PC: the transcript wait after you
   stop went from ~0.31 s to ~0.11 s (12/12 turns, same words). Turn it off with
-  `ULTRON_VOICE_EARLY_STT_MS=0` in `.env.local`.
-- For developers, off by default (`ULTRON_ENABLE_PATCH_TOOLS=1`): Ultron can
+  `BAKSHI_VOICE_EARLY_STT_MS=0` in `.env.local`.
+- For developers, off by default (`BAKSHI_ENABLE_PATCH_TOOLS=1`): Bakshi can
   propose a code change in an allowlisted project, and the approval card shows
   the exact diff before you approve it in the Windows dialog.
 
@@ -205,28 +205,28 @@ From Codex, reviewed by Claude:
 
 - Timers and reminders you set now ring on time in Quiet Mode, like alarms in
   Do Not Disturb. Before, Quiet held them back until it was switched off, so
-  they rang late. Voice off still keeps Ultron silent.
-- Missed wake words now log how close the first words were to "Ultron", as a
+  they rang late. Voice off still keeps Bakshi silent.
+- Missed wake words now log how close the first words were to "Bakshi", as a
   number only (never the words), so future misses can be diagnosed.
 
 ## v0.1.5 — tune the voice from the HUD (2026-11-27)
 
-- Voice panel: **Wait** (how long Ultron waits in silence before answering,
+- Voice panel: **Wait** (how long Bakshi waits in silence before answering,
   0.5–2.0 s) and **Speed** (0.70–1.40×), with − / + buttons. Changes apply on
-  the next turn or sentence, no restart. Raise Wait if Ultron cuts you off.
+  the next turn or sentence, no restart. Raise Wait if Bakshi cuts you off.
   Stored in `state/voice-tuning.json`; only the HUD (same-origin), the local
   event token or a device token can change it.
 
 ## v0.1.4 — answers start sooner after you stop talking (2026-11-27)
 
-- Ultron now decides you have finished after 0.8 s of silence instead of
+- Bakshi now decides you have finished after 0.8 s of silence instead of
   1.1 s, saving ~0.3 s on every turn (live median was 3.6 s; target 3 s). If it
-  cuts you off mid-sentence, set `ULTRON_VOICE_END_SILENCE_MS=1000` in
-  `.env.local` and run `npm run ultron:update`.
+  cuts you off mid-sentence, set `BAKSHI_VOICE_END_SILENCE_MS=1000` in
+  `.env.local` and run `npm run bakshi:update`.
 - Measured and ruled out: Gemini "thinking" settings (default is already
   fastest; `thinkingBudget=0` is rejected by this model), connection warm-up
   (~0.1 s), per-turn profile loading (2–11 ms).
-- New `npm run ultron:report`: redacted problem report for testers
+- New `npm run bakshi:report`: redacted problem report for testers
   (`docs/TESTING.md`); launcher finds Python without the F: drive path.
 
 ## v0.1.3 — Alt+Space works in Quiet Mode (2026-11-27)
@@ -240,14 +240,14 @@ From Codex, reviewed by Claude:
 - The next sentence is prepared while the current one plays: silence between
   sentences in a 4-sentence answer went from ~4.0 s to ~0.14 s (real voice
   model, silent test speaker). Listen for crackles on a busy PC; if any, go
-  back with `npm run ultron:update -- -Version v0.1.1`.
-- Switching Voice off while Ultron is talking is now a quiet stop too (it was
+  back with `npm run bakshi:update -- -Version v0.1.1`.
+- Switching Voice off while Bakshi is talking is now a quiet stop too (it was
   still reported as a voice pipeline failure).
-- New `npm run ultron:doctor` / `ultron:setup` for installing on another PC.
+- New `npm run bakshi:doctor` / `bakshi:setup` for installing on another PC.
 
 ## v0.1.1 — faster first words (2026-11-26)
 
-- Ultron starts speaking at the first comma of a long opening sentence
+- Bakshi starts speaking at the first comma of a long opening sentence
   instead of after the whole sentence: 0.2–0.65 s sooner on this PC.
 
 ## v0.1.0 — first stable daily copy (2026-11-26)
@@ -262,7 +262,7 @@ From Codex, reviewed by Claude:
   read-only browser (when an allowlist is configured).
 - `web.fetch` hardened (pinned DNS, size/time limits) but still switched off.
 - App mode: desktop shortcut, own window and icon, production build,
-  `update-ultron` for moving between versions.
+  `update-bakshi` for moving between versions.
 
 Known limits: speech-end to first audio is ~4.7 s (target 3 s); the 10-turn
 live voice gate is not yet passed; runs only on the owner's PC until the setup

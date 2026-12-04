@@ -1,4 +1,4 @@
-# Bengali speech for Ultron on Windows
+# Bengali speech for Bakshi on Windows
 
 **Recommendation:** Ask the owner to approve an offline evaluation of
 Sherpa's Mimic 3 Bengali pack (79,886,227 bytes, 76.2 MiB). Keep the current
@@ -8,7 +8,7 @@ no model, sample audio or binary was downloaded or run.
 
 ## Candidates for the pinned Sherpa runtime
 
-Ultron already pins `sherpa-onnx==1.13.5` in
+Bakshi already pins `sherpa-onnx==1.13.5` in
 [the voice requirements](../voice/requirements-stage3.txt).
 The [v1.13.5 Python VITS configuration](https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v1.13.5/sherpa-onnx/python/csrc/offline-tts-vits-model-config.cc)
 and [VITS usage guide](https://k2-fsa.github.io/sherpa/onnx/tts/pretrained_models/vits.html)
@@ -64,7 +64,7 @@ license conditions.
    including names, dates, numbers, both accents and mixed English. Seek
    warm RTF below 1 and compare first audio against existing Kokoro on that
    PC rather than predicting seconds from archive sizes. Don't assume int8
-   would help: Ultron's [Kokoro measurements](VOICE_PIPELINE.md) found it slower
+   would help: Bakshi's [Kokoro measurements](VOICE_PIPELINE.md) found it slower
    on this CPU.
 
 ## Ranked next steps

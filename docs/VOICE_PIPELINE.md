@@ -3,8 +3,8 @@
 Local speech path on this Windows host:
 
 ```text
-MIC → Silero VAD → wake ("Ultron") / clap → capture → faster-whisper STT
-  → POST /api/ultron → LLM stream → Kokoro Michael TTS → SPEAKER
+MIC → Silero VAD → wake ("Bakshi") / clap → capture → faster-whisper STT
+  → POST /api/bakshi → LLM stream → Kokoro Michael TTS → SPEAKER
 ```
 
 ## States
@@ -14,28 +14,28 @@ The Python host keeps an explicit state machine (`voice/state.py`):
 | State | Meaning |
 | --- | --- |
 | `idle` | Voice off or models not ready |
-| `listening_for_wake_word` | Mic open for clap / "Ultron" |
+| `listening_for_wake_word` | Mic open for clap / "Bakshi" |
 | `listening` | Capturing an utterance |
 | `processing` | STT + core request |
 | `speaking` | TTS playing |
-| `interrupted` | User talked over Ultron (or Stop) |
+| `interrupted` | User talked over Bakshi (or Stop) |
 | `error` | Pipeline failure |
 
-Status is mirrored to `<ULTRON_DATA_DIR>/runtime/voice-status.json` (state names and settings only — never transcripts).
+Status is mirrored to `<BAKSHI_DATA_DIR>/runtime/voice-status.json` (state names and settings only — never transcripts).
 
 ## Settings
 
 All voice knobs live in `VoiceSettings` (`voice/config.py`) and are documented in `.env.example`. Important ones:
 
-- `ULTRON_VOICE_STT_MODEL` — default `small` (CUDA when available)
-- `ULTRON_VOICE_STT_LANGUAGE` — `auto` or a code such as `en`
-- `ULTRON_VOICE_BARGE_IN` — `auto` | `on` | `off`
-- `ULTRON_VOICE_MIC_DEVICE` / `ULTRON_VOICE_SPEAKER_DEVICE` — indexes from the doctor
-- `ULTRON_VOICE_EARLY_STT_MS` — default `300`, `0` = off (see below)
+- `BAKSHI_VOICE_STT_MODEL` — default `small` (CUDA when available)
+- `BAKSHI_VOICE_STT_LANGUAGE` — `auto` or a code such as `en`
+- `BAKSHI_VOICE_BARGE_IN` — `auto` | `on` | `off`
+- `BAKSHI_VOICE_MIC_DEVICE` / `BAKSHI_VOICE_SPEAKER_DEVICE` — indexes from the doctor
+- `BAKSHI_VOICE_EARLY_STT_MS` — default `300`, `0` = off (see below)
 
 ## Early recognition (v0.1.7)
 
-Ultron waits 0.8 s of silence (`ULTRON_VOICE_END_SILENCE_MS`, or Wait in the
+Bakshi waits 0.8 s of silence (`BAKSHI_VOICE_END_SILENCE_MS`, or Wait in the
 HUD) before it decides you have finished. A second Silero VAD with a 0.3 s
 silence runs on the same audio inside `SileroVadMicrophoneCapture`; each time it
 sees a likely end it writes a snapshot (`utterance.earlyN.wav`, same temporary
@@ -80,8 +80,8 @@ run): median first audio 1530 → 905 ms, total gaps 1554 → 579 ms.
 
 Tool turns (open an app, screenshot, window read, a click) answered after 4–10 s
 of silence. `_first_unit_with_filler` pulls the first speakable unit on a worker
-thread; if none is ready after `ULTRON_VOICE_FILLER_MS` (default 2000, 0 = off)
-and the turn was not cancelled, Ultron says `FILLER_TEXT` ("One moment.") and
+thread; if none is ready after `BAKSHI_VOICE_FILLER_MS` (default 2000, 0 = off)
+and the turn was not cancelled, Bakshi says `FILLER_TEXT` ("One moment.") and
 shows "thinking" again. The filler's audio is marked `filler_audio_write` and
 reported as `speech_end_to_filler`; `speech_end_to_audio_write` still measures
 the real answer, so the beta report is not flattered by it.
@@ -154,4 +154,4 @@ After starting the HUD, wait for the voice host to report `modelsReady: true`. A
 
 Per-turn timing marks go to `<data>/runtime/voice-timings.log` (512 KiB plus three backups). `speech_end_to_audio_write` ends at a completed audio-device write, not acoustic onset on Bluetooth. A preheard wake-and-command without an observed speech boundary cannot supply this metric. Do not combine marks from different turns. For a local technical-vocabulary check, run `python -m voice.evaluate_stt --live --technical --model small --device cuda` in the voice environment. A partial evaluation exits nonzero.
 
-Current wake is local VAD + Whisper hotword bias toward "Ultron", not a dedicated keyword spotter. A dedicated KWS model is the next accuracy upgrade if false wakes become a problem.
+Current wake is local VAD + Whisper hotword bias toward "Bakshi", not a dedicated keyword spotter. A dedicated KWS model is the next accuracy upgrade if false wakes become a problem.

@@ -3,15 +3,15 @@
 ## What is connected
 
 - The Windows activation host registers **Alt+Space** while it runs. Press once,
-  release, wait for Listening, then speak without saying Ultron. This is
+  release, wait for Listening, then speak without saying Bakshi. This is
   **tap-to-talk**, not hold-to-record; the existing VAD ends the utterance.
 - It reuses the existing HUD, microphone, STT, conversation and TTS pipeline.
   Background capture relinquishes its microphone before the conversational capture.
 - Voice must be On, models ready, Quiet Mode Off, and Windows unlocked.
   Presses while a conversation/playback is busy are ignored, not queued for later.
-- Alt+Space normally opens the Windows window menu. Ultron reserves that shortcut
+- Alt+Space normally opens the Windows window menu. Bakshi reserves that shortcut
   while the host runs, even when activation is muted. If PowerToys or another app
-  already owns it, Ultron logs registration failure; wake/clap remain available.
+  already owns it, Bakshi logs registration failure; wake/clap remain available.
   `/api/diagnostics` exposes `voice.pushToTalkRegistered` after voice status initializes.
 
 ## Commands
@@ -24,13 +24,13 @@
 - `cancel reminder stretch` / `cancel timer`
 
 Durations use digits, range from 5 seconds to 24 hours, and can combine hours,
-minutes and seconds. Clock-time reminders use ULTRON_TIMEZONE and the next
+minutes and seconds. Clock-time reminders use BAKSHI_TIMEZONE and the next
 occurrence of that time. Ambiguous cancellations require a more specific label.
 This is not a general recurring scheduler or calendar integration.
 
 ## Delivery and privacy
 
-The schedule is private JSON in `<ULTRON_DATA_DIR>/state/reminders.json` (normally
+The schedule is private JSON in `<BAKSHI_DATA_DIR>/state/reminders.json` (normally
 F:\ultron\data). Timer commands and delivery need no Gemini call. The voice host
 claims one due item between conversations via the launcher-authenticated,
 loopback-only `/api/reminders/delivery` endpoint. It never writes the schedule
@@ -44,7 +44,7 @@ or send that text to a cloud model. Logs contain error types, not reminder text.
 
 Quiet Mode, Voice Off, locked Windows, unavailable models or a stopped host
 defer reminders. They remain visible in `list reminders` even if overdue.
-Ultron must be running and the PC awake; no startup or OS wake task is installed.
+Bakshi must be running and the PC awake; no startup or OS wake task is installed.
 Do not rely on this for medical, emergency or critical alarms.
 
 Delivery failures retry after at least 60 seconds. Successful speech is only
@@ -57,7 +57,7 @@ the 200-item limit is reached. Damaged files fail closed without being overwritt
 
 ## Manual acceptance checklist
 
-1. Start Ultron; set Voice On, Quiet Mode Off. Wait for models ready.
+1. Start Bakshi; set Voice On, Quiet Mode Off. Wait for models ready.
 2. From Brave, press/release Alt+Space. Wait for Listening, ask "How are you?"
    Confirm full transcript, audible reply and normal return to idle/wake listening.
 3. Repeat after 10 seconds. Repeated presses during speech must not queue replies.

@@ -5,8 +5,8 @@ Paste everything below the line into Codex. Start Codex in
 
 ---
 
-You are working on ULTRON (Next.js 16 + TypeScript on Node 24). This is step 1
-of computer use: when the owner asks "what's on my screen?", Ultron takes ONE
+You are working on BAKSHI (Next.js 16 + TypeScript on Node 24). This is step 1
+of computer use: when the owner asks "what's on my screen?", Bakshi takes ONE
 scaled screenshot locally, shows it in the approval card, and sends that exact
 image to Gemini only after the owner approves in the trusted Windows dialog.
 Claude builds the core part in the main checkout at the same time (capture,

@@ -1,4 +1,4 @@
-# Ultron Windows v1 release plan
+# Bakshi Windows v1 release plan
 
 Planning date: 2026-11-21. User wants a concrete software release before Android
 expansion and holographic hardware. This is a forecast and scope proposal, not a

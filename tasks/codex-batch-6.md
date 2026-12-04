@@ -5,7 +5,7 @@ Paste everything below the line into Codex. Start Codex in
 
 ---
 
-You are working on ULTRON (Next.js 16 + TypeScript on Node 24, Python 3.12
+You are working on BAKSHI (Next.js 16 + TypeScript on Node 24, Python 3.12
 voice host, Windows 11). Batch 5 is merged (all tests passed: 331 Node, 335
 Python, launcher suites). Work ONLY in `F:\ultron\codex-batch-6` on branch
 `codex/batch-6` (already created from the latest code). Same rules as before
@@ -21,7 +21,7 @@ documentation and release-metadata pages, never download models**; Node
 an owner decision. Never weaken a safeguard or test.
 
 **Context:** the first outside tester (the owner's friend) is installing
-Ultron on his own Windows PC from `docs/BETA.md`. This batch fixes what a
+Bakshi on his own Windows PC from `docs/BETA.md`. This batch fixes what a
 fresh-PC tester hits first. A separate free-model helper works from
 `docs/agent-tasks.md`; **do not edit** `scripts/test-voice.ps1`,
 `core/skills/voiceSettingsSkill.ts`, `tests/voice-settings-skill.test.ts`,
@@ -33,7 +33,7 @@ fresh-PC tester hits first. A separate free-model helper works from
 Today `voice/download_stage3_models.py` downloads only `kokoro-en-v0_19`
 (English, voice Michael). The owner's PC uses `kokoro-multi-lang-v1_0`
 (12 voices + Hindi; `voice/conversation.py` ~line 1243 prefers it when
-present, and `scripts/ultron-doctor.ps1` ~line 310 already checks both).
+present, and `scripts/bakshi-doctor.ps1` ~line 310 already checks both).
 
 - Add an opt-in choice to the downloader (e.g. `--kokoro multi-lang`) with a
   pinned URL for the official sherpa-onnx `tts-models` release asset
@@ -43,7 +43,7 @@ present, and `scripts/ultron-doctor.ps1` ~line 310 already checks both).
   **If no digest is published, stop this task and report** — never ship an
   unverified download. Verify extracted files the same way the v0.19 path
   does (`model.onnx`, `voices.bin`, plus `lexicon-us-en.txt`).
-- `scripts/setup-ultron.ps1`: a new switch (e.g. `-MultiLangVoice`) that
+- `scripts/setup-bakshi.ps1`: a new switch (e.g. `-MultiLangVoice`) that
   only works together with `-Apply -DownloadModels`; the preview names the
   download and its size. Default behaviour is unchanged.
 - Doctor: one line saying "Hindi and extra voices: installed / not installed
@@ -61,7 +61,7 @@ one) should not see a vague failure. Check what happens today
 
 - Before calling the provider, if the active provider's key is empty, answer
   with a fixed local message: "No AI key is set. Add GEMINI_API_KEY to
-  .env.local and restart Ultron (see docs/SETUP.md step 3)." — in the HUD and,
+  .env.local and restart Bakshi (see docs/SETUP.md step 3)." — in the HUD and,
   in a voice turn, spoken. No provider call is made.
 - If the provider answers 400/401/403 for an auth reason, show "Your AI key
   was rejected. Check GEMINI_API_KEY in .env.local." Never print, log or
@@ -74,23 +74,23 @@ one) should not see a vague failure. Check what happens today
 
 Create `.github/ISSUE_TEMPLATE/` with `bug.yml`, `setup-problem.yml`,
 `idea.yml` and `config.yml` (blank issues off). Fields follow the "How to
-report" section of `docs/BETA.md`: Ultron version (`v0.1.x`), what you asked
+report" section of `docs/BETA.md`: Bakshi version (`v0.1.x`), what you asked
 or clicked, what you expected, what appeared, what you heard, Windows
 version, GPU yes/no; setup form adds the failing doctor lines. Every form
 has a short warning: never paste `.env.local`, keys or tokens, and open the
-`ultron:report` ZIP and check it before attaching. Link the forms from
+`bakshi:report` ZIP and check it before attaching. Link the forms from
 `docs/BETA.md` "How to report" (one line). No tests needed; validate the YAML
 parses (e.g. with Node's built-in tools only, no new packages).
 
 ## Task 26 — doctor ends with a plain-English "what to do next"
 
-On a fresh PC `scripts/ultron-doctor.ps1` prints many `[FAIL]`/`[WARN]`
+On a fresh PC `scripts/bakshi-doctor.ps1` prints many `[FAIL]`/`[WARN]`
 lines. After the existing output, add a short "Next steps" summary: at most
 5 numbered lines, in order of setup (Node → Python → packages → `.env.local`
 → models → microphone), each one plain sentence taken from the failing
-checks' existing `fix` text, then "Then run: npm run ultron:start". When
-everything passes, print one line: "All required checks passed. Start Ultron
-with: npm run ultron:start". Keep the JSON output unchanged. Tests in the
+checks' existing `fix` text, then "Then run: npm run bakshi:start". When
+everything passes, print one line: "All required checks passed. Start Bakshi
+with: npm run bakshi:start". Keep the JSON output unchanged. Tests in the
 existing doctor/setup PowerShell test style, with stubbed checks.
 
 ## When you finish

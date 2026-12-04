@@ -5,7 +5,7 @@ Paste everything below the line into Codex. Start Codex in
 
 ---
 
-You are working on ULTRON (Next.js 16 + TypeScript on Node 24, Python 3.12
+You are working on BAKSHI (Next.js 16 + TypeScript on Node 24, Python 3.12
 voice host, Windows 11). Your previous nine tasks are merged into
 `production-pass`. Work ONLY in `F:\ultron\codex-batch-3` on branch
 `codex/batch-3` (already created from the latest code). Same rules as before:
@@ -44,14 +44,14 @@ from the schedule (not from "now"), across DST correctly using the configured
 timezone. Listing shows the repeat; deleting/cancelling one stops it.
 One-off reminders behave exactly as today. Tests with a fixed clock.
 
-## Task 12 — opt-in "start Ultron when I sign in"
+## Task 12 — opt-in "start Bakshi when I sign in"
 
-New `scripts/install-autostart.ps1` / `npm run ultron:autostart` (and
-`-Remove`): registers a per-user Scheduled Task "Ultron (per-user)" at logon
+New `scripts/install-autostart.ps1` / `npm run bakshi:autostart` (and
+`-Remove`): registers a per-user Scheduled Task "Bakshi (per-user)" at logon
 for the current user only, running the release copy's
-`scripts/open-ultron.ps1` hidden — no admin, no service, no credential
+`scripts/open-bakshi.ps1` hidden — no admin, no service, no credential
 provider, no changes for other users. It refuses unless the release copy
-exists. `scripts/uninstall-ultron.ps1` also removes that task (and only that
+exists. `scripts/uninstall-bakshi.ps1` also removes that task (and only that
 exact task name with that exact action). The doctor reports whether it is
 on. Fake-environment tests in the existing PowerShell test style; update
 `docs/SETUP.md` and `docs/USER_GUIDE.md`. The task is never created by any

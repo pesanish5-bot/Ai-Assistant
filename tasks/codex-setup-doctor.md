@@ -1,11 +1,11 @@
-# Codex task: setup script + "doctor" so Ultron can run on a second Windows PC
+# Codex task: setup script + "doctor" so Bakshi can run on a second Windows PC
 
 Paste everything below the line into Codex. Start Codex in
 `F:\ultron\codex-setup`, not in the main folder.
 
 ---
 
-You are working on ULTRON, a local Windows voice assistant: a Next.js 16 +
+You are working on BAKSHI, a local Windows voice assistant: a Next.js 16 +
 TypeScript HUD/brain (Node 24) plus a Python 3.12 voice host (faster-whisper,
 sherpa-onnx Silero VAD, Kokoro TTS). Today it only runs on its owner's PC
 because paths, the Python env, models and keys were set up by hand. Your job:
@@ -17,7 +17,7 @@ and will review your branch afterwards. Follow these rules exactly.
 
 - Work ONLY in the git worktree `F:\ultron\codex-setup` on branch
   `codex/setup-doctor`. It already exists; do not create another.
-- Never touch `F:\ultron\Ai-Assistant` (main checkout, running Ultron) or
+- Never touch `F:\ultron\Ai-Assistant` (main checkout, running Bakshi) or
   `F:\ultron\data`, `F:\ultron\models`, `F:\ultron\python-env` (the owner's
   real data, models and Python). You may READ them to learn what a working
   install looks like; never write, move or delete anything there.
@@ -30,56 +30,56 @@ and will review your branch afterwards. Follow these rules exactly.
 ## Files you may create or change
 
 New files only:
-- `scripts/ultron-doctor.ps1`
-- `scripts/setup-ultron.ps1`
+- `scripts/bakshi-doctor.ps1`
+- `scripts/setup-bakshi.ps1`
 - `tests/setup-scripts.test.ps1`
 - `docs/SETUP.md`
 
 Do NOT edit any existing file (not `package.json`, `README.md`,
-`start-ultron.ps1`, `.env.example`, Python or TypeScript code). If you think an
+`start-bakshi.ps1`, `.env.example`, Python or TypeScript code). If you think an
 existing file needs a change, write the exact suggestion in `docs/SETUP.md`
 under "Suggested follow-ups" instead.
 
 ## Read first
 
-`README.md` (setup sections), `.env.example`, `scripts/start-ultron.ps1`,
+`README.md` (setup sections), `.env.example`, `scripts/start-bakshi.ps1`,
 `scripts/voice-tool.ps1`, `tests/launcher-scripts.test.ps1` (test style),
 `voice/requirements-stage2.txt`, `voice/requirements-stage3.txt`,
 `voice/download_stage3_models.py`, `voice/stage2_stt_check.py`,
 `docs/TROUBLESHOOTING.md`. Match the existing PowerShell style (Windows
 PowerShell 5.1 compatible: no `??`, `?.`, ternaries or `&&`).
 
-## 1. `scripts/ultron-doctor.ps1` (read-only)
+## 1. `scripts/bakshi-doctor.ps1` (read-only)
 
-Checks everything Ultron needs and prints one line per check:
+Checks everything Bakshi needs and prints one line per check:
 `[OK]`, `[WARN]` or `[FAIL]`, a short plain-English reason, and, for anything
 not OK, the exact fix (a command or a sentence). Ends with a summary and exits
 0 when there is no FAIL, 1 otherwise. `-Json` prints the same results as JSON
 for other tools.
 
 Parameters: `-ProjectRoot` (default: the repo the script lives in) and
-`-DataRoot` (default from `.env.local` `ULTRON_DATA_DIR`, else
-`<ProjectRoot>\.ultron`). Read settings from `.env.local` the way
-`start-ultron.ps1` does.
+`-DataRoot` (default from `.env.local` `BAKSHI_DATA_DIR`, else
+`<ProjectRoot>\.bakshi`). Read settings from `.env.local` the way
+`start-bakshi.ps1` does.
 
 Checks, at least:
 - Windows 10/11, PowerShell version; free disk space on the project and data
   drives (warn under 10 GB).
 - Node.js present and major version ≥ 24; `node_modules` installed (look for
   `node_modules/next/package.json`) and matching `package.json` versions.
-- Python: `ULTRON_VOICE_PYTHON` (or a sensible default) exists, is 3.12.x, and
+- Python: `BAKSHI_VOICE_PYTHON` (or a sensible default) exists, is 3.12.x, and
   can import faster_whisper, numpy, sounddevice, soundfile, sherpa_onnx at the
   versions pinned in `voice/requirements-stage3.txt` (run one short python
   `-c` check with a timeout; never import heavy models).
-- Voice models present under `ULTRON_VOICE_MODEL_DIR`: work out the exact
+- Voice models present under `BAKSHI_VOICE_MODEL_DIR`: work out the exact
   expected files from the download/check scripts (faster-whisper model,
   `sherpa-onnx/silero_vad.onnx`, Kokoro files). Report what's missing.
-- `.env.local` exists; `ULTRON_LLM_PROVIDER` set; the matching key variable
+- `.env.local` exists; `BAKSHI_LLM_PROVIDER` set; the matching key variable
   is present and non-empty. **Never print, log or return any key value or
   its length**: only "present" / "missing". Treat any variable whose name
   contains KEY, TOKEN, SECRET or PASSWORD as secret.
 - Data dir exists and is writable (create and delete a temp file inside it).
-- Port 3000 free, or already used by a running Ultron (say which).
+- Port 3000 free, or already used by a running Bakshi (say which).
 - At least one microphone and one speaker visible (via a short python
   `sounddevice.query_devices()` call); names only.
 - Optional, WARN only: NVIDIA GPU (nvidia-smi) for faster speech; Tailscale;
@@ -90,7 +90,7 @@ Checks, at least:
 Must be safe to run any time: no writes outside the temp-file check, no
 network calls, no process kills, every external call has a timeout.
 
-## 2. `scripts/setup-ultron.ps1`
+## 2. `scripts/setup-bakshi.ps1`
 
 Default run is a **plan only**: runs the doctor, then prints the ordered steps
 it WOULD take to fix each FAIL, and changes nothing. With `-Apply` it performs
@@ -123,7 +123,7 @@ folders. Cover at least:
   python, missing model file each produce FAIL with a fix line;
 - a fully fake-healthy setup exits 0 with no FAIL;
 - `-Json` output parses and has `name`, `status`, `message`, `fix` per check;
-- `setup-ultron.ps1` without `-Apply` changes nothing (compare folder
+- `setup-bakshi.ps1` without `-Apply` changes nothing (compare folder
   listings before/after) and never overwrites an existing `.env.local`;
 - refuses to run elevated (inject the elevation check).
 
@@ -135,7 +135,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests/launcher-scripts.test.
 Both must pass. Also run the real doctor once, read-only, against the main
 install so the owner sees a realistic report:
 ```
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/ultron-doctor.ps1 -ProjectRoot F:\ultron\Ai-Assistant -DataRoot F:\ultron\data
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bakshi-doctor.ps1 -ProjectRoot F:\ultron\Ai-Assistant -DataRoot F:\ultron\data
 ```
 Paste that output into `docs/SETUP.md` (it must contain no secret values).
 

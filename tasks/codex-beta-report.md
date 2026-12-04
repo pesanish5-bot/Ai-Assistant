@@ -5,7 +5,7 @@ Paste everything below the line into Codex. Start Codex in
 
 ---
 
-You are working on ULTRON (Next.js 16 + TypeScript on Node 24, Python voice
+You are working on BAKSHI (Next.js 16 + TypeScript on Node 24, Python voice
 host, Windows 11). Before a private beta the plan (`tasks/plan.md`, "Proposed
 acceptance targets") needs evidence from real daily use: at least 30 live
 turns across 3 sessions, reply-time median <= 3 s and p95 <= 6 s, and every
@@ -27,7 +27,7 @@ Claude works on other files in the main checkout at the same time.
 
 - new `core/betaReport.ts` (pure parsing/summary + one reader)
 - new `scripts/beta-report.ts` (CLI: `node scripts/beta-report.ts [--days N]`)
-- `package.json`: add ONE script `"ultron:beta-report": "node scripts/beta-report.ts"`
+- `package.json`: add ONE script `"bakshi:beta-report": "node scripts/beta-report.ts"`
 - new `tests/beta-report.test.ts`
 - `docs/TESTING.md`: one short section
 

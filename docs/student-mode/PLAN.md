@@ -1,4 +1,4 @@
-# Ultron Student Mode — web app plan
+# Bakshi Student Mode — web app plan
 
 Written by Claude, 2026-12-05, from the owner's direction. Cards D-32 to D-41
 in [../agent-tasks.md](../agent-tasks.md) build this, one piece at a time.
@@ -6,14 +6,14 @@ in [../agent-tasks.md](../agent-tasks.md) build this, one piece at a time.
 ## What it is
 
 A website students open on a phone or a low-end PC. Nothing to install.
-It is **separate from desktop Ultron**: desktop Ultron controls a PC and only
+It is **separate from desktop Bakshi**: desktop Bakshi controls a PC and only
 trusts loopback/Tailscale. Student Mode is on the public internet, so it must
-never get PC-control features, and desktop Ultron's auth rules
+never get PC-control features, and desktop Bakshi's auth rules
 (`core/localHttp.ts`) are not changed for it.
 
 Phase 0 (now): a Gemini Gem with the files in this folder.
 Phase 1 (this plan): the same tutor as a real web app with accounts, memory
-in a database, an owner-only admin panel, and Ultron researching new subjects
+in a database, an owner-only admin panel, and Bakshi researching new subjects
 by itself (owner approves before students see them).
 Later: other users (finance, business, environment) reuse the same
 "knowledge pack + research + approval" system.
@@ -35,7 +35,7 @@ Owner decisions before any build card starts (marked `needs owner input`):
   No agent ever sees or commits a key.
 - OK the `npm install` of Next.js, Supabase and KaTeX packages.
 - Costs: Supabase and Vercel free tiers are enough for testing. Vercel's free
-  plan is for non-commercial use; if Ultron ever charges students it needs a
+  plan is for non-commercial use; if Bakshi ever charges students it needs a
   paid plan. On the Gemini API free tier Google may use prompts to improve
   its products; for children's data the paid tier is safer. Owner decides.
 
@@ -86,7 +86,7 @@ guardian only their confirmed students, the admin everything.
 - Cost meter and a kill switch that pauses AI calls.
 - Flagged answers: when a student or guardian reports a wrong answer.
 
-## Ultron researches a new subject by itself
+## Bakshi researches a new subject by itself
 
 What Codex did for Maths, as a repeatable pipeline:
 

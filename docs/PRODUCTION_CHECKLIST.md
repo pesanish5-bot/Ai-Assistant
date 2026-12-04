@@ -8,7 +8,7 @@ Use before treating a build as "daily driver."
 - [ ] `.env.local` present, not committed; keys never pasted into chat
 - [ ] `computer-allowlist.json` under the data dir with real VS Code / project paths
 - [ ] `npm run typecheck` and `npm test` pass
-- [ ] `scripts/start-ultron.ps1` starts HUD + voice host; STOP and Esc interrupt speech
+- [ ] `scripts/start-bakshi.ps1` starts HUD + voice host; STOP and Esc interrupt speech
 - [ ] Quiet mode and Voice switch behave as labeled
 
 ## Voice
