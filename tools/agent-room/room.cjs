@@ -19,7 +19,7 @@ const memory = require('./memory.cjs');
 const automerge = require('./automerge.cjs');
 const activity = require('./activity.cjs');
 const dashboard = require('./dashboard.cjs');
-const { launchWall } = require('./tmux-wall.cjs');
+const { launchWall, codeVersion } = require('./tmux-wall.cjs');
 const cardPlanner = require('./cards.cjs');
 
 const { plain, excerpt, describeError } = discussion;
@@ -928,18 +928,30 @@ Your questions, shared files and peer answers go to the enabled AI services. Typ
   // One open room (the first) watches the board: every 5 minutes it hands
   // stopped tasks on and resumes tasks waiting for a rested agent.
   const lock = join(room.boardDir, 'sweeper.pid');
-  let sweeper;
-  try {
-    const holder = existsSync(lock) ? Number(readFileSync(lock, 'utf8')) : 0;
-    if (!holder || holder === process.pid || !board.isAlive(holder)) {
+  // A room opened before the room code changed would merge with old rules: it stops
+  // watching and frees the lock, and a room running the new code takes over.
+  const loaded = codeVersion();
+  let stale = false;
+  const holdsLock = () => { try { return Number(readFileSync(lock, 'utf8')) === process.pid; } catch { return false; } };
+  const tick = () => {
+    try {
+      if (stale) return;
+      if (codeVersion() !== loaded) {
+        stale = true;
+        if (holdsLock()) unlinkSync(lock);
+        console.log(style(33, '\n! The Agent Room code was updated. This room stopped watching the board.\n  Type /quit and open the room again (or reopen the wall) to use the new version.'));
+        return;
+      }
+      const holder = existsSync(lock) ? Number(readFileSync(lock, 'utf8')) : 0;
+      if (holder && holder !== process.pid && board.isAlive(holder)) return; // another room keeps watch
       mkdirSync(room.boardDir, { recursive: true });
       writeFileSync(lock, String(process.pid));
-      const tick = () => room.sweep().catch(error => console.log(describeError(error)));
-      tick();
-      sweeper = setInterval(tick, 5 * 60_000);
-      sweeper.unref();
-    }
-  } catch { /* another room keeps watch */ }
+      room.sweep().catch(error => console.log(describeError(error)));
+    } catch { /* try again next time */ }
+  };
+  tick();
+  const sweeper = setInterval(tick, 5 * 60_000);
+  sweeper.unref();
   try {
     for (;;) {
       if (!rl.closed) rl.prompt();
@@ -951,7 +963,8 @@ Your questions, shared files and peer answers go to the enabled AI services. Typ
     }
   } finally {
     room.cancel();
-    if (sweeper) { clearInterval(sweeper); try { unlinkSync(lock); } catch { /* already gone */ } }
+    clearInterval(sweeper);
+    try { if (holdsLock()) unlinkSync(lock); } catch { /* already gone */ }
     rl.close();
     unlinkSync(openCodeConfig);
     try { rmdirSync(runtime); } catch (error) { if (error.code !== 'ENOTEMPTY') throw error; }
