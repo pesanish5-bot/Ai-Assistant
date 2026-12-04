@@ -202,6 +202,28 @@ test('with every card done, continue asks Claude for new cards and adds them onl
   } finally { t.done(); }
 });
 
+test('the card planner sees every card and the newest task results, and is told not to re-check them', () => {
+  const cards = require('../cards.cjs');
+  const dir = mkdtempSync(join(tmpdir(), 'agent-room-cards-'));
+  try {
+    const rows = Array.from({ length: 40 }, (_, i) => `| D-${String(i + 1).padStart(2, '0')} | Card ${i + 1} | Docs | done |`);
+    const backlog = ['# Task cards', '', '| Card | Title | Kind | Status |', '| --- | --- | --- | --- |', ...rows, '', 'x'.repeat(20_000)].join('\n');
+    assert.equal(cards.cardTable(backlog).split('\n').length, 40, 'every row, however long the file');
+    for (const [name, text, age] of [['T-001.md', 'old result', 3], ['T-002.md', 'D-19 is already covered by tests/router.test.ts', 1], ['T-002-review.md', 'VERDICT: MERGE', 0]]) {
+      writeFileSync(join(dir, name), text);
+      const when = new Date(Date.now() - age * 60_000);
+      require('node:fs').utimesSync(join(dir, name), when, when);
+    }
+    const recent = cards.recentResults(dir, { count: 1 });
+    assert.deepEqual(recent, ['T-002.md: D-19 is already covered by tests/router.test.ts'], 'newest task report, reviews skipped');
+    const prompt = cards.proposalPrompt({ status: 'context', backlog, recent });
+    assert.match(prompt, /Card 40/);
+    assert.match(prompt, /already covered by tests\/router\.test\.ts/);
+    assert.match(prompt, /Never propose checking, reporting on or adding a test for something .* already exists or is covered/);
+    assert.match(prompt, /At most one Report card/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('new cards are not added when the owner says no or the main folder is not ready', async () => {
   const onBase = args => (args.includes('--show-current') ? { code: 0, out: 'production-pass\n', err: '' } : undefined);
   for (const [options, expected] of [

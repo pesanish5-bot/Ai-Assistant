@@ -459,7 +459,7 @@ function createRoom(options) {
     print(style(36, 'Claude is thinking up the next cards from STATUS.md and the card list …'));
     let answer;
     try {
-      answer = await ask(claude, cardPlanner.proposalPrompt({ status: projectContext(), backlog: readFileSync(backlog, 'utf8') }), runtime, undefined, { timeout: 300_000 });
+      answer = await ask(claude, cardPlanner.proposalPrompt({ status: projectContext(), backlog: readFileSync(backlog, 'utf8'), recent: cardPlanner.recentResults(board.paths(boardDir).reports) }), runtime, undefined, { timeout: 300_000 });
     } catch (error) { print(`Claude couldn't plan new cards: ${describeError(error)}`); return false; }
     const proposals = cardPlanner.parseProposals(answer);
     if (!proposals.length) { print('Claude found no clear next card. Add one to docs/agent-tasks.md or use /task.'); return false; }

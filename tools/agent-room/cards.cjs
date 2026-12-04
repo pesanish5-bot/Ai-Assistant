@@ -1,13 +1,29 @@
 'use strict';
 // When docs/agent-tasks.md has no ready card, Claude proposes the next small cards from
 // STATUS.md and the card list. Nothing is added or started without the owner's yes.
-const { readFileSync, writeFileSync } = require('node:fs');
+const { existsSync, readdirSync, readFileSync, statSync, writeFileSync } = require('node:fs');
+const { join } = require('node:path');
 const { excerpt, plain, groundingRules } = require('./discussion.cjs');
 
 const maxCards = 3;
 const fields = ['CARD', 'KIND', 'FILES', 'WHY', 'DO', 'DONE WHEN'];
 
-function proposalPrompt({ status, backlog }) {
+// The card table rows only, so the planner always sees every card however long the file gets.
+function cardTable(backlog) {
+  return [...String(backlog ?? '').matchAll(/^\|\s*D-\d+\s*\|.*\|[ \t]*$/gm)].map(m => m[0].trim()).join('\n');
+}
+
+// The start of the newest task reports (not reviews): what recent work found and proposed.
+function recentResults(reportsDir, { count = 6, chars = 900 } = {}) {
+  if (!reportsDir || !existsSync(reportsDir)) return [];
+  return readdirSync(reportsDir)
+    .filter(name => /^T-\d+\.md$/.test(name))
+    .map(name => ({ name, time: statSync(join(reportsDir, name)).mtimeMs }))
+    .sort((a, b) => b.time - a.time).slice(0, count)
+    .map(({ name }) => `${name}: ${excerpt(plain(readFileSync(join(reportsDir, name), 'utf8')).replace(/\s+/g, ' '), chars)}`);
+}
+
+function proposalPrompt({ status, backlog, recent = [] }) {
   return [
     'You are Claude, the planner in the Ultron Agent Room. Text only, no tools.',
     'Every task card in docs/agent-tasks.md is done or waits for the owner. Propose the next 1 to 3 small cards a helper agent can finish alone in one session.',
@@ -16,6 +32,9 @@ function proposalPrompt({ status, backlog }) {
     'never touch core/localHttp.ts, approvals, auth, secrets, .env files, package.json, .github/, tools/agent-room/, AGENTS.md or CLAUDE.md;',
     'nothing that needs the owner\'s microphone, a live test, money or a decision (leave those out). Prefer report-only cards when the fix is unclear.',
     'Do not repeat a card that is already in the list.',
+    'Read Recent results first. Prefer a card that applies a fix a recent report already proposed (quote that report).',
+    'Never propose checking, reporting on or adding a test for something that Recent results, team memory or the card list says already exists or is covered.',
+    'At most one Report card per answer; the others must change files.',
     '',
     'Answer with only the cards, each in exactly this form (one line per field, no Markdown):',
     'CARD: <short title, under 70 characters>',
@@ -26,7 +45,8 @@ function proposalPrompt({ status, backlog }) {
     'DONE WHEN: <how the reviewer can check it>',
     '',
     `Project context JSON\n${JSON.stringify(status ?? '')}`,
-    `Card list JSON\n${JSON.stringify(excerpt(backlog ?? '', 6000))}`,
+    `Card table JSON (every card and its status)\n${JSON.stringify(cardTable(backlog))}`,
+    `Recent results JSON (newest task reports, start only)\n${JSON.stringify(recent)}`,
   ].join('\n');
 }
 
@@ -68,4 +88,4 @@ function appendCards(file, cards, { by = 'Claude (Agent Room), approved by the o
   return ids;
 }
 
-module.exports = { proposalPrompt, parseProposals, appendCards, maxCards };
+module.exports = { proposalPrompt, parseProposals, appendCards, cardTable, recentResults, maxCards };
