@@ -19,7 +19,7 @@ The original face, local gestures, local speech pipeline, clap activation, focus
    **Status:** Partly done. The Vault saves project goals and blockers, and Ultron can inspect allowlisted repositories. Resuming from a verified project record is pending.
 4. **Permission-controlled computer use.** Build a supported Windows UI Automation or isolated browser driver on top of the existing tool registry. First add a trusted action-time confirmation channel, exact target scopes, cancellation, and an audit trail; then allow one small approved test-workspace workflow. Current app-name observation is not desktop control. Keep shell access outside ordinary chat.
 
-   **Status:** Done. Windows UI Automation targets named controls in allowlisted apps with a native Yes/No prompt and an audit trail. Opt-in patch tools support reviewed edits in an allowlisted workspace.
+   **Status:** Mostly done. Windows UI Automation targets named controls in allowlisted apps with a native Yes/No prompt and an audit trail. Opt-in patch tools support reviewed edits in an allowlisted workspace. Not verified yet: cancellation, and a live run on a test workspace.
 5. **Safe follow-through.** Add explicit scheduled jobs, progress checkpoints, cancellation, and meaningful notifications. Each job records permitted tools and write scope. Do not claim monitoring until a scheduler is running.
 
    **Status:** Partly done. Timers and repeating reminders support cancellation and local alerts. Scheduled tool jobs with progress checkpoints and write scopes are pending.
