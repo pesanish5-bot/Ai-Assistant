@@ -108,8 +108,8 @@ function boardTaskLines(boardDir, { width, s, now, alive = board.isAlive }) {
     lines.push(...(log.length ? log.flatMap(l => wrapLine(l, width)) : [s.dim('(no output yet)')]));
   }
   for (const task of finished) {
-    const ready = task.status === 'review';
-    const next = ready ? `report ready — type /review ${task.id}` : (task.note ?? task.status);
+    const ready = task.status === 'review' || task.status === 'done';
+    const next = task.status === 'review' && !task.autoState && !task.reviewed ? `report ready — type /review ${task.id}` : (task.note ?? task.status);
     lines.push('', `${s.on(ready ? '1;32' : '1;31', ready ? '✓' : '✗')} ${s.bold(`${task.id} · ${name(task)}`)} ${s.dim(`· finished ${seconds(now - time(task.finished))} ago`)}`,
       ...wrapLine(plain(next), width));
   }

@@ -581,6 +581,11 @@ function createRoom(options) {
       const { added } = finishTask(id, `auto-merged into ${task.base ?? base} (${result.sha}); not pushed`);
       board.updateTask(boardDir, id, { autoState: 'merged' });
       print(style(32, `✓ ${id} merged into ${task.base ?? base} (${result.sha})${result.tests.length ? ` after ${result.tests.join(', ')} passed` : ''}. Not pushed.${added ? ` Team memory learned ${added} fact${added === 1 ? '' : 's'}.` : ''}`));
+    } else if (result.nothingToMerge && board.collectReport(boardDir, task)) {
+      // Report-only work (an investigation): nothing to merge, the report is the result.
+      finishTask(id, `report only, nothing to merge — read reports/${id}.md`);
+      board.updateTask(boardDir, id, { autoState: 'report' });
+      print(style(32, `✓ ${id} finished with a report and no code changes. Read tasks/board/reports/${id}.md. Marked done.`));
     } else {
       board.updateTask(boardDir, id, { status: 'review', autoState: 'held', note: `waiting for you: ${result.reason}` });
       print(style(33, `⏸ ${id} waits for you: ${result.reason}.\n  Look at it (/review ${id}, /board), then /merge ${id} to try again.`));

@@ -130,7 +130,8 @@ async function tryMerge(task, deps) {
   if (dirty.out.trim()) return hold('the worker left uncommitted changes in its folder');
   const ahead = git('-C', mainRepo, 'rev-list', '--count', `${base}..${task.branch}`);
   if (!ok(ahead)) return hold(`could not find branch ${task.branch}`);
-  if (Number(ahead.out.trim()) === 0) return hold('no committed changes to merge');
+  // A report-only task (an investigation) commits nothing; the room closes it with its report.
+  if (Number(ahead.out.trim()) === 0) return { ...hold('no committed changes to merge'), nothingToMerge: true };
 
   const range = `${base}...${task.branch}`;
   const nameStatus = git('-C', mainRepo, 'diff', '--name-status', range);

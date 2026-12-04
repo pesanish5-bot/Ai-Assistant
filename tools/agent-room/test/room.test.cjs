@@ -138,6 +138,41 @@ test('continue starts the auto-merge of a finished task and explains an empty ba
   } finally { t.done(); }
 });
 
+test('a report-only task (no commits, a report) is closed with its report instead of waiting forever', async () => {
+  const t = setup();
+  try {
+    await t.room.handle('/task codex Complete only D-14 — Why the setup test fails (report only)');
+    const reports = board.paths(t.room.boardDir).reports;
+    mkdirSync(reports, { recursive: true });
+    writeFileSync(join(reports, 'T-001.md'), '# T-001\n\nThe folder is held by a child process.\n');
+    mkdirSync(board.findTask(t.room.boardDir, 'T-001').folder, { recursive: true });
+    board.updateTask(t.room.boardDir, 'T-001', { status: 'review', auto: true });
+    await t.room.handle('/continue');
+    await new Promise(resolve => setTimeout(resolve, 50));
+    const task = board.findTask(t.room.boardDir, 'T-001');
+    assert.equal(task.status, 'done');
+    assert.match(task.note, /report only, nothing to merge — read reports\/T-001\.md/);
+    assert.ok(t.out.some(line => /T-001 finished with a report and no code changes/.test(line)));
+  } finally { t.done(); }
+});
+
+test('the reviewer gets the task card, and workers are told to write in English', () => {
+  const root = mkdtempSync(join(tmpdir(), 'agent-room-card-'));
+  try {
+    mkdirSync(join(root, 'docs'));
+    writeFileSync(join(root, 'docs', 'agent-tasks.md'), '| D-16 | Roadmap | Docs | todo |\n\n---\n\n## D-16 — Roadmap\n\n**Do:** add Status lines.\n\n---\n\n## D-17 — Other\n\nNot this.\n');
+    const workers = require('../workers.cjs');
+    const card = workers.cardText(root, { task: 'Complete only D-16 — Roadmap' });
+    assert.match(card, /^## D-16 — Roadmap[\s\S]*add Status lines\.$/);
+    assert.doesNotMatch(card, /D-17/);
+    assert.equal(workers.cardText(root, { task: 'No card here' }), undefined);
+    const prompt = workers.reviewPrompt({ task: { id: 'T-1', agent: 'codex', branch: 'b', task: 'x' }, stat: '', diff: '', card });
+    assert.match(prompt, /Task card JSON \(docs\/agent-tasks\.md\)\n".*add Status lines/);
+    const brief = board.workPrompt({ id: 'T-1', agent: 'codex', folder: 'F:\\ultron\\codex-x', branch: 'codex/x', created: 'now', task: 'x' });
+    assert.match(brief, /plain English/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 const proposals = [
   'CARD: Fix the README voice line', 'KIND: Docs', 'FILES: README.md', 'WHY: STATUS says README L75 is out of date.',
   'DO: Rewrite the one sentence.', 'DONE WHEN: Only that line changes.', '',
