@@ -23,7 +23,7 @@ adding history (history lives in CHANGELOG.md and git).
   open triggers, and a clear log line when the island is blocked. 360 Total
   Security blocks `electron.exe` (island) and some process starts: owner
   finishes its uninstall (see `docs/RENAME-TO-BAKSHI.md`).
-- **GitHub:** `production-pass` (up to 05bddcb, 2026-11-29) and tags
+- **GitHub (public, open source):** `production-pass` pushed up to f8d3b58 (2026-12-05) and tags
   v0.1.0–v0.1.21 pushed. `main` on
   GitHub is still the old Nov 9 version.
 
