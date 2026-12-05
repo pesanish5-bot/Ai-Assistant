@@ -27,6 +27,24 @@ docs. Details and the full list: [docs/RENAME-TO-BAKSHI.md](docs/RENAME-TO-BAKSH
 Shipping steps for the owner: "Owner steps" in
 [docs/RENAME-TO-BAKSHI.md](docs/RENAME-TO-BAKSHI.md).
 
+## Unreleased
+
+- Agent Room `/continue` resumes work from the task board and starts ready cards.
+- The Agent Room prepares the DeepSeek checkout before starting its worker.
+- Auto-merge copies `node_modules` on exFAT when it cannot link the directory.
+- `/review` reads DeepSeek branches from the DeepSeek clone.
+- `/continue` moves past reviewed tasks, which wait for `/merge` or `/done`.
+- The wall's Lead pane shows running board tasks with a timer and log, and prompts for `/review` when a report is ready.
+- The Agent Room feed highlights when a board task finishes.
+- `/continue` starts auto-merge for finished tasks.
+- Updated the beta tester guides and setup instructions for batch 6 (`8338608`).
+- When the backlog runs out, `/continue` asks Claude to propose cards and commits them only after the owner approves.
+- An Agent Room running older code stops watching the board and asks the owner to reopen it.
+- Added cards D-13 through D-16 for the README voice note, test investigations, and roadmap status.
+- Expanded command router test coverage in T-005 (D-11).
+- CI now uses Node 24 (D-10).
+- The router keeps Hindi and Bengali vowel signs and ignores nuktas, so "ताज बोलो" no longer matches "तेज़ बोलो".
+
 ## v0.1.22 — Hindi voice download, clearer key messages, faster voice start (2026-12-03)
 
 From Codex, DeepSeek helpers and Claude, reviewed by Claude:
