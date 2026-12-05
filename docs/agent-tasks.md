@@ -60,6 +60,9 @@ git switch -c deepseek/<card-id>
 | D-39 | Student Mode: import Class 10 Maths as the first approved pack | Web app | blocked (after D-32, D-34, D-36) |
 | D-40 | Student Mode: Bakshi researches a new subject (draft, verify, approve) | Web app (Codex) | blocked (after D-32, D-33, D-38) |
 | D-41 | Student Mode: security and privacy review before real students | Report | blocked (after D-37, D-38, D-40) |
+| D-42 | Sync STATUS.md and agent-tasks.md with finished D-22 to D-34 | Docs | todo |
+| D-43 | Locked-auth voice uses the same Kokoro thread cap | Python + tests | todo |
+| D-44 | Report: why the process-runner test exceeds its 15 s limit | Report | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -819,3 +822,45 @@ key handling, what personal data is stored and for how long, photo
 retention, guardian consent flow, and AI cost limits. **Done when:** the
 report lists each check as pass/fail with evidence, and the owner decides
 whether real students can start.
+
+---
+
+## D-42 — Sync STATUS.md and agent-tasks.md with finished D-22 to D-34
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md still says "T-016 (Codex) works on D-22; D-23 next" and "D-34 next; D-35 needs the owner", but the card list shows D-22 to D-29 done and boards T-023 to T-027 "done (merged)". D-30 to D-34 also still say "todo" in the card list even though their board tasks are merged.
+
+**Files:** docs/STATUS.md, docs/agent-tasks.md
+
+**Do:** In docs/STATUS.md, rewrite the DeepSeek row and the Student Mode row of "In progress" so they match the card list: D-22 to D-29 done, D-30 to D-34 merged locally (D-34 as fdf3e2c, quoted from the T-027 report), and D-35 waiting for the owner. Replace the old lines instead of adding history, as the file header asks. In docs/agent-tasks.md, change the status of D-30 to D-34 from "todo" to "done". Change no other cards or sections. Not verified: the exact wording of those status cells in agent-tasks.md, because only the summarized card table was given.
+
+**Done when:** git diff touches only those two files. STATUS.md no longer says "D-23 next" or "D-34 next". The agent-tasks.md entries for D-30 to D-34 read "done". The commit for each card matches the board reports (7992591, 712cd1f, c7577c4, becf9a6, fdf3e2c).
+
+---
+
+## D-43 — Locked-auth voice uses the same Kokoro thread cap
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md says "Kokoro now uses at most 4 threads (Agent Room T-001 ...)". Team memory from D-27 notes that "The locked authentication voice also constructs KokoroMichaelAdapter without a thread override" (voice/locked_auth_workflow.py:194), unlike the English and Hindi engines, which pass the thread count through _build_tts().
+
+**Files:** voice/locked_auth_workflow.py, voice/tests/test_tts_threads.py
+
+**Do:** First read KokoroMichaelAdapter and _build_tts() in voice/local_conversation_audio.py (around line 1150). Not verified: whether the adapter's default already applies the 4-thread cap. If the default does apply the cap, change no code and add a test showing that the locked-auth path gets the cap. If it does not, make voice/locked_auth_workflow.py:194 pass the same thread count the engines use, and add a test. Write the test in the existing style of voice/tests/test_tts_threads.py, mocking os.cpu_count() and using no model or audio device.
+
+**Done when:** The thread tests in voice/tests/test_tts_threads.py pass, including a new test that fails if the locked-auth adapter is built with more than the cap. The diff stays under about 200 lines in the two files.
+
+---
+
+## D-44 — Report: why the process-runner test exceeds its 15 s limit
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md names no process-runner problem. The evidence is T-025: "npm.cmd run test:node ran 364 tests, with 360 passed, 3 failed ... The process-runner test exceeded its 15-second assertion. The isolated process-runner rerun had 0 passed and 1 faile[d]". The other two failures were missing @mediapipe/tasks-vision and electron, which are not part of this card.
+
+**Files:** read only
+
+**Do:** Find the process-runner test file. Its name was not given, so search tests/ for it and give its path. Run it alone with node --test --test-concurrency=1 and record the time and the failure output. Say whether the 15 s limit covers PowerShell or process start-up, as with the D-21 windows-helper timeout, or something else. Propose a concrete fix as text only and say whether it needs checking outside the sandbox (TESTING.md D-26 note).
+
+**Done when:** The report names the test file and assertion line, quotes the real failure output and timing from an isolated run, and gives one proposed fix with the files it would touch. No tracked files change.
