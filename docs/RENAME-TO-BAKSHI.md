@@ -128,6 +128,30 @@ Remind once, test as a batch after step 5:
 - Open the **Agent Room wall** (`npm run agents:wall`): titles say Bakshi.
 - Phone: pair again and press the activation button.
 
+## Live test of v0.2.0 (2026-12-05) and follow-up
+
+The owner's three findings were not caused by the rename:
+
+1. **No time/date/screen tools in Hindi.** Tools are only offered when the
+   request matches trigger phrases, and those were almost all English. The
+   Hindi "open" trigger never matched at all (`\b` after Hindi letters).
+   Fixed after v0.2.0: every turn now tells the model the local date and time
+   (any language), more Hindi/Hinglish/Bengali time phrases go to the local
+   clock, and Hindi/Hinglish/Bengali "what's on my screen/device/PC" and
+   "… खोलो" offer the screen and open tools (still approved in the Windows
+   dialog).
+2. **Island looks broken / Bakshi "closes".** 360 Total Security is still
+   running (Active Defense service and its drivers; Defender is off because
+   of it). Windows refuses to start the unsigned `electron.exe` ("Access is
+   denied"), so the island falls back to the plain Edge panel, which hides
+   a few seconds after each reply. 360 also blocked process starts during
+   the launcher tests. No crash was logged: the HUD server and voice host
+   ran without a stop. The voice log now says
+   `island_unavailable=true reason=launch_blocked` when this happens.
+   **Owner:** finish uninstalling 360 Total Security (or allow
+   `F:\ultron\Ultron-Release\node_modules\electron\dist\electron.exe` in it),
+   restart the PC, check Windows Defender is on again.
+
 ## Still to do after this
 
 - Move everything to `D:\bakshi` and rename the folders (`Bakshi-Release`,

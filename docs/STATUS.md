@@ -18,6 +18,11 @@ adding history (history lives in CHANGELOG.md and git).
   (also बख्शी / বকশী), HUD, Agent Room, docs. Owner steps, what stays and
   live tests: `docs/RENAME-TO-BAKSHI.md`. Folder names (`F:\ultron`,
   `Ultron-Release`, `Ultron-DeepSeek`) change with the move to `D:\bakshi`.
+  Shipped to the daily copy as v0.2.0. Since then (not tagged): the local
+  date/time goes into every turn, Hindi/Hinglish/Bengali time, screen and
+  open triggers, and a clear log line when the island is blocked. 360 Total
+  Security blocks `electron.exe` (island) and some process starts: owner
+  finishes its uninstall (see `docs/RENAME-TO-BAKSHI.md`).
 - **GitHub:** `production-pass` (up to 05bddcb, 2026-11-29) and tags
   v0.1.0–v0.1.21 pushed. `main` on
   GitHub is still the old Nov 9 version.
