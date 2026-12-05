@@ -44,7 +44,7 @@ Owner decisions before any build card starts (marked `needs owner input`):
 - **Student:** signs up with Google or an email link (no passwords to
   forget). First login starts the get-to-know-you chat, which fills the
   profile (same questions as the Gem's STUDENT CARD).
-- **Guardian:** a parent/brother account linked to a student. Sees the
+- **Guardian:** a parent or older-sibling account linked to a student. Sees the
   student's progress and session summaries, not private chats unless the
   student agrees.
 - **Admin:** the owner only. The admin role is set by hand in the database,

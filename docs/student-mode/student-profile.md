@@ -21,10 +21,10 @@ Keep it private: first name only, no phone numbers, addresses or school name.
 ## Scores
 | Exam | Date | Score | Notes |
 | --- | --- | --- | --- |
-| Pre-board 1 | | 36 / 80 | Where were marks lost? (fill in from the paper) |
-| Diagnostic Test 01 | | / 40 | Marked by his brother |
+| Pre-board 1 | | / 80 | Where were marks lost? (fill in from the paper) |
+| Diagnostic Test 01 | | / 40 | Marked by the guardian |
 
-Targets: 50/80 first, then 60–65/80, stretch 70+/80.
+Targets: set from the real pre-board 1 score (see the knowledge file).
 
 ## Chapters
 Pre-board scope: 13 chapters (Triangles only for the final board).
