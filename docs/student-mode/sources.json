@@ -1,0 +1,38 @@
+{
+  "CBSE": [
+    {
+      "host": "cbseacademic.nic.in",
+      "content": [
+        "syllabus",
+        "sample papers",
+        "sample-paper marking schemes",
+        "competency question banks"
+      ],
+      "urls": [
+        "https://cbseacademic.nic.in/sqp_classx_2026-27.html",
+        "https://cbseacademic.nic.in/sqp_archive.html",
+        "https://cbseacademic.nic.in/cbe/assessment.html"
+      ]
+    },
+    {
+      "host": "cbse.gov.in",
+      "content": [
+        "past papers",
+        "past-paper marking schemes"
+      ],
+      "urls": [
+        "https://www.cbse.gov.in/cbsenew/question-paper.html",
+        "https://www.cbse.gov.in/cbsenew/marking-scheme.html"
+      ]
+    },
+    {
+      "host": "ncert.nic.in",
+      "content": [
+        "textbooks"
+      ],
+      "urls": [
+        "https://ncert.nic.in/"
+      ]
+    }
+  ]
+}
