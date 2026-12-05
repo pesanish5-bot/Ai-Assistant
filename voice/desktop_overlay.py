@@ -45,6 +45,8 @@ class ElectronOverlayClient:
         self._replies = queue.Queue(maxsize=32)
         self._lock = threading.RLock()
         self._sequence = 0
+        # Why the last start failed, for one privacy-safe log line (never Chromium output).
+        self.last_failure = ""
 
     def _read(self, process) -> None:
         replies = self._replies
@@ -69,7 +71,7 @@ class ElectronOverlayClient:
         # Windows reputation/policy checks may block inside CreateProcess itself.
         # Bound that call as well as the renderer startup; never stall a voice turn.
         condition = threading.Condition()
-        result = {"done": False, "abandoned": False, "process": None}
+        result = {"done": False, "abandoned": False, "process": None, "failure": ""}
         def launch():
             process = None
             try:
@@ -78,8 +80,11 @@ class ElectronOverlayClient:
                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                     text=True, encoding="utf-8", bufsize=1, close_fds=True,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            except PermissionError:
+                # Windows or an antivirus refused to run electron.exe (Access is denied).
+                result["failure"] = "launch_blocked"
             except (OSError, ValueError):
-                pass
+                result["failure"] = "launch_failed"
             with condition:
                 abandoned = result["abandoned"]
                 result.update(done=True, process=None if abandoned else process)
@@ -90,7 +95,10 @@ class ElectronOverlayClient:
         with condition:
             if not condition.wait_for(lambda: result["done"], timeout):
                 result["abandoned"] = True
+                self.last_failure = "launch_timeout"
                 return None
+            if result["failure"]:
+                self.last_failure = result["failure"]
             return result["process"]
 
     def prewarm(self) -> bool:
@@ -100,7 +108,10 @@ class ElectronOverlayClient:
             self.close()
             executable = self.root / "node_modules/electron/dist/electron.exe"
             script = self.root / "electron/overlay.cjs"
-            if not executable.is_file() or not script.is_file(): return False
+            if not executable.is_file() or not script.is_file():
+                self.last_failure = "missing"
+                return False
+            self.last_failure = ""
             self._ready.clear()
             self._listening.clear()
             self._pipe_name = new_pipe_name()
@@ -112,10 +123,13 @@ class ElectronOverlayClient:
                 threading.Thread(target=self._read, args=(self.process,), daemon=True, name="BakshiIslandPipe").start()
                 while self.process.poll() is None and time.monotonic() < deadline:
                     if self._listening.wait(0.1): break
-                if not self._listening.is_set(): raise OSError("island pipe never opened")
+                if not self._listening.is_set():
+                    self.last_failure = "exited" if self.process.poll() is not None else "no_pipe"
+                    raise OSError("island pipe never opened")
                 self.pipe = self.open_pipe(self._pipe_name)
                 while self.process.poll() is None and time.monotonic() < deadline:
                     if self._ready.wait(0.1): return True
+                self.last_failure = "not_ready"
             except (OSError, ValueError):
                 pass
             self.close()
@@ -188,6 +202,8 @@ class IslandMiniHudController:
         with self._lock:
             if self._closed: return False
             if not self._fallback and self.client.prewarm(): return True
+            if not self._fallback:
+                self._report_fallback()
             self.client.close()
             self._fallback = True
             return self.fallback.prewarm()
@@ -202,10 +218,16 @@ class IslandMiniHudController:
                         return HudOpenResult(True, False, True, False, False)
                 except Exception:
                     pass
+                self._report_fallback()
                 self.client.close()
                 self._fallback = True
-                print("bakshi.voice.hud island_unavailable=true fallback=edge", flush=True)
             return self.fallback.show()
+
+    def _report_fallback(self) -> None:
+        reason = getattr(self.client, "last_failure", "") or "unknown"
+        print(f"bakshi.voice.hud island_unavailable=true reason={reason} fallback=edge", flush=True)
+        if reason == "launch_blocked":
+            print("bakshi.voice.hud island_blocked=true hint=allow_electron_exe_in_antivirus", flush=True)
 
     def hide_after(self, delay_seconds: float) -> None:
         if self._fallback:

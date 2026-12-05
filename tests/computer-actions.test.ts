@@ -133,3 +133,11 @@ test("brain intent gates recognize computer-use phrases", async () => {
   assert.equal(needsWindowFocus("Focus the notepad window"), true);
   assert.equal(needsOpenApp("What time is it"), false);
 });
+
+test("Hindi and Bengali open requests offer the open tool (\\b never matched after Indic letters)", async () => {
+  const { needsOpenApp } = await import("../core/brain.ts");
+  for (const yes of ["Chrome खोलो", "नोटपैड खोल दो", "स्पॉटिफाई ओपन करो", "chrome kholo", "Chrome চালু করো", "নোটপ্যাড খোলো"]) {
+    assert.equal(needsOpenApp(yes), true, yes);
+  }
+  for (const no of ["अभी क्या टाइम है", "আজ কী বার"]) assert.equal(needsOpenApp(no), false, no);
+});

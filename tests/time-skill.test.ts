@@ -22,6 +22,24 @@ test("spoken clock word order routes locally without catching unrelated time que
   }
 });
 
+test("Hindi, Hinglish and Bengali time questions route to the local clock", () => {
+  const registry = new SkillRegistry();
+  registry.register(createTimeSkill());
+  const router = new IntentRouter(registry);
+  for (const message of ["अभी क्या टाइम है?", "टाइम क्या हुआ है?", "कितने बजे हैं?", "abhi kya time hai", "kitne baje hain", "এখন কটা বাজে?", "সময় কত?"]) {
+    assert.deepEqual(router.route(message)?.target, { type: "skill", id: "time" }, message);
+  }
+  assert.equal(router.route("टाइम मशीन क्या है?"), null);
+});
+
+test("the conversation prompt carries the local date and time in the configured zone", async () => {
+  const { localDateTimeLine } = await import("../core/brain.ts");
+  const line = localDateTimeLine(new Date("2026-12-05T06:04:07.000Z"), "Asia/Kolkata");
+  assert.match(line, /Saturday, 5 December 2026, 11:34/);
+  assert.match(line, /India Standard Time/);
+  assert.match(line, /any language/);
+});
+
 test("time skill uses the configured timezone and an injected clock value", async () => {
   const skill = createTimeSkill();
   const now = new Date("2026-01-01T00:00:00.000Z");

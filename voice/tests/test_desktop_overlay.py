@@ -104,6 +104,37 @@ class DesktopOverlayTests(unittest.TestCase):
             finally:
                 release.set(); client.close()
 
+    def test_access_denied_electron_is_reported_as_blocked(self):
+        # An antivirus (360 Total Security on the owner's PC) refuses to run the
+        # unsigned electron.exe: say so in the log instead of falling back silently.
+        def denied(*args, **kwargs):
+            raise PermissionError(13, "Access is denied")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "node_modules/electron/dist").mkdir(parents=True)
+            (root / "node_modules/electron/dist/electron.exe").touch()
+            (root / "electron").mkdir()
+            (root / "electron/overlay.cjs").touch()
+            client = ElectronOverlayClient("http://localhost:3000", root, root=root, popen=denied, startup_timeout=1.0)
+            fallback = Fallback()
+            panel = IslandMiniHudController(client, fallback, lambda: (0, 0), scheduler=lambda delay, callback: None)
+            try:
+                with patch("builtins.print") as printed:
+                    self.assertTrue(panel.prewarm())
+                self.assertEqual(client.last_failure, "launch_blocked")
+            finally:
+                client.close()
+        lines = " ".join(str(call.args[0]) for call in printed.call_args_list)
+        self.assertIn("island_unavailable=true reason=launch_blocked fallback=edge", lines)
+        self.assertIn("island_blocked=true", lines)
+        self.assertEqual(fallback.calls, ["warm"])
+
+    def test_missing_electron_is_reported_as_missing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            client = ElectronOverlayClient("http://localhost:3000", Path(directory), root=Path(directory))
+            self.assertFalse(client.prewarm())
+            self.assertEqual(client.last_failure, "missing")
+
     def test_stopped_panel_does_not_relaunch_from_late_warmup_or_hide(self):
         panel, client, fallback, _ = self.make()
         panel.close()

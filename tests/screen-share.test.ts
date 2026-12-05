@@ -90,6 +90,41 @@ test("screen look is offered only for the user's own request about their screen"
   ]) assert.equal(needsScreenLook(no), false, no);
 });
 
+test("a Hindi device question reaches the model with look_at_screen and the local date", async () => {
+  const permissions = new PermissionService(new MemoryPermissionGrantStore(), undefined, { enableTrustedWrites: true });
+  const registry = new ToolRegistry(permissions, new MemoryLogger());
+  const screen = screenShare();
+  registry.register(screen.share.tool);
+  const requests: LanguageModelRequest[] = [];
+  const brain = new ConversationBrain(provider([undefined], requests), registry, {
+    catalog: async () => catalog, screen: screen.share,
+    timezone: "Asia/Kolkata", now: () => new Date("2026-12-05T06:04:07.000Z"),
+  });
+  const hindi = "मेरे DEVICE पे क्या चल रहा है?";
+  await brain.reply("hi", [{ role: "user", content: hindi }], { requestId: "hindi", message: hindi });
+  assert.deepEqual(requests[0]?.tools?.map((tool) => tool.name), ["look_at_screen"]);
+  assert.match(String(requests[0]?.system), /Current local date and time: Saturday, 5 December 2026, 11:34/);
+});
+
+test("Hindi, Hinglish and Bengali screen questions offer the screen look", () => {
+  for (const yes of [
+    "मेरे DEVICE पे क्या चल रहा है?",
+    "मेरी स्क्रीन पे क्या है?",
+    "स्क्रीन में क्या दिख रहा है",
+    "computer पर क्या खुला है?",
+    "screen pe kya hai",
+    "mere pc pe kya chal raha hai",
+    "আমার স্ক্রিনে কী আছে?",
+    "ল্যাপটপে কী চলছে?",
+  ]) assert.equal(needsScreenLook(yes), true, yes);
+  for (const no of [
+    "अभी क्या टाइम है?",
+    "मेरा फोन कहाँ है?",
+    "screen protector kitne ka hai",
+    "pc kharidna hai",
+  ]) assert.equal(needsScreenLook(no), false, no);
+});
+
 test("screen look is not offered when it is switched off, and fails closed if called anyway", async () => {
   for (const selected of [{ ...catalog, screenShare: false }, { ...catalog, screenShare: undefined }]) {
     const h = harness(selected);

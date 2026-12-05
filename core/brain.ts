@@ -132,8 +132,10 @@ export function needsAndroidBattery(message: string): boolean {
 
 export function needsOpenApp(message: string): boolean {
   return /\b(?:open|launch|start)\b.{0,40}\b(?:app|application|notepad|spotify|chrome|edge|code|vscode|vs\s+code|cursor|explorer|browser|terminal)\b/i.test(message)
-    || /\b(?:notepad|spotify|chrome|edge|vscode|explorer)\b.{0,20}\b(?:open|launch|start)\b/i.test(message)
-    || /(?:खोलो|চালু\s+কর|খোল)\b/i.test(message);
+    || /\b(?:notepad|spotify|chrome|edge|vscode|explorer)\b.{0,20}\b(?:open|launch|start|kholo|khol\s+do)\b/i.test(message)
+    // Hindi/Bengali verbs. No \b here: in a JavaScript regex \b only knows ASCII
+    // letters, so it never matched after "खोलो" and these requests got no tool.
+    || /(?:खोलो|खोल\s+दो|खोल\s+दे|ओपन\s+कर|चालू\s+कर|চালু\s*কর|খোলো|খুলে\s+দা|খোল)/i.test(message);
 }
 
 /** Opening an app on a specific project folder ("open VS Code on the Bakshi repo"). */
@@ -165,7 +167,12 @@ export function needsScreenLook(message: string): boolean {
   return /\b(?:on|at|of|in)\s+(?:my|the|this)\s+(?:screen|display|monitor)\b/i.test(message)
     || /\b(?:see|look\s+at|read|check)\s+(?:my|the|this)\s+(?:screen|display)\b/i.test(message)
     || /\b(?:take|grab)\s+a\s+screenshot\b/i.test(message)
-    || /(?:स्क्रीन\s+पर|স্ক্রিনে)/i.test(message);
+    || /(?:स्क्रीन\s*(?:पर|पे|में)|স্ক্রিনে)/i.test(message)
+    // Hindi/Hinglish "what's on my screen / device / PC?" ("मेरे DEVICE पे क्या
+    // चल रहा है?", "screen pe kya hai"). This only offers the tool; the user
+    // still approves the screenshot in the Windows dialog.
+    || /(?:screen|स्क्रीन|device|डिवाइस|computer|कंप्यूटर|कम्प्यूटर|\bpc\b|पीसी|laptop|लैपटॉप)\s*(?:पर|पे|में|\bpe\b|\bpar\b|\bmein\b|\bme\b)\s*(?:क्या|\bkya\b)/i.test(message)
+    || /(?:স্ক্রিনে|কম্পিউটারে|ল্যাপটপে|ডিভাইসে)\s*(?:কী|কি)/i.test(message);
 }
 
 /** The user's own request to click or type in an app. This is not approval. */
@@ -723,6 +730,19 @@ export interface ConversationBrainOptions {
   /** Local UI action source for act_in_app; absent means the tool is never offered. */
   uiAction?: BrainUiActionSource;
   clipboard?: BrainClipboardSource;
+  /** IANA time zone; when set, every turn tells the model the local date and time. */
+  timezone?: string;
+  /** Clock for the date/time line (tests). */
+  now?: () => Date;
+}
+
+/** "Current local date and time: Saturday, 5 December 2026, 11:52 (India Standard Time)." */
+export function localDateTimeLine(now: Date, timezone: string): string {
+  const date = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(now);
+  const time = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now);
+  const zone = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, timeZoneName: "long" })
+    .formatToParts(now).find((part) => part.type === "timeZoneName")?.value ?? timezone;
+  return `Current local date and time: ${date}, ${time} (${zone}). Use it for any question about today's date, the day or the time, in any language; no tool is needed for that.`;
 }
 
 /** One locally prepared computer-use item awaiting a trusted approval. */
@@ -744,6 +764,8 @@ export class ConversationBrain {
   private readonly windowText?: BrainWindowTextSource;
   private readonly uiAction?: BrainUiActionSource;
   private readonly clipboard?: BrainClipboardSource;
+  private readonly timezone?: string;
+  private readonly now: () => Date;
   private companionGuidance = "";
 
   private readonly provider: LanguageModelProvider;
@@ -762,6 +784,8 @@ export class ConversationBrain {
     this.windowText = options.windowText;
     this.uiAction = options.uiAction;
     this.clipboard = options.clipboard;
+    this.timezone = options.timezone;
+    this.now = options.now ?? (() => new Date());
   }
 
   clear(sessionId: string): void {
@@ -806,6 +830,13 @@ export class ConversationBrain {
 
   private systemFor(source: "text" | "voice", unconfigured: string[] = []): string {
     const parts = [INSTRUCTIONS];
+    if (this.timezone) {
+      try {
+        parts.push(localDateTimeLine(this.now(), this.timezone));
+      } catch {
+        // An invalid zone is rejected by config already; never fail a turn over this line.
+      }
+    }
     if (this.companionGuidance) parts.push(this.companionGuidance);
     if (unconfigured.includes("search_web")) {
       parts.push(
