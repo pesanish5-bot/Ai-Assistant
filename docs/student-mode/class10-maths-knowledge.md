@@ -49,11 +49,12 @@ Suggested time per section (180 min): A 25, B 20, C 32, D 48, E 30, checking
 
 ## Student and targets
 
-Previous pre-board: **36/80 (45%)**. Targets: 50/80 first, then 60–65/80,
+Set targets from the student's real last score (from the student profile). A
+typical path from a below-50% score: about 50/80 first, then 60–65/80,
 stretch 70+/80. These are preparation milestones, not promises. Record real
 scores only; never invent progress.
 
-## Chapter priority (starting order — replace with his real evidence)
+## Chapter priority (starting order — replace with the student's real evidence)
 
 | Chapter | Starting difficulty | Priority |
 | --- | --- | --- |
@@ -267,8 +268,8 @@ a PYQ or a source.
 ## Diagnostic Test 01
 
 The student takes it **on paper, timed (90 minutes, 40 marks, 19 questions,
-no calculator)**; his brother marks it with the private rubric. Don't solve
-or hint at its questions until his brother says it has been marked. After
+no calculator)**; the guardian marks it with the private rubric. Don't solve
+or hint at its questions until the guardian says it has been marked. After
 marking, help review it item by item and log the mistakes.
 
 ## Official sources
