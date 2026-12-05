@@ -4,7 +4,9 @@ Prefer Hinglish or Banglish? Start here: [Hinglish quick start](BETA_HINGLISH.md
 
 Welcome, and thanks for testing! This page is the one place that says what
 Bakshi is, how to install it, what has been checked, what hasn't, and what
-comes next. It describes **v0.1.21** (2026-11-28).
+comes next. It describes **v0.2.1** (2026-12-05).
+
+Helping build Bakshi, not only testing it? Read [HELPERS.md](HELPERS.md) too.
 
 Bakshi is a personal AI assistant for Windows that you talk to. It runs on
 your own PC: wake word, speech-to-text and the voice are local, and the
@@ -13,8 +15,24 @@ timers and reminders, open approved apps, and — only after you click **Yes**
 in a white Windows box — look at your screen, read an app window, click or
 type once, or read what you copied.
 
-**You are the first person to install Bakshi on a PC other than the owner's.**
-The install itself may break. That is one of the most useful things to find.
+**You are one of the first people to install Bakshi on a PC other than the
+owner's.** The install itself may break. That is one of the most useful things
+to find.
+
+## New since v0.1.21
+
+- **New name: Bakshi** (it was called Ultron). Wake word: "Hey Bakshi";
+  बख्शी and বকশী work too. All commands start with `bakshi:`.
+- **Hindi works better:** asking the time, the date, "what's on my screen" or
+  "open Chrome" in Hindi now reaches the right tool (v0.2.1). Before, Bakshi
+  sometimes said it had no clock.
+- **Hindi voice and more English voices** can be added during setup with
+  `-MultiLangVoice`.
+- **Clearer AI-key messages** ("No AI key is set", "Your AI key was
+  rejected"), and the HUD shows **AI key: Set / Missing**.
+- **Doctor "Next steps":** `npm run bakshi:doctor` ends with numbered fixes.
+- **Quick health check:** `npm run bakshi:smoke` checks a running Bakshi in
+  seconds and changes nothing.
 
 ## What you need
 
@@ -50,7 +68,8 @@ from the folder you cloned (not as Administrator):
    .\scripts\setup-bakshi.ps1 -DataRoot C:\BakshiData\data -PythonEnv C:\BakshiData\python-env -Apply -DownloadModels -MultiLangVoice
    ```
 5. Run `npm run bakshi:doctor` again, then `npm run bakshi:start` and open
-   http://localhost:3000.
+   http://localhost:3000. In a second PowerShell window,
+   `npm run bakshi:smoke` should show only OK lines.
 6. Optional, for "open Notepad" and other app actions: copy
    `config/computer-allowlist.example.json` to your data folder as described
    in [TOOLS.md](TOOLS.md). Without it, app actions are refused (on purpose).
@@ -75,7 +94,14 @@ Never share your `.env.local` or API key with anyone, including the owner.
   speech-to-text hearing them right; use the English commands or the panel
   if they don't work.
 - **Desktop island (Electron)** is optional and its binary is not downloaded
-  by setup. You don't need it; the browser HUD is the main app.
+  by setup. You don't need it; the browser HUD is the main app. On the
+  owner's PC the island's orb misbehaved over some apps (Claude, ChatGPT,
+  Brave): note which apps it happens with for you.
+- **Antivirus:** some antivirus programs (seen with 360 Total Security) block
+  the desktop island and some start-up commands, and can switch Windows
+  Defender off. If Bakshi closes suddenly, tell us which antivirus you use.
+- **Bengali** has not been tried live yet. If you speak it, your test is the
+  first.
 - Some older docs (parts of [TESTING.md](TESTING.md)) are behind the code.
   If a doc and the app disagree, trust the app and tell us.
 
@@ -103,6 +129,7 @@ Never share your `.env.local` or API key with anyone, including the owner.
 ### Not tested at all yet
 
 - Installing on any PC except the owner's ← **you**
+- Bengali voice and questions
 - Other microphones, speakers, rooms, non-NVIDIA or no GPU
 - Phone access over Tailscale end to end
 - Running for many days in a row on someone else's PC
@@ -155,7 +182,11 @@ Turn **Voice On**, wait until it says it's ready, then:
 7. If you set up the allowlist: "Open Notepad", type something, then
    "Read the text in my Notepad window."
 8. Turn on Quiet Mode and say "Bakshi" (should stay silent), then press Alt+Space.
-9. Open **Test checklist** in the HUD and mark what passed or failed.
+9. In Hindi: "अभी क्या टाइम है?", "आज की तारीख क्या है?",
+   "मेरे स्क्रीन पे क्या है?" and "Chrome खोलो". Each should use the right
+   tool (time, date, the screen approval box, opening Chrome), not just chat.
+10. If you speak Bengali, ask one or two questions in Bengali.
+11. Open **Test checklist** in the HUD and mark what passed or failed.
 
 More phrases: the **What can I say?** button, and [USER_GUIDE.md](USER_GUIDE.md).
 

@@ -5,8 +5,8 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
 
-- **Daily copy:** v0.1.22 in `F:\ultron\Ultron-Release` (updated 2026-12-03;
-  smoke check 7/7 OK).
+- **Daily copy:** v0.2.1 in `F:\ultron\Ultron-Release` (b95ece7, updated
+  2026-12-05; smoke check 7/7 OK; package.json still says 0.2.0).
 - **production-pass:** v0.1.21 + Codex batch 5 (start-up timing, `npm run
   bakshi:smoke`, Bengali TTS and wake-word research) + tester/helper docs +
   DeepSeek D-01–D-07 (merged 2026-11-29) + fix: Hindi/Bengali-script speed
@@ -34,8 +34,8 @@ adding history (history lives in CHANGELOG.md and git).
 | Codex | Batch 6: Hindi model download option (23), clear "AI key missing/rejected" message (24), GitHub issue forms (25), doctor "next steps" (26) | `tasks/codex-batch-6.md` | Merged 2026-12-03 (fb1ddfc); free for batch 7 |
 | DeepSeek | D-01–D-07, D-09–D-11 done (D-09/D-11 via Codex in the room; D-10 applied by hand from DeepSeek's T-003). D-12–D-19 done in the room (T-006–T-013; D-19 was already covered). D-20/D-21 merged (T-014/T-015). T-016 (Codex) works on D-22; D-23 next. D-08 needs tester feedback | `F:\ultron\Ultron-DeepSeek`, `docs/agent-tasks.md` | Room proposes next cards |
 | Claude + Codex | Agent Room: `/team` roles each on their own model (`/roles`, `/model`), tmux wall (`npm --prefix F:\ultron\Ai-Assistant run agents:wall`), `/task` board, `/review`, `/idea`, plan-limit resting + backups (`/limits`) + handover of half-done tasks (`/handover`) + free Local model (Ollama `gemma4:e2b`, last backup for every role); `tools/agent-room/README.md` | `production-pass` | Steps 1–3 merged 2026-12-01. Models in `F:\ultron\models\ollama`. Gemma's GPU fix (`GGML_CUDA_PDL=0`, `OLLAMA_LLM_LIBRARY=cuda_v12`) saved in HKCU\Environment with `OLLAMA_MODELS`. The wall rebuilds itself when the room code changes. Agents get the whole STATUS.md + a team memory (`/memory`, `/remember`; `/done` learns a task's "Notes for next time") and no-guessing rules. Auto-merge (`/automerge`, `/merge`): finished tasks fast-forward `production-pass` when Claude says MERGE and the room's own tests pass; risky changes wait; never pushes. Open: C: down to ~1.5 GB free |
-| Owner + Claude | Student Mode phase 0: Gemini Gem tutor for Class 10 CBSE Maths (onboarding chat, "other subjects coming soon", answer key kept away from the student). Phase 1 web app (accounts, database, owner-only admin, Bakshi researches new subjects with owner approval) planned as cards D-32 to D-41 | `docs/student-mode/` (start with SETUP-TONIGHT.md, PLAN.md) | Gem kit ready 2026-12-05 (owner sets it up); D-32 to D-34 runnable, D-35 needs the owner |
-| Co-founder | First outside install from `docs/BETA.md`, reports as GitHub Issues | his PC | Starting |
+| Owner + Claude | Student Mode web app (accounts, database, owner-only admin, Bakshi researches new subjects with owner approval), cards D-32 to D-41. No Gem: the brother gets the website link when it's ready | `docs/student-mode/` (start with PLAN.md) | 2026-12-05 in the room: D-30 (7992591), D-31 (712cd1f), D-32 pack checker `tools/student-mode/check-pack.mjs` (c7577c4, Maths pack PASS), D-33 research brief + `sources.json` (becf9a6) merged locally; D-34 next; D-35 needs the owner |
+| Co-founder + 2 new helpers | Outside installs from `docs/BETA.md` (updated for v0.2.1); jobs in `docs/HELPERS.md`: tester / "pretend student", and content builder (Science, SST, English packs). Reports as GitHub Issues, work as PRs into `production-pass` | their PCs | Need the owner's GitHub invite and a push of the current `production-pass` |
 
 ## Next
 
