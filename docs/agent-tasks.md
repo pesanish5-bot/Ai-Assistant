@@ -48,11 +48,11 @@ git switch -c deepseek/<card-id>
 | D-27 | Report: where the Kokoro 4-thread cap lives and if a test covers it | Report | done |
 | D-28 | Report: what CI would need to also test production-pass | Report | done |
 | D-29 | Router test: nukta-less "तेज बोलो" routes like "तेज़ बोलो" | Tests only | done |
-| D-30 | CHANGELOG.md: add an Unreleased section for work since v0.1.22 | Docs | todo |
-| D-31 | Doctor: warn when the model-cache drive is low on space | PowerShell | todo |
-| D-32 | Student Mode: knowledge-pack validator script | Node + tests | todo |
-| D-33 | Student Mode: research brief and official-source allowlist | Docs | todo |
-| D-34 | Student Mode: database schema and security rules (SQL file) | SQL + docs | todo |
+| D-30 | CHANGELOG.md: add an Unreleased section for work since v0.1.22 | Docs | done |
+| D-31 | Doctor: warn when the model-cache drive is low on space | PowerShell | done |
+| D-32 | Student Mode: knowledge-pack validator script | Node + tests | done |
+| D-33 | Student Mode: research brief and official-source allowlist | Docs | done |
+| D-34 | Student Mode: database schema and security rules (SQL file) | SQL + docs | done |
 | D-35 | Student Mode: owner setup (code location, accounts, keys, installs) | Owner | todo (needs owner input) |
 | D-36 | Student Mode: web app skeleton and Maths tutor chat | Web app (Codex) | blocked (after D-35) |
 | D-37 | Student Mode: sign-up, onboarding chat, guardian consent | Web app (Codex) | blocked (after D-34, D-36) |
