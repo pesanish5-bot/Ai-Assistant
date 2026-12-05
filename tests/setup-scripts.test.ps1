@@ -55,6 +55,40 @@ try {
     if ($startup.status -ne 'OK' -or $startup.message -notmatch 'Off') { throw 'Doctor did not report sign-in launch as Off.' }
     Assert-SetupTest ($healthy.exitCode -eq 0) 'Healthy fixture must exit 0.'
     Assert-SetupTest (@($healthy.checks | Where-Object status -eq 'FAIL').Count -eq 0) 'Healthy fixture has a FAIL.'
+    $sharedSpaceChecks = @($healthy.checks | Where-Object name -like '*-space')
+    Assert-SetupTest (($sharedSpaceChecks.name -join ',') -eq 'project-space,data-space') 'A shared model drive must not add a space check.'
+
+    # An unused drive letter makes the separate-drive cases independent of the host's disks.
+    $driveNames = [IO.DriveInfo]::GetDrives().Name
+    $unusedDrive = 90..65 | ForEach-Object { '{0}:\' -f [char]$_ } | Where-Object { $_ -notin $driveNames } | Select-Object -First 1
+    $separateModels = [IO.Path]::Combine($unusedDrive, 'model cache')
+    try {
+        [IO.File]::WriteAllText($envPath, $envText.Replace('BAKSHI_VOICE_MODEL_DIR=models', "BAKSHI_VOICE_MODEL_DIR='$separateModels'"))
+        $diskHooks = $hooks.Clone()
+        foreach ($status in @('WARN','OK')) {
+            $modelFree = if ($status -eq 'WARN') { 9 } else { 10 }
+            $diskHooks.Disk = {
+                param($path)
+                if ($path -eq $separateModels) { return $modelFree }
+                return 100
+            }.GetNewClosure()
+            $diskReport = Get-BakshiDoctorReport $project $data -NoWriteProbe -Hooks $diskHooks
+            $spaceChecks = @($diskReport.checks | Where-Object name -like '*-space')
+            Assert-SetupTest (($spaceChecks.name -join ',') -eq 'project-space,data-space,model-space') 'A separate model drive needs exactly one additional space check.'
+            $diskText = Write-BakshiDoctorReport $diskReport | Out-String
+            Assert-SetupTest ($diskText.Contains("[$status] model-space:") -and $diskReport.exitCode -eq 0) "Expected $status for a model drive with $modelFree GiB free."
+        }
+        $sharedDataReport = Get-BakshiDoctorReport $project $unusedDrive -NoWriteProbe -Hooks $diskHooks
+        Assert-SetupTest (@($sharedDataReport.checks | Where-Object name -eq 'model-space').Count -eq 0) 'The data drive must cover its model cache when the project is on another drive.'
+
+        $diskHooks.Remove('Disk')
+        $diskHooks.Remove('Model')
+        $missingDriveReport = Get-BakshiDoctorReport $project $data -NoWriteProbe -Hooks $diskHooks
+        $missingDriveCheck = $missingDriveReport.checks | Where-Object name -eq 'model-space'
+        Assert-SetupTest ($missingDriveCheck.status -eq 'FAIL' -and $missingDriveCheck.fix -and $missingDriveReport.exitCode -eq 1) 'An unavailable model drive must produce an actionable failure.'
+    } finally {
+        [IO.File]::WriteAllText($envPath, $envText)
+    }
     $kokoro = $healthy.checks | Where-Object name -eq 'kokoro-version'
     Assert-SetupTest ($kokoro.status -eq 'OK' -and $kokoro.message -match 'Kokoro v1\.0') 'Doctor must prefer healthy Kokoro v1.0 assets.'
     Assert-SetupTest (($healthy.checks | Where-Object name -eq 'kokoro-lexicon').status -eq 'OK') 'Doctor must check the v1.0 English lexicon.'

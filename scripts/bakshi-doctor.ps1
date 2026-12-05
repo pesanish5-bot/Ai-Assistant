@@ -205,13 +205,24 @@ function Get-BakshiDoctorReport {
     else { Add-DoctorCheck windows FAIL 'Windows 10/11 required.' 'Use a supported Windows 10/11 PC.' }
     if ($platform.PowerShell -ge 5) { Add-DoctorCheck powershell OK 'PowerShell 5 or newer.' }
     else { Add-DoctorCheck powershell FAIL 'PowerShell is too old.' 'Use Windows PowerShell 5.1 or newer.' }
-    foreach ($item in @(@('project',$context.Root), @('data',$context.Data))) {
+    $spacePaths = [ordered]@{ project = $context.Root; data = $context.Data }
+    $modelDrive = [IO.Path]::GetPathRoot($context.Models)
+    if ($modelDrive -notin @([IO.Path]::GetPathRoot($context.Root), [IO.Path]::GetPathRoot($context.Data))) {
+        $spacePaths.Add('model', $context.Models)
+    }
+    foreach ($item in $spacePaths.GetEnumerator()) {
+        $checkName = $item.Key + '-space'
         try {
-            $free = ([IO.DriveInfo]::new([IO.Path]::GetPathRoot($item[1]))).AvailableFreeSpace / 1GB
-            if ($Hooks.ContainsKey('Disk')) { $free = & $Hooks.Disk $item[1] }
-            if ($free -lt 10) { Add-DoctorCheck ($item[0] + '-space') WARN ('{0:N1} GB free; below 10 GB.' -f $free) 'Free space or select a larger local drive before installing models.' }
-            else { Add-DoctorCheck ($item[0] + '-space') OK ('{0:N1} GB free.' -f $free) }
-        } catch { Add-DoctorCheck ($item[0] + '-space') FAIL 'Drive unavailable.' 'Connect the configured drive or correct the folder path.' }
+            if ($Hooks.ContainsKey('Disk')) { $free = & $Hooks.Disk $item.Value }
+            else {
+                $freeBytes = ([IO.DriveInfo]::new([IO.Path]::GetPathRoot($item.Value))).AvailableFreeSpace
+                # PowerShell can return null when the property getter fails.
+                if ($null -eq $freeBytes) { throw 'Drive unavailable.' }
+                $free = $freeBytes / 1GB
+            }
+            if ($free -lt 10) { Add-DoctorCheck $checkName WARN ('{0:N1} GB free; below 10 GB.' -f $free) 'Free space or select a larger local drive before installing models.' }
+            else { Add-DoctorCheck $checkName OK ('{0:N1} GB free.' -f $free) }
+        } catch { Add-DoctorCheck $checkName FAIL 'Drive unavailable.' 'Connect the configured drive or correct the folder path.' }
     }
     if (Test-Path -LiteralPath (Join-Path $context.Root '.env.local') -PathType Leaf) { Add-DoctorCheck env OK '.env.local present; values are not displayed.' }
     else { Add-DoctorCheck env FAIL '.env.local missing.' 'Run scripts\setup-bakshi.ps1 -Apply to copy .env.example, then fill it privately.' }
@@ -311,8 +322,9 @@ print(json.dumps(r))
     $oldKokoro = 'sherpa-onnx\kokoro-en-v0_19'
     # Match the voice host's selection, then validate the whole selected bundle.
     # A partial v1.0 with both selection files still shadows an installed v0.19.
-    $prefersV1 = (Test-BakshiModelAsset (Join-Path $context.Models "$newKokoro\model.onnx") file 0 $Hooks) -and
-                 (Test-BakshiModelAsset (Join-Path $context.Models "$newKokoro\lexicon-us-en.txt") file 0 $Hooks)
+    # Build asset paths even when the configured drive is disconnected.
+    $prefersV1 = (Test-BakshiModelAsset ([IO.Path]::Combine($context.Models, "$newKokoro\model.onnx")) file 0 $Hooks) -and
+                 (Test-BakshiModelAsset ([IO.Path]::Combine($context.Models, "$newKokoro\lexicon-us-en.txt")) file 0 $Hooks)
     $kokoroRoot = if ($prefersV1) { $newKokoro } else { $oldKokoro }
     $v1Fix = 'Complete the reviewed Kokoro v1.0 bundle in BAKSHI_VOICE_MODEL_DIR before starting voice.'
     $legacyFix = 'Run setup -Apply -DownloadModels after checking BAKSHI_VOICE_MODEL_DIR.'
@@ -327,7 +339,7 @@ print(json.dumps(r))
     if ($prefersV1) { $assets += ,@('kokoro-lexicon',"$kokoroRoot\lexicon-us-en.txt",'file',1) }
     $kokoroReady = $true
     foreach ($asset in $assets) {
-        if (Test-BakshiModelAsset (Join-Path $context.Models $asset[1]) $asset[2] $asset[3] $Hooks) { Add-DoctorCheck $asset[0] OK 'Expected asset present.' }
+        if (Test-BakshiModelAsset ([IO.Path]::Combine($context.Models, $asset[1])) $asset[2] $asset[3] $Hooks) { Add-DoctorCheck $asset[0] OK 'Expected asset present.' }
         elseif ($prefersV1 -and $asset[0] -eq 'kokoro-license') {
             Add-DoctorCheck $asset[0] WARN ('Missing or incomplete ' + $asset[1] + '.') 'Review the v1.0 source license before redistributing the model.'
         }
