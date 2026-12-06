@@ -63,6 +63,8 @@ git switch -c deepseek/<card-id>
 | D-42 | Sync STATUS.md and agent-tasks.md with finished D-22 to D-34 | Docs | todo |
 | D-43 | Locked-auth voice uses the same Kokoro thread cap | Python + tests | todo |
 | D-44 | Report: why the process-runner test exceeds its 15 s limit | Report | todo |
+| D-45 | Process runner: stop waiting after the timeout when taskkill fails | TypeScript + tests | todo |
+| D-46 | Sync STATUS.md and agent-tasks.md with finished D-42 to D-44 | Docs | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -864,3 +866,32 @@ _Proposed by Claude (Agent Room), approved by the owner._
 **Do:** Find the process-runner test file. Its name was not given, so search tests/ for it and give its path. Run it alone with node --test --test-concurrency=1 and record the time and the failure output. Say whether the 15 s limit covers PowerShell or process start-up, as with the D-21 windows-helper timeout, or something else. Propose a concrete fix as text only and say whether it needs checking outside the sandbox (TESTING.md D-26 note).
 
 **Done when:** The report names the test file and assertion line, quotes the real failure output and timing from an isolated run, and gives one proposed fix with the files it would touch. No tracked files change.
+
+---
+
+## D-45 — Process runner: stop waiting after the timeout when taskkill fails
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md has no line for this; it comes from the T-030 report: "taskkill returned ERROR: Access denied with exit code 1. The runner had already marked the command as timed out, but it kept waiting for cmd.exe to close", which took 60,538 ms against the 15 s limit in tests/developer.test.ts:183. Team memory 37 adds: "killTree discards taskkill output and exit status".
+
+**Files:** core/integrations/developer.ts, tests/developer.test.ts
+
+**Do:** First read the full tasks/board/reports/T-030.md. The excerpt I have ends before any proposed fix, so whether it proposes one is not verified; if it does, apply that fix. If it doesn't, change the runner so that after the timeout fires and a short grace period passes without close, the promise settles with timedOut true, and killTree records taskkill's exit status and output in the result instead of discarding them. Add or adjust a test in tests/developer.test.ts that fakes a failed tree kill and checks the result settles quickly with timedOut true, and keep memory 38 (exit 0 counts as success
+[Excerpt ends here]
+
+**Done when:** `node --test --test-name-pattern 'the process runner' tests/developer.test.ts` passes well under 15 s on the owner's PC, the new failed-kill test passes, and a timed-out result never reports success. The diff touches only the two files, about 200 lines at most.
+
+---
+
+## D-46 — Sync STATUS.md and agent-tasks.md with finished D-42 to D-44
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** The card table still lists D-42, D-43 and D-44 as "todo" although the board says T-028, T-029 and T-030 are done. The STATUS.md DeepSeek row stops at "D-30 changelog (7992591) and D-31 doctor model-cache warning (712cd1f) merged locally", and Next item 2 still says "Room cards D-13–D-16 done".
+
+**Files:** docs/agent-tasks.md, docs/STATUS.md
+
+**Do:** Mark D-42, D-43 and D-44 done in the table near the top of docs/agent-tasks.md (team memory 30). In the DeepSeek row of STATUS.md, add D-42 (status sync, e6fffc6 on its branch), D-43 (locked-auth thread-cap regression test, f2e7e9d) and D-44 (process-runner timeout report, report only). Not verified: whether those commits kept the same IDs after merging, so check each ID with `git log` before writing it. Replace Next item 2 with one current line instead of adding history, as the STATUS.md header asks.
+
+**Done when:** The three cards show done in agent-tasks.md, every commit ID written into STATUS.md resolves with `git cat-file -t <id>`, STATUS.md is still about one page, and the diff touches only these two files.
