@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { stat } from "node:fs/promises";
 import type { ToolDefinition } from "../tools.ts";
 import {
@@ -15,6 +15,7 @@ const FAILURE_SUMMARY_CHARACTERS = 1_200;
 const OUTPUT_TAIL_CHARACTERS = 48_000;
 const STATUS_TIMEOUT_MS = 15_000;
 const DEFAULT_COMMAND_TIMEOUT_MS = 10 * 60_000;
+const PROCESS_KILL_GRACE_MS = 1_000;
 const SECRET_LINE = /\b(?:sk-[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9_]{15,}|password|passphrase|api[_-]?key|bearer|secret)\b/i;
 const FAILURE_LINE = /fail|error|assert|expected|✖|not ok|FAILED|Traceback|Error:|AssertionError|TypeError|ReferenceError/i;
 
@@ -40,24 +41,34 @@ export interface ProcessResult {
   output: string;
   timedOut: boolean;
   durationMs: number;
+  taskkill?: { exitCode: number | null; output: string };
 }
+
+type ProcessOptions = { cwd: string; timeoutMs: number };
 
 export type ProcessRunner = (
   argv: string[],
-  options: { cwd: string; timeoutMs: number },
+  options: ProcessOptions,
 ) => Promise<ProcessResult>;
 
 type AllowlistLoader = () => Promise<ComputerAllowlist>;
 
 
-function killTree(pid: number | undefined): void {
+function killTree(pid: number | undefined, windows: boolean, spawnChild: typeof spawn): ChildProcess | undefined {
   if (!pid) return;
-  if (process.platform === "win32") {
+  if (windows) {
     // A plain kill would orphan the test runner's child processes.
-    spawn("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }).on("error", () => undefined);
-  } else {
-    try { process.kill(-pid, "SIGKILL"); } catch { /* already exited */ }
+    return spawnChild("taskkill", ["/pid", String(pid), "/T", "/F"], {
+      windowsHide: true, stdio: ["ignore", "pipe", "pipe"],
+    });
   }
+  try { process.kill(-pid, "SIGKILL"); } catch { /* already exited */ }
+}
+
+function appendOutput(output: string, chunk: Buffer | string): string {
+  output += chunk.toString();
+  // Bound memory for chatty builds; only the tail is ever reported.
+  return output.length > OUTPUT_TAIL_CHARACTERS * 8 ? output.slice(-OUTPUT_TAIL_CHARACTERS * 4) : output;
 }
 
 /**
@@ -66,10 +77,13 @@ function killTree(pid: number | undefined): void {
  * every argument has already been restricted to characters the shell does not
  * interpret (see `parseProjectCommand`).
  */
-export const runProcess: ProcessRunner = (argv, options) =>
-  new Promise((resolve) => {
+export function runProcess(
+  argv: string[],
+  options: ProcessOptions,
+  { spawnChild = spawn, windows = process.platform === "win32" } = {},
+): Promise<ProcessResult> {
+  return new Promise((resolve) => {
     const started = performance.now();
-    const windows = process.platform === "win32";
     // Never give an approved project the backend's credentials or interpreter hooks.
     const env: NodeJS.ProcessEnv = { NODE_ENV: "development" };
     for (const name of ["PATH", "PATHEXT", "SystemRoot", "WINDIR", "COMSPEC", "TEMP", "TMP", "TMPDIR", "LANG"]) {
@@ -77,31 +91,68 @@ export const runProcess: ProcessRunner = (argv, options) =>
       if (value !== undefined) env[name] = value;
     }
     const child = windows
-      ? spawn("cmd.exe", ["/d", "/s", "/c", argv.join(" ")], { cwd: options.cwd, windowsHide: true, env })
-      : spawn(argv[0], argv.slice(1), { cwd: options.cwd, detached: true, env });
+      ? spawnChild("cmd.exe", ["/d", "/s", "/c", argv.join(" ")], { cwd: options.cwd, windowsHide: true, env })
+      : spawnChild(argv[0], argv.slice(1), { cwd: options.cwd, detached: true, env });
     let output = "";
     let timedOut = false;
     let settled = false;
-    const collect = (chunk: Buffer) => {
-      output += chunk.toString("utf8");
-      // Bound memory for chatty builds; only the tail is ever reported.
-      if (output.length > OUTPUT_TAIL_CHARACTERS * 8) output = output.slice(-OUTPUT_TAIL_CHARACTERS * 4);
-    };
+    let commandExitCode: number | null | undefined;
+    let taskkill: ChildProcess | undefined;
+    let taskkillResult: ProcessResult["taskkill"];
+    let graceTimer: ReturnType<typeof setTimeout> | undefined;
+    const collect = (chunk: Buffer) => { output = appendOutput(output, chunk); };
     child.stdout?.on("data", collect);
     child.stderr?.on("data", collect);
-    const timer = setTimeout(() => {
-      timedOut = true;
-      killTree(child.pid);
-    }, options.timeoutMs);
     const finish = (exitCode: number | null) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolve({ exitCode, output, timedOut, durationMs: Math.round(performance.now() - started) });
+      clearTimeout(graceTimer);
+      resolve({
+        exitCode, output, timedOut, durationMs: Math.round(performance.now() - started),
+        ...(taskkillResult && { taskkill: { ...taskkillResult } }),
+      });
     };
-    child.on("error", () => finish(null));
-    child.on("close", (code) => finish(code));
+    const timer = setTimeout(() => {
+      timedOut = true;
+      graceTimer = setTimeout(() => {
+        // Stop the open handles from keeping Node alive if termination stalls.
+        for (const proc of [child, taskkill]) {
+          proc?.stdin?.destroy();
+          proc?.stdout?.destroy();
+          proc?.stderr?.destroy();
+          proc?.unref();
+        }
+        finish(commandExitCode ?? null);
+      }, PROCESS_KILL_GRACE_MS);
+      try {
+        taskkill = killTree(child.pid, windows, spawnChild);
+      } catch (error) {
+        taskkillResult = { exitCode: null, output: appendOutput("", String(error)) };
+      }
+      if (!taskkill) return;
+      const diagnostics: NonNullable<ProcessResult["taskkill"]> = { exitCode: null, output: "" };
+      taskkillResult = diagnostics;
+      const collectDiagnostics = (chunk: Buffer | string) => {
+        diagnostics.output = appendOutput(diagnostics.output, chunk);
+      };
+      taskkill.stdout?.on("data", collectDiagnostics);
+      taskkill.stderr?.on("data", collectDiagnostics);
+      taskkill.on("error", (error) => collectDiagnostics(error.message));
+      taskkill.on("close", (code) => {
+        diagnostics.exitCode = code;
+        taskkill = undefined;
+        if (commandExitCode !== undefined) finish(commandExitCode);
+      });
+    }, options.timeoutMs);
+    const commandDone = (code: number | null) => {
+      if (commandExitCode === undefined) commandExitCode = code;
+      if (!taskkill) finish(commandExitCode);
+    };
+    child.on("error", () => commandDone(null));
+    child.on("close", commandDone);
   });
+}
 
 async function requireProject(load: AllowlistLoader, input: unknown, keys: number): Promise<{ project: AllowlistedProject; record: Record<string, unknown> }> {
   if (!input || typeof input !== "object" || Array.isArray(input) || Object.keys(input).length !== keys) {
@@ -186,7 +237,7 @@ export interface ProjectCommandResult {
   projectId: string;
   label: string;
   command: string;
-  /** True only when the process exited with code 0. */
+  /** True only when the process exited with code 0 before the timeout. */
   succeeded: boolean;
   exitCode: number | null;
   timedOut: boolean;
