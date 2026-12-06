@@ -84,16 +84,27 @@ function runNpmScript(folder, script, { logFile, timeout = 20 * 60_000, env = pr
   });
 }
 
+function runRobocopy(args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn('robocopy.exe', args, { stdio: 'ignore', windowsHide: true });
+    child.once('error', reject);
+    child.once('exit', code => resolve(code));
+  });
+}
+
 // Copies a folder with robocopy on Windows (fast, multi-threaded), else Node's cpSync.
 // Local copy only: no install, no download.
-function copyFolder(from, to) {
-  if (process.platform !== 'win32') { cpSync(from, to, { recursive: true }); return Promise.resolve(); }
-  return new Promise((resolve, reject) => {
-    const child = spawn('robocopy.exe', [from, to, '/E', '/MT:32', '/NFL', '/NDL', '/NJH', '/NJS', '/NP', '/R:1', '/W:1'], { stdio: 'ignore', windowsHide: true });
-    child.once('error', reject);
-    // robocopy: 0-7 mean success (files copied or nothing to copy), 8+ mean failure.
-    child.once('exit', code => (code !== null && code < 8 ? resolve() : reject(new Error(`robocopy exit ${code}`))));
-  });
+// On exFAT, 32 threads sometimes hit passing file errors (exit 9 on 2026-12-06 while
+// every file arrived). A second, gentler pass copies only what is missing or
+// different; only a failure there counts.
+async function copyFolder(from, to, { platform = process.platform, run = runRobocopy } = {}) {
+  if (platform !== 'win32') { cpSync(from, to, { recursive: true }); return; }
+  const quiet = ['/NFL', '/NDL', '/NJH', '/NJS', '/NP'];
+  // robocopy: 0-7 mean success (files copied or nothing to copy), 8+ mean failure.
+  const first = await run([from, to, '/E', '/MT:32', ...quiet, '/R:1', '/W:1']);
+  if (first !== null && first < 8) return;
+  const second = await run([from, to, '/E', '/MT:4', ...quiet, '/R:3', '/W:2']);
+  if (second === null || second >= 8) throw new Error(`robocopy exit ${second} (first pass ${first})`);
 }
 
 // A git worktree has no node_modules; link the main folder's (no install, no download).
@@ -193,4 +204,4 @@ function setEnabled(boardDir, on) {
   writeFileSync(settingsFile(boardDir), JSON.stringify({ ...settings, automerge: on }, null, 2));
 }
 
-module.exports = { tryMerge, inspectChanges, testsFor, verdictOf, protectedPaths, sizeLimits, enabled, setEnabled, runNpmScript, linkNodeModules };
+module.exports = { tryMerge, inspectChanges, testsFor, verdictOf, protectedPaths, sizeLimits, enabled, setEnabled, runNpmScript, linkNodeModules, copyFolder };
