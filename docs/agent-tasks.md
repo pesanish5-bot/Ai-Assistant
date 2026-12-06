@@ -60,9 +60,9 @@ git switch -c deepseek/<card-id>
 | D-39 | Student Mode: import Class 10 Maths as the first approved pack | Web app | blocked (after D-32, D-34, D-36) |
 | D-40 | Student Mode: Bakshi researches a new subject (draft, verify, approve) | Web app (Codex) | blocked (after D-32, D-33, D-38) |
 | D-41 | Student Mode: security and privacy review before real students | Report | blocked (after D-37, D-38, D-40) |
-| D-42 | Sync STATUS.md and agent-tasks.md with finished D-22 to D-34 | Docs | todo |
-| D-43 | Locked-auth voice uses the same Kokoro thread cap | Python + tests | todo |
-| D-44 | Report: why the process-runner test exceeds its 15 s limit | Report | todo |
+| D-42 | Sync STATUS.md and agent-tasks.md with finished D-22 to D-34 | Docs | done |
+| D-43 | Locked-auth voice uses the same Kokoro thread cap | Python + tests | done |
+| D-44 | Report: why the process-runner test exceeds its 15 s limit | Report | done |
 | D-45 | Process runner: stop waiting after the timeout when taskkill fails | TypeScript + tests | todo |
 | D-46 | Sync STATUS.md and agent-tasks.md with finished D-42 to D-44 | Docs | todo |
 
