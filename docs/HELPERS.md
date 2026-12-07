@@ -35,9 +35,8 @@ step instead of just giving answers ([student-mode/PLAN.md](student-mode/PLAN.md
 2. Install [Git](https://git-scm.com/download/win),
    [Node.js 24](https://nodejs.org/en/download) and, for Job 1,
    [Python 3.12](https://www.python.org/downloads/windows/).
-3. Download the code with Git, in PowerShell. Use the `production-pass`
-   branch: the green **Code → Download ZIP** button on GitHub gives an old
-   version.
+3. Download the code with Git, in PowerShell (not the green **Code →
+   Download ZIP** button, so that `git pull` can update it later).
    ```powershell
    cd $HOME
    git clone -b production-pass https://github.com/pesanish5-bot/Ai-Assistant.git

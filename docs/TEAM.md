@@ -41,8 +41,8 @@ check-in and carry it over; that's normal, not a failure.
 3. Install [Git](https://git-scm.com/download/win) and
    [Node.js 24](https://nodejs.org/en/download) (Akshat also
    [Python 3.12](https://www.python.org/downloads/windows/)).
-4. Download the code in PowerShell (not the green "Download ZIP" button,
-   which gives an old version):
+4. Download the code with Git in PowerShell (not the green "Download ZIP"
+   button, so that `git pull` can update it later):
    ```powershell
    cd $HOME
    git clone -b production-pass https://github.com/pesanish5-bot/Ai-Assistant.git
