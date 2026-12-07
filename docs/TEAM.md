@@ -6,15 +6,19 @@ This is the one page for everyone helping build Bakshi. Bookmark it:
 It always shows the newest version (no download needed to read it). The owner
 and Claude update **Today's work** every working day.
 
-## Who's who
+## Who's who: the founding team
 
-| Name | Role |
-| --- | --- |
-| Anish | Owner. Decides priorities, reviews and merges, runs the daily copy |
-| Amit | Co-founder, the first to join. Tester (installs and tests Bakshi, Job 1 Part A in [HELPERS.md](HELPERS.md)) and researcher for Bakshi's **heart layer** (below) |
-| Akshat | Investor + tester and "pretend student" (Job 1 in [HELPERS.md](HELPERS.md)) |
-| Dutta | Content builder: subject packs for Student Mode (Job 2 in [HELPERS.md](HELPERS.md)) |
-| Claude, Codex | AI team in the Agent Room: plan, build, review |
+The people who build Bakshi before anyone else has heard of it. Each lead owns
+their area: their judgement shapes what Bakshi becomes, and the AI team
+works from what they find.
+
+| Name | Title | What you own |
+| --- | --- | --- |
+| Anish | Founder | Vision and priorities; reviews and merges; ships Bakshi every day |
+| Amit | Co-founder · Heart Layer Research Lead | The first to join. Leads the research on Bakshi's **heart layer** (below), its most important idea, and tests every new version on a real PC (Job 1 Part A in [HELPERS.md](HELPERS.md)) |
+| Akshat | Founding Investor · Head of Quality & Student Experience | Backs Bakshi and decides when it is good enough for real people: nothing reaches students until it passes his tests as a "pretend student" (Job 1 in [HELPERS.md](HELPERS.md)) |
+| Dutta | Founding Member · Head of Learning Content | Owns what Student Mode teaches: every subject beyond Maths is his, built only from official CBSE/NCERT sources (Job 2 in [HELPERS.md](HELPERS.md)) |
+| Claude, Codex | AI team | Plan, build and review in the Agent Room |
 
 ## The week
 
