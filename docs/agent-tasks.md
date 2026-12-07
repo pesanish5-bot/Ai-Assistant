@@ -53,8 +53,8 @@ git switch -c deepseek/<card-id>
 | D-32 | Student Mode: knowledge-pack validator script | Node + tests | done |
 | D-33 | Student Mode: research brief and official-source allowlist | Docs | done |
 | D-34 | Student Mode: database schema and security rules (SQL file) | SQL + docs | done |
-| D-35 | Student Mode: owner setup (code location, accounts, keys, installs) | Owner | todo (needs owner input) |
-| D-36 | Student Mode: web app skeleton and Maths tutor chat | Web app (Codex) | blocked (after D-35) |
+| D-35 | Student Mode: owner setup (code location, accounts, keys, installs) | Owner | decided 2026-12-07; owner makes the accounts |
+| D-36 | Student Mode: web app skeleton and Maths tutor chat | Web app (Codex) | todo |
 | D-37 | Student Mode: sign-up, onboarding chat, guardian consent | Web app (Codex) | blocked (after D-34, D-36) |
 | D-38 | Student Mode: admin panel, owner only | Web app (Codex) | blocked (after D-37) |
 | D-39 | Student Mode: import Class 10 Maths as the first approved pack | Web app | blocked (after D-32, D-34, D-36) |
@@ -750,6 +750,15 @@ in git or chat); OK the `npm install` of Next.js, `@supabase/supabase-js`,
 `@supabase/ssr` and KaTeX; decide free vs paid Gemini tier (free tier prompts
 may be used by Google to improve products; children's data is involved).
 Then change D-36 to `todo`.
+
+**Decided by the owner (2026-12-07):** code in `student-web/` in this repo;
+OK to `npm install` the packages above inside `student-web/` only; Gemini
+free tier while building and testing with made-up students, paid tier
+(billing on) before any real student uses it. D-36 is `todo`. The owner
+creates the Gemini key, Supabase project (region Mumbai) and Vercel account
+and puts keys only in `student-web/.env.local` and the services' settings.
+Agents never read or ask for them; they write `student-web/.env.example`
+with empty values.
 
 ---
 
