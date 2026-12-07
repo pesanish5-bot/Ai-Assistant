@@ -53,18 +53,20 @@ git switch -c deepseek/<card-id>
 | D-32 | Student Mode: knowledge-pack validator script | Node + tests | done |
 | D-33 | Student Mode: research brief and official-source allowlist | Docs | done |
 | D-34 | Student Mode: database schema and security rules (SQL file) | SQL + docs | done |
-| D-35 | Student Mode: owner setup (code location, accounts, keys, installs) | Owner | todo (needs owner input) |
-| D-36 | Student Mode: web app skeleton and Maths tutor chat | Web app (Codex) | blocked (after D-35) |
+| D-35 | Student Mode: owner setup (code location, accounts, keys, installs) | Owner | decided 2026-12-07; owner makes the accounts |
+| D-36 | Student Mode: web app skeleton and Maths tutor chat | Web app (Codex) | todo |
 | D-37 | Student Mode: sign-up, onboarding chat, guardian consent | Web app (Codex) | blocked (after D-34, D-36) |
 | D-38 | Student Mode: admin panel, owner only | Web app (Codex) | blocked (after D-37) |
 | D-39 | Student Mode: import Class 10 Maths as the first approved pack | Web app | blocked (after D-32, D-34, D-36) |
 | D-40 | Student Mode: Bakshi researches a new subject (draft, verify, approve) | Web app (Codex) | blocked (after D-32, D-33, D-38) |
 | D-41 | Student Mode: security and privacy review before real students | Report | blocked (after D-37, D-38, D-40) |
-| D-42 | Sync STATUS.md and agent-tasks.md with finished D-22 to D-34 | Docs | todo |
-| D-43 | Locked-auth voice uses the same Kokoro thread cap | Python + tests | todo |
-| D-44 | Report: why the process-runner test exceeds its 15 s limit | Report | todo |
-| D-45 | Process runner: stop waiting after the timeout when taskkill fails | TypeScript + tests | todo |
-| D-46 | Sync STATUS.md and agent-tasks.md with finished D-42 to D-44 | Docs | todo |
+| D-42 | Sync STATUS.md and agent-tasks.md with finished D-22 to D-34 | Docs | done |
+| D-43 | Locked-auth voice uses the same Kokoro thread cap | Python + tests | done |
+| D-44 | Report: why the process-runner test exceeds its 15 s limit | Report | done |
+| D-45 | Process runner: stop waiting after the timeout when taskkill fails | TypeScript + tests | todo (fix `5ce59fc` waiting for review) |
+| D-46 | Sync STATUS.md and agent-tasks.md with finished D-42 to D-44 | Docs | done |
+| D-47 | Sync STATUS.md and agent-tasks.md with D-45 review and D-46 done | Docs | todo |
+| D-48 | Report: what CHANGELOG Unreleased misses since D-30 (7992591) | Report | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -749,6 +751,15 @@ in git or chat); OK the `npm install` of Next.js, `@supabase/supabase-js`,
 may be used by Google to improve products; children's data is involved).
 Then change D-36 to `todo`.
 
+**Decided by the owner (2026-12-07):** code in `student-web/` in this repo;
+OK to `npm install` the packages above inside `student-web/` only; Gemini
+free tier while building and testing with made-up students, paid tier
+(billing on) before any real student uses it. D-36 is `todo`. The owner
+creates the Gemini key, Supabase project (region Mumbai) and Vercel account
+and puts keys only in `student-web/.env.local` and the services' settings.
+Agents never read or ask for them; they write `student-web/.env.example`
+with empty values.
+
 ---
 
 ## D-36 — Student Mode: web app skeleton and Maths tutor chat
@@ -895,3 +906,31 @@ _Proposed by Claude (Agent Room), approved by the owner._
 **Do:** Mark D-42, D-43 and D-44 done in the table near the top of docs/agent-tasks.md (team memory 30). In the DeepSeek row of STATUS.md, add D-42 (status sync, e6fffc6 on its branch), D-43 (locked-auth thread-cap regression test, f2e7e9d) and D-44 (process-runner timeout report, report only). Not verified: whether those commits kept the same IDs after merging, so check each ID with `git log` before writing it. Replace Next item 2 with one current line instead of adding history, as the STATUS.md header asks.
 
 **Done when:** The three cards show done in agent-tasks.md, every commit ID written into STATUS.md resolves with `git cat-file -t <id>`, STATUS.md is still about one page, and the diff touches only these two files.
+
+---
+
+## D-47 — Sync STATUS.md and agent-tasks.md with D-45 review and D-46 done
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** The card table still shows "D-46 / Sync STATUS.md and agent-tasks.md with finished D-42 to D-44 / Docs / todo / board: T-032 done (merged)", and STATUS.md only says "D-45 tracks the process-runner timeout when `taskkill` fails." T-031 reports the D-45 fix as "Commit `5ce59fc` on `codex/t031-complete-only-d-45-process-run`", and the board holds it in review.
+
+**Files:** docs/STATUS.md, docs/agent-tasks.md
+
+**Do:** In docs/agent-tasks.md, mark D-46 done. Leave D-45 as todo with a note that its fix is in review at 5ce59fc. In docs/STATUS.md, add D-46 to the DeepSeek row as done. Change Next item 2 to say D-45's fix (5ce59fc) waits for review and merge; do not call it merged. Replace old lines instead of adding history, and keep the file to one page.
+
+**Done when:** The diff touches only those two files. D-46 reads done. D-45 is not marked done, and both files name 5ce59fc as waiting for review. `git cat-file -e 5ce59fc` succeeds. STATUS.md is no longer than its current 95 lines.
+
+---
+
+## D-48 — Report: what CHANGELOG Unreleased misses since D-30 (7992591)
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md says "Since then (not tagged): the local date/time goes into every turn, Hindi/Hinglish/Bengali time, screen and open triggers, and a clear log line when the island is blocked." Team memory 26 says "D-30 added the Unreleased heading to CHANGELOG.md in 7992591." Not verified: whether that section covers the Bakshi rename, v0.2.0/v0.2.1, D-31, D-43 or the items above.
+
+**Files:** read only
+
+**Do:** Run `git log 7992591..HEAD --oneline` on production-pass and compare it with the Unreleased section of CHANGELOG.md. List each user-visible change that has no entry, with its commit ID, and propose a one-line wording for each. Mark anything you cannot tie to a commit as "Not verified". Do not edit CHANGELOG.md.
+
+**Done when:** The report lists every missing entry with a commit ID that `git cat-file -e` confirms and a proposed line for each. It states which commit range it checked, and the working tree is unchanged.
