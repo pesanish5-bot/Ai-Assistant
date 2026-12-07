@@ -2,7 +2,8 @@
 
 Welcome to the team! This page is for friends who help build Bakshi. No paid
 subscriptions are needed for any of it. Read the rules first, then the job
-you agreed with the owner.
+you agreed with the owner. Today's work, the weekly routine and the daily
+check-in are on the team board: [TEAM.md](TEAM.md).
 
 Bakshi is a personal AI assistant for Windows that you talk to (see
 [BETA.md](BETA.md)). We are also building **Student Mode**: a website where a
