@@ -8,16 +8,18 @@ and Claude update **Today's work** every working day.
 
 ## Who's who: the founding team
 
-The people who build Bakshi before anyone else has heard of it. Each lead owns
-their area: their judgement shapes what Bakshi becomes, and the AI team
-works from what they find.
+The people who build Bakshi before anyone else has heard of it. Bakshi starts
+with students, then grows into versions for business people, environmental
+work, finance and more, so each lead owns an area across **all** of Bakshi,
+not just one version. Their judgement shapes what Bakshi becomes, and the AI
+team works from what they find.
 
 | Name | Title | What you own |
 | --- | --- | --- |
-| Anish | Founder | Vision and priorities; reviews and merges; ships Bakshi every day |
-| Amit | Co-founder · Heart Layer Research Lead | The first to join. Leads the research on Bakshi's **heart layer** (below), its most important idea, and tests every new version on a real PC (Job 1 Part A in [HELPERS.md](HELPERS.md)) |
-| Akshat | Founding Investor · Head of Quality & Student Experience | Backs Bakshi and decides when it is good enough for real people: nothing reaches students until it passes his tests as a "pretend student" (Job 1 in [HELPERS.md](HELPERS.md)) |
-| Dutta | Founding Member · Head of Learning Content | Owns what Student Mode teaches: every subject beyond Maths is his, built only from official CBSE/NCERT sources (Job 2 in [HELPERS.md](HELPERS.md)) |
+| Anish | Founder & CEO | Vision, priorities and final decisions; reviews and merges; ships Bakshi every day |
+| Amit | Co-founder & Head of Research | The first to join. Leads research on what Bakshi should become, starting with its most important idea, the **heart layer** (below). Tests every new version on a real PC (Job 1 Part A in [HELPERS.md](HELPERS.md)) |
+| Akshat | Founding Member & Head of Quality | Decides when Bakshi is good enough for real people. Every version, for students now and every audience later, has to pass his tests first (Job 1 in [HELPERS.md](HELPERS.md)) |
+| Dutta | Founding Member & Head of Content | Owns what Bakshi knows and teaches: the knowledge packs, built only from trusted official sources. Starting with school subjects (Science first), later business, environment and finance (Job 2 in [HELPERS.md](HELPERS.md)) |
 | Claude, Codex | AI team | Plan, build and review in the Agent Room |
 
 ## The week
