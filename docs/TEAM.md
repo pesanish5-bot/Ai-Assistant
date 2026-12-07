@@ -11,6 +11,7 @@ and Claude update **Today's work** every working day.
 | Name | Role |
 | --- | --- |
 | Anish | Owner. Decides priorities, reviews and merges, runs the daily copy |
+| Amit | Co-founder, the first to join. Tester (installs and tests Bakshi, Job 1 Part A in [HELPERS.md](HELPERS.md)) and researcher for Bakshi's **heart layer** (below) |
 | Akshat | Investor + tester and "pretend student" (Job 1 in [HELPERS.md](HELPERS.md)) |
 | Dutta | Content builder: subject packs for Student Mode (Job 2 in [HELPERS.md](HELPERS.md)) |
 | Claude, Codex | AI team in the Agent Room: plan, build, review |
@@ -59,8 +60,22 @@ _Updated 2026-12-07 by Claude for the owner._
 
 | Who | Task | Done when |
 | --- | --- | --- |
+| Amit | Set up (section above): download the code and install Bakshi with [BETA.md](BETA.md). If the download or any install step fails, report it with a screenshot | Bakshi opens at http://localhost:3000, or you've reported where it stopped |
 | Akshat | Set up (section above), then install Bakshi with [BETA.md](BETA.md) up to `npm run bakshi:start`. Report every install step that fails or confuses you | Bakshi opens at http://localhost:3000, or you've reported where it stopped |
 | Dutta | Set up (section above). Read the Maths pack [class10-maths-knowledge.md](student-mode/class10-maths-knowledge.md) as the example, then do step 1 of the research brief for **Class 10 CBSE Science**: find the official 2026–27 syllabus and sample paper on cbseacademic.nic.in and note their links and dates | Your check-in lists the syllabus and sample-paper links you found, or what you couldn't find |
+
+## Research: Bakshi's heart layer (Amit)
+
+The owner's idea: today's AI models have a brain but no heart. They answer
+well, but they don't think along with feelings the way people do. Bakshi
+should have a **heart layer**: noticing how the person feels (tired,
+stressed, excited), caring about it, and letting that shape what it says and
+does, like a good friend or teacher would.
+
+Amit is researching how this could work. Share what you find in your
+check-ins (links, papers, apps that do it well or badly, ideas). When the
+ideas are clear, the owner and Claude turn them into a written plan, and
+then into cards for the Agent Room.
 
 ## Daily check-in (2 minutes, every work day)
 
