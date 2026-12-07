@@ -228,3 +228,23 @@ test('node_modules: link when the drive allows it, copy on exFAT, clean up a fai
     assert.equal(require('node:fs').existsSync(join(c, 'node_modules')), false, 'a half copy is removed so the next try starts clean');
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
+
+test('node_modules copy: a passing robocopy error gets a second, gentler pass before it fails', async () => {
+  const runs = [];
+  const fake = (...codes) => async args => { runs.push(args); return codes.shift(); };
+  const win = { platform: 'win32' };
+
+  await automerge.copyFolder('F:/main/node_modules', 'F:/wt/node_modules', { ...win, run: fake(1) });
+  assert.equal(runs.length, 1, 'a clean first pass is enough');
+  assert.ok(runs[0].includes('/MT:32'));
+
+  runs.length = 0;
+  await automerge.copyFolder('F:/main/node_modules', 'F:/wt/node_modules', { ...win, run: fake(9, 0) });
+  assert.equal(runs.length, 2, 'exit 9 (some files failed) is retried');
+  assert.ok(runs[1].includes('/MT:4') && runs[1].includes('/R:3'));
+  assert.deepEqual(runs[1].slice(0, 3), ['F:/main/node_modules', 'F:/wt/node_modules', '/E']);
+
+  runs.length = 0;
+  await assert.rejects(automerge.copyFolder('a', 'b', { ...win, run: fake(9, 8) }), /robocopy exit 8 \(first pass 9\)/);
+  assert.equal(runs.length, 2);
+});
