@@ -33,9 +33,9 @@ test('clear messages when Ollama is off or the model is missing', async () => {
   assert.match(await ollamaReadiness({ model: 'x', fetchFn: async () => { throw new Error('ECONNREFUSED'); } }), /not running/);
 });
 
-test('Ollama is found on F: or on PATH; otherwise /status says how to get it', () => {
-  const found = discover({ env: { PATH: '' }, exists: file => file === 'F:\\ultron\\ollama\\ollama.exe' }).find(p => p.id === 'local');
-  assert.equal(found.command, 'F:\\ultron\\ollama\\ollama.exe');
+test('Ollama is found on D: or on PATH; otherwise /status says how to get it', () => {
+  const found = discover({ env: { PATH: '' }, exists: file => file === 'D:\\bakshi\\ollama\\ollama.exe' }).find(p => p.id === 'local');
+  assert.equal(found.command, 'D:\\bakshi\\ollama\\ollama.exe');
   assert.equal(found.model, 'gemma4:e2b');
   const missing = discover({ env: { PATH: '' }, exists: () => false }).find(p => p.id === 'local');
   assert.match(describeProvider(missing), /Local\s+not installed — install with: Ollama/);

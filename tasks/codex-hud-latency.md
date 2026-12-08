@@ -1,7 +1,7 @@
 # Codex task: show real voice reply times in the HUD
 
 Paste everything below the line into Codex AFTER it has finished
-`codex/patch-binding`. Start Codex in `F:\ultron\codex-hud-latency`, not in
+`codex/patch-binding`. Start Codex in `D:\bakshi\codex-hud-latency`, not in
 the main folder.
 
 ---
@@ -25,10 +25,10 @@ in the main checkout and reviews after.
 
 ## Where you work
 
-- ONLY `F:\ultron\codex-hud-latency`, branch `codex/hud-latency` (already
-  created from `production-pass`). Never touch `F:\ultron\Ai-Assistant`,
-  `F:\ultron\Ultron-Release`, your old worktrees, or write to
-  `F:\ultron\data`. git: `git -c safe.directory=F:/ultron/codex-hud-latency
+- ONLY `D:\bakshi\codex-hud-latency`, branch `codex/hud-latency` (already
+  created from `production-pass`). Never touch `D:\bakshi\Ai-Assistant`,
+  `D:\bakshi\Bakshi-Release`, your old worktrees, or write to
+  `D:\bakshi\data`. git: `git -c safe.directory=D:/bakshi/codex-hud-latency
   ...`; no branch switching, rebase, stash, reset, merge or push; never delete
   the worktree.
 - No installs or downloads. No node_modules here (exFAT): run tests with

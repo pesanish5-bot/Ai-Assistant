@@ -148,7 +148,7 @@ Run read-only against the owner's install (development checkout, shared data
 folder) while Bakshi was running from the release copy:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bakshi-doctor.ps1 -ProjectRoot F:\ultron\Ai-Assistant -DataRoot F:\ultron\data
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bakshi-doctor.ps1 -ProjectRoot D:\bakshi\Ai-Assistant -DataRoot D:\bakshi\data
 ```
 
 Result (device names summarised; no credential values):
@@ -161,7 +161,7 @@ Result (device names summarised; no credential values):
 [OK] microphones, speakers (several devices listed by name)
 [OK] stt-model (small), silero, kokoro-model/voices/tokens/license/language
 [OK] data-directory: writable; temporary probe removed.
-[OK] port-3000: belongs to the fingerprint-verified running Bakshi server (started from F:\ultron\Ultron-Release).
+[OK] port-3000: belongs to the fingerprint-verified running Bakshi server (started from D:\bakshi\Bakshi-Release).
 [OK] gpu: NVIDIA GeForce RTX 3050 6GB Laptop GPU; CUDA inference not tested.
 [WARN] tailscale: optional, not installed.
 [WARN] antivirus: third-party products present; some block unsigned electron.exe.

@@ -4,10 +4,10 @@ Bakshi runs from two folders:
 
 | Folder | What it is | Changes when |
 | --- | --- | --- |
-| `F:\ultron\Ai-Assistant` | Development checkout. Edited by Claude/Codex, runs `next dev`. | Every commit |
-| `F:\ultron\Ultron-Release` | The stable daily copy, pinned to a version tag, runs a production build. | Only when you run `update-bakshi` |
+| `D:\bakshi\Ai-Assistant` | Development checkout. Edited by Claude/Codex, runs `next dev`. | Every commit |
+| `D:\bakshi\Bakshi-Release` | The stable daily copy, pinned to a version tag, runs a production build. | Only when you run `update-bakshi` |
 
-Both share the same data (`F:\ultron\data`: Vault, memory, reminders, voice
+Both share the same data (`D:\bakshi\data`: Vault, memory, reminders, voice
 switch), models and Python, so switching between them loses nothing. Only one
 can run at a time because they use the same microphone and port.
 
@@ -45,7 +45,7 @@ the same command with the older tag.
 
 ## Rules
 
-- Never edit files inside `Ultron-Release`; the update refuses if it finds
+- Never edit files inside `Bakshi-Release`; the update refuses if it finds
   local edits there.
 - If a version needs new npm packages, the update stops and asks for an
   approved `npm ci` in the release folder.

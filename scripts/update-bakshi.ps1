@@ -1,6 +1,6 @@
 <#
 Moves the stable daily copy of Bakshi (a separate git worktree, default
-F:\ultron\Ultron-Release) to a tagged version, rebuilds it in production mode
+D:\bakshi\Bakshi-Release) to a tagged version, rebuilds it in production mode
 and restarts Bakshi from it. Development happens in this checkout; the release
 copy only ever changes through this script, so the two cannot drift silently.
 
@@ -107,7 +107,7 @@ function Update-Bakshi {
     )
     $ErrorActionPreference = 'Stop'
     $repoRoot = if ($RepoRoot) { Get-BakshiCanonicalPath $RepoRoot } else { Get-BakshiCanonicalPath (Split-Path -Parent $PSScriptRoot) }
-    if (-not $ReleaseRoot) { $ReleaseRoot = Join-Path (Split-Path -Parent $repoRoot) 'Ultron-Release' }
+    if (-not $ReleaseRoot) { $ReleaseRoot = Join-Path (Split-Path -Parent $repoRoot) 'Bakshi-Release' }
     $ReleaseRoot = Get-BakshiCanonicalPath $ReleaseRoot
     if ($ReleaseRoot.Equals($repoRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
         throw 'The release copy must be a different folder from this development checkout.'

@@ -1,7 +1,7 @@
 # Codex task: beta usage report (numbers only)
 
 Paste everything below the line into Codex. Start Codex in
-`F:\ultron\codex-beta-report`, not in the main folder.
+`D:\bakshi\codex-beta-report`, not in the main folder.
 
 ---
 
@@ -14,11 +14,11 @@ Claude works on other files in the main checkout at the same time.
 
 ## Where you work
 
-- ONLY `F:\ultron\codex-beta-report`, branch `codex/beta-report` (already
-  created). Never touch `F:\ultron\Ai-Assistant`, `F:\ultron\Ultron-Release`,
-  other worktrees, and never write to `F:\ultron\data` (read-only fixtures in
+- ONLY `D:\bakshi\codex-beta-report`, branch `codex/beta-report` (already
+  created). Never touch `D:\bakshi\Ai-Assistant`, `D:\bakshi\Bakshi-Release`,
+  other worktrees, and never write to `D:\bakshi\data` (read-only fixtures in
   tests only; the real command only reads). git: `git -c
-  safe.directory=F:/ultron/codex-beta-report ...`; no branch switching,
+  safe.directory=D:/bakshi/codex-beta-report ...`; no branch switching,
   rebase, stash, reset, merge or push; never delete the worktree.
 - No installs or downloads. No node_modules here (exFAT): run
   `node --test tests/*.test.ts`; Claude runs `tsc`.

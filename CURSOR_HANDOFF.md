@@ -1,18 +1,18 @@
 # BAKSHI handoff for Cursor
 
-**v0.1.21 (Claude Code, 2026-11-28).** Merged codex/batch-4 (core/features.ts: enabled = env-available AND not HUD-off, damaged file -> all off; Test checklist; voice/supervisor.py restarts the activation host max 3/10 min; guide). Node 0 fail, Python 332, launcher OK. Codex now: tasks/codex-batch-5.md in F:\ultron\codex-batch-5.
+**v0.1.21 (Claude Code, 2026-11-28).** Merged codex/batch-4 (core/features.ts: enabled = env-available AND not HUD-off, damaged file -> all off; Test checklist; voice/supervisor.py restarts the activation host max 3/10 min; guide). Node 0 fail, Python 332, launcher OK. Codex now: tasks/codex-batch-5.md in D:\bakshi\codex-batch-5.
 
-**v0.1.20 (Claude Code, 2026-11-28).** Merged codex/batch-3 (cancel announcement, recurring reminders, opt-in autostart scheduled task, What can I say? panel, verified Toggle/Select/ExpandCollapse clicks; review fix: tsc cast). Kokoro int8 measured 3x slower -> rejected (docs/VOICE_PIPELINE.md). Codex now: tasks/codex-batch-4.md in F:\ultron\codex-batch-4 (Features panel, Test checklist, voice host supervisor, guide). Untested live: everything since v0.1.15 (see CHANGELOG).
+**v0.1.20 (Claude Code, 2026-11-28).** Merged codex/batch-3 (cancel announcement, recurring reminders, opt-in autostart scheduled task, What can I say? panel, verified Toggle/Select/ExpandCollapse clicks; review fix: tsc cast). Kokoro int8 measured 3x slower -> rejected (docs/VOICE_PIPELINE.md). Codex now: tasks/codex-batch-4.md in D:\bakshi\codex-batch-4 (Features panel, Test checklist, voice host supervisor, guide). Untested live: everything since v0.1.15 (see CHANGELOG).
 
 **v0.1.19 RUNNING (Claude Code, 2026-11-28).** `d532e81` Bengali replies speak BENGALI_NOTICE (no Bengali voice); `64a83ad` Hindi voice preload on a Devanagari question; `5e5c457` voice-settings skill (speak faster/slower, change voice, wait longer by voice; same voice-tuning.json as the HUD). Next idea needing owner OK: Kokoro int8 v1.0 (132 MB) to cut voice synthesis time.
 
-**v0.1.18 RUNNING (Claude Code, 2026-11-28).** `eb7f67a` merged codex/tool-turn-speed (9 tasks; review fix `3812075`: tsc in tests/tool-working.test.ts). `eaa169c` owner bug: screen answer only written, never spoken -> the follow-up listening turn cancelled ApprovalFollower and held the voice lock; now awaiting_approval ends the session, only executed requests cancel, follower retries speak 30 s; HUD card + Windows box explain the two approvals. `64a83ad` (unreleased) Hindi voice preloads on a Devanagari question. Node 308/0/1, Python 321, launcher OK. Codex now: tasks/codex-batch-3.md in F:\ultron\codex-batch-3 (cancel announcement, recurring reminders, opt-in autostart, What can I say? panel, verified clicks). Claude reserved: vision.ts, orbScene.ts, local_conversation_audio.py. Untested live: spoken screen answer after Yes, new approval card text, Hindi voice choice, recent approvals, Codex's speed changes.
+**v0.1.18 RUNNING (Claude Code, 2026-11-28).** `eb7f67a` merged codex/tool-turn-speed (9 tasks; review fix `3812075`: tsc in tests/tool-working.test.ts). `eaa169c` owner bug: screen answer only written, never spoken -> the follow-up listening turn cancelled ApprovalFollower and held the voice lock; now awaiting_approval ends the session, only executed requests cancel, follower retries speak 30 s; HUD card + Windows box explain the two approvals. `64a83ad` (unreleased) Hindi voice preloads on a Devanagari question. Node 308/0/1, Python 321, launcher OK. Codex now: tasks/codex-batch-3.md in D:\bakshi\codex-batch-3 (cancel announcement, recurring reminders, opt-in autostart, What can I say? panel, verified clicks). Claude reserved: vision.ts, orbScene.ts, local_conversation_audio.py. Untested live: spoken screen answer after Yes, new approval card text, Hindi voice choice, recent approvals, Codex's speed changes.
 
-**v0.1.17 (Claude Code, 2026-11-28).** `14b6ef6` merged codex/clipboard-read (computer.clipboard.read, secret refusal, reply shown 60 s via ConversationMemory.showTemporaryReply and never saved/journaled, noProviderFallback for approved private content). Node 292/0/1. Codex now: tasks/codex-tool-turn-speed.md in F:\ultron\codex-tool-speed (working frame, local answers for simple confirmed actions, doctor checks Kokoro v1.0). Add to untested: clipboard question + deny.
+**v0.1.17 (Claude Code, 2026-11-28).** `14b6ef6` merged codex/clipboard-read (computer.clipboard.read, secret refusal, reply shown 60 s via ConversationMemory.showTemporaryReply and never saved/journaled, noProviderFallback for approved private content). Node 292/0/1. Codex now: tasks/codex-tool-turn-speed.md in D:\bakshi\codex-tool-speed (working frame, local answers for simple confirmed actions, doctor checks Kokoro v1.0). Add to untested: clipboard question + deny.
 
 **v0.1.16: Kokoro v1.0 (owner-approved download) (Claude Code, 2026-11-28).**
-`cbfefeb`: F:\ultron\models\sherpa-onnx\kokoro-multi-lang-v1_0 (archive kept
-in F:\ultron\models\_downloads\kokoro-v1_0). 12 English male voices by name,
+`cbfefeb`: D:\bakshi\models\sherpa-onnx\kokoro-multi-lang-v1_0 (archive kept
+in D:\bakshi\models\_downloads\kokoro-v1_0). 12 English male voices by name,
 Hindi auto for Devanagari (hm_omega, lazy instance), `।` boundaries, warm-up
 word in prewarm. A 33 s first-generate outlier seen once on a cold start
 (not reproduced: 1.0 s); that is why prewarm now synthesises. Add to the
@@ -33,7 +33,7 @@ keep-developing-batch-testing).
   (BAKSHI_VOICE_FILLER_MS; own metric speech_end_to_filler).
 - `af21ff9` stalled-stream first words (idle_ticks / IDLE_TICK, 0.25 s).
 - `86a8690` ApprovalFollower speaks the answer after a Windows-dialog Yes.
-- Codex now: tasks/codex-clipboard-read.md in F:\ultron\codex-clipboard
+- Codex now: tasks/codex-clipboard-read.md in D:\bakshi\codex-clipboard
   (branch codex/clipboard-read). Claude stays out of core/brain.ts,
   permissions.ts, runtime.ts, config.ts, AssistantConsole.tsx until merged.
 - UNTESTED LIVE (remind owner once): orb spin by eye; "One moment." on a
@@ -57,7 +57,7 @@ named controls). tsc clean; Node 270/0/1 skipped; Python OK; launcher OK.
 **v0.1.11: computer use step 2, read an allowlisted app window (Claude Code,
 2026-11-28 ~02:40).** `d8e5fa3`, built by Claude because Codex is out of
 tokens (brief tasks/codex-window-text.md unused; worktree
-F:\ultron\codex-window-text has no commits and can be removed, ask first).
+D:\bakshi\codex-window-text has no commits and can be removed, ask first).
 `computer.window.read` (consequential, `computer:window:read:<app>`),
 `read_app_window` binding (allowlisted app ids), WindowTextPermissionPreview +
 HUD WindowTextPreview (plain <pre>), shorter spoken approval prompt. Live:
@@ -103,7 +103,7 @@ switch still OFF (user's). tsc clean, Node 243 pass / 1 skipped, Python
   error 1455, 24 GB page file) loading the model; Kokoro first audio ~0.9 s.
   Voice Studio was closed at test time; not started by Claude.
 - Codex now: `tasks/codex-window-text.md`, worktree
-  `F:\ultron\codex-window-text`, branch `codex/window-text`: new
+  `D:\bakshi\codex-window-text`, branch `codex/window-text`: new
   `core/integrations/windowText.ts` (UI Automation reader, password fields
   skipped, 400 elements / 8000 chars) + tests + docs/WINDOW_TEXT.md. Claude
   wires it after merge: `computer.window.read` consequential, text preview in
@@ -141,7 +141,7 @@ hud-latency merged (Claude Code, 2026-11-28).**
   `BAKSHI_ENABLE_SCREEN_SHARE` != 0. Real capture: 2560x1440 -> 1600x900,
   182 KB, ~2.6 s. tsc clean, Node 234/0/1 skipped, Python 293/293.
 - Codex now: `tasks/codex-screen-preview.md`, worktree
-  `F:\ultron\codex-screen-preview`, branch `codex/screen-preview` (HUD
+  `D:\bakshi\codex-screen-preview`, branch `codex/screen-preview` (HUD
   ScreenPreview in the approval card). Do not edit
   `components/AssistantConsole.tsx` or `components/hud/ScreenPreview*` /
   `screenPreview.ts` here until merged. Release v0.1.9 only after that merge,
@@ -197,7 +197,7 @@ HUD reply-time readout (Claude Code, 2026-11-27 ~20:30).**
   test:launcher passes. DiffView NOT seen rendered (needs the flag and a real
   proposal).
 - Codex next: brief `tasks/codex-hud-latency.md`, worktree
-  `F:\ultron\codex-hud-latency`, branch `codex/hud-latency`: read-only
+  `D:\bakshi\codex-hud-latency`, branch `codex/hud-latency`: read-only
   `GET /api/voice/latency` + "Reply time" row in the Voice panel. Do not edit
   `components/HudStatusPanels.tsx`, `core/voiceLatency.ts` or
   `app/api/voice/latency/**` in the main checkout until merged. Worktrees
@@ -212,7 +212,7 @@ HUD reply-time readout (Claude Code, 2026-11-27 ~20:30).**
 `BAKSHI_ENABLE_PATCH_TOOLS=1` and are NOT yet bound for the model. Node 204/0/1
 skipped (junction test needs admin); one unexplained single failure seen once
 under load, not reproduced in 3 more runs. Codex next: `codex/patch-binding`
-in `F:\ultron\codex-patch-binding` (brief `tasks/codex-patch-binding.md`):
+in `D:\bakshi\codex-patch-binding` (brief `tasks/codex-patch-binding.md`):
 brain bindings + HUD DiffView. Do not edit core/brain.ts,
 components/AssistantConsole.tsx, app/api/bakshi|conversation routes,
 core/permissions.ts in the main checkout until that is merged.
@@ -249,7 +249,7 @@ merged; Codex on patch workflow (Claude Code, 2026-11-27).**
   in start-bakshi.ps1 (no F: literal), `npm run bakshi:report` (redacted zip;
   verified on the real install: no key or key fragment, names, paths, email,
   transcripts), docs/TESTING.md.
-- Codex now on `codex/patch-workflow` in `F:\ultron\codex-patch-workflow`
+- Codex now on `codex/patch-workflow` in `D:\bakshi\codex-patch-workflow`
   (brief `tasks/codex-patch-workflow.md`): dev.patch.propose/apply/undo,
   opt-in `BAKSHI_ENABLE_PATCH_TOOLS=1`. Do not edit core/runtime.ts or
   core/integrations/patches.ts in the main checkout until merged.
@@ -270,22 +270,22 @@ merged; Codex on patch workflow (Claude Code, 2026-11-27).**
 - Merged `codex/setup-doctor` (`bf5f96b`) with review fix `5549338` (doctor
   port check accepts the release copy; instant comparison). `npm run
   bakshi:doctor` -> 0 FAIL on this PC. Setup tests in `test:launcher`.
-- Codex now works on `codex/tester-kit` in `F:\ultron\codex-tester-kit`
+- Codex now works on `codex/tester-kit` in `D:\bakshi\codex-tester-kit`
   (brief `tasks/codex-tester-kit.md`): portable Python discovery in
   start-bakshi/voice-tool, `scripts/bakshi-report.ps1` redacted problem zip,
   `docs/TESTING.md`. Do not edit those files in the main checkout until merged.
-- Merged worktrees `F:\ultron\codex-web-fetch` and `F:\ultron\codex-setup`
+- Merged worktrees `D:\bakshi\codex-web-fetch` and `D:\bakshi\codex-setup`
   can be removed (branches stay).
 
 **App mode, versions, faster first audio (Claude Code, 2026-11-26).**
-- **Two folders now.** `F:\ultron\Ai-Assistant` = development (`next dev`).
-  `F:\ultron\Ultron-Release` = stable daily copy, a detached worktree at a
+- **Two folders now.** `D:\bakshi\Ai-Assistant` = development (`next dev`).
+  `D:\bakshi\Bakshi-Release` = stable daily copy, a detached worktree at a
   version tag, production build. Only `npm run bakshi:update [-- -Version vX]`
   changes it (copies matching node_modules, copies `.env.local`, builds,
   restarts from it). Never edit the release folder. See
   [docs/RELEASES.md](docs/RELEASES.md), [CHANGELOG.md](CHANGELOG.md).
 - Bakshi is now RUNNING FROM THE RELEASE COPY (processes.json project_root).
-  To stop it use `F:\ultron\Ultron-Release\scripts\stop-bakshi.ps1`. For UI
+  To stop it use `D:\bakshi\Bakshi-Release\scripts\stop-bakshi.ps1`. For UI
   work in development, run `next dev` on another port (e.g. 3100) from the
   dev checkout; only one voice host may run.
 - Desktop shortcut "Bakshi" -> release `scripts/open-bakshi.ps1` (starts if
@@ -295,7 +295,7 @@ merged; Codex on patch workflow (Claude Code, 2026-11-27).**
   (ConversationStoppedError), no more "microphone unavailable".
 - `465ff4f` first reply phrase released at its first clause: measured first
   audio 1698->1100, 1436->1241, 1256->612 ms on this PC (real Kokoro).
-- Codex is working in worktree `F:\ultron\codex-setup` (branch
+- Codex is working in worktree `D:\bakshi\codex-setup` (branch
   `codex/setup-doctor`, brief `tasks/codex-setup-doctor.md`): new files only
   (`scripts/bakshi-doctor.ps1`, `scripts/setup-bakshi.ps1`,
   `tests/setup-scripts.test.ps1`, `docs/SETUP.md`). Review before merging.
@@ -314,7 +314,7 @@ freeze per 200 KB fetch) -> linear indexOf scanners + regression test; request
 `error` listener `once` -> `on`; tests lacked `logger`; `autoSelectFamily` not in
 this Node's types (dropped; pinned lookup covers both lookup forms). Now Node
 191/191, Python 249/249, tsc clean. `web.fetch` is still NOT registered;
-enabling it is the user's decision. The worktree `F:\ultron\codex-web-fetch`
+enabling it is the user's decision. The worktree `D:\bakshi\codex-web-fetch`
 is merged and can be removed.
 
 **Codex runs in parallel; Electron cause found; reload loop fixed (Claude
@@ -322,7 +322,7 @@ Code, 2026-11-25 ~21:30).**
 - **Codex task:** harden `web.fetch` (DNS pinning, all DNS answers, streamed
   size cap, full IPv4/IPv6 blocklist, 443 only, overall deadline, charset,
   entities). Brief: `tasks/codex-web-fetch-hardening.md`. Codex works ONLY in
-  worktree `F:\ultron\codex-web-fetch`, branch `codex/web-fetch-hardening`,
+  worktree `D:\bakshi\codex-web-fetch`, branch `codex/web-fetch-hardening`,
   touching `core/integrations/web.ts`, `tests/web-tools.test.ts`,
   `docs/WEB_FETCH_HARDENING.md`. Do not edit those files in the main checkout
   until Claude has reviewed and merged that branch. The worktree has no
@@ -709,9 +709,9 @@ Read this before continuing development. It describes the **current local checko
 
 ## Open this exact checkout
 
-**Canonical live path:** `F:\ultron\Ai-Assistant` (Expansion SSD). Private data: `F:\ultron\data`, models `F:\ultron\models`, Python `F:\ultron\python-env`.
+**Canonical live path:** `D:\bakshi\Ai-Assistant` (Expansion SSD). Private data: `D:\bakshi\data`, models `D:\bakshi\models`, Python `D:\bakshi\python-env`.
 
-An older Codex mirror under `C:\Users\pesan\Documents\Codex\2026-08-10\` may still open in Cursor as a workspace root — prefer editing and running from `F:\ultron\Ai-Assistant`.
+An older Codex mirror under `C:\Users\pesan\Documents\Codex\2026-08-10\` may still open in Cursor as a workspace root — prefer editing and running from `D:\bakshi\Ai-Assistant`.
 
 Git remote: `https://github.com/pesanish5-bot/Ai-Assistant.git`. Active engineering branch: `production-pass` (do not force-push).
 
@@ -736,7 +736,7 @@ This checkout also contains **uncommitted safety hardening** (inspect `git diff`
 - Coordinated cancel: `POST /api/voice/interrupt`, HUD STOP + Esc, runtime stamp under `.bakshi/runtime/voice-interrupt.json`; cancels further TTS units and stops Kokoro playback. Cancelled text is not treated as a full spoken reply.
 - Mic barge-in is implemented (`voice/barge_in.py`, `BAKSHI_VOICE_BARGE_IN=auto`) with echo guards and auto-disable after false triggers. Synthetic tests pass; **real Echo Dot path is unvalidated** — user must run `npm run voice:barge-in-check`.
 - Live-log diagnosis (see `docs/COMPANION_CAPABILITY.md` latency section): STT prewarm, reused Bluetooth speaker stream, speech-start-only capture timeout (20 s utterance budget), unclear-audio recovery, fuzzy wake word + hotwords, quiet-mic normalization.
-- All Bakshi private storage now lives on the Expansion SSD (`F:\ultron\`): models, vault/runtime data, Hugging Face/torch cache, and the `bakshi-voice` Python env. `.env.local` points `BAKSHI_DATA_DIR`, `BAKSHI_VAULT_DIR`, `BAKSHI_VOICE_MODEL_DIR`, `BAKSHI_VOICE_PYTHON`, `HF_HOME`, and `TORCH_HOME` there. Keep Expansion attached. `large-v3-turbo` is present under `F:\ultron\models` but **not** default (RAM pressure).
+- All Bakshi private storage now lives on the Expansion SSD (`D:\bakshi\`): models, vault/runtime data, Hugging Face/torch cache, and the `bakshi-voice` Python env. `.env.local` points `BAKSHI_DATA_DIR`, `BAKSHI_VAULT_DIR`, `BAKSHI_VOICE_MODEL_DIR`, `BAKSHI_VOICE_PYTHON`, `HF_HOME`, and `TORCH_HOME` there. Keep Expansion attached. `large-v3-turbo` is present under `D:\bakshi\models` but **not** default (RAM pressure).
 - **2026-11-10 live log check:** a turn captured speech before `stt_warmup` finished (~13.5 s), then HUD `HTTPError` and no completion stages — first listen was racing model warmup. Fix: wake/clap stay muted until `models_ready` after STT-then-TTS prewarm.
 - **Still needed:** restart the host, wait for `models_ready` in the log, then re-check latency + audible cancel. C: drive was ~0.17 GB free — free more disk before heavy CUDA use.
 
@@ -820,10 +820,10 @@ Writes need launcher Bearer stamp or native MessageBox; voice yes only for rever
 
 ## Current continuation — 2026-11-19
 
-Active checkout: `F:\ultron\Ai-Assistant`, branch `production-pass`.
+Active checkout: `D:\bakshi\Ai-Assistant`, branch `production-pass`.
 Cursor stabilization was already committed as `fe1310c` (not pending).
 Before continuation, all 11 pending files were copied to
-`F:\ultron\checkpoints\ux-resume-20261119-011159`. No reset or push was performed.
+`D:\bakshi\checkpoints\ux-resume-20261119-011159`. No reset or push was performed.
 
 Alt+Space tap-to-talk and local reminders are now connected to the existing voice
 host. See [PTT_REMINDERS.md](docs/PTT_REMINDERS.md) for commands, limitations,

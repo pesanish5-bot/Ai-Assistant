@@ -98,11 +98,11 @@ function discover({ env = process.env, exists = existsSync, nodePath = process.e
       },
     },
     {
-      // Free and offline: Ollama on this PC (installed on F:, models in F:\ultron\models\ollama).
+      // Free and offline: Ollama on this PC (installed on D:, models in D:\bakshi\models\ollama).
       id: 'local', name: 'Local', role: 'a free, quick first pass', color: 32,
-      command: find.exe('ollama', 'F:\\ultron\\ollama\\ollama.exe', join(local, 'Programs', 'Ollama', 'ollama.exe')),
+      command: find.exe('ollama', 'D:\\bakshi\\ollama\\ollama.exe', join(local, 'Programs', 'Ollama', 'ollama.exe')),
       prefix: [],
-      install: 'Ollama (see tools/agent-room/README.md: install on F:, then ollama pull gemma4:e2b)',
+      install: 'Ollama (see tools/agent-room/README.md: install on D:, then ollama pull gemma4:e2b)',
       model: env.BAKSHI_LOCAL_MODEL || defaultLocalModel,
       args: [],
       free: true,

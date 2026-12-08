@@ -11,12 +11,12 @@ afterwards. Follow these rules exactly.
 
 ## Where you work
 
-- Work ONLY in the git worktree `F:\ultron\codex-web-fetch` on branch
+- Work ONLY in the git worktree `D:\bakshi\codex-web-fetch` on branch
   `codex/web-fetch-hardening`. It already exists; do not create another.
-- Never touch `F:\ultron\Ai-Assistant` (the main checkout, where Bakshi is
+- Never touch `D:\bakshi\Ai-Assistant` (the main checkout, where Bakshi is
   running and Claude is editing). Never switch branches, rebase, stash, reset,
   merge or push. Never delete the worktree.
-- git needs: `git -c safe.directory=F:/ultron/codex-web-fetch ...`
+- git needs: `git -c safe.directory=D:/bakshi/codex-web-fetch ...`
 - Do not install, download or update anything (no npm install, no npx, no new
   dependencies). Use only Node built-ins.
 - This worktree has no `node_modules` (the drive can't hold links), so the

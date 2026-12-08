@@ -74,7 +74,7 @@ class DesktopOverlayTests(unittest.TestCase):
     def test_overlay_gets_no_cloud_keys_native_token_or_node_injection(self):
         with patch.dict("os.environ", {"GEMINI_API_KEY": "never-copy", "BAKSHI_LOCAL_EVENT_TOKEN": "never-copy",
                 "NODE_OPTIONS": "--require unsafe", "ELECTRON_RUN_AS_NODE": "1", "SystemRoot": "C:/Windows"}, clear=True):
-            env = overlay_environment("http://localhost:3000", "F:/ultron/data", new_pipe_name())
+            env = overlay_environment("http://localhost:3000", "D:/bakshi/data", new_pipe_name())
         self.assertEqual({key.upper(): value for key, value in env.items()}["SYSTEMROOT"], "C:/Windows")
         self.assertEqual({key.upper() for key in env},
                          {"SYSTEMROOT", "BAKSHI_LOCAL_BASE_URL", "BAKSHI_DATA_DIR", "BAKSHI_ISLAND_PIPE"})
@@ -144,7 +144,7 @@ class DesktopOverlayTests(unittest.TestCase):
         self.assertEqual(fallback.calls, [])
 
     def test_hide_never_starts_a_new_process(self):
-        client = ElectronOverlayClient("http://localhost:3000", Path("F:/ultron/data"))
+        client = ElectronOverlayClient("http://localhost:3000", Path("D:/bakshi/data"))
         with patch.object(client, "prewarm", side_effect=AssertionError("hide must not launch")):
             self.assertFalse(client.request("hide"))
 

@@ -1,11 +1,21 @@
 # Bakshi status — where we are
 
-Updated 2026-12-05. Keep this to one page; replace old lines instead of
+Updated 2026-12-09. Keep this to one page; replace old lines instead of
 adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
 
-- **Daily copy:** v0.2.1 in `F:\ultron\Ultron-Release` (b95ece7, updated
+- **Moved to `D:\bakshi`** (2026-12-09, from `F:\ultron`): release copy is
+  `Bakshi-Release`, DeepSeek clone `Bakshi-DeepSeek`, and the desktop
+  shortcut points at D:. Tests on D:: typecheck clean, test:node 366 pass,
+  1 fail (the reminders timing flake; 7/7 when re-run alone), 1 skipped,
+  test:voice 344 OK, test:launcher all 7 suites pass, test:agents 91/91.
+  Owner still to do: run `D:\bakshi-backup-2026-12-09\finish-move.ps1` with
+  Claude closed (renames `F:\ultron`, env vars, TEMP, Ollama start-up), edit
+  both `.env.local` files (`F:/ultron` → `D:/bakshi`), then a live test.
+  Details: `docs/MOVE-TO-D-DRIVE.md`.
+
+- **Daily copy:** v0.2.1 in `D:\bakshi\Bakshi-Release` (b95ece7, updated
   2026-12-05; smoke check 7/7 OK; package.json still says 0.2.0).
 - **production-pass:** v0.1.21 + Codex batch 5 (start-up timing, `npm run
   bakshi:smoke`, Bengali TTS and wake-word research) + tester/helper docs +
@@ -16,9 +26,7 @@ adding history (history lives in CHANGELOG.md and git).
 - **Renamed to Bakshi** (2026-12-05, local commits, version 0.2.0 not tagged):
   code, settings (`BAKSHI_*`), npm commands (`bakshi:*`), wake word "Bakshi"
   (also बख्शी / বকশী), HUD, Agent Room, docs. Owner steps, what stays and
-  live tests: `docs/RENAME-TO-BAKSHI.md`. Folder names (`F:\ultron`,
-  `Ultron-Release`, `Ultron-DeepSeek`) change with the move to `D:\bakshi`.
-  Shipped to the daily copy as v0.2.0. Since then (not tagged): the local
+  live tests: `docs/RENAME-TO-BAKSHI.md`. Shipped to the daily copy as v0.2.0. Since then (not tagged): the local
   date/time goes into every turn, Hindi/Hinglish/Bengali time, screen and
   open triggers, and a clear log line when the island is blocked. 360 Total
   Security blocks `electron.exe` (island) and some process starts: owner
@@ -33,8 +41,8 @@ adding history (history lives in CHANGELOG.md and git).
 | Who | What | Where | State |
 | --- | --- | --- | --- |
 | Codex | Batch 6: Hindi model download option (23), clear "AI key missing/rejected" message (24), GitHub issue forms (25), doctor "next steps" (26) | `tasks/codex-batch-6.md` | Merged 2026-12-03 (fb1ddfc); free for batch 7 |
-| DeepSeek | D-01–D-07, D-09–D-23, and D-25–D-29 done. D-30 changelog (`7992591`) and D-31 doctor model-cache warning (`712cd1f`) merged locally. D-42 status sync (`e6fffc6`) and D-43 locked-auth Kokoro thread-cap regression test (`f2e7e9d`) merged locally. D-44 process-runner timeout investigation completed as a report. The D-46 and D-47 status syncs, the D-48 changelog audit, the D-50 status sync (`c6c2411`), the D-51 status sync (`6ae815e`), and the D-52 status sync (`f004275`) are done. D-53 is blocked on the missing T-035 report (source T-040). D-49 is blocked until the T-035 report's "Missing entries from the checked range" table is available in the checkout that will do D-49 (source T-036). D-08 needs tester feedback. D-24 is blocked pending reliable voice turn-taking and echo handling | `F:\ultron\Ultron-DeepSeek`, `docs/agent-tasks.md` | Room proposes next cards |
-| Claude + Codex | Agent Room: `/team` roles each on their own model (`/roles`, `/model`), tmux wall (`npm --prefix F:\ultron\Ai-Assistant run agents:wall`), `/task` board, `/review`, `/idea`, plan-limit resting + backups (`/limits`) + handover of half-done tasks (`/handover`) + free Local model (Ollama `gemma4:e2b`, last backup for every role); `tools/agent-room/README.md` | `production-pass` | Steps 1–3 merged 2026-12-01. Models in `F:\ultron\models\ollama`. Gemma's GPU fix (`GGML_CUDA_PDL=0`, `OLLAMA_LLM_LIBRARY=cuda_v12`) saved in HKCU\Environment with `OLLAMA_MODELS`. The wall rebuilds itself when the room code changes. Agents get the whole STATUS.md + a team memory (`/memory`, `/remember`; `/done` learns a task's "Notes for next time") and no-guessing rules. Auto-merge (`/automerge`, `/merge`): finished tasks fast-forward `production-pass` when Claude says MERGE and the room's own tests pass; risky changes wait; never pushes. Open: C: down to ~1.5 GB free |
+| DeepSeek | D-01–D-07, D-09–D-23, and D-25–D-29 done. D-30 changelog (`7992591`) and D-31 doctor model-cache warning (`712cd1f`) merged locally. D-42 status sync (`e6fffc6`) and D-43 locked-auth Kokoro thread-cap regression test (`f2e7e9d`) merged locally. D-44 process-runner timeout investigation completed as a report. The D-46 and D-47 status syncs, the D-48 changelog audit, the D-50 status sync (`c6c2411`), the D-51 status sync (`6ae815e`), and the D-52 status sync (`f004275`) are done. D-53 is blocked on the missing T-035 report (source T-040). D-49 is blocked until the T-035 report's "Missing entries from the checked range" table is available in the checkout that will do D-49 (source T-036). D-08 needs tester feedback. D-24 is blocked pending reliable voice turn-taking and echo handling | `D:\bakshi\Bakshi-DeepSeek`, `docs/agent-tasks.md` | Room proposes next cards |
+| Claude + Codex | Agent Room: `/team` roles each on their own model (`/roles`, `/model`), tmux wall (`npm --prefix D:\bakshi\Ai-Assistant run agents:wall`), `/task` board, `/review`, `/idea`, plan-limit resting + backups (`/limits`) + handover of half-done tasks (`/handover`) + free Local model (Ollama `gemma4:e2b`, last backup for every role); `tools/agent-room/README.md` | `production-pass` | Steps 1–3 merged 2026-12-01. Models in `D:\bakshi\models\ollama`. Gemma's GPU fix (`GGML_CUDA_PDL=0`, `OLLAMA_LLM_LIBRARY=cuda_v12`) saved in HKCU\Environment with `OLLAMA_MODELS`. The wall rebuilds itself when the room code changes. Agents get the whole STATUS.md + a team memory (`/memory`, `/remember`; `/done` learns a task's "Notes for next time") and no-guessing rules. Auto-merge (`/automerge`, `/merge`): finished tasks fast-forward `production-pass` when Claude says MERGE and the room's own tests pass; risky changes wait; never pushes. Open: C: down to ~1.5 GB free |
 | Owner + Claude | Student Mode web app (accounts, database, owner-only admin, Bakshi researches new subjects with owner approval), cards D-32 to D-41. No Gem: the first student gets the website link when it's ready | `docs/student-mode/` (start with PLAN.md) | D-32 pack validator (`c7577c4`), D-33 research brief and source allowlist (`becf9a6`), and D-34 database schema and access rules (`fdf3e2c`) merged locally. The owner made the D-35 decisions on 2026-12-07 and will set up the accounts. D-36 Maths tutor preview merged 2026-12-09 (`132d685`, reviewed by Claude; 6/6 tests) but never run: owner does `npm install` in `student-web/`, fills `.env.local` (Gemini key, strong preview password), `npm run dev`, checks it on a phone and that no key shows in the network tab. Before paid tier/real students: password rate limit, server error logging, Vercel file paths (D-41) |
 | Co-founder + 2 new helpers | Outside installs from `docs/BETA.md` (updated for v0.2.1); jobs in `docs/HELPERS.md`: tester / "pretend student", and content builder (Science, SST, English packs). Reports as GitHub Issues, work as PRs into `production-pass` | their PCs | Need the owner's GitHub invite and a push of the current `production-pass` |
 
@@ -62,7 +70,7 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Known gaps
 
-- PC storage risk (checked 2026-12-05): F: is a USB Seagate HDD with exFAT, marked dirty with health Warning, 231 disk I/O errors in November, crashes on 30 Nov and 4 Dec. %APPDATA% (Roaming) is a junction to F:RelocatedCachesAppsClaudeRoaming and lost its npm folder (Codex/OpenCode reinstalled 2026-12-05) and gh login. 51 commits since 641de8a exist only on F:. Owner: back up, run chkdsk F: /f, move Roaming back to C:.
+- F: (USB exFAT HDD, dirty, 231 disk errors in November) still holds %APPDATA% (Roaming), a junction to `F:\RelocatedCaches\Apps\ClaudeRoaming`. Owner: run `chkdsk F: /f` at a restart, then move Roaming back to C: or D: (all apps closed). F: becomes the backup drive.
 - Reply time ~3.4–3.7 s median (target 3.0); biggest part is Kokoro on CPU.
   Kokoro now uses at most 4 threads (Agent Room T-001: 4 threads 1.95 s vs
   8 threads 2.66 s to first audio on the owner's i7-13650HX); live reply time
@@ -77,8 +85,8 @@ adding history (history lives in CHANGELOG.md and git).
   still the Nov 9 version, so it doesn't test `production-pass` yet.
 - `npm run test:node` can crash whole test files with "VirtualAlloc failed"
   when the PC is low on RAM; rerun those files with `--test-concurrency=1`.
-- DeepSeek worked in `F:\ultron\Ai-Assistant` instead of its own clone; it
-  should use `F:\ultron\Ultron-DeepSeek`. Its sandbox can't run
+- DeepSeek worked in `D:\bakshi\Ai-Assistant` instead of its own clone; it
+  should use `D:\bakshi\Bakshi-DeepSeek`. Its sandbox can't run
   `test:launcher` (Start-Process denied) and needs `--test-concurrency=2`
   for `test:node` when RAM is low.
 
@@ -89,7 +97,8 @@ adding history (history lives in CHANGELOG.md and git).
   the phone again (steps in `docs/RENAME-TO-BAKSHI.md`). Don't run
   `/continue` in the Agent Room before this.
 
-- Move Bakshi from F: (USB, exFAT, disk errors) to `D:\bakshi` (internal NVMe) after the rename ships; it also renames the last old folder names. Plan in docs/MOVE-TO-D-DRIVE.md. Run chkdsk F: /f first, then say when.
+- Delete `F:\ultron-old-2026-12-09` after a week with no problems (2026-12-16 or later).
+- Push the 14+ local `production-pass` commits to GitHub.
 - Bengali voice: approve a ~76 MB offline evaluation (`docs/BENGALI_TTS.md`)?
 - Disk clean-up (~3 GB: unused Whisper large-v3-turbo, int8 Kokoro,
   `_downloads`, merged Codex worktrees)?

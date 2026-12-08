@@ -1,21 +1,21 @@
 # Codex tasks, batch 6 (four commits, in order)
 
 Paste everything below the line into Codex. Start Codex in
-`F:\ultron\codex-batch-6`, not in the main folder.
+`D:\bakshi\codex-batch-6`, not in the main folder.
 
 ---
 
 You are working on BAKSHI (Next.js 16 + TypeScript on Node 24, Python 3.12
 voice host, Windows 11). Batch 5 is merged (all tests passed: 331 Node, 335
-Python, launcher suites). Work ONLY in `F:\ultron\codex-batch-6` on branch
+Python, launcher suites). Work ONLY in `D:\bakshi\codex-batch-6` on branch
 `codex/batch-6` (already created from the latest code). Same rules as before
-(never touch `F:\ultron\Ai-Assistant`, `F:\ultron\Ultron-Release`, other
-worktrees, `F:\ultron\Ultron-DeepSeek` or `F:\ultron\data`; `git -c
-safe.directory=F:/ultron/codex-batch-6 ...`; no branch switching, rebase,
+(never touch `D:\bakshi\Ai-Assistant`, `D:\bakshi\Bakshi-Release`, other
+worktrees, `D:\bakshi\Bakshi-DeepSeek` or `D:\bakshi\data`; `git -c
+safe.directory=D:/bakshi/codex-batch-6 ...`; no branch switching, rebase,
 stash, reset, merge or push; **no installs or downloads — you may read public
 documentation and release-metadata pages, never download models**; Node
 `node --test tests/*.test.ts`, Python
-`F:\ultron\python-env\python.exe -m unittest discover -s voice/tests -t .`,
+`D:\bakshi\python-env\python.exe -m unittest discover -s voice/tests -t .`,
 `npm run test:launcher`; Claude runs `tsc`; cast partial objects in tests with
 `as unknown as T`). One commit per task. Skip and explain any task that needs
 an owner decision. Never weaken a safeguard or test.

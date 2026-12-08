@@ -1,7 +1,7 @@
 # Codex task: show the screenshot preview in the HUD approval card
 
 Paste everything below the line into Codex. Start Codex in
-`F:\ultron\codex-screen-preview`, not in the main folder.
+`D:\bakshi\codex-screen-preview`, not in the main folder.
 
 ---
 
@@ -36,10 +36,10 @@ the same way the patch preview does (`body.confirmation.preview` in
 
 ## Where you work
 
-- ONLY `F:\ultron\codex-screen-preview`, branch `codex/screen-preview` (already
-  created). Never touch `F:\ultron\Ai-Assistant`, `F:\ultron\Ultron-Release`,
-  other worktrees, or `F:\ultron\data`. git: `git -c
-  safe.directory=F:/ultron/codex-screen-preview ...`; no branch switching,
+- ONLY `D:\bakshi\codex-screen-preview`, branch `codex/screen-preview` (already
+  created). Never touch `D:\bakshi\Ai-Assistant`, `D:\bakshi\Bakshi-Release`,
+  other worktrees, or `D:\bakshi\data`. git: `git -c
+  safe.directory=D:/bakshi/codex-screen-preview ...`; no branch switching,
   rebase, stash, reset, merge or push; never delete the worktree.
 - No installs or downloads. No node_modules here (exFAT): run
   `node --test tests/*.test.ts`; Claude runs `tsc`.

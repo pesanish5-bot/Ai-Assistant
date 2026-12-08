@@ -148,7 +148,7 @@ From the isolated tester-kit worktree, only a preview was run against the real
 owner installation; **no real report ZIP or log content was copied**:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bakshi-report.ps1 -ProjectRoot F:\ultron\Ai-Assistant -Preview
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bakshi-report.ps1 -ProjectRoot D:\bakshi\Ai-Assistant -Preview
 ```
 
 ```text

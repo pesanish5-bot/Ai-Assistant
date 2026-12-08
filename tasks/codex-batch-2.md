@@ -1,19 +1,19 @@
 # Codex tasks, batch 2 (six commits, in order, same branch)
 
 Paste everything below the line into Codex. Keep working in
-`F:\ultron\codex-tool-speed` on branch `codex/tool-turn-speed`, on top of the
+`D:\bakshi\codex-tool-speed` on branch `codex/tool-turn-speed`, on top of the
 three commits you just made. Claude will review the whole branch later.
 
 ---
 
 You are working on BAKSHI (Next.js 16 + TypeScript on Node 24, Python 3.12
 voice host, Windows 11). Continue on `codex/tool-turn-speed` in
-`F:\ultron\codex-tool-speed` (same rules as before: never touch
-`F:\ultron\Ai-Assistant`, `F:\ultron\Ultron-Release`, other worktrees or
-`F:\ultron\data`; `git -c safe.directory=F:/ultron/codex-tool-speed ...`; no
+`D:\bakshi\codex-tool-speed` (same rules as before: never touch
+`D:\bakshi\Ai-Assistant`, `D:\bakshi\Bakshi-Release`, other worktrees or
+`D:\bakshi\data`; `git -c safe.directory=D:/bakshi/codex-tool-speed ...`; no
 branch switching, rebase, stash, reset, merge or push; no installs or
 downloads; Node tests with `node --test tests/*.test.ts`, Python with
-`F:\ultron\python-env\python.exe -m unittest discover -s voice/tests -t .`;
+`D:\bakshi\python-env\python.exe -m unittest discover -s voice/tests -t .`;
 Claude runs `tsc`; type env objects as `Record<string, string | undefined>`).
 Do the tasks below in order, **one commit each**, tests first. If a task turns
 out to conflict with the code or to need a decision from the owner, skip it,

@@ -11,9 +11,9 @@ the files your task names; don't explore the whole repo.
 ## Rules
 
 1. Work only in the folder and branch your brief gives you
-   (`F:\ultron\codex-<task>` on `codex/<task>`, or `deepseek/<card>` in
-   `F:\ultron\Ultron-DeepSeek`). Never work in `F:\ultron\Ai-Assistant`,
-   `F:\ultron\Ultron-Release` or `F:\ultron\data`.
+   (`D:\bakshi\codex-<task>` on `codex/<task>`, or `deepseek/<card>` in
+   `D:\bakshi\Bakshi-DeepSeek`). Never work in `D:\bakshi\Ai-Assistant`,
+   `D:\bakshi\Bakshi-Release` or `D:\bakshi\data`.
 2. No branch switching outside your worktree, no rebase, stash, reset, merge
    or push.
 3. No installs or downloads (npm, pip, models). Reading public docs is fine.
@@ -26,12 +26,12 @@ the files your task names; don't explore the whole repo.
 
 ```powershell
 node --test tests/*.test.ts
-F:\ultron\python-env\python.exe -m unittest discover -s voice/tests -t .
+D:\bakshi\python-env\python.exe -m unittest discover -s voice/tests -t .
 npm run test:launcher
 ```
 
 Claude runs `tsc` on review when your worktree has no `node_modules`. Use
-`git -c safe.directory=<your folder> ...` (F: is exFAT). Cast partial objects
+`git -c safe.directory=<your folder> ...` if git refuses the folder. Cast partial objects
 in tests with `as unknown as T`.
 
 ## When you finish

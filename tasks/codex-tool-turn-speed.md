@@ -1,7 +1,7 @@
 # Codex tasks: faster tool turns (three commits, in order)
 
 Paste everything below the line into Codex. Start Codex in
-`F:\ultron\codex-tool-speed`, not in the main folder.
+`D:\bakshi\codex-tool-speed`, not in the main folder.
 
 ---
 
@@ -18,14 +18,14 @@ explain anything unusual in your final message.
 
 ## Where you work
 
-- ONLY `F:\ultron\codex-tool-speed`, branch `codex/tool-turn-speed` (already
-  created). Never touch `F:\ultron\Ai-Assistant`, `F:\ultron\Ultron-Release`,
-  other worktrees or `F:\ultron\data`. git: `git -c
-  safe.directory=F:/ultron/codex-tool-speed ...`; no branch switching,
+- ONLY `D:\bakshi\codex-tool-speed`, branch `codex/tool-turn-speed` (already
+  created). Never touch `D:\bakshi\Ai-Assistant`, `D:\bakshi\Bakshi-Release`,
+  other worktrees or `D:\bakshi\data`. git: `git -c
+  safe.directory=D:/bakshi/codex-tool-speed ...`; no branch switching,
   rebase, stash, reset, merge or push; never delete the worktree.
 - No installs or downloads. No node_modules here (exFAT): run
   `node --test tests/*.test.ts` and, for Python,
-  `F:\ultron\python-env\python.exe -m unittest discover -s voice/tests -t .`.
+  `D:\bakshi\python-env\python.exe -m unittest discover -s voice/tests -t .`.
   Claude runs `tsc`. Next's `ProcessEnv` requires `NODE_ENV`: type env objects
   as `Record<string, string | undefined>`.
 - Never weaken a safeguard: approvals, allowlists, previews, untrusted-data

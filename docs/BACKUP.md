@@ -1,6 +1,6 @@
 # Encrypted backups
 
-Bakshi keeps running from the Expansion SSD (`F:\ultron`). Backups go to another
+Bakshi keeps running from the Expansion SSD (`D:\bakshi`). Backups go to another
 drive — by default Google Drive for desktop at `E:\BakshiBackups` — so a lost or
 failed SSD does not lose memory, settings or history.
 
@@ -21,8 +21,8 @@ What is included:
 
 | Included | Excluded (re-create or re-download) |
 | --- | --- |
-| `F:\ultron\data` (Vault, journal, state, config, reminders) | `models`, `python-env`, `cache`, `logs` |
-| `F:\ultron\checkpoints` | `.env.local` keys — rotate/re-enter them instead |
+| `D:\bakshi\data` (Vault, journal, state, config, reminders) | `models`, `python-env`, `cache`, `logs` |
+| `D:\bakshi\checkpoints` | `.env.local` keys — rotate/re-enter them instead |
 | Git history of every branch (bundle) | |
 
 Each run writes `bakshi-backup-YYYYMMDD-HHMMSS.ultbk`, decrypts it once to verify
@@ -37,7 +37,7 @@ Options: `--dry-run` (list only), `--dest D:\Somewhere`, `--keep 5`.
 npm run bakshi:restore -- "E:\BakshiBackups\bakshi-backup-20261121-120000.ultbk"
 ```
 
-It decrypts into a new `F:\ultron\restore-<time>` folder (or `--into <empty
+It decrypts into a new `D:\bakshi\restore-<time>` folder (or `--into <empty
 folder>`) and never changes live data. Stop Bakshi, review the folder, then copy
 `data\` back yourself. Code: `git clone <restore>\bakshi-repo.bundle`.
 

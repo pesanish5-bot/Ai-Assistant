@@ -100,7 +100,7 @@ function createRoom(options) {
   const mainRepo = options.mainRepo ?? workers.findMainRepo(repoRoot, runGit);
   const workRoot = options.workRoot ?? dirname(mainRepo);
   const base = options.base ?? 'production-pass';
-  const forbidden = [mainRepo, repoRoot, join(workRoot, 'Ultron-Release'), join(workRoot, 'data'), join(workRoot, 'models'), join(workRoot, 'python-env')];
+  const forbidden = [mainRepo, repoRoot, join(workRoot, 'Bakshi-Release'), join(workRoot, 'data'), join(workRoot, 'models'), join(workRoot, 'python-env')];
   const runtime = options.runtime ?? repoRoot;
   const byId = id => providers.find(p => p.id === id);
 

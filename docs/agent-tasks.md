@@ -8,8 +8,8 @@ change a card's status, after review.
 Status: `todo` → `in review` (branch exists) → `done` (merged) or `redo`
 (see review note).
 
-**Before every card:** work only in `F:\ultron\Ultron-DeepSeek` (never in
-`F:\ultron\Ai-Assistant`). Start from fresh code:
+**Before every card:** work only in `D:\bakshi\Bakshi-DeepSeek` (never in
+`D:\bakshi\Ai-Assistant`). Start from fresh code:
 
 ```powershell
 git switch production-pass
@@ -79,7 +79,7 @@ Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
 D-03 called the computer actions "opt-in" (not in USER_GUIDE.md); D-07 left
 out the "some FAILs are normal" doctor note. Next time: work in
-`F:\ultron\Ultron-DeepSeek`, not the main checkout, and commit your report.
+`D:\bakshi\Bakshi-DeepSeek`, not the main checkout, and commit your report.
 
 ---
 
@@ -333,7 +333,7 @@ must be merged first; it edits `docs/BETA.md` and `docs/SETUP.md`).
 if it is still wrong:
 - "the launcher has a fallback path that only exists on the owner's PC"
   (BETA.md, both quick starts) and "`start-bakshi.ps1` still has an
-  owner-specific `F:\ultron\python-env\python.exe` fallback" (SETUP.md
+  owner-specific `D:\bakshi\python-env\python.exe` fallback" (SETUP.md
   "Suggested follow-ups"). The truth is `Resolve-BakshiVoicePython` in
   `scripts/start-bakshi.ps1`.
 - "Hindi/Bengali voice commands ("तेज़ बोलो") are not reliable yet" (BETA.md
@@ -450,7 +450,7 @@ _Proposed by Claude (Agent Room), approved by the owner._
 
 **Files:** read only (write docs/agent-reports/<card-id>.md)
 
-**Do:** Follow docs/BETA.md step by step without running anything. For each step, read the script it calls (for example scripts/setup-bakshi.ps1 and scripts/start-bakshi.ps1) and list every hard-coded path, drive letter, user name, or file that only exists on the owner's PC (such as F:\ultron). Also list anything a fresh PC would need that BETA.md does not mention. Write a table with the doc or script file + line, what it assumes, and why it could break on a fresh PC, and change no other files.
+**Do:** Follow docs/BETA.md step by step without running anything. For each step, read the script it calls (for example scripts/setup-bakshi.ps1 and scripts/start-bakshi.ps1) and list every hard-coded path, drive letter, user name, or file that only exists on the owner's PC (such as D:\bakshi). Also list anything a fresh PC would need that BETA.md does not mention. Write a table with the doc or script file + line, what it assumes, and why it could break on a fresh PC, and change no other files.
 
 **Done when:** docs/agent-reports/<card-id>.md exists, every row has a file + line reference, and no other files are changed.
 
@@ -502,11 +502,11 @@ _Proposed by Claude (Agent Room), approved by the owner._
 
 _Proposed by Claude (Agent Room), approved by the owner._
 
-**Why:** STATUS.md Known gaps says "DeepSeek worked in `F:\ultron\Ai-Assistant` instead of its own clone; it should use `F:\ultron\Ultron-DeepSeek`. Its sandbox can't run `test:launcher` (Start-Process denied) and needs `--test-concurrency=2` for `test:node` when RAM is low." The 2026-11-29 review note also asks DeepSeek to "work in `F:\ultron\Ultron-DeepSeek`, not the main checkout, and commit your report."
+**Why:** STATUS.md Known gaps says "DeepSeek worked in `D:\bakshi\Ai-Assistant` instead of its own clone; it should use `D:\bakshi\Bakshi-DeepSeek`. Its sandbox can't run `test:launcher` (Start-Process denied) and needs `--test-concurrency=2` for `test:node` when RAM is low." The 2026-11-29 review note also asks DeepSeek to "work in `D:\bakshi\Bakshi-DeepSeek`, not the main checkout, and commit your report."
 
 **Files:** docs/DEEPSEEK_RULES.md (Assumption: the path is docs/, since docs/agent-tasks.md links it as a sibling file. Confirm before editing.)
 
-**Do:** Read DEEPSEEK_RULES.md first. I was not given it, so it may already cover some of this. Add only what is missing, in the same plain style: always work in F:\ultron\Ultron-DeepSeek, never F:\ultron\Ai-Assistant; if test:launcher fails with "Start-Process denied", say so in the hand-off instead of skipping it silently; when RAM is low, run test:node with --test-concurrency=2; commit your report. Add nothing that STATUS.md or agent-tasks.md does not already say.
+**Do:** Read DEEPSEEK_RULES.md first. I was not given it, so it may already cover some of this. Add only what is missing, in the same plain style: always work in D:\bakshi\Bakshi-DeepSeek, never D:\bakshi\Ai-Assistant; if test:launcher fails with "Start-Process denied", say so in the hand-off instead of skipping it silently; when RAM is low, run test:node with --test-concurrency=2; commit your report. Add nothing that STATUS.md or agent-tasks.md does not already say.
 
 **Done when:** The diff touches only DEEPSEEK_RULES.md and stays under about 40 lines. Each added sentence can be traced to the Known gaps line or the review note quoted above, and no rule appears twice.
 

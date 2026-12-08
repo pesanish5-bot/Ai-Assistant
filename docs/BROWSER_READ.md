@@ -8,7 +8,7 @@ run page scripts or submit anything. Every read asks for approval first.
 
 Copy `config/browser-allowlist.example.json` to
 `<BAKSHI_DATA_DIR>\config\browser-allowlist.json` (normally
-`F:\ultron\data\config\browser-allowlist.json`) and edit the sites. With no file,
+`D:\bakshi\data\config\browser-allowlist.json`) and edit the sites. With no file,
 the tool is not offered to the brain at all.
 
 ```json

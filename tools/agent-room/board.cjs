@@ -106,7 +106,7 @@ function planFolder({ agent, id, description, workRoot }) {
     case 'codex': return { folder: join(workRoot, `codex-${slug}`), branch: `codex/${slug}`, kind: 'worktree' };
     case 'agy': return { folder: join(workRoot, `agy-${slug}`), branch: `agy/${slug}`, kind: 'worktree' };
     case 'claude': return { folder: join(workRoot, `claude-${slug}`), branch: `claude/${slug}`, kind: 'worktree' };
-    case 'deepseek': return { folder: join(workRoot, 'Ultron-DeepSeek'), branch: `deepseek/${id.toLowerCase()}`, kind: 'clone' };
+    case 'deepseek': return { folder: join(workRoot, 'Bakshi-DeepSeek'), branch: `deepseek/${id.toLowerCase()}`, kind: 'clone' };
     default: throw new Error(`Unknown agent ${agent}. Use codex, deepseek, agy or claude.`);
   }
 }
@@ -141,7 +141,7 @@ function renderBrief(task, base) {
     '### Rules',
     '',
     '- Never push, tag, merge, rebase, stash or reset; never switch branches outside your folder.',
-    '- Never work in F:\\ultron\\Ai-Assistant or F:\\ultron\\Ultron-Release; never touch F:\\ultron\\data.',
+    '- Never work in D:\\bakshi\\Ai-Assistant or D:\\bakshi\\Bakshi-Release; never touch D:\\bakshi\\data.',
     '- No installs or downloads. Never read .env.local, keys or tokens.',
     '- Never weaken approvals, core/localHttp.ts auth, safeguards or tests.',
     '',

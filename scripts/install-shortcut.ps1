@@ -4,7 +4,7 @@ desktop that runs scripts\open-bakshi.ps1 from the release copy. Nothing is
 added to Windows startup; that stays a separate, explicit choice.
 
   powershell -File scripts\install-shortcut.ps1
-  powershell -File scripts\install-shortcut.ps1 -Root F:\ultron\Ultron-Release
+  powershell -File scripts\install-shortcut.ps1 -Root D:\bakshi\Bakshi-Release
   powershell -File scripts\install-shortcut.ps1 -Remove
 #>
 param(
@@ -22,7 +22,7 @@ function Install-BakshiShortcut {
     $ErrorActionPreference = 'Stop'
     $repoRoot = [System.IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot)).TrimEnd('\', '/')
     if (-not $Root) {
-        $release = Join-Path (Split-Path -Parent $repoRoot) 'Ultron-Release'
+        $release = Join-Path (Split-Path -Parent $repoRoot) 'Bakshi-Release'
         $Root = if (Test-Path -LiteralPath (Join-Path $release 'scripts\open-bakshi.ps1')) { $release } else { $repoRoot }
     }
     $Root = [System.IO.Path]::GetFullPath($Root).TrimEnd('\', '/')

@@ -11,7 +11,7 @@ Edge's shaped window remains the fallback, but cannot provide the per-pixel
 alpha needed around the orb. The user approved pinned Electron **45.2.3** on
 2026-11-22. Its package was installed with dependency scripts disabled; only
 the inspected Electron installer was then run (bundled archive checksums).
-Download cache: `F:\ultron\cache\electron`. Runtime: the checkout's
+Download cache: `D:\bakshi\cache\electron`. Runtime: the checkout's
 `node_modules/electron/dist/electron.exe`. No startup entry was registered.
 
 ## Runtime

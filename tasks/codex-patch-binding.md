@@ -1,7 +1,7 @@
 # Codex task: let the brain use the patch tools, and show the diff in the HUD approval
 
 Paste everything below the line into Codex. Start Codex in
-`F:\ultron\codex-patch-binding`, not in the main folder.
+`D:\bakshi\codex-patch-binding`, not in the main folder.
 
 ---
 
@@ -16,10 +16,10 @@ both gaps. Claude works on other files in the main checkout and reviews after.
 
 ## Where you work
 
-- ONLY `F:\ultron\codex-patch-binding`, branch `codex/patch-binding` (already
-  created). Never touch `F:\ultron\Ai-Assistant`, `F:\ultron\Ultron-Release` or
-  write to `F:\ultron\data`. git: `git -c
-  safe.directory=F:/ultron/codex-patch-binding ...`; no branch switching,
+- ONLY `D:\bakshi\codex-patch-binding`, branch `codex/patch-binding` (already
+  created). Never touch `D:\bakshi\Ai-Assistant`, `D:\bakshi\Bakshi-Release` or
+  write to `D:\bakshi\data`. git: `git -c
+  safe.directory=D:/bakshi/codex-patch-binding ...`; no branch switching,
   rebase, stash, reset, merge or push; never delete the worktree.
 - No installs or downloads. No node_modules here (exFAT): run tests with
   `node --test`; Claude runs `tsc`. Remember the ProcessEnv lesson above.

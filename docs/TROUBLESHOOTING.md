@@ -3,7 +3,7 @@
 ## Expansion drive missing
 
 Symptom: launcher throws that data/models/Python are missing.  
-Fix: attach the Expansion SSD (`F:`), or correct `BAKSHI_DATA_DIR` / `BAKSHI_VOICE_MODEL_DIR` / `BAKSHI_VOICE_PYTHON`.
+Fix: check that `D:\bakshi\data`, `D:\bakshi\models` and `D:\bakshi\python-env` exist, or correct `BAKSHI_DATA_DIR` / `BAKSHI_VOICE_MODEL_DIR` / `BAKSHI_VOICE_PYTHON`.
 
 ## Voice host will not start
 
@@ -40,7 +40,7 @@ Check HUD **BRAIN / MODEL / LATENCY** or `GET /api/diagnostics`.
 
 ## Project tools fail
 
-Ensure `F:\ultron\data\config\computer-allowlist.json` exists and lists the project/commands. `build` may be omitted on purpose while the HUD server is running.
+Ensure `D:\bakshi\data\config\computer-allowlist.json` exists and lists the project/commands. `build` may be omitted on purpose while the HUD server is running.
 
 ## Port 3000 busy
 

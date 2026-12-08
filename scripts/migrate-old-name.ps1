@@ -42,7 +42,7 @@ function Get-OldNameMoves {
     # Folder or file, its new name, what it is, and whether Bakshi must not start without it.
     $candidates = @()
     $candidates += , @((Join-Path $ProjectRoot '.ultron'), (Join-Path $ProjectRoot '.bakshi'), 'data folder', $true)
-    $release = Join-Path (Split-Path -Parent $ProjectRoot) 'Ultron-Release'
+    $release = Join-Path (Split-Path -Parent $ProjectRoot) 'Bakshi-Release'
     foreach ($root in @($ProjectRoot, $release) | Select-Object -Unique) {
         $candidates += , @((Join-Path $root '.ultron-release.json'), (Join-Path $root '.bakshi-release.json'), 'daily copy version stamp', $false)
         $candidates += , @((Join-Path $root 'node_modules\.ultron-lock-hash'), (Join-Path $root 'node_modules\.bakshi-lock-hash'), 'daily copy package stamp', $false)

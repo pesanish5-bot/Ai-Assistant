@@ -1,7 +1,7 @@
 # Codex task: tester kit (portable launcher, problem report, tester guide)
 
 Paste everything below the line into Codex. Start Codex in
-`F:\ultron\codex-tester-kit`, not in the main folder.
+`D:\bakshi\codex-tester-kit`, not in the main folder.
 
 ---
 
@@ -14,13 +14,13 @@ checkout at the same time and will review your branch afterwards.
 
 ## Where you work
 
-- ONLY the git worktree `F:\ultron\codex-tester-kit`, branch
+- ONLY the git worktree `D:\bakshi\codex-tester-kit`, branch
   `codex/tester-kit`. It exists already; do not create another.
-- Never touch `F:\ultron\Ai-Assistant` (main checkout), `F:\ultron\Ultron-Release`
-  (the owner's running daily copy), or write to `F:\ultron\data`,
-  `F:\ultron\models`, `F:\ultron\python-env`. You may READ `F:\ultron\data\runtime`
+- Never touch `D:\bakshi\Ai-Assistant` (main checkout), `D:\bakshi\Bakshi-Release`
+  (the owner's running daily copy), or write to `D:\bakshi\data`,
+  `D:\bakshi\models`, `D:\bakshi\python-env`. You may READ `D:\bakshi\data\runtime`
   to see real log formats; never copy real log content into the repo.
-- git: `git -c safe.directory=F:/ultron/codex-tester-kit ...`. No branch
+- git: `git -c safe.directory=D:/bakshi/codex-tester-kit ...`. No branch
   switching, rebase, stash, reset, merge or push. Never delete the worktree.
 - No installs or downloads. Windows PowerShell 5.1 compatible (no `??`, `?.`,
   ternaries, `&&` inside scripts). Match the style of the existing scripts.
@@ -40,7 +40,7 @@ suggestions for other files under "Suggested follow-ups" in `docs/TESTING.md`.
 
 ## 1. Portable voice-Python discovery
 
-`start-bakshi.ps1` still falls back to the owner's `F:\ultron\python-env\python.exe`,
+`start-bakshi.ps1` still falls back to the owner's `D:\bakshi\python-env\python.exe`,
 and `voice-tool.ps1` does not find the venv that `setup-bakshi.ps1` creates.
 Make both use the same order, in one shared way that the tests can call:
 1. `BAKSHI_VOICE_PYTHON` (from `.env.local` / environment);
@@ -50,7 +50,7 @@ Make both use the same order, in one shared way that the tests can call:
    (this keeps the owner's current install working without the F: literal);
 4. `%USERPROFILE%\.conda\envs\bakshi-voice\python.exe`;
 5. `python.exe` on PATH last.
-Remove the hard-coded `F:\ultron\...` literal. Error messages must say which
+Remove the hard-coded `D:\bakshi\...` literal. Error messages must say which
 setting to change. Prove with tests (temporary folders, no real Python needed:
 fake `python.exe` files are enough for discovery) that each step is chosen in
 order and that the owner's layout (data `X:\bakshi\data`, Python
@@ -110,7 +110,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests/setup-scripts.test.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/release-scripts.test.ps1
 ```
 All must pass. Also run `scripts/bakshi-report.ps1 -Preview` once against
-`-ProjectRoot F:\ultron\Ai-Assistant` (read-only) and put its output in the doc.
+`-ProjectRoot D:\bakshi\Ai-Assistant` (read-only) and put its output in the doc.
 Do not generate a real zip from the owner's data.
 
 ## 4. `docs/TESTING.md` — guide for friend testers

@@ -1,19 +1,19 @@
 # Codex tasks, batch 4 (four commits, in order)
 
 Paste everything below the line into Codex. Start Codex in
-`F:\ultron\codex-batch-4`, not in the main folder.
+`D:\bakshi\codex-batch-4`, not in the main folder.
 
 ---
 
 You are working on BAKSHI (Next.js 16 + TypeScript on Node 24, Python 3.12
 voice host, Windows 11). Batch 3 is merged. Work ONLY in
-`F:\ultron\codex-batch-4` on branch `codex/batch-4` (already created from the
-latest code). Same rules as before: never touch `F:\ultron\Ai-Assistant`,
-`F:\ultron\Ultron-Release`, other worktrees or `F:\ultron\data`;
-`git -c safe.directory=F:/ultron/codex-batch-4 ...`; no branch switching,
+`D:\bakshi\codex-batch-4` on branch `codex/batch-4` (already created from the
+latest code). Same rules as before: never touch `D:\bakshi\Ai-Assistant`,
+`D:\bakshi\Bakshi-Release`, other worktrees or `D:\bakshi\data`;
+`git -c safe.directory=D:/bakshi/codex-batch-4 ...`; no branch switching,
 rebase, stash, reset, merge or push; no installs or downloads; Node tests
 `node --test tests/*.test.ts`, Python
-`F:\ultron\python-env\python.exe -m unittest discover -s voice/tests -t .`,
+`D:\bakshi\python-env\python.exe -m unittest discover -s voice/tests -t .`,
 `npm run test:launcher` for scripts; Claude runs `tsc` (note: in tests, cast
 partial objects with `as unknown as T`, two of your last tests failed `tsc`
 on that). One commit per task, tests first. Skip and explain any task that

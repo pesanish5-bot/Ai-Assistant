@@ -19,13 +19,13 @@ needs no extra npm packages.
 These lines work from any folder, in Command Prompt or PowerShell:
 
 ```powershell
-npm --prefix F:\ultron\Ai-Assistant run agents:wall
+npm --prefix D:\bakshi\Ai-Assistant run agents:wall
 ```
 
 That opens the **wall**: five agent columns plus the shared feed where you type. For the plain one-window room, use:
 
 ```powershell
-npm --prefix F:\ultron\Ai-Assistant run agents:room
+npm --prefix D:\bakshi\Ai-Assistant run agents:room
 ```
 
 You can also double-click `tools\agent-room\Agent Wall.cmd` or `Agent Room.cmd`.
@@ -147,7 +147,7 @@ Safety catches:
 
 ## The wall (tmux)
 
-Start it with `npm --prefix F:\ultron\Ai-Assistant run agents:wall`. The five columns are Codex Lead, Claude Planner, Codex Tests, Antigravity Verify and Claude Review. Each column shows:
+Start it with `npm --prefix D:\bakshi\Ai-Assistant run agents:wall`. The five columns are Codex Lead, Claude Planner, Codex Tests, Antigravity Verify and Claude Review. Each column shows:
 - its roles and the model each one runs on;
 - a ◐ while working (with a timer), a ✓ when done (with how long it took), or a ✗ on a problem;
 - the answers, wrapped to the column width, with bold text and `code` styled and no stray `**`.
@@ -180,13 +180,13 @@ The role instructions live in `profiles.json`. Add a `model` string to a role to
 
 | Agent | Folder | Branch |
 | --- | --- | --- |
-| Codex | `F:\ultron\codex-<id>-<topic>` (a new git worktree) | `codex/<id>-<topic>` |
-| Antigravity | `F:\ultron\agy-<id>-<topic>` (a new git worktree) | `agy/<id>-<topic>` |
-| DeepSeek | `F:\ultron\Ultron-DeepSeek` (its own clone) | `deepseek/<task-id>` |
+| Codex | `D:\bakshi\codex-<id>-<topic>` (a new git worktree) | `codex/<id>-<topic>` |
+| Antigravity | `D:\bakshi\agy-<id>-<topic>` (a new git worktree) | `agy/<id>-<topic>` |
+| DeepSeek | `D:\bakshi\Bakshi-DeepSeek` (its own clone) | `deepseek/<task-id>` |
 
-The room **refuses** to start an agent in `F:\ultron\Ai-Assistant`,
-`F:\ultron\Ultron-Release`, `F:\ultron\data`, `F:\ultron\models` or
-`F:\ultron\python-env`. It also refuses any folder inside one of those or any
+The room **refuses** to start an agent in `D:\bakshi\Ai-Assistant`,
+`D:\bakshi\Bakshi-Release`, `D:\bakshi\data`, `D:\bakshi\models` or
+`D:\bakshi\python-env`. It also refuses any folder inside one of those or any
 folder that contains one. The tests check this.
 
 Each agent is told to read `docs/STATUS.md` and its inbox first, and not the
@@ -212,7 +212,7 @@ yourself (the room never installs anything):
 | Codex | `npm install -g @openai/codex` | `codex login` (uses your ChatGPT Plus plan) |
 | DeepSeek | `npm install -g opencode-ai` | no sign-in needed for the free model; `opencode auth login` for your own key |
 | GitHub (for `/idea`) | already installed (`gh`) | `gh auth login` |
-| Local (free, offline) | Ollama on **F:**, see below | none |
+| Local (free, offline) | Ollama on **D:**, see below | none |
 
 ### The free local model (Ollama)
 
@@ -223,18 +223,18 @@ yourself (the room never installs anything):
 - **Your PC only:** the room talks to it on `127.0.0.1` only. Nothing leaves your PC.
 - **To use only Local:** type `/agents local`, then ask your question. Type `/agents all` to bring everyone back.
 
-**Install it on F:.** C: is nearly full, and Ollama normally puts itself and its models on C:. Run these in PowerShell, once:
+**Install it on D:.** C: is nearly full, and Ollama normally puts itself and its models on C:. Run these in PowerShell, once:
 
 ```powershell
-setx OLLAMA_MODELS "F:\ultron\models\ollama"
-$env:OLLAMA_MODELS = "F:\ultron\models\ollama"
-winget install --id Ollama.Ollama -e --location "F:\ultron\ollama"
+setx OLLAMA_MODELS "D:\bakshi\models\ollama"
+$env:OLLAMA_MODELS = "D:\bakshi\models\ollama"
+winget install --id Ollama.Ollama -e --location "D:\bakshi\ollama"
 ollama pull gemma4:e2b
 ```
 
 Ollama runs in the tray. If `/status` says "Ollama is not running", start **Ollama** from the Start menu. To try another model, set `BAKSHI_LOCAL_MODEL` (for example `qwen3.5:4b`, about 3.3 GB) and pull it first.
 
-If Gemma hits a CUDA PTX compilation error on this RTX 3050, start the Ollama server with `GGML_CUDA_PDL=0` and `OLLAMA_LLM_LIBRARY=cuda_v12` in its process environment. Keep `OLLAMA_MODELS` set to `F:\ultron\models\ollama`.
+If Gemma hits a CUDA PTX compilation error on this RTX 3050, start the Ollama server with `GGML_CUDA_PDL=0` and `OLLAMA_LLM_LIBRARY=cuda_v12` in its process environment. Keep `OLLAMA_MODELS` set to `D:\bakshi\models\ollama`.
 
 After installing, close and reopen the room. `/status` should then say
 **ready**.

@@ -31,7 +31,7 @@ This repository is an incremental foundation, not a claim that every integration
 
 ## Live checkout (this machine)
 
-Canonical project path: `F:\ultron\Ai-Assistant`. Private data/models/Python live under `F:\ultron\` (`data`, `models`, `python-env`, `cache`). Prefer `scripts/start-bakshi.ps1` over bare `npm run dev` so the voice host and event token are wired.
+Canonical project path: `D:\bakshi\Ai-Assistant`. Private data/models/Python live under `D:\bakshi\` (`data`, `models`, `python-env`, `cache`). Prefer `scripts/start-bakshi.ps1` over bare `npm run dev` so the voice host and event token are wired.
 
 Docs for the production pass: [ARCHITECTURE](docs/ARCHITECTURE.md), [VOICE_PIPELINE](docs/VOICE_PIPELINE.md), [TOOLS](docs/TOOLS.md), [MEMORY](docs/MEMORY.md), [SECURITY](docs/SECURITY.md), [MODEL_PROVIDERS](docs/MODEL_PROVIDERS.md), [TROUBLESHOOTING](docs/TROUBLESHOOTING.md), [PRODUCTION_CHECKLIST](docs/PRODUCTION_CHECKLIST.md).
 
@@ -51,14 +51,14 @@ Open [http://localhost:3000](http://localhost:3000). For HUD-only iteration you 
 Configure only the services you actually use in `.env.local` (see `.env.example` for the full list). Minimum for a conversational brain:
 
 ```dotenv
-BAKSHI_DATA_DIR=F:/ultron/data
-BAKSHI_VAULT_DIR=F:/ultron/data/vault
+BAKSHI_DATA_DIR=D:/bakshi/data
+BAKSHI_VAULT_DIR=D:/bakshi/data/vault
 BAKSHI_TIMEZONE=Asia/Kolkata
 BAKSHI_LLM_PROVIDER=gemini
 BAKSHI_LLM_MODEL=gemini-3.5-flash-lite
 GEMINI_API_KEY=
-BAKSHI_VOICE_MODEL_DIR=F:/ultron/models
-BAKSHI_VOICE_PYTHON=F:/ultron/python-env/python.exe
+BAKSHI_VOICE_MODEL_DIR=D:/bakshi/models
+BAKSHI_VOICE_PYTHON=D:/bakshi/python-env/python.exe
 BAKSHI_SPEAKER_NAME=
 ```
 
@@ -76,7 +76,7 @@ Try `Draft a polite email asking for the website content`, `Translate this into 
 
 Say `Bakshi`, then `dictate: ...` or `write this down ...` to put recognized words in the HUD without calling the cloud model. Use COPY to paste the result elsewhere. This does not inject keystrokes into another application, save a note automatically, or send a message. STT errors still need review.
 
-Working conversation is saved locally under the configured data directory (default `.bakshi/state/`, or Expansion `F:\ultron\data\state\` when configured) and is ignored by the runtime after **24 hours** of idle time: at most 24 messages/32,000 characters per session. Expired sessions are removed from the file when Bakshi next starts or saves conversation state; while Bakshi is stopped, the file can still contain expired messages, so this is not a timed secure deletion guarantee. CLEAR CHAT removes the current session, not saved Vault notes. Local dictation/skill outputs are not silently added to future cloud-model input. Gemini requests send only that conversation text and approved Vault excerpts. The OpenAI provider, when selected, uses the Responses API with `store:false`. See [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data).
+Working conversation is saved locally under the configured data directory (default `.bakshi/state/`, or Expansion `D:\bakshi\data\state\` when configured) and is ignored by the runtime after **24 hours** of idle time: at most 24 messages/32,000 characters per session. Expired sessions are removed from the file when Bakshi next starts or saves conversation state; while Bakshi is stopped, the file can still contain expired messages, so this is not a timed secure deletion guarantee. CLEAR CHAT removes the current session, not saved Vault notes. Local dictation/skill outputs are not silently added to future cloud-model input. Gemini requests send only that conversation text and approved Vault excerpts. The OpenAI provider, when selected, uses the Responses API with `store:false`. See [OpenAI data controls](https://developers.openai.com/api/docs/guides/your-data).
 
 Model-callable read tools are offered only when the request calls for saved context, project structure, visible app names, or Android connection status. Sharing requires a scope-specific approval; Vault notes tagged `private`, `local-only`, `no-cloud`, or `sensitive` are excluded even after approval. DENY cancels the pending tool without clearing the conversation. Choosing ALWAYS ALLOW remembers only that narrow read scope. Open ACCESS in the HUD to revoke it. Audio, camera frames, and authentication data never go through this provider.
 

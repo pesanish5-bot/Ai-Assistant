@@ -14,11 +14,11 @@ only the files the task needs. Update STATUS.md at the end of each task.
 
 | Folder | What |
 | --- | --- |
-| `F:\ultron\Ai-Assistant` | Development checkout, branch `production-pass` (main work branch) |
-| `F:\ultron\Ultron-Release` | Daily copy pinned to a `vX.Y.Z` tag. Never edit; ship with a tag + `npm run bakshi:update` |
-| `F:\ultron\codex-<task>` | Codex worktrees, branch `codex/<task>`, brief in `tasks/codex-<task>.md` |
-| `F:\ultron\Ultron-DeepSeek` | Clone for free-model helpers (`docs/DEEPSEEK_RULES.md`, `docs/agent-tasks.md`) |
-| `F:\ultron\data`, `F:\ultron\models`, `F:\ultron\python-env` | Private data, voice models, voice Python. Not in git |
+| `D:\bakshi\Ai-Assistant` | Development checkout, branch `production-pass` (main work branch) |
+| `D:\bakshi\Bakshi-Release` | Daily copy pinned to a `vX.Y.Z` tag. Never edit; ship with a tag + `npm run bakshi:update` |
+| `D:\bakshi\codex-<task>` | Codex worktrees, branch `codex/<task>`, brief in `tasks/codex-<task>.md` |
+| `D:\bakshi\Bakshi-DeepSeek` | Clone for free-model helpers (`docs/DEEPSEEK_RULES.md`, `docs/agent-tasks.md`) |
+| `D:\bakshi\data`, `D:\bakshi\models`, `D:\bakshi\python-env` | Private data, voice models, voice Python. Not in git |
 
 ## Rules
 
@@ -39,8 +39,7 @@ npm run test:voice       # ~335 Python tests
 npm run test:launcher    # PowerShell script tests
 ```
 
-Git on F: (exFAT) needs `git -c safe.directory=* ...`. F: is slow with many
-small files; run long commands in the background.
+Everything lives on `D:\bakshi` (internal NVMe, NTFS) since 2026-12-09; git needs no `safe.directory` there. The old copy waits as `F:\ultron-old-2026-12-09` until 2026-12-16. Run long commands (the test suites) in the background.
 
 ## Saving tokens
 

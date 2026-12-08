@@ -25,7 +25,7 @@
     {
       "id": "bakshi",
       "label": "Bakshi assistant",
-      "path": "F:\\ultron\\Ai-Assistant",
+      "path": "D:\\bakshi\\Ai-Assistant",
       "commands": {
         "test": ["npm", "run", "test:node"],
         "typecheck": ["npm", "run", "typecheck"],

@@ -1,7 +1,7 @@
 # Codex task: setup script + "doctor" so Bakshi can run on a second Windows PC
 
 Paste everything below the line into Codex. Start Codex in
-`F:\ultron\codex-setup`, not in the main folder.
+`D:\bakshi\codex-setup`, not in the main folder.
 
 ---
 
@@ -15,13 +15,13 @@ and will review your branch afterwards. Follow these rules exactly.
 
 ## Where you work
 
-- Work ONLY in the git worktree `F:\ultron\codex-setup` on branch
+- Work ONLY in the git worktree `D:\bakshi\codex-setup` on branch
   `codex/setup-doctor`. It already exists; do not create another.
-- Never touch `F:\ultron\Ai-Assistant` (main checkout, running Bakshi) or
-  `F:\ultron\data`, `F:\ultron\models`, `F:\ultron\python-env` (the owner's
+- Never touch `D:\bakshi\Ai-Assistant` (main checkout, running Bakshi) or
+  `D:\bakshi\data`, `D:\bakshi\models`, `D:\bakshi\python-env` (the owner's
   real data, models and Python). You may READ them to learn what a working
   install looks like; never write, move or delete anything there.
-- git: `git -c safe.directory=F:/ultron/codex-setup ...`. Never switch
+- git: `git -c safe.directory=D:/bakshi/codex-setup ...`. Never switch
   branches, rebase, stash, reset, merge or push. Never delete the worktree.
 - Do not install, download or update anything yourself while working (no
   npm/pip install, no model downloads, no winget). The scripts you write may
@@ -135,7 +135,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests/launcher-scripts.test.
 Both must pass. Also run the real doctor once, read-only, against the main
 install so the owner sees a realistic report:
 ```
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bakshi-doctor.ps1 -ProjectRoot F:\ultron\Ai-Assistant -DataRoot F:\ultron\data
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bakshi-doctor.ps1 -ProjectRoot D:\bakshi\Ai-Assistant -DataRoot D:\bakshi\data
 ```
 Paste that output into `docs/SETUP.md` (it must contain no secret values).
 

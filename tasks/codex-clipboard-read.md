@@ -1,7 +1,7 @@
 # Codex task: read the clipboard with a preview and approval
 
 Paste everything below the line into Codex. Start Codex in
-`F:\ultron\codex-clipboard`, not in the main folder.
+`D:\bakshi\codex-clipboard`, not in the main folder.
 
 ---
 
@@ -19,10 +19,10 @@ Build the same thing for the **clipboard**: "what's on my clipboard?",
 
 ## Where you work
 
-- ONLY `F:\ultron\codex-clipboard`, branch `codex/clipboard-read` (already
-  created). Never touch `F:\ultron\Ai-Assistant`, `F:\ultron\Ultron-Release`,
-  other worktrees or `F:\ultron\data`. git: `git -c
-  safe.directory=F:/ultron/codex-clipboard ...`; no branch switching, rebase,
+- ONLY `D:\bakshi\codex-clipboard`, branch `codex/clipboard-read` (already
+  created). Never touch `D:\bakshi\Ai-Assistant`, `D:\bakshi\Bakshi-Release`,
+  other worktrees or `D:\bakshi\data`. git: `git -c
+  safe.directory=D:/bakshi/codex-clipboard ...`; no branch switching, rebase,
   stash, reset, merge or push; never delete the worktree.
 - No installs or downloads. No node_modules here (exFAT): run
   `node --test tests/*.test.ts`; Claude runs `tsc`.

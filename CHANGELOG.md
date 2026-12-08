@@ -29,6 +29,9 @@ Shipping steps for the owner: "Owner steps" in
 
 ## Unreleased
 
+- Moved from `F:\ultron` (USB drive) to `D:\bakshi` (internal drive). The daily
+  copy is now `Bakshi-Release` and the DeepSeek clone is `Bakshi-DeepSeek`;
+  scripts and the Agent Room use the new names (`docs/MOVE-TO-D-DRIVE.md`).
 - Agent Room `/continue` resumes work from the task board and starts ready cards.
 - The Agent Room prepares the DeepSeek checkout before starting its worker.
 - Auto-merge copies `node_modules` on exFAT when it cannot link the directory.

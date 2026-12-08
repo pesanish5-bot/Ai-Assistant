@@ -9,8 +9,8 @@ and Codex plan and review; you do **small, well-defined tasks** from
 
 1. **One task card per session.** Do only what the card says. If you notice
    other problems, write them in your report instead of fixing them.
-2. **Work only in `F:\ultron\Ultron-DeepSeek`.** Never work in
-   `F:\ultron\Ai-Assistant`. Use `git switch -c deepseek/<card-id>` from the
+2. **Work only in `D:\bakshi\Bakshi-DeepSeek`.** Never work in
+   `D:\bakshi\Ai-Assistant`. Use `git switch -c deepseek/<card-id>` from the
    latest `production-pass`. Never commit to `main` or `production-pass`.
 3. **Never push**, never run `git push`, never change remotes or tags.
 4. **No installs or downloads:** no `npm install`/`npm ci`/`pip install`, no
@@ -29,7 +29,7 @@ and Codex plan and review; you do **small, well-defined tasks** from
      clipboard (`screen`, `windowText`, `uiAction`, `clipboard` in the name)
    - `scripts/update-bakshi.ps1`, `scripts/setup-bakshi.ps1`,
      `voice/download_*.py`
-7. **Never touch** `F:\ultron\Ultron-Release` or `F:\ultron\data`, and never
+7. **Never touch** `D:\bakshi\Bakshi-Release` or `D:\bakshi\data`, and never
    start, stop or restart the running Bakshi.
 8. **Don't weaken tests.** Never delete, skip or loosen a test to make it
    pass. If a test fails and the fix is outside your card, report it.
@@ -82,11 +82,11 @@ Give DeepSeek its own copy so it can't see `.env.local` or clash with Claude
 and Codex. In PowerShell:
 
 ```powershell
-git clone F:\ultron\Ai-Assistant F:\ultron\Ultron-DeepSeek
+git clone D:\bakshi\Ai-Assistant D:\bakshi\Bakshi-DeepSeek
 ```
 
 ```powershell
-cd F:\ultron\Ultron-DeepSeek
+cd D:\bakshi\Bakshi-DeepSeek
 ```
 
 ```powershell
@@ -94,19 +94,19 @@ git switch production-pass
 ```
 
 The clone copies only committed files, so it has no `.env.local`. It doesn't
-need one: the tests don't call Gemini. Open `F:\ultron\Ultron-DeepSeek` as
+need one: the tests don't call Gemini. Open `D:\bakshi\Bakshi-DeepSeek` as
 the workspace in DeepSeek Harness. Running the tests needs packages, so copy
 `node_modules` across once (a copy, not a download):
 
 ```powershell
-robocopy F:\ultron\Ai-Assistant\node_modules F:\ultron\Ultron-DeepSeek\node_modules /E /NFL /NDL /NJH /NJS
+robocopy D:\bakshi\Ai-Assistant\node_modules D:\bakshi\Bakshi-DeepSeek\node_modules /E /NFL /NDL /NJH /NJS
 ```
 
 The Python tests need your existing voice Python. Because the clone has no
 `.env.local`, set it for your user once (then restart DeepSeek Harness):
 
 ```powershell
-[Environment]::SetEnvironmentVariable('BAKSHI_VOICE_PYTHON', 'F:\ultron\python-env\python.exe', 'User')
+[Environment]::SetEnvironmentVariable('BAKSHI_VOICE_PYTHON', 'D:\bakshi\python-env\python.exe', 'User')
 ```
 
 Nothing new is installed.
@@ -117,6 +117,6 @@ To start a session, paste this into DeepSeek Harness:
 > docs/agent-tasks.md. (Change the card id each time.)
 
 When a card is done, Claude or Codex reviews the branch from the main
-checkout with `git fetch F:\ultron\Ultron-DeepSeek deepseek/<card-id>`.
+checkout with `git fetch D:\bakshi\Bakshi-DeepSeek deepseek/<card-id>`.
 Before each new card, pull the latest work into the clone:
 `git switch production-pass` then `git pull`.

@@ -78,9 +78,9 @@ test('a clean, reviewed, tested change is fast-forwarded into production-pass an
 
 test('voice tests are pointed at the voice Python, because a task folder has no .env.local', async () => {
   const seen = [];
-  const { result } = await merge({}, { voicePython: 'F:/ultron/python-env/python.exe', runTests: async (dir, script, opts) => { seen.push(opts.env.BAKSHI_VOICE_PYTHON); return { code: 0 }; } });
+  const { result } = await merge({}, { voicePython: 'D:/bakshi/python-env/python.exe', runTests: async (dir, script, opts) => { seen.push(opts.env.BAKSHI_VOICE_PYTHON); return { code: 0 }; } });
   assert.equal(result.merged, true);
-  assert.deepEqual(seen, [process.env.BAKSHI_VOICE_PYTHON || 'F:/ultron/python-env/python.exe']);
+  assert.deepEqual(seen, [process.env.BAKSHI_VOICE_PYTHON || 'D:/bakshi/python-env/python.exe']);
 });
 
 test('every failed check holds the task with a reason; only owner-judgement holds can be overridden', async () => {

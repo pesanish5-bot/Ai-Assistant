@@ -1,8 +1,38 @@
 # Plan: move Bakshi from F: to D:
 
 Written by Claude, 2026-12-05; updated for the rename to Bakshi
-(`docs/RENAME-TO-BAKSHI.md`). Not started. The owner says when. Do it after
-the rename has shipped (v0.2.0) and `npm run bakshi:migrate` has run.
+(`docs/RENAME-TO-BAKSHI.md`).
+
+## Done (2026-12-09)
+
+Bakshi now runs from `D:\bakshi`. What was done:
+
+- Backup bundle in `D:\bakshi-backup-2026-12-09\`; 55 merged `codex-*`
+  worktrees removed (branches kept).
+- Bulk copy, then a delta copy with everything closed. All 12 folders were
+  copied with 0 failures (logs `robocopy-*.log` and `delta-summary.txt` in the
+  backup folder). `git fsck --connectivity-only` passed, `git worktree prune`
+  cleared the deleted worktrees, and git works on D: without `safe.directory`.
+- `git worktree repair` for the Claude worktree, `codex-t001`,
+  `Bakshi-Release` and the 2 worktrees in `C:\Users\pesan\.codex\worktrees`.
+  (The release copy's internal git name is still `.git\worktrees\Ultron-Release`;
+  it is only a label git keeps.)
+- DeepSeek origin is now `D:/bakshi/Ai-Assistant`.
+- Desktop shortcut `Bakshi.lnk` now opens `D:\bakshi\Bakshi-Release`.
+- Claude memory was copied to `D--bakshi-Ai-Assistant\memory` and its notes were updated.
+- One commit swapped the old paths in code defaults, docs and task briefs.
+  `CHANGELOG.md` (released history) and `docs/RENAME-TO-BAKSHI.md` keep the old names.
+- **The owner's own PowerShell** (the Claude app redirects registry and AppData writes, and its
+  own folder watchers kept `F:\ultron\Ai-Assistant` locked) runs
+  `D:\bakshi-backup-2026-12-09\finish-move.ps1` with Claude closed. It renames
+  `F:\ultron` to `F:\ultron-old-2026-12-09`, points `OLLAMA_MODELS`, the Ollama
+  PATH entry and the Ollama startup shortcut at D:, and sets TEMP/TMP to `D:\Temp`.
+- **Owner:** in both `D:\bakshi\Ai-Assistant\.env.local` and
+  `D:\bakshi\Bakshi-Release\.env.local`, replace `F:/ultron` with `D:/bakshi`.
+- Not done: `chkdsk F: /f` (F: was in use; schedule it at a restart) and moving
+  AppData\Roaming off F:.
+
+The plan below is kept for reference.
 
 ## Why
 

@@ -31,7 +31,7 @@ This is not a general recurring scheduler or calendar integration.
 ## Delivery and privacy
 
 The schedule is private JSON in `<BAKSHI_DATA_DIR>/state/reminders.json` (normally
-F:\ultron\data). Timer commands and delivery need no Gemini call. The voice host
+D:\bakshi\data). Timer commands and delivery need no Gemini call. The voice host
 claims one due item between conversations via the launcher-authenticated,
 loopback-only `/api/reminders/delivery` endpoint. It never writes the schedule
 directly. A single Next server owns and serializes all schedule changes; this

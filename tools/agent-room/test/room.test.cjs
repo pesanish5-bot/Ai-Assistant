@@ -186,7 +186,7 @@ test('the reviewer gets the task card, and workers are told to write in English'
     assert.equal(workers.cardText(root, { task: 'No card here' }), undefined);
     const prompt = workers.reviewPrompt({ task: { id: 'T-1', agent: 'codex', branch: 'b', task: 'x' }, stat: '', diff: '', card });
     assert.match(prompt, /Task card JSON \(docs\/agent-tasks\.md\)\n".*add Status lines/);
-    const brief = board.workPrompt({ id: 'T-1', agent: 'codex', folder: 'F:\\ultron\\codex-x', branch: 'codex/x', created: 'now', task: 'x' });
+    const brief = board.workPrompt({ id: 'T-1', agent: 'codex', folder: 'D:\\bakshi\\codex-x', branch: 'codex/x', created: 'now', task: 'x' });
     assert.match(brief, /plain English/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

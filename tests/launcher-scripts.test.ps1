@@ -244,7 +244,7 @@ try {
     Assert-LauncherTest $invalidRefused 'Broken explicit Python configuration must fail closed.'
     $voiceToolText = [IO.File]::ReadAllText((Join-Path $repoRoot 'scripts\voice-tool.ps1'))
     Assert-LauncherTest ($voiceToolText -match 'Resolve-BakshiVoicePython') 'Voice tools must use the shared discovery helper.'
-    Assert-LauncherTest ($startText -notmatch 'F:\\ultron\\python-env') 'Launcher still contains the owner-specific drive literal.'
+    Assert-LauncherTest ($startText -notmatch 'D:\\bakshi\\python-env') 'Launcher still contains the owner-specific drive literal.'
 } finally {
     [Environment]::SetEnvironmentVariable('BAKSHI_VOICE_PYTHON', $savedPythonSetting)
     [Environment]::SetEnvironmentVariable('BAKSHI_DATA_DIR', $savedDataSetting)

@@ -4,7 +4,7 @@
 
 The user authorized using their existing Claude subscription for Bakshi work and
 manually approved workspace trust. Claude Code's local workspace is
-`F:\ultron\Ai-Assistant`; its session is **BAKSHI checkout code review**, with
+`D:\bakshi\Ai-Assistant`; its session is **BAKSHI checkout code review**, with
 **Opus 5.5 Medium** selected. No plugin, account connection or API key was created.
 Claude's existing Auto permission setting was not changed: the read-only task is
 an instruction boundary, not an OS-enforced sandbox.

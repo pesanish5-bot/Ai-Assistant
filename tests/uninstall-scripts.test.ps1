@@ -14,7 +14,7 @@ try {
     $desktop = Join-Path $fixture 'desktop'
     $scripts = Join-Path $root 'scripts'
     $data = Join-Path $fixture 'data'
-    $release = Join-Path $fixture 'Ultron-Release'
+    $release = Join-Path $fixture 'Bakshi-Release'
     $models = Join-Path $fixture 'models'
     New-Item -ItemType Directory -Path $scripts,$desktop,$data,$models,$release | Out-Null
     $stopScript = Join-Path $scripts 'stop-bakshi.ps1'

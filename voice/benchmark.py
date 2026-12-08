@@ -10,7 +10,7 @@ is a floor, not a prediction for your own voice in your own room. Use
 Examples:
     python -m voice.benchmark
     python -m voice.benchmark --configs small:cuda:5:en large-v3-turbo:cuda:1:en
-    python -m voice.benchmark --json F:/ultron/data/runtime/voice-benchmark.json
+    python -m voice.benchmark --json D:/bakshi/data/runtime/voice-benchmark.json
 """
 
 from __future__ import annotations

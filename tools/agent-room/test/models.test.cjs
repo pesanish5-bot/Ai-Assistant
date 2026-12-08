@@ -39,7 +39,7 @@ test('each CLI gets its own way of choosing model and effort', () => {
   assert.equal(byRole('deepseek-alternatives').args.at(-1), 'opencode/deepseek-v4.1-flash-free');
   assert.equal(team.modelLabel(builder), 'gpt-6.2-astra · high');
   assert.equal(team.modelLabel(byRole('deepseek-alternatives')), 'opencode/deepseek-v4.1-flash-free');
-  const worker = workers.workerCommand({ agent: 'codex', folder: 'F:\\ultron\\codex-x' }, builder, 'P');
+  const worker = workers.workerCommand({ agent: 'codex', folder: 'D:\\bakshi\\codex-x' }, builder, 'P');
   const at = worker.args.indexOf('exec');
   assert.deepEqual(worker.args.slice(at, at + 6), ['exec', '-m', 'gpt-6.2-astra', '-c', 'model_reasoning_effort="high"', '--sandbox']);
 });

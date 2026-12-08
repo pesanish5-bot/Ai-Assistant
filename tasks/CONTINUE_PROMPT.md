@@ -1,12 +1,12 @@
 # Daily Bakshi continuation prompt
 
-Copy this into this chat or Cursor, with the existing F:\ultron\Ai-Assistant
+Copy this into this chat or Cursor, with the existing D:\bakshi\Ai-Assistant
 checkout open. It does not install plugins, grant unlimited device access or
 authorize a public release.
 
 ---
 
-Continue our existing BAKSHI Windows preview in F:\ultron\Ai-Assistant.
+Continue our existing BAKSHI Windows preview in D:\bakshi\Ai-Assistant.
 Read the latest CURSOR_HANDOFF.md, tasks/plan.md and tasks/todo.md, then inspect
 the actual working tree and runtime state. Preserve existing changes.
 

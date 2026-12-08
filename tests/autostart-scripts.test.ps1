@@ -3,7 +3,7 @@ $repo = Split-Path $PSScriptRoot -Parent
 . (Join-Path $repo 'scripts\install-autostart.ps1')
 $fixture = Join-Path ([IO.Path]::GetTempPath()) ('bakshi-autostart-' + [guid]::NewGuid().ToString('N'))
 $source = Join-Path $fixture 'Source'
-$release = Join-Path $fixture 'Ultron-Release'
+$release = Join-Path $fixture 'Bakshi-Release'
 $state = @{ task = $null; adds = 0; removes = 0 }
 $identity = [pscustomobject]@{ Sid = 'S-1-5-21-1-2-3-1001'; Name = 'LOCAL\TestUser' }
 $hooks = @{

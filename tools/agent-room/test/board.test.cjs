@@ -12,7 +12,7 @@ function sandbox() {
   const root = mkdtempSync(join(tmpdir(), 'agent-room-board-'));
   const workRoot = join(root, 'bakshi');
   const mainRepo = join(workRoot, 'Ai-Assistant');
-  const forbidden = [mainRepo, join(workRoot, 'Ultron-Release'), join(workRoot, 'data')];
+  const forbidden = [mainRepo, join(workRoot, 'Bakshi-Release'), join(workRoot, 'data')];
   mkdirSync(mainRepo, { recursive: true });
   return { root, workRoot, mainRepo, forbidden, boardDir: join(mainRepo, 'tasks', 'board'), done: () => rmSync(root, { recursive: true, force: true }) };
 }
@@ -36,7 +36,7 @@ test('/task writes the inbox brief, tasks.json and a board.md row', () => {
     assert.equal(second.task.id, 'T-002');
     assert.equal(second.task.agent, 'agy');
     const third = board.createTask({ ...s, agent: 'deepseek', description: 'Card D-11' });
-    assert.equal(third.task.folder, join(s.workRoot, 'Ultron-DeepSeek'));
+    assert.equal(third.task.folder, join(s.workRoot, 'Bakshi-DeepSeek'));
     assert.equal(third.task.branch, 'deepseek/t-003');
     assert.equal(board.loadTasks(s.boardDir).length, 3);
     assert.throws(() => board.createTask({ ...s, agent: 'gemini', description: 'x' }), /Use \/task/);
@@ -52,8 +52,8 @@ test('work folders can never be the main checkout, the release copy, inside them
     s.mainRepo.toUpperCase(),
     `${s.mainRepo}\\`,
     join(s.mainRepo, '.claude', 'worktrees', 'x'),
-    join(s.workRoot, 'Ultron-Release'),
-    join(s.workRoot, 'Ultron-Release', 'sub'),
+    join(s.workRoot, 'Bakshi-Release'),
+    join(s.workRoot, 'Bakshi-Release', 'sub'),
     join(s.workRoot, 'data'),
     s.workRoot,
     s.root,
@@ -70,7 +70,7 @@ test('work folders can never be the main checkout, the release copy, inside them
 test('no description can make /task plan a folder in the main or release checkout', () => {
   const s = sandbox();
   try {
-    for (const description of ['..\\..\\Ai-Assistant', '../Ultron-Release', 'C:\\Windows', '   ../../data  ']) {
+    for (const description of ['..\\..\\Ai-Assistant', '../Bakshi-Release', 'C:\\Windows', '   ../../data  ']) {
       for (const agent of ['codex', 'agy', 'claude', 'deepseek']) {
         const { task } = board.createTask({ ...s, agent, description });
         assert.ok(task.folder.startsWith(s.workRoot), task.folder);
@@ -78,7 +78,7 @@ test('no description can make /task plan a folder in the main or release checkou
       }
     }
     // Even if the DeepSeek clone were (wrongly) the main checkout, the task is refused.
-    assert.throws(() => board.createTask({ ...s, agent: 'deepseek', description: 'x', forbidden: [...s.forbidden, join(s.workRoot, 'Ultron-DeepSeek')] }), /Refusing/);
+    assert.throws(() => board.createTask({ ...s, agent: 'deepseek', description: 'x', forbidden: [...s.forbidden, join(s.workRoot, 'Bakshi-DeepSeek')] }), /Refusing/);
   } finally { s.done(); }
 });
 
@@ -91,7 +91,7 @@ test('prepareFolder makes a worktree from production-pass in the agent folder on
     assert.equal(workers.prepareFolder(task, { ...s, runGit }), 'new worktree');
     assert.deepEqual(calls[0], ['-C', s.mainRepo, 'worktree', 'add', '-b', task.branch, task.folder, 'production-pass']);
     assert.throws(() => workers.prepareFolder({ ...task, folder: s.mainRepo }, { ...s, runGit }), /Refusing/);
-    assert.throws(() => workers.prepareFolder({ ...task, folder: join(s.workRoot, 'Ultron-Release') }, { ...s, runGit }), /Refusing/);
+    assert.throws(() => workers.prepareFolder({ ...task, folder: join(s.workRoot, 'Bakshi-Release') }, { ...s, runGit }), /Refusing/);
     assert.equal(calls.length, 1);
     const ds = board.createTask({ ...s, agent: 'deepseek', description: 'Card' }).task;
     assert.throws(() => workers.prepareFolder(ds, { ...s, runGit }), /does not exist/);
@@ -101,7 +101,7 @@ test('prepareFolder makes a worktree from production-pass in the agent folder on
 test('worker commands run each agent in its own folder with the brief as prompt', () => {
   const providers = discover({ env: { PATH: 'C:\\fake' }, exists: () => true });
   const byId = id => providers.find(p => p.id === id);
-  const task = { id: 'T-001', agent: 'codex', folder: 'F:\\ultron\\codex-t001-x', branch: 'codex/t001-x', task: 'x' };
+  const task = { id: 'T-001', agent: 'codex', folder: 'D:\\bakshi\\codex-t001-x', branch: 'codex/t001-x', task: 'x' };
   const codex = workers.workerCommand(task, byId('codex'), 'PROMPT');
   assert.deepEqual(codex.args.slice(-7), ['exec', '--sandbox', 'workspace-write', '--skip-git-repo-check', '-C', task.folder, '-']);
   assert.equal(codex.input, 'PROMPT');

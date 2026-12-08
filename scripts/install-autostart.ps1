@@ -4,8 +4,8 @@ param([switch]$Remove)
 function Get-BakshiAutostartSpec {
     param([string]$ProjectRoot, [hashtable]$Hooks)
     $root = [IO.Path]::GetFullPath($ProjectRoot).TrimEnd('\','/')
-    if ((Split-Path $root -Leaf) -ne 'Ultron-Release') {
-        $root = Join-Path (Split-Path $root -Parent) 'Ultron-Release'
+    if ((Split-Path $root -Leaf) -ne 'Bakshi-Release') {
+        $root = Join-Path (Split-Path $root -Parent) 'Bakshi-Release'
     }
     if ($Hooks.ContainsKey('Identity')) { $user = & $Hooks.Identity }
     else {
