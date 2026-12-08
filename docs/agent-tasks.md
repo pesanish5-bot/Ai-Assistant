@@ -70,8 +70,8 @@ git switch -c deepseek/<card-id>
 | D-49 | CHANGELOG.md: add the Unreleased lines the D-48 audit proposed | Docs | blocked until the T-035 report's "Missing entries from the checked range" table is available in the checkout that will do D-49 (source T-036) |
 | D-50 | Sync STATUS.md and agent-tasks.md with D-47, D-48, D-35 and D-36 | Docs | done (`c6c2411`) |
 | D-51 | Sync agent-tasks.md: D-50 done, D-49 blocked on missing T-035 report | Docs | done (`6ae815e`) |
-| D-52 | Sync status docs: D-51 done at 6ae815e | Docs | todo |
-| D-53 | Copy T-035's missing-entries table into the D-49 card body | Docs | todo |
+| D-52 | Sync status docs: D-51 done at 6ae815e | Docs | done (`f004275`) |
+| D-53 | Copy T-035's missing-entries table into the D-49 card body | Docs | blocked until the T-035 report's "Missing entries from the checked range" table is available in the checkout that will do D-53 (source T-040) |
 | D-54 | Sync status docs: D-52 done at f004275, D-53 blocked on T-035 | Docs | todo |
 | D-55 | Report: which STATUS.md "Next" item 1 entries are already merged | Report | todo |
 
@@ -1006,6 +1006,8 @@ _Proposed by Claude (Agent Room), approved by the owner._
 ## D-53 — Copy T-035's missing-entries table into the D-49 card body
 
 _Proposed by Claude (Agent Room), approved by the owner._
+
+**Status:** Blocked until the T-035 report's "Missing entries from the checked range" table is available in the checkout that will do D-53 (source T-040).
 
 **Why:** D-49 is "blocked until the T-035 report's \"Missing entries from the checked range\" table is available in the checkout that will do D-49", and T-036 found tasks/board/reports/T-035.md "absent in this checkout". Board reports are kept local by tasks/board/.gitignore line 5 (team memory), so the table never travels between checkouts.
 
