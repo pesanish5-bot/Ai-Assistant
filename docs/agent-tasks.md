@@ -67,6 +67,8 @@ git switch -c deepseek/<card-id>
 | D-46 | Sync STATUS.md and agent-tasks.md with finished D-42 to D-44 | Docs | done |
 | D-47 | Sync STATUS.md and agent-tasks.md with D-45 review and D-46 done | Docs | todo |
 | D-48 | Report: what CHANGELOG Unreleased misses since D-30 (7992591) | Report | todo |
+| D-49 | CHANGELOG.md: add the Unreleased lines the D-48 audit proposed | Docs | todo |
+| D-50 | Sync STATUS.md and agent-tasks.md with D-47, D-48, D-35 and D-36 | Docs | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -934,3 +936,31 @@ _Proposed by Claude (Agent Room), approved by the owner._
 **Do:** Run `git log 7992591..HEAD --oneline` on production-pass and compare it with the Unreleased section of CHANGELOG.md. List each user-visible change that has no entry, with its commit ID, and propose a one-line wording for each. Mark anything you cannot tie to a commit as "Not verified". Do not edit CHANGELOG.md.
 
 **Done when:** The report lists every missing entry with a commit ID that `git cat-file -e` confirms and a proposed line for each. It states which commit range it checked, and the working tree is unchanged.
+
+---
+
+## D-49 — CHANGELOG.md: add the Unreleased lines the D-48 audit proposed
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md Next 1 lists work "Since v0.1.22 (2026-12-03, not pushed)", and T-035 found the changelog "byte-for-byte identical at both ends of the range" (7992591..0623da6). It gives a table of missing entries, for example "`712cd1f` / Doctor and setup now warn when a separate voice-model drive has less than 10 GB free…".
+
+**Files:** CHANGELOG.md
+
+**Do:** Read the full T-035 report and copy each line from its "Missing entries from the checked range" table into the existing Unreleased section of CHANGELOG.md, keeping the commit IDs the report gives. Do not change the v0.2.0 entry or any released section. Not verified: the report path; team memory says tasks/board/.gitignore keeps reports/ local, so look under tasks/board/reports/ and stop if T-035.md is missing. Not verified: the full table, because only the rows for 712cd1f, 1b59d12 and the start of 9977bf8 were visible here, so do not add lines the report does not contain.
+
+**Done when:** Every commit in T-035's table has one matching line under Unreleased, the diff touches only CHANGELOG.md, nothing above Unreleased changed, and git diff --check is clean.
+
+---
+
+## D-50 — Sync STATUS.md and agent-tasks.md with D-47, D-48, D-35 and D-36
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** The Student Mode row in STATUS.md still says "D-35 is waiting for the owner", but the card table says D-35 was "decided 2026-12-07; owner makes the accounts". D-47 and D-48 are still marked todo even though T-033 (D-47 status sync) and T-035 (D-48 changelog audit) finished.
+
+**Files:** docs/STATUS.md, docs/agent-tasks.md
+
+**Do:** In docs/agent-tasks.md, mark D-47 and D-48 done. In docs/STATUS.md, replace the old wording in the Student Mode row: D-35 was decided 2026-12-07 and the owner makes the accounts, and the D-36 Maths tutor preview (commit 48ab3eb, from T-034) is held for review. Also note in the DeepSeek row that D-47 and D-48 are done. Replace old lines rather than adding history, keep STATUS.md about one page (T-032 and T-033 kept it at 95 lines), and leave D-45's state unchanged.
+
+**Done when:** The diff touches only those two files, D-47 and D-48 show done, STATUS.md no longer says "D-35 is waiting for the owner" and names 48ab3eb as held for review, git log finds 48ab3eb, STATUS.md has no more lines than before, and git diff --check is clean.
