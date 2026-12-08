@@ -69,7 +69,7 @@ git switch -c deepseek/<card-id>
 | D-48 | Report: what CHANGELOG Unreleased misses since D-30 (7992591) | Report | done |
 | D-49 | CHANGELOG.md: add the Unreleased lines the D-48 audit proposed | Docs | blocked until the T-035 report's "Missing entries from the checked range" table is available in the checkout that will do D-49 (source T-036) |
 | D-50 | Sync STATUS.md and agent-tasks.md with D-47, D-48, D-35 and D-36 | Docs | done (`c6c2411`) |
-| D-51 | Sync agent-tasks.md: D-50 done, D-49 blocked on missing T-035 report | Docs | todo |
+| D-51 | Sync agent-tasks.md: D-50 done, D-49 blocked on missing T-035 report | Docs | done (`6ae815e`) |
 | D-52 | Sync status docs: D-51 done at 6ae815e | Docs | todo |
 | D-53 | Copy T-035's missing-entries table into the D-49 card body | Docs | todo |
 
