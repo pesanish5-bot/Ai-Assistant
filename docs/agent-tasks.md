@@ -780,6 +780,13 @@ variable so it isn't public. **Done when:** it runs locally, a TEACH
 Probability chat works on a phone-size screen, and no key appears in the
 browser's network tab or the bundle.
 
+**Status:** code merged 2026-12-09 (T-034, `132d685`; Claude review: careful
+and safe, 6/6 tests). Not done yet: it has never run. Owner does the
+`npm install` in `student-web/`, `.env.local` and the live check above. Found
+in review, for D-41: no limit on wrong preview passwords, no server-side
+error logging, `../docs` file reads unverified on Vercel, model name
+`gemini-3.8-flash` unconfirmed (override with `GEMINI_MODEL`).
+
 ---
 
 ## D-37 — Student Mode: sign-up, onboarding chat, guardian consent
