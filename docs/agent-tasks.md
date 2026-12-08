@@ -67,8 +67,8 @@ git switch -c deepseek/<card-id>
 | D-46 | Sync STATUS.md and agent-tasks.md with finished D-42 to D-44 | Docs | done |
 | D-47 | Sync STATUS.md and agent-tasks.md with D-45 review and D-46 done | Docs | done |
 | D-48 | Report: what CHANGELOG Unreleased misses since D-30 (7992591) | Report | done |
-| D-49 | CHANGELOG.md: add the Unreleased lines the D-48 audit proposed | Docs | todo |
-| D-50 | Sync STATUS.md and agent-tasks.md with D-47, D-48, D-35 and D-36 | Docs | todo |
+| D-49 | CHANGELOG.md: add the Unreleased lines the D-48 audit proposed | Docs | blocked until the T-035 report's "Missing entries from the checked range" table is available in the checkout that will do D-49 (source T-036) |
+| D-50 | Sync STATUS.md and agent-tasks.md with D-47, D-48, D-35 and D-36 | Docs | done (`c6c2411`) |
 | D-51 | Sync agent-tasks.md: D-50 done, D-49 blocked on missing T-035 report | Docs | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
@@ -949,6 +949,8 @@ _Proposed by Claude (Agent Room), approved by the owner._
 **Files:** CHANGELOG.md
 
 **Do:** Read the full T-035 report and copy each line from its "Missing entries from the checked range" table into the existing Unreleased section of CHANGELOG.md, keeping the commit IDs the report gives. Do not change the v0.2.0 entry or any released section. Not verified: the report path; team memory says tasks/board/.gitignore keeps reports/ local, so look under tasks/board/reports/ and stop if T-035.md is missing. Not verified: the full table, because only the rows for 712cd1f, 1b59d12 and the start of 9977bf8 were visible here, so do not add lines the report does not contain.
+
+**Blocked.** T-036 found that `tasks/board/reports/T-035.md` was missing from its checkout. D-49 can proceed once the report's "Missing entries from the checked range" table is available in the checkout that will do the work.
 
 **Done when:** Every commit in T-035's table has one matching line under Unreleased, the diff touches only CHANGELOG.md, nothing above Unreleased changed, and git diff --check is clean.
 
