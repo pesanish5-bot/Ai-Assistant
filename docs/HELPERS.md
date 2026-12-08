@@ -2,7 +2,8 @@
 
 Welcome to the team! This page is for friends who help build Bakshi. No paid
 subscriptions are needed for any of it. Read the rules first, then the job
-you agreed with the owner.
+you agreed with the owner. Today's work, the weekly routine and the daily
+check-in are on the team board: [TEAM.md](TEAM.md).
 
 Bakshi is a personal AI assistant for Windows that you talk to (see
 [BETA.md](BETA.md)). We are also building **Student Mode**: a website where a
@@ -34,12 +35,14 @@ step instead of just giving answers ([student-mode/PLAN.md](student-mode/PLAN.md
 2. Install [Git](https://git-scm.com/download/win),
    [Node.js 24](https://nodejs.org/en/download) and, for Job 1,
    [Python 3.12](https://www.python.org/downloads/windows/).
-3. Clone the repo and switch to the work branch:
+3. Download the code with Git, in PowerShell (not the green **Code →
+   Download ZIP** button, so that `git pull` can update it later).
    ```powershell
-   git clone https://github.com/pesanish5-bot/Ai-Assistant.git
+   cd $HOME
+   git clone -b production-pass https://github.com/pesanish5-bot/Ai-Assistant.git
    cd Ai-Assistant
-   git switch production-pass
    ```
+   Later, to get the newest version: `git pull` in that folder.
 4. Join the team chat. Bugs and tasks go in
    [GitHub Issues](https://github.com/pesanish5-bot/Ai-Assistant/issues/new/choose)
    so nothing gets lost in chat.
@@ -55,9 +58,27 @@ You find what breaks before real users do.
   itself breaks, that is a great find: report the exact step and message.
 - Do "What to try" in [BETA.md](BETA.md), including the Hindi checks.
   If you speak Bengali, your Bengali test is the first one ever.
-- For each problem, open an issue with the **Report a bug** form (or
-  **Setup problem** for install trouble): what you said or clicked, what you
-  expected, what happened, a screenshot.
+- For each problem, open an issue (steps below): what you said or clicked,
+  what you expected, what happened, a screenshot.
+
+**How to report a problem with a screenshot**
+
+1. Take the screenshot: press **Windows + Shift + S** and drag over the
+   problem. It is copied automatically.
+2. Open [New issue](https://github.com/pesanish5-bot/Ai-Assistant/issues/new/choose)
+   (or the repo page → **Issues** tab → green **New issue** button). You
+   need to be signed in to GitHub.
+3. Pick a form: **Setup problem** for install trouble, **Report a bug** for
+   anything wrong while using Bakshi or Student Mode, **Suggest an idea**
+   for ideas.
+4. Fill in the boxes. Click into the description box and press **Ctrl + V**:
+   the screenshot uploads by itself (you can also drag an image file in).
+   Wait until a line like `![image](https://...)` appears.
+5. Check that no key, password or private detail is visible in the text or
+   the screenshot, then click **Create** (or **Submit new issue**).
+
+One problem per issue. If the same problem happens again later, add a
+comment to the existing issue instead of opening a new one.
 
 **Part B: test Student Mode as a pretend student (when the website is ready)**
 
