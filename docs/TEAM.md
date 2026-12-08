@@ -6,15 +6,21 @@ This is the one page for everyone helping build Bakshi. Bookmark it:
 It always shows the newest version (no download needed to read it). The owner
 and Claude update **Today's work** every working day.
 
-## Who's who
+## Who's who: the founding team
 
-| Name | Role |
-| --- | --- |
-| Anish | Owner. Decides priorities, reviews and merges, runs the daily copy |
-| Amit | Co-founder, the first to join. Tester (installs and tests Bakshi, Job 1 Part A in [HELPERS.md](HELPERS.md)) and researcher for Bakshi's **heart layer** (below) |
-| Akshat | Investor + tester and "pretend student" (Job 1 in [HELPERS.md](HELPERS.md)) |
-| Dutta | Content builder: subject packs for Student Mode (Job 2 in [HELPERS.md](HELPERS.md)) |
-| Claude, Codex | AI team in the Agent Room: plan, build, review |
+The people who build Bakshi before anyone else has heard of it. Bakshi starts
+with students, then grows into versions for business people, environmental
+work, finance and more, so each lead owns an area across **all** of Bakshi,
+not just one version. Their judgement shapes what Bakshi becomes, and the AI
+team works from what they find.
+
+| Name | Title | What you own |
+| --- | --- | --- |
+| Anish | Founder & CEO | Vision, priorities and final decisions; reviews and merges; ships Bakshi every day |
+| Amit | Co-founder & Head of Research | The first to join. Leads research on what Bakshi should become, starting with its most important idea, the **heart layer** (below). Tests every new version on a real PC (Job 1 Part A in [HELPERS.md](HELPERS.md)) |
+| Akshat | Founding Member & Head of Quality | Decides when Bakshi is good enough for real people. Every version, for students now and every audience later, has to pass his tests first (Job 1 in [HELPERS.md](HELPERS.md)) |
+| Dutta | Founding Member & Head of Content | Owns what Bakshi knows and teaches: the knowledge packs, built only from trusted official sources. Starting with school subjects (Science first), later business, environment and finance (Job 2 in [HELPERS.md](HELPERS.md)) |
+| Claude, Codex | AI team | Plan, build and review in the Agent Room |
 
 ## The week
 

@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import type { spawn } from "node:child_process";
+import { EventEmitter } from "node:events";
 import test from "node:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { PassThrough } from "node:stream";
 import { ConversationBrain, needsProjectRun, needsProjectStatus, safeToolError } from "../core/brain.ts";
 import { parseComputerAllowlist, parseProjectCommand } from "../core/integrations/allowlist.ts";
 import { createAppOpenTool } from "../core/integrations/computerActions.ts";
@@ -151,7 +154,7 @@ test("project command reports success only from a real zero exit code", async ()
     assert.deepEqual(counted.testCounts, { passed: 4, failed: 1 });
     assert.doesNotMatch(JSON.stringify(counted), /private diagnostic/);
 
-    result = { exitCode: null, output: "", timedOut: true, durationMs: 600_000 };
+    result = { exitCode: 0, output: "", timedOut: true, durationMs: 600_000 };
     assert.equal((await tool.execute({ projectId: "demo", command: "test" }, context)).succeeded, false);
 
     // The model can only name a command; it can never supply one.
@@ -161,12 +164,20 @@ test("project command reports success only from a real zero exit code", async ()
   } finally { await fixture.cleanup(); }
 });
 
-test("the process runner returns real exit codes and stops a command that overruns", async () => {
+test("the process runner returns real exit codes and stops waiting for a command that overruns", async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "bakshi-run-test-"));
   try {
     await writeFile(path.join(directory, "pass.mjs"), "console.log(process.env.BAKSHI_TEST_SECRET ? 'leaked' : 'fine');\n");
     await writeFile(path.join(directory, "fail.mjs"), "console.error('boom'); process.exit(3);\n");
-    await writeFile(path.join(directory, "hang.mjs"), "setTimeout(() => {}, 60000);\n");
+    // If taskkill is denied, let the fixture exit when the test removes its script.
+    await writeFile(path.join(directory, "hang.mjs"), `
+import { existsSync } from 'node:fs';
+const script = new URL(import.meta.url);
+const interval = setInterval(() => {
+  if (!existsSync(script)) clearInterval(interval);
+}, 100);
+setTimeout(() => clearInterval(interval), 60_000).unref();
+`);
 
     process.env.BAKSHI_TEST_SECRET = "dummy-value";
     const passed = await runProcess(["node", "pass.mjs"], { cwd: directory, timeoutMs: 20_000 })
@@ -178,13 +189,47 @@ test("the process runner returns real exit codes and stops a command that overru
     assert.equal(failed.exitCode, 3);
     assert.match(failed.output, /boom/);
 
-    const hung = await runProcess(["node", "hang.mjs"], { cwd: directory, timeoutMs: 1_000 });
+    // A surviving command can keep its working directory locked on Windows.
+    const hung = await runProcess(["node", path.join(path.basename(directory), "hang.mjs")], {
+      cwd: path.dirname(directory), timeoutMs: 1_000,
+    });
     assert.equal(hung.timedOut, true);
     assert.ok(hung.durationMs < 15_000);
 
     const missing = await runProcess(["definitely-not-a-real-launcher"], { cwd: directory, timeoutMs: 20_000 });
     assert.notEqual(missing.exitCode, 0);
   } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test("the process runner stops waiting when taskkill fails and the command never closes", { timeout: 5_000 }, async (t) => {
+  const child = Object.assign(new EventEmitter(), {
+    pid: 1234,
+    stdin: new PassThrough(),
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    unref: t.mock.fn(),
+  });
+  const taskkill = Object.assign(new EventEmitter(), { stderr: new PassThrough() });
+  const spawnChild = t.mock.fn((file: string, _args: string[]) => {
+    if (file === "cmd.exe") return child;
+    queueMicrotask(() => {
+      taskkill.stderr.write("ERROR: Access denied\n");
+      taskkill.emit("close", 1);
+    });
+    return taskkill;
+  });
+
+  const result = await runProcess(["node", "hang.mjs"], { cwd: process.cwd(), timeoutMs: 10 }, {
+    spawnChild: spawnChild as unknown as typeof spawn, windows: true,
+  });
+
+  assert.deepEqual(spawnChild.mock.calls[1]?.arguments.slice(0, 2), ["taskkill", ["/pid", "1234", "/T", "/F"]]);
+  assert.equal(result.timedOut, true);
+  assert.equal(result.exitCode, null);
+  assert.ok(result.durationMs < 5_000);
+  assert.deepEqual(result.taskkill, { exitCode: 1, output: "ERROR: Access denied\n" });
+  assert.equal(child.unref.mock.callCount(), 1);
+  assert.ok(child.stdin.destroyed && child.stdout.destroyed && child.stderr.destroyed);
 });
 
 test("app launch can target only an allowlisted project folder and reports whether the process appeared", async () => {

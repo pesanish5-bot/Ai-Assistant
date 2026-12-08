@@ -65,8 +65,15 @@ git switch -c deepseek/<card-id>
 | D-44 | Report: why the process-runner test exceeds its 15 s limit | Report | done |
 | D-45 | Process runner: stop waiting after the timeout when taskkill fails | TypeScript + tests | todo (fix `5ce59fc` waiting for review) |
 | D-46 | Sync STATUS.md and agent-tasks.md with finished D-42 to D-44 | Docs | done |
-| D-47 | Sync STATUS.md and agent-tasks.md with D-45 review and D-46 done | Docs | todo |
-| D-48 | Report: what CHANGELOG Unreleased misses since D-30 (7992591) | Report | todo |
+| D-47 | Sync STATUS.md and agent-tasks.md with D-45 review and D-46 done | Docs | done |
+| D-48 | Report: what CHANGELOG Unreleased misses since D-30 (7992591) | Report | done |
+| D-49 | CHANGELOG.md: add the Unreleased lines the D-48 audit proposed | Docs | blocked until the T-035 report's "Missing entries from the checked range" table is available in the checkout that will do D-49 (source T-036) |
+| D-50 | Sync STATUS.md and agent-tasks.md with D-47, D-48, D-35 and D-36 | Docs | done (`c6c2411`) |
+| D-51 | Sync agent-tasks.md: D-50 done, D-49 blocked on missing T-035 report | Docs | done (`6ae815e`) |
+| D-52 | Sync status docs: D-51 done at 6ae815e | Docs | done (`f004275`) |
+| D-53 | Copy T-035's missing-entries table into the D-49 card body | Docs | blocked until the T-035 report's "Missing entries from the checked range" table is available in the checkout that will do D-53 (source T-040) |
+| D-54 | Sync status docs: D-52 done at f004275, D-53 blocked on T-035 | Docs | todo |
+| D-55 | Report: which STATUS.md "Next" item 1 entries are already merged | Report | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -934,3 +941,108 @@ _Proposed by Claude (Agent Room), approved by the owner._
 **Do:** Run `git log 7992591..HEAD --oneline` on production-pass and compare it with the Unreleased section of CHANGELOG.md. List each user-visible change that has no entry, with its commit ID, and propose a one-line wording for each. Mark anything you cannot tie to a commit as "Not verified". Do not edit CHANGELOG.md.
 
 **Done when:** The report lists every missing entry with a commit ID that `git cat-file -e` confirms and a proposed line for each. It states which commit range it checked, and the working tree is unchanged.
+
+---
+
+## D-49 — CHANGELOG.md: add the Unreleased lines the D-48 audit proposed
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md Next 1 lists work "Since v0.1.22 (2026-12-03, not pushed)", and T-035 found the changelog "byte-for-byte identical at both ends of the range" (7992591..0623da6). It gives a table of missing entries, for example "`712cd1f` / Doctor and setup now warn when a separate voice-model drive has less than 10 GB free…".
+
+**Files:** CHANGELOG.md
+
+**Do:** Read the full T-035 report and copy each line from its "Missing entries from the checked range" table into the existing Unreleased section of CHANGELOG.md, keeping the commit IDs the report gives. Do not change the v0.2.0 entry or any released section. Not verified: the report path; team memory says tasks/board/.gitignore keeps reports/ local, so look under tasks/board/reports/ and stop if T-035.md is missing. Not verified: the full table, because only the rows for 712cd1f, 1b59d12 and the start of 9977bf8 were visible here, so do not add lines the report does not contain.
+
+**Blocked.** T-036 found that `tasks/board/reports/T-035.md` was missing from its checkout. D-49 can proceed once the report's "Missing entries from the checked range" table is available in the checkout that will do the work.
+
+**Done when:** Every commit in T-035's table has one matching line under Unreleased, the diff touches only CHANGELOG.md, nothing above Unreleased changed, and git diff --check is clean.
+
+---
+
+## D-50 — Sync STATUS.md and agent-tasks.md with D-47, D-48, D-35 and D-36
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** The Student Mode row in STATUS.md still says "D-35 is waiting for the owner", but the card table says D-35 was "decided 2026-12-07; owner makes the accounts". D-47 and D-48 are still marked todo even though T-033 (D-47 status sync) and T-035 (D-48 changelog audit) finished.
+
+**Files:** docs/STATUS.md, docs/agent-tasks.md
+
+**Do:** In docs/agent-tasks.md, mark D-47 and D-48 done. In docs/STATUS.md, replace the old wording in the Student Mode row: D-35 was decided 2026-12-07 and the owner makes the accounts, and the D-36 Maths tutor preview (commit 48ab3eb, from T-034) is held for review. Also note in the DeepSeek row that D-47 and D-48 are done. Replace old lines rather than adding history, keep STATUS.md about one page (T-032 and T-033 kept it at 95 lines), and leave D-45's state unchanged.
+
+**Done when:** The diff touches only those two files, D-47 and D-48 show done, STATUS.md no longer says "D-35 is waiting for the owner" and names 48ab3eb as held for review, git log finds 48ab3eb, STATUS.md has no more lines than before, and git diff --check is clean.
+
+---
+
+## D-51 — Sync agent-tasks.md: D-50 done, D-49 blocked on missing T-035 report
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** The card table still lists "D-50 / Sync STATUS.md and agent-tasks.md with D-47, D-48, D-35 and D-36 / Docs / todo", but T-037 reports "D-50 status sync Commit c6c2411". T-036 reports that D-49 is blocked because tasks/board/reports/T-035.md was "absent in this checkout", and the card table still marks D-49 as plain "todo".
+
+**Files:** docs/agent-tasks.md, docs/STATUS.md
+
+**Do:** Check that c6c2411 is reachable from production-pass. If it is, mark D-50 done in the card table near the top of docs/agent-tasks.md. Change D-49's state to say it is blocked until the T-035 "Missing entries from the checked range" table is available in the checkout that does the work, and give T-036 as the source. If the D-49 card body exists, add the same note there. In docs/STATUS.md, update only the DeepSeek "In progress" row so it records the D-50 sync as done and D-49 as blocked. Keep the file at or under its current line count. Not verified: the exact current wording of the D-49 card bo
+[Excerpt ends here]
+
+**Done when:** `git diff --name-only` lists only the two files. The D-50 row says done and cites c6c2411. The D-49 row and the STATUS.md DeepSeek row both say blocked and point to the missing T-035 report. The D-45 and D-36 entries are unchanged. STATUS.md has no more lines than before. `git diff --check` passes.
+
+---
+
+## D-52 — Sync status docs: D-51 done at 6ae815e
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** The card table still lists "D-51 / Sync agent-tasks.md: D-50 done, D-49 blocked on missing T-035 report / Docs / todo", but the T-038 report says "D-51 status sync ## Changes Commit `6ae815e`". The STATUS.md DeepSeek row ends at "the D-50 status sync (`c6c2411`) are done" and does not mention D-51.
+
+**Files:** docs/agent-tasks.md, docs/STATUS.md
+
+**Do:** First run "git merge-base --is-ancestor 6ae815e production-pass". If 6ae815e is not reachable from production-pass, stop and write a short report without changing any files. If it is reachable, mark D-51 done with commit 6ae815e in the status table near the top of docs/agent-tasks.md. Then add "the D-51 status sync (`6ae815e`)" to the done list in the STATUS.md DeepSeek row, replacing wording instead of adding history, and leave the D-49, D-45 and D-36 entries unchanged.
+
+**Done when:** git diff touches only those two files. The D-51 row reads done with 6ae815e and the DeepSeek row names D-51 done. STATUS.md stays within its current line count (95 lines per T-038; not verified for this checkout). git diff --check passes, and the D-49, D-45 and D-36 text is byte-identical to before.
+
+---
+
+## D-53 — Copy T-035's missing-entries table into the D-49 card body
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Status:** Blocked until the T-035 report's "Missing entries from the checked range" table is available in the checkout that will do D-53 (source T-040).
+
+**Why:** D-49 is "blocked until the T-035 report's \"Missing entries from the checked range\" table is available in the checkout that will do D-49", and T-036 found tasks/board/reports/T-035.md "absent in this checkout". Board reports are kept local by tasks/board/.gitignore line 5 (team memory), so the table never travels between checkouts.
+
+**Files:** docs/agent-tasks.md
+
+**Do:** Work only in a checkout where tasks/board/reports/T-035.md exists. If the file is missing, stop and write a short report that says so, without changing any files. If it exists, copy its full "Missing entries from the checked range" table, with commit IDs and proposed lines unchanged, into the D-49 card body in docs/agent-tasks.md under a heading such as "Source table (copied from T-035)". Then change the D-49 status cell from blocked to todo with the note "source table now in card body", and do not edit CHANGELOG.md.
+
+**Done when:** git diff touches only docs/agent-tasks.md. Every row of the T-035 table appears in the D-49 card body with the same commit IDs and wording. For example, the first row starts with `712cd1f` and "Doctor and setup now warn when a separate voice-model drive has less than 10 GB free". The D-49 status cell no longer says blocked, and git diff --check passes. Not verified: how many rows the table has, because my excerpt of T-035 stops after the third row (`9977bf8`). The reviewer should compare the row count against the full T-035.md.
+
+---
+
+## D-54 — Sync status docs: D-52 done at f004275, D-53 blocked on T-035
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** The card table still lists D-52 and D-53 as "todo". The T-039 report says D-52 was "Committed as `f004275`", and the T-040 report says "The assigned checkout lacks `tasks/board/reports/T-035.md`" (D-53 blocked). STATUS.md's DeepSeek row ends at "the D-51 status sync (`6ae815e`) are done".
+
+**Files:** docs/agent-tasks.md, docs/STATUS.md
+
+**Do:** In docs/agent-tasks.md, mark D-52 done at `f004275` and mark D-53 blocked for the same reason as D-49, citing T-040. Do this in both the status table near the top and the D-53 card body. In docs/STATUS.md, add D-52 (`f004275`) to the finished items in the DeepSeek row and note that D-53 is blocked on the missing T-035 report. Leave the D-45, D-49 and D-36 text byte-identical, keep STATUS.md at or below 95 lines, and first confirm with `git merge-base --is-ancestor f004275 production-pass` that `f004275` is in `production-pass` (Not verified: T-039 gives the commit but does not say it was merge
+[Excerpt ends here]
+
+**Done when:** The diff touches only the two files. D-52 shows done with `f004275`, and D-53 shows blocked with a T-040 citation in both the table and the card body. The D-45, D-49 and D-36 text is byte-identical to `git cat-file --filters HEAD:<file>`, `git diff --check` passes, and the ancestor check result is stated in the report.
+
+---
+
+## D-55 — Report: which STATUS.md "Next" item 1 entries are already merged
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md Next item 1 says "Brief Codex batch 7. Since v0.1.22 (2026-12-03, not pushed): Agent Room `/continue` ...". The Versions section, however, says `production-pass` "is the default branch (2026-12-07) and pushed daily", so this line may be stale. Not verified: which of the listed items are merged or pushed.
+
+**Files:** read only
+
+**Do:** For each item in Next item 1 (for example `/continue` with DeepSeek checkouts, auto-merge copying `node_modules` on exFAT, `/review` reading DeepSeek branches, the wall Lead pane, T-005 router tests, D-10 CI on Node 24, and the "ताज बोलो" router fix), find the commit in `git log production-pass` and say whether it is reachable from `production-pass`. Where `origin/production-pass` exists locally, also say whether it is reachable from there, without fetching or pushing. Mark any item you cannot match to a commit "not found" instead of guessing. End with a proposed replacement for Next item 1 of
+[Excerpt ends here]
+
+**Done when:** The report has a table with one row per item from Next item 1 (item, commit ID or "not found", in production-pass yes/no, in origin yes/no/unknown) and a proposed replacement text. It also states that `git check-ignore -v` shows the report is ignored. `git status` shows no tracked changes.
