@@ -1,4 +1,4 @@
-"""A short "One moment." when the answer is slow (tool turns took 4-10 s of silence)."""
+"""A short "let me think" line when the answer is slow (tool turns took 4-10 s of silence)."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from voice.adapters import LocalBakshiHttpAdapter
 from voice.config import VoiceConfigError, VoiceSettings
-from voice.conversation import FILLER_TEXT, LocalConversationalVoicePipeline
+from voice.conversation import FILLER_PHRASES, LocalConversationalVoicePipeline
 from voice.interaction import EventName, TtsPlaybackGate
 from voice.tests.test_conversation import FakeCapture, QueueStt, RecordingSink, StepClock
 from voice.turn_control import TurnControl, TurnLatencySession
@@ -80,13 +80,15 @@ class FillerTests(unittest.TestCase):
 
         def record(text):
             speak(text)
-            if text == FILLER_TEXT:
+            if text in FILLER_PHRASES:
                 heard.set()
 
         tts.speak = record
         result = pipeline.run_once()
         self.assertTrue(result.accepted)
-        self.assertEqual(tts.messages, [FILLER_TEXT, "Notepad is open now."])
+        self.assertEqual(len(tts.messages), 2, tts.messages)
+        self.assertIn(tts.messages[0], FILLER_PHRASES)
+        self.assertEqual(tts.messages[1], "Notepad is open now.")
         self.assertEqual(result.response, "Notepad is open now.")
 
     def test_cancellation_wins_over_a_working_signal(self) -> None:
@@ -108,7 +110,9 @@ class FillerTests(unittest.TestCase):
         pipeline, tts = pipeline_with(SlowCore(0.4), filler_after=0.05)
         result = pipeline.run_once()
         self.assertTrue(result.accepted)
-        self.assertEqual(tts.messages, [FILLER_TEXT, "Notepad is open now."])
+        self.assertEqual(len(tts.messages), 2, tts.messages)
+        self.assertIn(tts.messages[0], FILLER_PHRASES)
+        self.assertEqual(tts.messages[1], "Notepad is open now.")
         self.assertEqual(result.response, "Notepad is open now.", "the filler is not part of the answer")
         names = [(event.name, event.payload.get("active")) for event in pipeline.events.events]
         # Back to "thinking" after the filler, so the HUD does not look idle while waiting.
@@ -132,7 +136,7 @@ class FillerTests(unittest.TestCase):
         pipeline, tts = pipeline_with(CancelledWhileThinking(0.4), filler_after=0.1, control=control)
         result = pipeline.run_once()
         self.assertTrue(result.cancelled)
-        self.assertNotIn(FILLER_TEXT, tts.messages)
+        self.assertFalse(set(tts.messages) & set(FILLER_PHRASES))
 
     def test_filler_has_its_own_timing_and_never_counts_as_the_answer(self) -> None:
         reported: list[tuple[str, int]] = []
@@ -143,6 +147,23 @@ class FillerTests(unittest.TestCase):
         stages = dict(reported)
         self.assertIn("speech_end_to_filler", stages)
         self.assertGreater(stages["speech_end_to_audio_write"], stages["speech_end_to_filler"])
+
+    def test_filler_changes_every_time_and_never_repeats_back_to_back(self) -> None:
+        # Owner 2026-12-09: "every time he says the same thing, like a robot".
+        pipeline, tts = pipeline_with(SlowCore(0.0), filler_after=1.0)
+        spoken = [pipeline.filler_phrases.next() for _ in range(60)]
+        self.assertTrue(all(a != b for a, b in zip(spoken, spoken[1:])), spoken)
+        self.assertEqual(set(spoken[:len(FILLER_PHRASES)]), set(FILLER_PHRASES), "every phrase once before any repeats")
+        self.assertGreaterEqual(len(FILLER_PHRASES), 8)
+
+    def test_two_slow_answers_get_two_different_fillers(self) -> None:
+        pipeline, tts = pipeline_with(SlowCore(0.3), filler_after=0.05)
+        pipeline.run_once()
+        pipeline.stt = QueueStt("Open notepad")
+        pipeline.run_once()
+        fillers = [text for text in tts.messages if text in FILLER_PHRASES]
+        self.assertEqual(len(fillers), 2, tts.messages)
+        self.assertNotEqual(fillers[0], fillers[1])
 
     def test_setting_default_range_and_off_switch(self) -> None:
         with patch.dict(os.environ, {}, clear=True):

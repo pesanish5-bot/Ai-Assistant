@@ -16,17 +16,22 @@ class _IdleTick(str):
 IDLE_TICK = _IdleTick("")
 
 _BENGALI = re.compile(r"[ঀ-৿]")
-#: Spoken instead of Bengali text, which no local voice can read.
+#: Spoken instead of Bengali text when the Bengali voice pack is not installed.
 BENGALI_NOTICE = "I've written that in Bengali on screen."
 
 
-def speakable_language_text(text: str) -> str:
-    """A whole reply: Bengali becomes the notice (the screen shows the real text)."""
+def speakable_language_text(text: str, *, bengali_voice: bool = False) -> str:
+    """A whole reply: without a Bengali voice, Bengali becomes the notice (the screen shows the real text)."""
+    if bengali_voice:
+        return text
     return BENGALI_NOTICE if _BENGALI.search(text) else text
 
 
-def speakable_language_units(units: Iterator[str]) -> Iterator[str]:
-    """Stream form: the first Bengali unit becomes the notice, later Bengali units are skipped."""
+def speakable_language_units(units: Iterator[str], *, bengali_voice: bool = False) -> Iterator[str]:
+    """Stream form: without a Bengali voice, the first Bengali unit becomes the notice, later ones are skipped."""
+    if bengali_voice:
+        yield from units
+        return
     noticed = False
     for unit in units:
         if _BENGALI.search(unit):

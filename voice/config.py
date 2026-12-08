@@ -89,6 +89,10 @@ class VoiceSettings:
     early_stt_ms: int = 300
     #: Say a short filler when no answer text is ready after this many ms (0 = off).
     filler_ms: int = 2000
+    #: While the user talks this long (ms), answer short pauses with "mm-hmm" (0 = off).
+    backchannel_after_ms: int = 6000
+    #: Longest single turn the user can speak before Bakshi answers.
+    max_utterance_seconds: float = 45.0
 
     # Conversation flow
     follow_up_turns: int = 3
@@ -139,6 +143,8 @@ class VoiceSettings:
             wake_silence_ms=_integer(env, "BAKSHI_VOICE_WAKE_SILENCE_MS", 600, 500, 2000),
             early_stt_ms=_integer(env, "BAKSHI_VOICE_EARLY_STT_MS", 300, 0, 600),
             filler_ms=_integer(env, "BAKSHI_VOICE_FILLER_MS", 2000, 0, 5000),
+            backchannel_after_ms=_integer(env, "BAKSHI_VOICE_BACKCHANNEL_MS", 6000, 0, 30000),
+            max_utterance_seconds=_number(env, "BAKSHI_VOICE_MAX_UTTERANCE_S", 45.0, 10.0, 60.0),
             follow_up_turns=_integer(env, "BAKSHI_VOICE_FOLLOW_UP_TURNS", 3, 0, 5),
             follow_up_timeout_seconds=_number(env, "BAKSHI_VOICE_FOLLOW_UP_TIMEOUT_S", 8.0, 3.0, 20.0),
             tts_gain=_number(env, "BAKSHI_VOICE_TTS_GAIN", 1.8, 0.5, 3.0),
@@ -164,6 +170,8 @@ class VoiceSettings:
             "wakeSilenceMs": self.wake_silence_ms,
             "earlySttMs": self.early_stt_ms,
             "fillerMs": self.filler_ms,
+            "backchannelMs": self.backchannel_after_ms,
+            "maxUtteranceSeconds": self.max_utterance_seconds,
             "followUpTurns": self.follow_up_turns,
             "ttsGain": self.tts_gain,
             "ttsSpeed": self.tts_speed,

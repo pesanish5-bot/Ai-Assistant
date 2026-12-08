@@ -13,7 +13,18 @@ adding history (history lives in CHANGELOG.md and git).
   Owner still to do: run `D:\bakshi-backup-2026-12-09\finish-move.ps1` with
   Claude closed (renames `F:\ultron`, env vars, TEMP, Ollama start-up), edit
   both `.env.local` files (`F:/ultron` → `D:/bakshi`), then a live test.
-  Details: `docs/MOVE-TO-D-DRIVE.md`.
+  Details: `docs/MOVE-TO-D-DRIVE.md`. `F:\ultron` is still not renamed (the
+  Claude app keeps it open): quit Claude or restart, then run the script.
+- **Voice + screen batch** (2026-12-09, local commit, not in the daily copy
+  yet): "what's on my screen" fixed — Windows Defender flagged the PowerShell
+  screenshot code as a hacking tool (false positive), so capture is now a tiny
+  C# helper built with the .NET compiler that comes with Windows. The thinking
+  line varies (12 phrases, never the same twice in a row). During long talk
+  Bakshi says a soft "mm-hmm" / "go on" in pauses (after 6 s, at most every
+  7 s; `BAKSHI_VOICE_BACKCHANNEL_MS=0` turns it off). Max turn length 20 s →
+  45 s. Bengali voice: Mimic 3 `vits-mimic3-bn-multi_low` (16 speakers, HUD
+  "Bengali voice" picker) in `D:\bakshi\models\sherpa-onnx`; licence and
+  credit notes in `docs/BENGALI_TTS.md`. Needs a live test after shipping.
 
 - **Daily copy:** v0.2.1 in `D:\bakshi\Bakshi-Release` (b95ece7, updated
   2026-12-05; smoke check 7/7 OK; package.json still says 0.2.0).
@@ -69,6 +80,15 @@ adding history (history lives in CHANGELOG.md and git).
    say "तेज़ बोलो"/"tez bolo" — Hindi/Bengali speed commands now work typed).
 
 ## Known gaps
+
+- Voice still feels slow and "robotic" next to ChatGPT/Claude voice (owner,
+  2026-12-09): ~4–7 s from end of speech to first sound (brain step ~3 s), the
+  thinking line fires even for "hi", and it stops listening after 0.8 s of
+  silence / a few follow-ups, so the wake word is needed again. Next batch:
+  no filler for chit-chat, faster first reply, a conversation mode that keeps
+  listening, smarter end-of-turn. A paid live speech-to-speech mode is the
+  owner's call (costs money, audio leaves the PC). Tongue-click sound would
+  need a recorded sample; Kokoro can't make it.
 
 - F: (USB exFAT HDD, dirty, 231 disk errors in November) still holds %APPDATA% (Roaming), a junction to `F:\RelocatedCaches\Apps\ClaudeRoaming`. Owner: run `chkdsk F: /f` at a restart, then move Roaming back to C: or D: (all apps closed). F: becomes the backup drive.
 - Reply time ~3.4–3.7 s median (target 3.0); biggest part is Kokoro on CPU.

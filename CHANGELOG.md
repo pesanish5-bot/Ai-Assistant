@@ -32,6 +32,14 @@ Shipping steps for the owner: "Owner steps" in
 - Moved from `F:\ultron` (USB drive) to `D:\bakshi` (internal drive). The daily
   copy is now `Bakshi-Release` and the DeepSeek clone is `Bakshi-DeepSeek`;
   scripts and the Agent Room use the new names (`docs/MOVE-TO-D-DRIVE.md`).
+- "What's on my screen" works again: Windows Defender blocked the PowerShell
+  screenshot code (false positive), so a small C# helper takes the picture.
+- Bakshi's thinking line varies ("Let me think.", "Just a sec." …) instead of
+  repeating one phrase, and during long talk he says a soft "mm-hmm" or
+  "go on" in your pauses (`BAKSHI_VOICE_BACKCHANNEL_MS=0` turns it off).
+- One voice turn can last up to 45 s (was 20 s; `BAKSHI_VOICE_MAX_UTTERANCE_S`).
+- Bengali voice: Bengali replies use the Mimic 3 Bengali model (16 voices,
+  pick one in the HUD) when it is in `models\sherpa-onnx\vits-mimic3-bn-multi_low`.
 - Agent Room `/continue` resumes work from the task board and starts ready cards.
 - The Agent Room prepares the DeepSeek checkout before starting its worker.
 - Auto-merge copies `node_modules` on exFAT when it cannot link the directory.

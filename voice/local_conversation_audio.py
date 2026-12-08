@@ -22,6 +22,7 @@ from .conversation import (
     VoicePipelineStage,
 )
 from .audio_devices import preferred_input_device, selected_output_device
+from .backchannel import PAUSE_SECONDS
 from .early_transcript import snapshot_covers
 from .tuning import KOKORO_HINDI_VOICES, KOKORO_V1_VOICES, KOKORO_VOICES
 
@@ -35,6 +36,22 @@ BAKSHI_SPEAKER_IDS = frozenset({6, 5, 9, 10})
 #: hm_omega in Kokoro v1.0: used for replies written in Devanagari (Hindi).
 HINDI_SPEAKER_ID = KOKORO_HINDI_VOICES["omega"]
 _DEVANAGARI = re.compile(r"[ऀ-ॿ]")
+def resample_linear(numpy_module: object, samples: object, source_rate: int, target_rate: int) -> object:
+    """Linear-interpolation resample; enough for speech between 22.05 and 24 kHz."""
+    np = numpy_module
+    count = len(samples)  # type: ignore[arg-type]
+    if count == 0 or source_rate == target_rate:
+        return samples
+    length = max(1, round(count * target_rate / source_rate))
+    positions = np.linspace(0, count - 1, length)  # type: ignore[attr-defined]
+    return np.interp(positions, np.arange(count), samples).astype(np.float32)  # type: ignore[attr-defined]
+
+
+#: Bengali letters (not just the script's digits or the danda).
+_BENGALI_LETTER = re.compile(r"[অ-হৎড়-য়ৰৱ]")
+#: The Mimic 3 Bengali voice pack (sherpa-onnx "vits-mimic3-bn-multi_low").
+BENGALI_VOICE_DIRECTORY = "vits-mimic3-bn-multi_low"
+BENGALI_MODEL_FILE = "bn-multi_low.onnx"
 #: Block RMS (after gain) that counts as full level on the HUD speaker meter.
 SPEAKER_METER_FULL_RMS = 0.2
 _LOGGER = logging.getLogger(__name__)
@@ -112,6 +129,9 @@ class SileroVadMicrophoneCapture:
         #: 0 disables early snapshots (one VAD, as before).
         self.early_seconds = early_seconds
         self.last_early_snapshot: Path | None = None
+        #: Called on a short pause inside speech with the seconds spoken so far;
+        #: returns how long to ignore the microphone (a "mm-hmm" is playing).
+        self.on_pause: Callable[[float], float] | None = None
 
     def current_silence_seconds(self) -> float:
         if self.silence_seconds_provider is None:
@@ -210,10 +230,17 @@ class SileroVadMicrophoneCapture:
         speech_started_at: float | None = None
         self.last_end_silence_ms = None
         speech_floor = 0.008
+        pause_answered = False
+        reset_pause = getattr(self.on_pause, "reset", None)
+        if callable(reset_pause):
+            try:
+                reset_pause()
+            except Exception:
+                pass
 
         def consume(read_block: Callable[[], object | None]) -> bool:
             """Feed blocks to the VAD until an utterance completes. True when one was written."""
-            nonlocal last_speech_at, speech_started_at, early_span
+            nonlocal last_speech_at, speech_started_at, early_span, pause_answered
             while True:
                 now = self.clock()
                 if speech_started_at is None:
@@ -230,6 +257,7 @@ class SileroVadMicrophoneCapture:
                 rms = float(np.sqrt(np.mean(samples * samples))) if len(samples) else 0.0
                 if rms >= speech_floor:
                     last_speech_at = self.clock()
+                    pause_answered = False
                 if self.on_audio_level is not None:
                     try:
                         self.on_audio_level(min(1.0, max(0.0, (rms - 0.004) / 0.05)))
@@ -256,6 +284,28 @@ class SileroVadMicrophoneCapture:
                     self._validate_speech(np, completed)
                     self._write_wave(sf, destination, completed)
                     return True
+                if (
+                    self.on_pause is not None and not pause_answered
+                    and speech_started_at is not None and last_speech_at is not None
+                ):
+                    paused_at = self.clock()
+                    if paused_at - last_speech_at >= PAUSE_SECONDS and self._speech_active(vad):
+                        pause_answered = True
+                        try:
+                            ignore = float(self.on_pause(paused_at - speech_started_at))
+                        except Exception:
+                            ignore = 0.0
+                        if ignore > 0:
+                            # Bakshi's own "mm-hmm" must not reach the VAD or the
+                            # transcript, and must not count as end-of-turn silence.
+                            resume_at = paused_at + ignore
+                            while self.clock() < resume_at:
+                                self._require_capture_allowed()
+                                if read_block() is None:
+                                    return False
+                            skipped = self.clock() - paused_at
+                            speech_started_at += skipped
+                            last_speech_at += skipped
 
         try:
             if source is not None:
@@ -594,6 +644,8 @@ class KokoroMichaelAdapter:
         speed_provider: Callable[[], float] | None = None,
         speaker_provider: Callable[[], int | str] | None = None,
         hindi_speaker_provider: Callable[[], str] | None = None,
+        bengali_model_directory: Path | None = None,
+        bengali_speaker_provider: Callable[[], int] | None = None,
     ) -> None:
         if not 0.5 <= gain <= 3.0:
             raise ValueError("TTS gain must be between 0.5 and 3.0")
@@ -602,6 +654,11 @@ class KokoroMichaelAdapter:
         self.multilang = (self.model_directory / "lexicon-us-en.txt").exists()
         self._tts_hindi: object | None = None
         self._hindi_loading = False
+        #: Optional Mimic 3 Bengali voice pack (Kokoro has no Bengali voice).
+        self.bengali_model_directory = bengali_model_directory.expanduser().resolve() if bengali_model_directory else None
+        self.bengali_speaker_provider = bengali_speaker_provider
+        self._tts_bengali: object | None = None
+        self._bengali_loading = False
         self.device = device
         self.threads = threads if threads is not None else default_tts_threads()
         self.speed = speed
@@ -611,6 +668,8 @@ class KokoroMichaelAdapter:
         self.speaker_provider = speaker_provider
         self.hindi_speaker_provider = hindi_speaker_provider
         self.gain = gain
+        #: Synthesised "mm-hmm" sounds by (text, speaker, speed).
+        self._backchannel_cache: dict[tuple[str, str, str], tuple[object, int]] = {}
         self.playback_allowed = playback_allowed
         self.timing_reporter = timing_reporter
         self.output_idle_seconds = output_idle_seconds
@@ -734,32 +793,56 @@ class KokoroMichaelAdapter:
         # Only Bakshi's own voices; anything else keeps Michael.
         return value if type(value) is int and value in BAKSHI_SPEAKER_IDS else MICHAEL_SPEAKER_ID
 
+    def bengali_available(self) -> bool:
+        """True when the Bengali voice pack's files are present."""
+        directory = self.bengali_model_directory
+        return directory is not None and all(
+            (directory / name).exists() for name in (BENGALI_MODEL_FILE, "tokens.txt", "espeak-ng-data")
+        )
+
     def language_for(self, text: str) -> str:
-        """"hi" for text written in Devanagari when the multi-language model is loaded."""
+        """"bn" for Bengali letters (with the Bengali pack), "hi" for Devanagari (multi-language model), else "en"."""
+        if _BENGALI_LETTER.search(text) and self.bengali_available():
+            return "bn"
         return "hi" if self.multilang and _DEVANAGARI.search(text) else "en"
 
     def prepare_language(self, text: str) -> threading.Thread | None:
-        """Start loading the Hindi engine in the background when the question is Hindi.
+        """Start loading the Hindi or Bengali engine in the background when the question uses it.
 
-        The reply will most likely be Hindi too; loading (~6 s) then overlaps
-        with the model's thinking instead of delaying the first word.
+        The reply will most likely be in the same language; loading (Hindi ~6 s,
+        Bengali ~1 s) then overlaps with the model's thinking instead of
+        delaying the first word.
         """
-        if self.language_for(text) != "hi" or self._tts_hindi is not None or self._hindi_loading:
+        language = self.language_for(text)
+        if language == "bn":
+            if self._tts_bengali is not None or self._bengali_loading:
+                return None
+            self._bengali_loading = True
+        elif language == "hi":
+            if self._tts_hindi is not None or self._hindi_loading:
+                return None
+            self._hindi_loading = True
+        else:
             return None
-        self._hindi_loading = True
 
         def load() -> None:
             try:
                 import sherpa_onnx
 
                 with self._load_lock:
-                    self._load_tts_hindi(sherpa_onnx)
+                    if language == "bn":
+                        self._load_tts_bengali(sherpa_onnx)
+                    else:
+                        self._load_tts_hindi(sherpa_onnx)
             except Exception:
                 pass  # the reply loads it again (and reports a real failure) if needed
             finally:
-                self._hindi_loading = False
+                if language == "bn":
+                    self._bengali_loading = False
+                else:
+                    self._hindi_loading = False
 
-        worker = threading.Thread(target=load, name="BakshiHindiVoiceLoad", daemon=True)
+        worker = threading.Thread(target=load, name="BakshiLanguageVoiceLoad", daemon=True)
         worker.start()
         return worker
 
@@ -831,20 +914,27 @@ class KokoroMichaelAdapter:
                         return
                     items.put(("unit", index))
                     produced = False
+                    engine, unit_generation = pick(text) if pick is not None else (tts, generation)
+                    # The Bengali voice runs at 22 050 Hz, Kokoro at 24 000 Hz: the
+                    # shared speaker stream keeps one rate, so convert per unit.
+                    unit_rate = int(getattr(engine, "sample_rate", sample_rate))
+
+                    def converted(samples: object) -> object:
+                        data = np.array(samples, dtype=np.float32, copy=True)
+                        return resample_linear(np, data, unit_rate, sample_rate) if unit_rate != sample_rate else data
 
                     def callback(samples: object, _progress: float) -> int:
                         nonlocal produced
                         if stop.is_set():
                             return 0  # sherpa-onnx stops this unit promptly
                         produced = True
-                        items.put(("audio", np.array(samples, dtype=np.float32, copy=True)))
+                        items.put(("audio", converted(samples)))
                         return 1
 
-                    engine, unit_generation = pick(text) if pick is not None else (tts, generation)
                     audio = engine.generate(text, unit_generation, callback)  # type: ignore[attr-defined]
                     if not produced and not stop.is_set():
                         # Keep playback working if a sherpa version omits callbacks.
-                        items.put(("audio", np.array(audio.samples, dtype=np.float32, copy=True)))
+                        items.put(("audio", converted(audio.samples)))
             except BaseException as error:  # forwarded and re-raised on the playing thread
                 items.put(("error", error))
             finally:
@@ -912,6 +1002,42 @@ class KokoroMichaelAdapter:
             )
         if not played_any:
             raise RuntimeError("Kokoro generated no audio")
+
+    def play_backchannel(self, text: str) -> float:
+        """Start a short, soft listening sound ("mm-hmm") without waiting; returns its length in seconds.
+
+        Played while the user is still talking, so it is quieter than replies
+        and cached after the first time (no synthesis delay mid-sentence).
+        """
+        import numpy as np
+        import sherpa_onnx
+        import sounddevice as sd
+
+        self._require_playback_allowed()
+        with self._load_lock:
+            tts = self._load_tts(sherpa_onnx)
+        engine, generation = self._engine_for(sherpa_onnx, tts, self._generation_config(sherpa_onnx), text)
+        key = (text, str(getattr(generation, "sid", "")), str(getattr(generation, "speed", "")))
+        cache = self._backchannel_cache
+        if key not in cache:
+            audio = engine.generate(text, generation, lambda _samples, _progress: 1)  # type: ignore[attr-defined]
+            samples = np.asarray(audio.samples, dtype=np.float32)
+            peak = float(np.max(np.abs(samples))) if len(samples) else 0.0
+            if peak <= 0:
+                return 0.0
+            cache[key] = (samples * min(self.gain * 0.6, 0.55 / peak), int(audio.sample_rate))
+        samples, rate = cache[key]
+        output_device = selected_output_device(sd, self.device)
+
+        def play() -> None:
+            try:
+                with sd.OutputStream(samplerate=rate, channels=1, dtype="float32", device=output_device) as stream:
+                    stream.write(samples.reshape(-1, 1))  # type: ignore[attr-defined]
+            except Exception:
+                pass  # a listening sound is optional
+
+        threading.Thread(target=play, name="BakshiBackchannel", daemon=True).start()
+        return len(samples) / rate  # type: ignore[arg-type]
 
     def speak(self, text: str) -> None:
         started = time.perf_counter()
@@ -1099,9 +1225,51 @@ class KokoroMichaelAdapter:
             self._tts_hindi = self._build_tts(sherpa_onnx, "hi")
         return self._tts_hindi
 
+    def _load_tts_bengali(self, sherpa_onnx: object) -> object:
+        """The Bengali VITS voice (Mimic 3 pack), loaded on first use (~1 s)."""
+        if self._tts_bengali is None:
+            directory = self.bengali_model_directory
+            if directory is None or not self.bengali_available():
+                raise VoicePipelineError(VoicePipelineStage.TTS, "Bengali voice pack is unavailable")
+            config = sherpa_onnx.OfflineTtsConfig(  # type: ignore[attr-defined]
+                model=sherpa_onnx.OfflineTtsModelConfig(  # type: ignore[attr-defined]
+                    vits=sherpa_onnx.OfflineTtsVitsModelConfig(  # type: ignore[attr-defined]
+                        model=str(directory / BENGALI_MODEL_FILE),
+                        tokens=str(directory / "tokens.txt"),
+                        data_dir=str(directory / "espeak-ng-data"),
+                    ),
+                    provider="cpu",
+                    debug=False,
+                    num_threads=self.threads,
+                ),
+                max_num_sentences=1,
+            )
+            if not config.validate():
+                raise VoicePipelineError(VoicePipelineStage.TTS, "Bengali voice configuration is invalid")
+            self._tts_bengali = sherpa_onnx.OfflineTts(config)  # type: ignore[attr-defined]
+        return self._tts_bengali
+
+    def current_bengali_speaker(self) -> int:
+        if self.bengali_speaker_provider is None:
+            return 0
+        try:
+            value = int(self.bengali_speaker_provider())
+        except Exception:
+            return 0
+        return value if 0 <= value < 16 else 0
+
     def _engine_for(self, sherpa_onnx: object, tts: object, generation: object, text: str) -> tuple[object, object]:
-        """English engine and voice, or the Hindi ones for Devanagari text."""
-        if self.language_for(text) != "hi":
+        """English engine and voice, the Hindi ones for Devanagari, or the Bengali voice for Bengali text."""
+        language = self.language_for(text)
+        if language == "bn":
+            with self._load_lock:
+                bengali = self._load_tts_bengali(sherpa_onnx)
+            bengali_generation = sherpa_onnx.GenerationConfig()  # type: ignore[attr-defined]
+            bengali_generation.sid = self.current_bengali_speaker()
+            bengali_generation.speed = getattr(generation, "speed", 1.0)
+            bengali_generation.silence_scale = getattr(generation, "silence_scale", 0.2)
+            return bengali, bengali_generation
+        if language != "hi":
             return tts, generation
         with self._load_lock:
             hindi = self._load_tts_hindi(sherpa_onnx)

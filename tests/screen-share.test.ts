@@ -12,7 +12,9 @@ import {
   type PermissionChallenge,
 } from "../core/permissions.ts";
 import { ToolRegistry } from "../core/tools.ts";
-import { createScreenShare, screenCaptureScript, type ScreenCapture } from "../core/integrations/vision.ts";
+import {
+  captureScreenJpeg, createScreenShare, prewarmScreenCapture, SCREEN_HELPER_SOURCE, screenHelperArgs, type ScreenCapture,
+} from "../core/integrations/vision.ts";
 
 const JPEG = (label: string) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(label), Buffer.from([0xff, 0xd9])]);
 const capture: ScreenCapture = { jpeg: JPEG("full-screen"), thumbnail: JPEG("thumb"), width: 1600, height: 900 };
@@ -249,15 +251,24 @@ test("captures expire, are single use, bounded and validated", async () => {
 
 test("the capture hides only Bakshi's own windows and always restores them", () => {
   // Live 2026-11-28: the approved screenshot showed Bakshi's HUD, which was in front.
-  const script = screenCaptureScript("C:\\t\\send.jpg", "C:\\t\\thumb.jpg");
-  assert.match(script, /msedge/i, "only Edge-owned windows");
-  for (const title of ["Bakshi HUD [Local]", "Bakshi Island [Local]", "Bakshi Mini [Local]"]) assert.ok(script.includes(title), title);
-  assert.match(script, /ShowWindow\(\$hwnd, 6\)/, "minimizes them");
-  assert.match(script, /finally\s*\{[\s\S]*ShowWindow\(\$hwnd, 9\)/, "restores them even when capture fails");
-  assert.match(script, /Screen\]::FromHandle\(\[BakshiScreen\.Native\]::GetForegroundWindow\(\)\)/, "captures the monitor the user is working on");
-  assert.ok(script.indexOf("ShowWindow($hwnd, 6)") < script.indexOf("CopyFromScreen"), "hide before capture");
-  assert.doesNotMatch(script, /SendKeys|mouse_event|SetCursorPos|keybd_event|Invoke-Expression/i, "no input is synthesised");
-  assert.ok(script.includes("'C:\\t\\send.jpg'") && script.includes("'C:\\t\\thumb.jpg'"));
+  const source = SCREEN_HELPER_SOURCE;
+  assert.match(source, /msedge/i, "only Edge-owned windows");
+  assert.match(source, /ShowWindow\(hwnd, 6\)/, "minimizes them");
+  assert.match(source, /finally\s*\{[\s\S]*ShowWindow\(hwnd, 9\)/, "restores them even when capture fails");
+  assert.match(source, /Screen\.FromHandle\(GetForegroundWindow\(\)\)/, "captures the monitor the user is working on");
+  assert.ok(source.indexOf("ShowWindow(hwnd, 6)") < source.indexOf("CopyFromScreen"), "hide before capture");
+  assert.doesNotMatch(source, /SendKeys|SendInput|mouse_event|SetCursorPos|keybd_event|Process\.Start|WebClient|HttpClient|Socket/i,
+    "no input is synthesised and nothing else is started or sent");
+  const args = screenHelperArgs("C:\\t\\send.jpg", "C:\\t\\thumb.jpg");
+  assert.deepEqual(args.slice(0, 4), ["C:\\t\\send.jpg", "C:\\t\\thumb.jpg", "1600", "480"]);
+  assert.deepEqual(args.slice(4), ["Bakshi HUD [Local]", "Bakshi Island [Local]", "Bakshi Mini [Local]"], "titles of Bakshi's own windows only");
+});
+
+test("screenshots no longer use a PowerShell script (Defender blocks it as EmpireGetScreenshot)", () => {
+  // Live 2026-12-09: Defender's AMSI scanner blocked the PowerShell capture as
+  // HackTool:PowerShell/EmpireGetScreenshot.C, so "what's on my screen?" failed.
+  assert.doesNotMatch(captureScreenJpeg.toString(), /runPowerShell|powershell/i);
+  assert.doesNotMatch(prewarmScreenCapture.toString(), /CopyFromScreen|System\.Drawing/);
 });
 
 test("screen sharing is on by default and BAKSHI_ENABLE_SCREEN_SHARE=0 turns it off", () => {

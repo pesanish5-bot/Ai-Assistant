@@ -36,6 +36,16 @@ export const TTS_HINDI_VOICES = [
 ] as const;
 export type TtsHindiVoiceId = (typeof TTS_HINDI_VOICES)[number]["id"];
 export const DEFAULT_TTS_HINDI_VOICE: TtsHindiVoiceId = "omega";
+/**
+ * Bengali replies use the separate Mimic 3 Bengali pack (16 speakers, ids
+ * bn1-bn16 = speaker 0-15; see BENGALI_VOICE_COUNT in voice/tuning.py).
+ */
+export const TTS_BENGALI_VOICES = Array.from({ length: 16 }, (_, index) => ({
+  id: `bn${index + 1}`,
+  label: `Voice ${index + 1}`,
+})) as ReadonlyArray<{ id: string; label: string }>;
+export type TtsBengaliVoiceId = string;
+export const DEFAULT_TTS_BENGALI_VOICE: TtsBengaliVoiceId = "bn1";
 
 export interface VoiceTuning {
   /** null = use the configured default. */
@@ -43,6 +53,7 @@ export interface VoiceTuning {
   ttsSpeed: number | null;
   ttsVoice: TtsVoiceId | null;
   ttsHindiVoice: TtsHindiVoiceId | null;
+  ttsBengaliVoice: TtsBengaliVoiceId | null;
   updatedAt: string;
 }
 
@@ -69,6 +80,10 @@ export function isTtsHindiVoice(value: unknown): value is TtsHindiVoiceId {
   return typeof value === "string" && TTS_HINDI_VOICES.some((voice) => voice.id === value);
 }
 
+export function isTtsBengaliVoice(value: unknown): value is TtsBengaliVoiceId {
+  return typeof value === "string" && TTS_BENGALI_VOICES.some((voice) => voice.id === value);
+}
+
 /** Missing or damaged file = defaults (tuning is a preference, never a safety switch). */
 export function readVoiceTuning(path = voiceTuningPath()): VoiceTuning {
   try {
@@ -80,10 +95,11 @@ export function readVoiceTuning(path = voiceTuningPath()): VoiceTuning {
       ttsSpeed: validSpeed(record.ttsSpeed) ? record.ttsSpeed : null,
       ttsVoice: isTtsVoice(record.ttsVoice) ? record.ttsVoice : null,
       ttsHindiVoice: isTtsHindiVoice(record.ttsHindiVoice) ? record.ttsHindiVoice : null,
+      ttsBengaliVoice: isTtsBengaliVoice(record.ttsBengaliVoice) ? record.ttsBengaliVoice : null,
       updatedAt: typeof record.updatedAt === "string" ? record.updatedAt : new Date(0).toISOString(),
     };
   } catch {
-    return { endSilenceMs: null, ttsSpeed: null, ttsVoice: null, ttsHindiVoice: null, updatedAt: new Date(0).toISOString() };
+    return { endSilenceMs: null, ttsSpeed: null, ttsVoice: null, ttsHindiVoice: null, ttsBengaliVoice: null, updatedAt: new Date(0).toISOString() };
   }
 }
 
@@ -99,6 +115,9 @@ export function writeVoiceTuning(
   if (patch.ttsHindiVoice !== undefined && patch.ttsHindiVoice !== null && !isTtsHindiVoice(patch.ttsHindiVoice)) {
     throw new RangeError("ttsHindiVoice must be one of: " + TTS_HINDI_VOICES.map((voice) => voice.id).join(", ") + ".");
   }
+  if (patch.ttsBengaliVoice !== undefined && patch.ttsBengaliVoice !== null && !isTtsBengaliVoice(patch.ttsBengaliVoice)) {
+    throw new RangeError("ttsBengaliVoice must be one of: bn1 to bn16.");
+  }
   if (patch.endSilenceMs !== undefined && patch.endSilenceMs !== null && !validEndSilence(patch.endSilenceMs)) {
     throw new RangeError(`endSilenceMs must be an integer from ${END_SILENCE_MS.min} to ${END_SILENCE_MS.max}.`);
   }
@@ -112,6 +131,7 @@ export function writeVoiceTuning(
       : patch.ttsSpeed === null ? null : Math.round(patch.ttsSpeed * 100) / 100,
     ttsVoice: patch.ttsVoice === undefined ? current.ttsVoice : patch.ttsVoice,
     ttsHindiVoice: patch.ttsHindiVoice === undefined ? current.ttsHindiVoice : patch.ttsHindiVoice,
+    ttsBengaliVoice: patch.ttsBengaliVoice === undefined ? current.ttsBengaliVoice : patch.ttsBengaliVoice,
     updatedAt: now.toISOString(),
   };
   mkdirSync(dirname(path), { recursive: true });
@@ -123,6 +143,7 @@ export function writeVoiceTuning(
     if (next.ttsSpeed !== null) stored.ttsSpeed = next.ttsSpeed;
     if (next.ttsVoice !== null) stored.ttsVoice = next.ttsVoice;
     if (next.ttsHindiVoice !== null) stored.ttsHindiVoice = next.ttsHindiVoice;
+    if (next.ttsBengaliVoice !== null) stored.ttsBengaliVoice = next.ttsBengaliVoice;
     writeFileSync(temporary, `${JSON.stringify(stored, null, 2)}\n`, "utf8");
     renameSync(temporary, path);
   } finally {

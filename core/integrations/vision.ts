@@ -1,11 +1,15 @@
-import { randomUUID } from "node:crypto";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { promisify } from "node:util";
 import type { ScreenPermissionPreview } from "../permissions.ts";
 import type { ToolDefinition } from "../tools.ts";
-import { powershellSingleQuoted } from "./computerActions.ts";
 import { warmPowerShellRunner } from "./windowsHelper.ts";
+
+const execFileAsync = promisify(execFile);
 
 const CLIPBOARD_LIMIT = 4_000;
 const SCREEN_PROMPT = "Describe what is visibly on this screenshot for the user. Focus on errors, UI text, and the active window. Do not invent hidden content. Keep it under 120 words.";
@@ -100,96 +104,142 @@ function validCapture(capture: ScreenCapture): ScreenCapture {
 /** Bakshi's own Edge app windows (HUD, island, mini); hidden during a capture. */
 const BAKSHI_WINDOW_TITLES = ["Bakshi HUD [Local]", "Bakshi Island [Local]", "Bakshi Mini [Local]"];
 
-const WINDOW_HELPER = `
-using System; using System.Collections.Generic; using System.Diagnostics; using System.Runtime.InteropServices; using System.Text;
-namespace BakshiScreen {
-  public static class Win {
-    delegate bool EnumProc(IntPtr hwnd, IntPtr lparam);
-    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr lparam);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int max);
-    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
-    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
-    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
-    public static List<IntPtr> Visible(string[] titles) {
-      var found = new List<IntPtr>();
-      EnumWindows((hwnd, lparam) => {
-        if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) return true;
-        var text = new StringBuilder(256); GetWindowText(hwnd, text, 256);
-        var title = text.ToString(); var known = false;
-        foreach (var t in titles) if (title == t || title == t + " - Microsoft Edge") known = true;
-        if (!known) return true;
-        uint pid; GetWindowThreadProcessId(hwnd, out pid);
-        try { if (Process.GetProcessById((int)pid).ProcessName.Equals("msedge", StringComparison.OrdinalIgnoreCase)) found.Add(hwnd); } catch { }
-        return true;
-      }, IntPtr.Zero);
-      return found;
+/**
+ * The screenshot helper, a small C# program compiled once on this PC with the
+ * .NET Framework compiler that ships with Windows. Until 2026-12-09 this was a
+ * PowerShell script, but Microsoft Defender's script scanner (AMSI) flags any
+ * PowerShell screenshot code as "HackTool:PowerShell/EmpireGetScreenshot" and
+ * blocks it, so "what's on my screen?" silently failed.
+ *
+ * It hides Bakshi's own visible windows (minimize, so the capture shows the
+ * user's work rather than the HUD), captures the monitor holding the
+ * then-foreground window, and always restores the hidden windows. Scaled
+ * JPEGs: longest side <= sendMax (sent after approval) and thumbMax (HUD
+ * thumbnail). DPI aware so a scaled display is captured whole. It reads no
+ * input and synthesises no input. Prints "width,height" of the sent image.
+ */
+export const SCREEN_HELPER_SOURCE = String.raw`
+using System; using System.Collections.Generic; using System.Diagnostics; using System.Drawing;
+using System.Drawing.Drawing2D; using System.Drawing.Imaging; using System.Runtime.InteropServices;
+using System.Text; using System.Threading; using System.Windows.Forms;
+static class BakshiScreenHelper {
+  delegate bool EnumProc(IntPtr hwnd, IntPtr lparam);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr lparam);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int max);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+  [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hwnd);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+  [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd, int command);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+
+  static List<IntPtr> BakshiWindows(string[] titles) {
+    var found = new List<IntPtr>();
+    EnumWindows((hwnd, lparam) => {
+      if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) return true;
+      var text = new StringBuilder(256); GetWindowText(hwnd, text, 256);
+      var title = text.ToString(); var known = false;
+      foreach (var t in titles) if (title == t || title == t + " - Microsoft Edge") known = true;
+      if (!known) return true;
+      uint pid; GetWindowThreadProcessId(hwnd, out pid);
+      try { if (Process.GetProcessById((int)pid).ProcessName.Equals("msedge", StringComparison.OrdinalIgnoreCase)) found.Add(hwnd); } catch { }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+
+  static string SaveScaled(Bitmap source, int max, string file, long quality) {
+    double scale = Math.Min(1.0, (double)max / Math.Max(source.Width, source.Height));
+    int w = (int)Math.Max(1, Math.Round(source.Width * scale)), h = (int)Math.Max(1, Math.Round(source.Height * scale));
+    ImageCodecInfo codec = null;
+    foreach (var c in ImageCodecInfo.GetImageEncoders()) if (c.MimeType == "image/jpeg") codec = c;
+    using (var bitmap = new Bitmap(w, h)) {
+      using (var g = Graphics.FromImage(bitmap)) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(source, 0, 0, w, h); }
+      var parameters = new EncoderParameters(1);
+      parameters.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, quality);
+      bitmap.Save(file, codec, parameters);
     }
+    return w + "," + h;
+  }
+
+  static int Main(string[] args) {
+    if (args.Length < 7) { Console.Error.WriteLine("usage: send.jpg thumb.jpg sendMax thumbMax title..."); return 2; }
+    SetProcessDPIAware();
+    var titles = new string[args.Length - 4];
+    Array.Copy(args, 4, titles, 0, titles.Length);
+    var hidden = BakshiWindows(titles);
+    Bitmap source = null;
+    try {
+      foreach (var hwnd in hidden) ShowWindow(hwnd, 6);
+      if (hidden.Count > 0) Thread.Sleep(400);
+      var bounds = Screen.FromHandle(GetForegroundWindow()).Bounds;
+      source = new Bitmap(bounds.Width, bounds.Height);
+      using (var graphics = Graphics.FromImage(source)) graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
+    } finally {
+      foreach (var hwnd in hidden) ShowWindow(hwnd, 9);
+    }
+    using (source) {
+      var size = SaveScaled(source, int.Parse(args[2]), args[0], 80);
+      SaveScaled(source, int.Parse(args[3]), args[1], 70);
+      Console.WriteLine(size);
+    }
+    return 0;
   }
 }`;
 
-/**
- * PowerShell that hides Bakshi's own visible windows (minimize, so the capture
- * shows the user's work rather than the HUD), captures the monitor holding the
- * then-foreground window, and always restores the hidden windows to their
- * previous size. Scaled JPEGs: longest side <= 1600 px (sent) and 480 px
- * (thumbnail). DPI aware so a scaled display is captured whole.
- */
-/** Loads and compiles the capture helpers only; captures nothing. */
-function screenCaptureTypes(): string[] {
-  return [
-    "$ErrorActionPreference = 'Stop'",
-    "Add-Type -AssemblyName System.Windows.Forms,System.Drawing",
-    "Add-Type -Namespace BakshiScreen -Name Native -MemberDefinition '[DllImport(\"user32.dll\")] public static extern bool SetProcessDPIAware(); [DllImport(\"user32.dll\")] public static extern bool ShowWindow(IntPtr hwnd, int command); [DllImport(\"user32.dll\")] public static extern IntPtr GetForegroundWindow();'",
-    `Add-Type -TypeDefinition ${powershellSingleQuoted(WINDOW_HELPER)}`,
-  ];
+const CSC = path.join(process.env.WINDIR ?? "C:\\Windows", "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe");
+let helperBuild: Promise<string> | undefined;
+
+function helperPath(): string {
+  const hash = createHash("sha256").update(SCREEN_HELPER_SOURCE).digest("hex").slice(0, 12);
+  return path.join(tmpdir(), "bakshi-bin", `bakshi-screen-${hash}.exe`);
 }
 
-/**
- * Compiles the capture helpers in the warm PowerShell helper ahead of time
- * (best effort) so the first "what's on my screen?" skips ~0.6 s of C# compile
- * and assembly loading. Takes no screenshot.
- */
+/** Builds the helper once per source version (~1 s) and reuses it afterwards. */
+export function ensureScreenHelper(): Promise<string> {
+  const exe = helperPath();
+  if (existsSync(exe)) return Promise.resolve(exe);
+  helperBuild ??= (async () => {
+    if (!existsSync(CSC)) throw new Error("The screenshot helper needs the .NET Framework compiler, which was not found.");
+    await mkdir(path.dirname(exe), { recursive: true });
+    const work = await mkdtemp(path.join(path.dirname(exe), "build-"));
+    try {
+      const source = path.join(work, "BakshiScreenHelper.cs");
+      const output = path.join(work, "bakshi-screen.exe");
+      await writeFile(source, SCREEN_HELPER_SOURCE, "utf8");
+      await execFileAsync(CSC, [
+        "/nologo", "/optimize+", "/target:exe", `/out:${output}`,
+        "/reference:System.Drawing.dll", "/reference:System.Windows.Forms.dll", source,
+      ], { windowsHide: true, timeout: 60_000 });
+      await rename(output, exe).catch(async (error: unknown) => {
+        if (!existsSync(exe)) throw error; // another build won the race
+      });
+      return exe;
+    } finally {
+      await rm(work, { recursive: true, force: true }).catch(() => undefined);
+    }
+  })().finally(() => { helperBuild = undefined; });
+  return helperBuild;
+}
+
+/** Builds the helper ahead of time (best effort) so the first capture is fast. Takes no screenshot. */
 export async function prewarmScreenCapture(): Promise<void> {
   if (process.platform !== "win32" || process.env.NODE_TEST_CONTEXT) return;
   try {
-    await runPowerShell([...screenCaptureTypes(), "Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes", "Write-Output 'ready'"].join("\n"));
+    await ensureScreenHelper();
   } catch {
-    // The first real capture compiles them instead.
+    // The first real capture builds it instead.
+  }
+  try {
+    await runPowerShell(["Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes", "Write-Output 'ready'"].join("\n"));
+  } catch {
+    // Window reading loads it on first use instead.
   }
 }
 
-export function screenCaptureScript(sendPath: string, thumbPath: string): string {
-  const titles = BAKSHI_WINDOW_TITLES.map(powershellSingleQuoted).join(", ");
-  return [
-    ...screenCaptureTypes(),
-    "[void][BakshiScreen.Native]::SetProcessDPIAware()",
-    `$hidden = [BakshiScreen.Win]::Visible(@(${titles}))`,
-    "try {",
-    "  foreach ($hwnd in $hidden) { [void][BakshiScreen.Native]::ShowWindow($hwnd, 6) }",
-    "  if ($hidden.Count) { Start-Sleep -Milliseconds 400 }",
-    "  $screen = [System.Windows.Forms.Screen]::FromHandle([BakshiScreen.Native]::GetForegroundWindow())",
-    "  $bounds = $screen.Bounds",
-    "  $source = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height",
-    "  $graphics = [System.Drawing.Graphics]::FromImage($source)",
-    "  $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)",
-    "  $graphics.Dispose()",
-    "} finally {",
-    "  foreach ($hwnd in $hidden) { [void][BakshiScreen.Native]::ShowWindow($hwnd, 9) }",
-    "}",
-    "$codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }",
-    "function Save-Scaled($max, $file, $quality) {"
-      + " $scale = [Math]::Min(1.0, $max / [Math]::Max($source.Width, $source.Height));"
-      + " $w = [int][Math]::Max(1, [Math]::Round($source.Width * $scale)); $h = [int][Math]::Max(1, [Math]::Round($source.Height * $scale));"
-      + " $bitmap = New-Object System.Drawing.Bitmap $w, $h; $g = [System.Drawing.Graphics]::FromImage($bitmap);"
-      + " $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic; $g.DrawImage($source, 0, 0, $w, $h); $g.Dispose();"
-      + " $params = New-Object System.Drawing.Imaging.EncoderParameters 1;"
-      + " $params.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality, [long]$quality);"
-      + " $bitmap.Save($file, $codec, $params); $bitmap.Dispose(); \"$w,$h\" }",
-    `$size = Save-Scaled ${SEND_MAX_SIDE} ${powershellSingleQuoted(sendPath)} 80`,
-    `[void](Save-Scaled ${THUMBNAIL_MAX_SIDE} ${powershellSingleQuoted(thumbPath)} 70)`,
-    "$source.Dispose()",
-    "Write-Output $size",
-  ].join("\n");
+/** Arguments for one capture; passed straight to the helper (no shell, no quoting). */
+export function screenHelperArgs(sendPath: string, thumbPath: string): string[] {
+  return [sendPath, thumbPath, String(SEND_MAX_SIDE), String(THUMBNAIL_MAX_SIDE), ...BAKSHI_WINDOW_TITLES];
 }
 
 export async function captureScreenJpeg(): Promise<ScreenCapture> {
@@ -197,8 +247,14 @@ export async function captureScreenJpeg(): Promise<ScreenCapture> {
   try {
     const sendPath = path.join(directory, "send.jpg");
     const thumbPath = path.join(directory, "thumb.jpg");
-    const script = screenCaptureScript(sendPath, thumbPath);
-    const output = (await runPowerShell(script)).trim().split(/\r?\n/).at(-1) ?? "";
+    const exe = await ensureScreenHelper();
+    let stdout: string;
+    try {
+      ({ stdout } = await execFileAsync(exe, screenHelperArgs(sendPath, thumbPath), { windowsHide: true, timeout: 15_000 }));
+    } catch {
+      throw new Error("The screenshot could not be taken (the screenshot helper failed or was blocked).");
+    }
+    const output = stdout.trim().split(/\r?\n/).at(-1) ?? "";
     const size = /^(\d{1,5}),(\d{1,5})$/.exec(output.trim());
     if (!size) throw new Error("The screenshot could not be taken.");
     return validCapture({

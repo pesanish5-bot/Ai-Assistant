@@ -119,6 +119,14 @@ test("tuning API: voice choice is validated and reported with its options", asyn
     const reset = await (await post({ ttsHindiVoice: null })).json();
     assert.equal(reset.effective.ttsHindiVoice, "omega");
     assert.equal(reset.effective.ttsVoice, "george");
+    assert.equal(initial.effective.ttsBengaliVoice, "bn1");
+    assert.equal(initial.limits.ttsBengaliVoice.length, 16);
+    assert.equal((await post({ ttsBengaliVoice: "bn17" })).status, 400);
+    assert.equal((await post({ ttsBengaliVoice: "psi" })).status, 400);
+    const bengali = await (await post({ ttsBengaliVoice: "bn4" })).json();
+    assert.equal(bengali.effective.ttsBengaliVoice, "bn4");
+    assert.equal(readVoiceTuning().ttsBengaliVoice, "bn4");
+    assert.equal((await (await post({ ttsBengaliVoice: null })).json()).effective.ttsBengaliVoice, "bn1");
   } finally {
     if (oldDir === undefined) delete process.env.BAKSHI_DATA_DIR; else process.env.BAKSHI_DATA_DIR = oldDir;
     await rm(dir, { recursive: true, force: true });

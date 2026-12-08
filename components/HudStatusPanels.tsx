@@ -84,12 +84,13 @@ function two(n: number) {
 }
 
 interface Tuning {
-  effective: { endSilenceMs: number; ttsSpeed: number; ttsVoice?: string; ttsHindiVoice?: string };
+  effective: { endSilenceMs: number; ttsSpeed: number; ttsVoice?: string; ttsHindiVoice?: string; ttsBengaliVoice?: string };
   limits: {
     endSilenceMs: { min: number; max: number };
     ttsSpeed: { min: number; max: number };
     ttsVoice?: ReadonlyArray<{ id: string; label: string }>;
     ttsHindiVoice?: ReadonlyArray<{ id: string; label: string }>;
+    ttsBengaliVoice?: ReadonlyArray<{ id: string; label: string }>;
   };
 }
 
@@ -143,7 +144,7 @@ export default function HudStatusPanels() {
   const [recentApprovals, setRecentApprovals] = useState<RecentApproval[] | "unavailable" | null>(null);
   const firstVersion = useRef<string | null>(null);
 
-  const changeTuning = (patch: { endSilenceMs?: number; ttsSpeed?: number; ttsVoice?: string; ttsHindiVoice?: string }) => {
+  const changeTuning = (patch: { endSilenceMs?: number; ttsSpeed?: number; ttsVoice?: string; ttsHindiVoice?: string; ttsBengaliVoice?: string }) => {
     setTuningBusy(true);
     void fetch("/api/voice/tuning", {
       method: "POST",
@@ -364,6 +365,9 @@ export default function HudStatusPanels() {
             const hindi = tuning.limits.ttsHindiVoice?.length ? tuning.limits.ttsHindiVoice : [{ id: "omega", label: "Omega" }];
             const hindiIndex = Math.max(0, hindi.findIndex((voice) => voice.id === tuning.effective.ttsHindiVoice));
             const hindiAt = (step: number) => hindi[(hindiIndex + step + hindi.length) % hindi.length].id;
+            const bengali = tuning.limits.ttsBengaliVoice ?? [];
+            const bengaliIndex = Math.max(0, bengali.findIndex((voice) => voice.id === tuning.effective.ttsBengaliVoice));
+            const bengaliAt = (step: number) => bengali[(bengaliIndex + step + bengali.length) % bengali.length].id;
             return (
               <>
                 <Stepper
@@ -392,6 +396,21 @@ export default function HudStatusPanels() {
                   glyphs={["‹", "›"]}
                   directions={["previous", "next"]}
                 />
+                {bengali.length > 0 && (
+                  <Stepper
+                    label="Bengali voice"
+                    short="Bengali voice"
+                    hint="Voice for Bengali replies (16 local voices). Requires the Bengali voice pack."
+                    value={bengali[bengaliIndex].label}
+                    canDown={bengali.length > 1}
+                    canUp={bengali.length > 1}
+                    onDown={() => changeTuning({ ttsBengaliVoice: bengaliAt(-1) })}
+                    onUp={() => changeTuning({ ttsBengaliVoice: bengaliAt(1) })}
+                    busy={tuningBusy}
+                    glyphs={["‹", "›"]}
+                    directions={["previous", "next"]}
+                  />
+                )}
                 <Stepper
                   label="Wait after you stop"
                   short="Wait"

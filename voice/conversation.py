@@ -39,8 +39,12 @@ from .speech_text import (
     speakable_language_units,
 )
 
-#: Said when the answer is slow (tool turns); never part of the answer.
-FILLER_TEXT = "One moment."
+from .phrases import THINKING_PHRASES, PhrasePicker
+
+#: Said when the answer is slow (tool turns); never part of the answer. Varied
+#: every time (``PhrasePicker``) so it sounds like a person, not a recording.
+FILLER_PHRASES = THINKING_PHRASES
+FILLER_TEXT = FILLER_PHRASES[0]
 #: A stream pause this long lets the first unit's complete words be spoken.
 STREAM_IDLE_SECONDS = 0.25
 from .tuning import VoiceTuningFile
@@ -330,6 +334,8 @@ class LocalConversationalVoicePipeline:
         self.filler_after_seconds = 0.0
         #: True while the filler plays, so its audio never counts as the answer's.
         self._filler_playing = False
+        #: A different "let me think" line each time, never the same twice in a row.
+        self.filler_phrases = PhrasePicker(FILLER_PHRASES)
         #: Recognises the capture's early snapshots during the end-of-speech wait.
         self._early = (
             EarlyTranscriber(self.stt.transcribe)
@@ -421,7 +427,7 @@ class LocalConversationalVoicePipeline:
             self._require_conversation_allowed()
             # No recording for unsolicited alerts; STOP/Esc still works.
             with self._tts_state(monitor_barge_in=False):
-                self.tts.speak(for_speech(speakable_language_text(text)))
+                self.tts.speak(for_speech(speakable_language_text(text, bengali_voice=self._bengali_voice())))
             return not self.turn_control.is_cancelled()
         finally:
             self.settle()
@@ -694,7 +700,7 @@ class LocalConversationalVoicePipeline:
         self._speaking_text = response
         with self._tts_state():
             try:
-                self.tts.speak(for_speech(speakable_language_text(response)))
+                self.tts.speak(for_speech(speakable_language_text(response, bengali_voice=self._bengali_voice())))
             except VoiceCancelledError:
                 raise VoiceCancelledError(spoken=response) from None
             except VoicePipelineError as error:
@@ -751,6 +757,14 @@ class LocalConversationalVoicePipeline:
         value = box.get("value")
         return value if isinstance(value, str) else None
 
+    def _bengali_voice(self) -> bool:
+        """True when the TTS can really speak Bengali (the Bengali voice pack is installed)."""
+        available = getattr(self.tts, "bengali_available", None)
+        try:
+            return bool(available()) if callable(available) else False
+        except Exception:
+            return False
+
     def _speak_filler(self) -> None:
         """Best effort: a filler problem must never fail the turn itself."""
         try:
@@ -759,11 +773,12 @@ class LocalConversationalVoicePipeline:
         except Exception:
             return
         self._filler_playing = True
+        phrase = self.filler_phrases.next()
         try:
             with self._tts_state(monitor_barge_in=False):
                 self._raise_if_cancelled()
-                self._speaking_text = FILLER_TEXT
-                self.tts.speak(FILLER_TEXT)
+                self._speaking_text = phrase
+                self.tts.speak(phrase)
         except Exception:
             pass
         finally:
@@ -829,7 +844,7 @@ class LocalConversationalVoicePipeline:
 
         with self._state(EventName.VOICE_THINKING, "core"):
             # A pause in the model's stream releases the first words already received.
-            units = speakable_language_units(iter_speakable_units(idle_ticks(produce(), STREAM_IDLE_SECONDS)))
+            units = speakable_language_units(iter_speakable_units(idle_ticks(produce(), STREAM_IDLE_SECONDS)), bengali_voice=self._bengali_voice())
             try:
                 first = self._first_unit_with_filler(units, wake)
             except VoiceCancelledError as error:
@@ -853,7 +868,7 @@ class LocalConversationalVoicePipeline:
                     if self._latency is not None:
                         self._latency.mark("first_speakable_phrase")
                     self._speaking_text = response
-                    self.tts.speak(for_speech(speakable_language_text(response)))
+                    self.tts.speak(for_speech(speakable_language_text(response, bengali_voice=self._bengali_voice())))
                     return response
                 if self._latency is not None:
                     self._latency.mark("first_speakable_phrase")
@@ -1161,6 +1176,7 @@ def build_local_conversation_pipeline(
     """Build the production-local adapters without loading hardware/models yet."""
 
     from .local_conversation_audio import (
+        BENGALI_VOICE_DIRECTORY,
         FasterWhisperSmallAdapter,
         KokoroMichaelAdapter,
         SileroVadMicrophoneCapture,
@@ -1215,6 +1231,7 @@ def build_local_conversation_pipeline(
             silence_seconds=settings.end_silence_ms / 1000,
             silence_seconds_provider=lambda: tuning.end_silence_seconds(settings.end_silence_ms / 1000),
             early_seconds=settings.early_stt_ms / 1000,
+            max_utterance_seconds=settings.max_utterance_seconds,
             capture_allowed=conversation_allowed,
             on_audio_level=level_publisher.publish_level,
         ),
@@ -1236,6 +1253,8 @@ def build_local_conversation_pipeline(
             # A voice name; the adapter maps it to the loaded model's speaker id.
             speaker_provider=lambda: tuning.tts_voice("michael"),
             hindi_speaker_provider=tuning.tts_hindi_voice,
+            bengali_model_directory=root / "sherpa-onnx" / BENGALI_VOICE_DIRECTORY,
+            bengali_speaker_provider=tuning.tts_bengali_speaker,
             playback_allowed=playback_allowed,
             timing_reporter=synthesis_timing,
         ),
@@ -1253,6 +1272,13 @@ def build_local_conversation_pipeline(
     if hasattr(pipeline.tts, "on_speaker_meter"):
         pipeline.tts.on_speaker_meter = level_publisher.publish_level  # type: ignore[attr-defined]
     pipeline.filler_after_seconds = settings.filler_ms / 1000
+    # "Mm-hmm", "I'm listening" in short pauses while the user talks for long.
+    play_backchannel = getattr(pipeline.tts, "play_backchannel", None)
+    if settings.backchannel_after_ms > 0 and callable(play_backchannel):
+        from .backchannel import Backchannel
+        pipeline.capture.on_pause = Backchannel(  # type: ignore[attr-defined]
+            play_backchannel, first_after=settings.backchannel_after_ms / 1000,
+        )
     return pipeline
 
 

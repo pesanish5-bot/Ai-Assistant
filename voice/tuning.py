@@ -25,6 +25,8 @@ KOKORO_V1_VOICES: dict[str, int] = {
     "fable": 25, "daniel": 24,
 }
 KOKORO_HINDI_VOICES: dict[str, int] = {"omega": 33, "psi": 34, "alpha": 31, "beta": 32}
+#: Mimic 3 Bengali pack speakers; HUD ids bn1..bn16 = speaker 0..15 (core/voiceTuning.ts).
+BENGALI_VOICE_COUNT = 16
 
 
 def voice_tuning_path() -> Path:
@@ -80,3 +82,12 @@ class VoiceTuningFile:
     def tts_hindi_voice(self) -> str:
         value = self._current().get("ttsHindiVoice")
         return value if type(value) is str and value in KOKORO_HINDI_VOICES else "omega"
+
+    def tts_bengali_speaker(self) -> int:
+        """Speaker id 0..15 for the HUD's Bengali voice ("bn1".."bn16"); 0 otherwise."""
+        value = self._current().get("ttsBengaliVoice")
+        if type(value) is str and value.startswith("bn") and value[2:].isdigit():
+            number = int(value[2:])
+            if 1 <= number <= BENGALI_VOICE_COUNT:
+                return number - 1
+        return 0
