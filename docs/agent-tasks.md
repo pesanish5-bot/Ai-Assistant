@@ -81,6 +81,8 @@ git switch -c deepseek/<card-id>
 | D-60 | Reminders test: use a fixed clock for the concurrent-create test | Tests only | todo |
 | D-61 | Sync status docs: D-58 done (T-045), D-59 report done (T-046) | Docs | todo |
 | D-62 | Report: why Gemini search is skipped when a turn offers other tools | Report | todo |
+| D-63 | Sync status docs: D-60, D-61 and D-62 finished | Docs | todo |
+| D-64 | Report: why hand-tracker and overlay tests fail to load in worktrees | Report | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -1173,3 +1175,31 @@ _Proposed by Claude (Agent Room), approved by the owner._
 **Do:** Read core/llm.ts, core/brain.ts and tests/gemini-search.test.ts. Find where the search tool is skipped when function tools are present, and list which turn types hit that path. Note any comment or test that explains why. Describe one or two possible fixes with the files they would touch, and mark anything about Gemini API limits as "Not verified". Make no API calls and change no files.
 
 **Done when:** A local report cites file:line for the skip condition and lists the affected turn types. It separates facts from "Not verified" items and proposes at most two fix options with sizes, or says "I don't know" where the code does not show the answer.
+
+---
+
+## D-63 — Sync status docs: D-60, D-61 and D-62 finished
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** The card table still lists D-60, D-61 and D-62 as "todo", but their board entries say "T-047 done (merged)", "T-048 done (merged)" and "T-049 done (report)". The STATUS.md DeepSeek row ends its finished list at "reports D-55 (T-042), D-57 (T-044) and D-59 (T-046)".
+
+**Files:** docs/agent-tasks.md, docs/STATUS.md
+
+**Do:** In docs/agent-tasks.md, mark D-60 done (T-047), D-61 done (T-048) and D-62 done (report T-049). In the docs/STATUS.md DeepSeek row, add D-60 (fixed clock for the concurrent-create reminders test, T-047), D-61 (status sync, T-048) and report D-62 (T-049), and shorten older wording so the row does not grow much. Do not change the test counts in the "Moved to D:\bakshi" line, because no new full run on D: is quoted. Not verified: the commit hashes for T-047 and T-048 are not in the context, so read them from git or leave them out.
+
+**Done when:** The tracked diff touches only those two files and passes git diff --check. D-60, D-61 and D-62 show as done with their T- numbers. STATUS.md is still at or under 152 lines, and no other rows changed in a byte comparison against git cat-file --filters HEAD:<path>.
+
+---
+
+## D-64 — Report: why hand-tracker and overlay tests fail to load in worktrees
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md says "test:node 366 pass, 1 fail (the reminders timing flake...)" on D:, but T-047 reported "npm run test:node — 368 passed, 2 failed... The hand-tracker test could not load @mediapipe/tasks-vision, and the overlay test could not load electron." Assumption: the two failures come from the agent worktree's environment and not from the code, but this is not verified.
+
+**Files:** read only
+
+**Do:** Find the two test files under tests/ that import @mediapipe/tasks-vision and electron, and quote the exact load errors from running each one alone with node --test. Check whether each package is declared in package.json (read only) and whether it exists in node_modules in the agent worktree and in the main checkout. Run the same two files in the main checkout if possible. Do not install anything. Propose the smallest fix (for example a skip-when-missing guard in the test, or a note in TESTING.md), but do not apply it.
+
+**Done when:** The report names both test files with line numbers, quotes both errors, says for each package whether it is declared and whether it is present in each checkout, gives pass/fail results for both locations, and ends with one proposed fix or "I don't know".
