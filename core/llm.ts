@@ -14,6 +14,8 @@ export interface LanguageModelRequest {
    */
   continuation?: Record<string, unknown>[];
   tools?: ModelFunctionTool[];
+  /** Opt in to Google Search on tool-free Gemini turns. */
+  geminiSearch?: true;
   tier?: ModelTier;
   /** Approved private content must not be retried at a different provider. */
   noProviderFallback?: true;
@@ -298,7 +300,9 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
             parameters: geminiParameters(tool.parameters),
           })),
         }],
-      } : {}),
+      } : request.geminiSearch && !request.continuation?.length && !request.noProviderFallback
+        ? { tools: [{ googleSearch: {} }] }
+        : {}),
     };
   }
 

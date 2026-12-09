@@ -56,6 +56,12 @@ checkout. Never copy someone else's `.env.local`, Vault or biometric data.
    documented in `.env.example`. A key-presence check does not prove the key is
    valid, rotated, or has quota. This doctor never contacts a provider.
 
+   Google Search grounding is off by default. Set `BAKSHI_GEMINI_SEARCH=on`
+   to let Gemini use Google Search for live facts on turns without function
+   tools. It uses the Gemini key you already configured and may cost money
+   beyond Google's free quota. Check [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing)
+   for your model before turning it on.
+
    The launcher and `scripts/voice-tool.ps1` both look for
    `python-env\Scripts\python.exe` beside the data folder when `BAKSHI_VOICE_PYTHON`
    is blank. Set the executable explicitly if you put the environment elsewhere.
