@@ -85,6 +85,8 @@ git switch -c deepseek/<card-id>
 | D-64 | Report: why hand-tracker and overlay tests fail to load in worktrees | Report | done (report T-051) |
 | D-65 | Sync status docs: D-63 done (T-050), D-64 report done (T-051) | Docs | todo |
 | D-66 | TESTING.md: worktrees without node_modules fail two test files | Docs | todo |
+| D-67 | Sync status docs: D-65 done (T-052), D-66 done (T-053) | Docs | todo |
+| D-68 | Report: preview password attempt limit and error logging in student-web | Report | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -1233,3 +1235,31 @@ _Proposed by Claude (Agent Room), approved by the owner._
 **Do:** Add a short note to docs/TESTING.md, next to the existing test:node guidance. It should say that in an Agent Room worktree with no `node_modules`, these two files fail at load time (one file-level failure each, per T-051), and that a failure there is a missing-package result, not a code regression. Name both packages and the declarations T-051 cites (`package.json:41`, `package.json:53`). Do not suggest running `npm install` in the worktree as a fix. Not verified: whether TESTING.md already has such a note. Check first, and if one exists, stop and report that instead of editing.
 
 **Done when:** `git diff --check` passes. Only docs/TESTING.md changed, by under 20 lines. The note names both test files and both packages exactly as T-051 does, and claims nothing about the main checkout (T-051 left that "Presence unverified").
+
+---
+
+## D-67 — Sync status docs: D-65 done (T-052), D-66 done (T-053)
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** The card table still lists D-65 and D-66 as "todo", but report T-052 says it "Updated docs/agent-tasks.md to mark D-63 done" (D-65's job) and report T-053 says "Added a 10-line note beside the test:node guidance in docs/TESTING.md" (D-66's job). STATUS.md's DeepSeek row stops at "D-63 (fc88925, T-050) done" and "D-64 (T-051) done".
+
+**Files:** docs/agent-tasks.md, docs/STATUS.md
+
+**Do:** Mark D-65 done (T-052) and D-66 done (T-053) in docs/agent-tasks.md. Take the commit hashes from git log on production-pass; if a commit is not found there, write the task ID only and say so in the report. In the DeepSeek row of docs/STATUS.md (line 74 per team memory), record both completions and shorten older wording so the row barely grows. Leave D-49 as todo, keep STATUS.md at 152 lines, and leave the D-drive test counts on lines 10 to 12 unchanged.
+
+**Done when:** git diff shows changes only to the two status cells in docs/agent-tasks.md and to the DeepSeek row in docs/STATUS.md. git diff --check passes. STATUS.md is still 152 lines. A byte comparison against git cat-file --filters HEAD:docs/STATUS.md shows no other line changed. Any commit hash written can be found with git log.
+
+---
+
+## D-68 — Report: preview password attempt limit and error logging in student-web
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md says "Before paid tier/real students: password rate limit, server error logging, Vercel file paths (D-41)". D-41 is blocked behind D-37, D-38 and D-40, so a narrow read-only look at the merged D-36 preview (132d685) can scope the first two items now.
+
+**Files:** read only
+
+**Do:** Read the D-36 code under student-web/ without running npm install or the app. Find where the preview password is checked, whether failed attempts are counted or limited, and where server-side errors are caught or logged. Cite file:line for each finding and write "not found" where nothing exists. Propose the smallest fix for each gap, under about 200 lines and with no new dependencies, and mark any part that would need the owner's decision. Not verified: the exact file names inside student-web/, because they were not in the context I was given.
+
+**Done when:** The report answers three questions with file:line citations or "not found": where the password check happens, whether an attempt limit exists, and where server errors are logged. It gives one proposed fix per gap. git status shows no tracked file changed, and the report is kept local by tasks/board/.gitignore line 5.
