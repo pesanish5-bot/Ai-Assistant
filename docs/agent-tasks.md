@@ -83,6 +83,8 @@ git switch -c deepseek/<card-id>
 | D-62 | Report: why Gemini search is skipped when a turn offers other tools | Report | done (report T-049) |
 | D-63 | Sync status docs: D-60, D-61 and D-62 finished | Docs | todo |
 | D-64 | Report: why hand-tracker and overlay tests fail to load in worktrees | Report | todo |
+| D-65 | Sync status docs: D-63 done (T-050), D-64 report done (T-051) | Docs | todo |
+| D-66 | TESTING.md: worktrees without node_modules fail two test files | Docs | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -1203,3 +1205,31 @@ _Proposed by Claude (Agent Room), approved by the owner._
 **Do:** Find the two test files under tests/ that import @mediapipe/tasks-vision and electron, and quote the exact load errors from running each one alone with node --test. Check whether each package is declared in package.json (read only) and whether it exists in node_modules in the agent worktree and in the main checkout. Run the same two files in the main checkout if possible. Do not install anything. Propose the smallest fix (for example a skip-when-missing guard in the test, or a note in TESTING.md), but do not apply it.
 
 **Done when:** The report names both test files with line numbers, quotes both errors, says for each package whether it is declared and whether it is present in each checkout, gives pass/fail results for both locations, and ends with one proposed fix or "I don't know".
+
+---
+
+## D-65 — Sync status docs: D-63 done (T-050), D-64 report done (T-051)
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** The card table still lists D-63 and D-64 as "todo", but their board tasks are done: "D-63 ... board: T-050 done (merged)" and "D-64 ... board: T-051 done (report)". STATUS.md also still says "1 fail (the reminders timing flake; 7/7 when re-run alone)", even though its DeepSeek row says "D-60 fixed the clock for the concurrent-create reminders test (T-047)".
+
+**Files:** docs/agent-tasks.md, docs/STATUS.md
+
+**Do:** In docs/agent-tasks.md, mark D-63 done under T-050 and D-64 done as report T-051. Leave D-49 as todo. In the DeepSeek row of docs/STATUS.md (line 74 per team memory), record D-63 and D-64 as finished and shorten older wording so the row does not grow much. In the "Moved to D:\bakshi" line, add a short note that D-60 (`4f5e2fe`) addressed the reminders flake, and keep the recorded test counts exactly as they are, because no new D: run is quoted. Not verified: T-050's commit hash. Cite it only if `git log` shows it, otherwise cite T-050 alone.
+
+**Done when:** `git diff --check` passes. The only tracked changes are the D-63 and D-64 status cells, the DeepSeek row and the one reminders note. STATUS.md stays at or under 152 lines. The existing test counts are byte-identical to the `git cat-file --filters HEAD:docs/STATUS.md` baseline.
+
+---
+
+## D-66 — TESTING.md: worktrees without node_modules fail two test files
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** T-051 found that "The worktree has no `node_modules` directory": `tests/hand-tracker-lifecycle.test.ts` cannot load `@mediapipe/tasks-vision` and `tests/overlay-window.test.ts` cannot load `electron`. T-047's `npm run test:node` showed the same 2 failures. STATUS.md records only the reminders flake as an expected failure.
+
+**Files:** docs/TESTING.md
+
+**Do:** Add a short note to docs/TESTING.md, next to the existing test:node guidance. It should say that in an Agent Room worktree with no `node_modules`, these two files fail at load time (one file-level failure each, per T-051), and that a failure there is a missing-package result, not a code regression. Name both packages and the declarations T-051 cites (`package.json:41`, `package.json:53`). Do not suggest running `npm install` in the worktree as a fix. Not verified: whether TESTING.md already has such a note. Check first, and if one exists, stop and report that instead of editing.
+
+**Done when:** `git diff --check` passes. Only docs/TESTING.md changed, by under 20 lines. The note names both test files and both packages exactly as T-051 does, and claims nothing about the main checkout (T-051 left that "Presence unverified").
