@@ -12,10 +12,12 @@ import { MemoryLogger } from '../core/observability.ts';
 test('reminders preserve concurrent creates, overdue items, and pending capacity', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'bakshi-reminders-'));
   try {
-    const store = createFileReminderStore(dir);
-    const fireAt = new Date(Date.now() + 10000);
+    const now = new Date('2026-11-19T04:00:00Z');
+    const clock = () => now;
+    const store = createFileReminderStore(dir, clock);
+    const fireAt = new Date(now.getTime() + 10000);
     const rows = await Promise.all(Array.from({ length: 12 }, (_, i) =>
-      createFileReminderStore(dir).create({ kind: 'timer', text: `timer ${i}`, fireAt })));
+      createFileReminderStore(dir, clock).create({ kind: 'timer', text: `timer ${i}`, fireAt })));
     assert.equal((await store.list()).length, 12);
     const due = await store.claimDue(new Date(fireAt.getTime() + 1));
     assert.ok(due?.deliveryId);
