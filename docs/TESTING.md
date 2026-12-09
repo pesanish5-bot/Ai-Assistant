@@ -192,6 +192,16 @@ one at a time. This example reruns the router tests from the checkout.
 node --test --test-concurrency=1 tests/router.test.ts
 ```
 
+### Node tests in Agent Room worktrees without `node_modules`
+
+In an Agent Room worktree with no `node_modules`, `npm run test:node` reports
+one failure from each of these files while resolving dependencies:
+
+- `tests/hand-tracker-lifecycle.test.ts` imports `@mediapipe/tasks-vision` ([package.json:41](../package.json#L41)).
+- `tests/overlay-window.test.ts` resolves `electron` during test setup ([package.json:53](../package.json#L53)).
+
+These module resolution errors indicate missing packages in the worktree.
+
 ## Suggested follow-ups
 
 - Claude can wire report tests/the report command into `package.json`; it was
