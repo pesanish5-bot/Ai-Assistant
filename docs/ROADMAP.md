@@ -15,7 +15,8 @@ we build it. Each step says **who** does it and **when it counts as done**.
 
 - Two tracks run side by side: the **room** builds the Student Mode website
   (Phase 2) while **Claude** works on voice (Phase 1). Everything else waits
-  its turn.
+  its turn. **Bakshi Lab** (research towards learning systems) is a third,
+  separate track in its own project and its own Claude session.
 - Every phase ends with **one batched live test** by the owner. A phase is
   done only when that test passes.
 - New room cards for a phase are written when the phase before it is nearly
@@ -125,6 +126,32 @@ Students first, then versions for business people, environmentalists, finance
 people and others. Same Bakshi, different **knowledge packs** and modes (the
 pack format is already general). One audience at a time, each with its own
 plan and cards when its turn comes.
+
+## Research track — Bakshi Lab (runs beside all phases)
+
+Goal: find out, with honest experiments, whether a small system on this laptop
+can **learn new skills over time, keep them, combine them and use them on
+unfamiliar problems**, better than the plain model with the same compute.
+This is the "towards AGI" work, done the scientific way: no big architecture
+built on hope, no AGI claims, only measured results.
+
+- **Separate project:** `D:\bakshi\bakshi-lab` (own git repo, local only). It
+  uses no Bakshi code, user data or keys, and makes no calls outside the PC.
+  Bakshi is the product; the Lab is research.
+- **Spec:** `D:\bakshi\bakshi-lab\E0-SPEC.md` (2026-12-09, written by Claude,
+  reviewed by ChatGPT). Uses the models already installed (`gemma4:e2b`,
+  `qwen3.5:4b`) on the lab's own Ollama; no downloads.
+
+| # | Step | Who | Done when |
+| --- | --- | --- | --- |
+| R.0 | Agree the E0 spec (paths updated for D:, 360 status re-checked) | Owner (+ ChatGPT review) | Owner says go |
+| R.1 | **E0, the measuring instrument**: puzzle generator with normal and invented rules, safe code checker, baselines A (one try) and B (best of 8), statistics, 9 safety and fairness tests, test puzzles sealed away | Claude in a Lab session; laptop plugged in, ~2 h of model runs | All 9 tests pass, honest A/B scores, seal hashes committed, tagged `freeze-e0` |
+| R.2 | **E1, does it learn?** Memory (C) and a verified skill library (D) vs B at equal total compute, written down in `PREREG.md` before running | Claude + owner | Result reported either way, with the numbers |
+| R.3 | E2 and later: only if E1 shows real learning (harder worlds, longer streams) | Decided after E1 | — |
+| R.4 | **Into Bakshi:** a Lab result reaches the product only when proven, e.g. a verified skill library for Phase 3 PC jobs | Claude + Room cards | Owner approves |
+
+Lab runs use the GPU, so they don't run at the same time as the Agent Room's
+local model.
 
 ## Housekeeping (any quiet moment)
 
