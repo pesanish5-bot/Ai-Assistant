@@ -10,8 +10,45 @@ repeats, and a new deck never starts with the phrase just said.
 from __future__ import annotations
 
 import random
+import re
 import threading
 from typing import Sequence
+
+#: Greetings, thanks and "how are you" in English, Hinglish and Banglish.
+_SMALL_TALK = re.compile(
+    r"^(?:hi+|hey+|hello+|yo|hiya|namaste|namaskar|good (?:morning|afternoon|evening|night)"
+    r"|how are you(?: doing)?(?: today)?|how's it going|what's up|sup|wassup"
+    r"|thanks?(?: you)?(?: so much| a lot)?|thank you|ok(?:ay)?|cool|nice|great|bye(?: bye)?"
+    r"|kaise ho|kya haal hai|kemon acho|ki khobor|dhonnobad|shukriya|dhanyavaad"
+    r"|नमस्ते|कैसे हो|धन्यवाद|শুভেচ্ছা|কেমন আছো|কেমন আছেন|ধন্যবাদ|নমস্কার)"
+    r"(?: (?:bakshi|bakhshi|buddy|bro|man|there))?$",
+)
+
+
+#: Ends a conversation-mode session (the reply to it is still spoken).
+_GOODBYE = re.compile(
+    r"^(?:(?:ok(?:ay)?|thanks?|thank you|alright|cool) )?"
+    r"(?:goodbye|good bye|bye(?: bye)?|bye for now|see you(?: later)?|talk (?:to you )?later"
+    r"|stop listening|that's all|that is all|that's it|that is it|go to sleep|you can go"
+    r"|alvida|chalo bye|accha bye|tata|আসি|টাটা|अलविदा)"
+    r"(?: (?:bakshi|bakhshi|buddy|bro|then|for now))?$",
+)
+
+
+def _plain(command: str) -> str:
+    # Strip punctuation only: \w would also drop Devanagari/Bengali vowel signs.
+    text = re.sub(r"[.,!?;:\"()\[\]{}।॥…–—-]+", " ", command.casefold())
+    return " ".join(text.split())
+
+
+def is_goodbye(command: str) -> bool:
+    """True when the user is closing the conversation ("bye", "that's all")."""
+    return bool(_GOODBYE.match(_plain(command)))
+
+
+def is_small_talk(command: str) -> bool:
+    """True for greetings, thanks and other very short chit-chat."""
+    return bool(_SMALL_TALK.match(_plain(command)))
 
 #: Said while Bakshi is still working on an answer (slow or tool turns).
 THINKING_PHRASES: tuple[str, ...] = (

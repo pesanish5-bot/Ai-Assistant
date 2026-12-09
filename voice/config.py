@@ -96,7 +96,9 @@ class VoiceSettings:
 
     # Conversation flow
     follow_up_turns: int = 3
-    follow_up_timeout_seconds: float = 8.0
+    follow_up_timeout_seconds: float = 10.0
+    #: Keep listening after every answer (no wake word) until "bye" or silence.
+    conversation_mode: bool = True
 
     # Speech output
     tts_gain: float = 1.8
@@ -146,7 +148,8 @@ class VoiceSettings:
             backchannel_after_ms=_integer(env, "BAKSHI_VOICE_BACKCHANNEL_MS", 6000, 0, 30000),
             max_utterance_seconds=_number(env, "BAKSHI_VOICE_MAX_UTTERANCE_S", 45.0, 10.0, 60.0),
             follow_up_turns=_integer(env, "BAKSHI_VOICE_FOLLOW_UP_TURNS", 3, 0, 5),
-            follow_up_timeout_seconds=_number(env, "BAKSHI_VOICE_FOLLOW_UP_TIMEOUT_S", 8.0, 3.0, 20.0),
+            follow_up_timeout_seconds=_number(env, "BAKSHI_VOICE_FOLLOW_UP_TIMEOUT_S", 10.0, 3.0, 60.0),
+            conversation_mode=_text(env, "BAKSHI_VOICE_CONVERSATION_MODE", "1").lower() not in {"0", "false", "off", "no"},
             tts_gain=_number(env, "BAKSHI_VOICE_TTS_GAIN", 1.8, 0.5, 3.0),
             tts_speed=_number(env, "BAKSHI_VOICE_TTS_SPEED", 1.0, 0.7, 1.4),
             barge_in=_choice(env, "BAKSHI_VOICE_BARGE_IN", "auto", BARGE_IN_MODES),
@@ -173,6 +176,8 @@ class VoiceSettings:
             "backchannelMs": self.backchannel_after_ms,
             "maxUtteranceSeconds": self.max_utterance_seconds,
             "followUpTurns": self.follow_up_turns,
+            "followUpTimeoutSeconds": self.follow_up_timeout_seconds,
+            "conversationMode": self.conversation_mode,
             "ttsGain": self.tts_gain,
             "ttsSpeed": self.tts_speed,
             "bargeIn": self.barge_in,

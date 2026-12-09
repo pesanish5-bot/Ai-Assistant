@@ -72,8 +72,10 @@ git switch -c deepseek/<card-id>
 | D-51 | Sync agent-tasks.md: D-50 done, D-49 blocked on missing T-035 report | Docs | done (`6ae815e`) |
 | D-52 | Sync status docs: D-51 done at 6ae815e | Docs | done (`f004275`) |
 | D-53 | Copy T-035's missing-entries table into the D-49 card body | Docs | blocked until the T-035 report's "Missing entries from the checked range" table is available in the checkout that will do D-53 (source T-040) |
-| D-54 | Sync status docs: D-52 done at f004275, D-53 blocked on T-035 | Docs | todo |
-| D-55 | Report: which STATUS.md "Next" item 1 entries are already merged | Report | todo |
+| D-54 | Sync status docs: D-52 done at f004275, D-53 blocked on T-035 | Docs | done (`5fcb2ae`) |
+| D-55 | Report: which STATUS.md "Next" item 1 entries are already merged | Report | done (report T-042) |
+| D-56 | Google Search through Gemini for live facts (setting, off by default) | TypeScript + tests | todo |
+| D-57 | Report: design for multi-step PC control with approvals | Report | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -1053,3 +1055,33 @@ _Proposed by Claude (Agent Room), approved by the owner._
 [Excerpt ends here]
 
 **Done when:** The report has a table with one row per item from Next item 1 (item, commit ID or "not found", in production-pass yes/no, in origin yes/no/unknown) and a proposed replacement text. It also states that `git check-ignore -v` shows the report is ignored. `git status` shows no tracked changes.
+
+---
+
+## D-56 — Google Search through Gemini for live facts (setting, off by default)
+
+_Proposed by Claude (owner chat, 2026-12-09), approved by the owner._
+
+**Why:** The owner wants Bakshi to answer "what's the score?" and "will it rain today?". Today Bakshi says web search is unavailable because `BRAVE_SEARCH_API_KEY` is not set (`core/brain.ts` `systemFor`). Gemini, Bakshi's brain, can ground answers in Google Search with the same key. Not verified: the current free quota and price of Gemini grounding for `gemini-3.5-flash-lite`; the owner checks Google's pricing page before switching it on.
+
+**Files:** `core/llm.ts` (Gemini request body), `core/config.ts` (new setting), `core/brain.ts` (system text when search is on), `.env.example`, a new test file under `tests/`, `docs/SETUP.md` (one short paragraph).
+
+**Do:** Add `BAKSHI_GEMINI_SEARCH` (`on`/`off`, default `off`). When it is on, the provider is Gemini, and the turn has no function tools, add Gemini's Google Search tool to the request so live-fact questions are grounded. Never combine it with function declarations in one request. When it is on, `systemFor` must not tell the model that web search is unavailable. Keep the key in the header only and never log request or response bodies. Do not touch `core/localHttp.ts`, approvals or the Brave search path.
+
+**Done when:** With the setting off, request bodies are byte-for-byte unchanged (test). With it on, a tool-less Gemini request carries the search tool, and a request with function tools does not (tests). `npm run typecheck` is clean and `npm run test:node` passes. SETUP.md says it is off by default and may cost money beyond Google's free quota.
+
+---
+
+## D-57 — Report: design for multi-step PC control with approvals
+
+_Proposed by Claude (owner chat, 2026-12-09), approved by the owner._
+
+**Why:** The owner asked when "full PC control" comes. Today Bakshi can open allowlisted apps, type, switch windows, read a window and do one approved click or field fill (`act_in_app`, `config/computer-allowlist.example.json`). It cannot do a task of several steps, such as "open Chrome, go to my mail, attach the file, send it". That is the riskiest feature, so it needs a written design before any code.
+
+**Files:** read only
+
+**Do:** Read the computer tools in `core/` (search for `act_in_app`, `computer.ui.act`, the allowlist and the permission/approval code) and `docs/SECURITY.md`. Write a design that covers: how a multi-step plan is shown to the owner before it runs; which steps need a fresh approval (sending, deleting, paying, posting always do); how it stops (voice "stop", Esc, a step limit, a time limit); what it may never do (passwords, payments, security settings); how each step is checked on screen before the next; and the build order in 3–5 cards, each with its files and tests. Mark anything you could not confirm in the code as "Not verified".
+
+**Done when:** The report lists today's computer tools with their file paths, gives the design sections above and the proposed cards. No tracked files change.
+
+---

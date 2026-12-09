@@ -39,12 +39,14 @@ from .speech_text import (
     speakable_language_units,
 )
 
-from .phrases import THINKING_PHRASES, PhrasePicker
+from .phrases import THINKING_PHRASES, PhrasePicker, is_goodbye, is_small_talk
 
 #: Said when the answer is slow (tool turns); never part of the answer. Varied
 #: every time (``PhrasePicker``) so it sounds like a person, not a recording.
 FILLER_PHRASES = THINKING_PHRASES
 FILLER_TEXT = FILLER_PHRASES[0]
+#: Small talk waits this long (not the usual ~2 s) before a thinking line.
+SMALL_TALK_FILLER_SECONDS = 4.5
 #: A stream pause this long lets the first unit's complete words be spoken.
 STREAM_IDLE_SECONDS = 0.25
 from .tuning import VoiceTuningFile
@@ -352,8 +354,13 @@ class LocalConversationalVoicePipeline:
         mode: ConversationMode = ConversationMode.DIRECT,
         *,
         capture_timeout_seconds: float | None = None,
+        echo_of: str | None = None,
     ) -> VoiceTurnResult:
-        """Run one turn; the temporary WAV is removed before the core is called."""
+        """Run one turn; the temporary WAV is removed before the core is called.
+
+        ``echo_of`` is Bakshi's previous reply: a transcript that is really that
+        reply heard back from the speakers is not answered (no talking to itself).
+        """
 
         if not self._turn_lock.acquire(blocking=False):
             raise VoicePipelineError(VoicePipelineStage.CAPTURE, "a voice turn is already active")
@@ -379,6 +386,8 @@ class LocalConversationalVoicePipeline:
                 with self._tts_state():
                     self.tts.speak("I had trouble hearing that. Please try again.")
                 return VoiceTurnResult(mode, "", None, None, False)
+            if echo_of and looks_like_echo(transcript, echo_of):
+                return VoiceTurnResult(mode, transcript, None, None, False)
             return self._execute_transcript(mode, transcript)
         except UtteranceTimeoutError:
             raise  # Silence is an ordinary end of a follow-up window, not a fault.
@@ -719,14 +728,19 @@ class LocalConversationalVoicePipeline:
                 self._report_timing("tts_and_playback", speech_started)
         return response
 
-    def _first_unit_with_filler(self, units: Iterator[str], wake: threading.Event) -> str | None:
+    def _first_unit_with_filler(self, units: Iterator[str], wake: threading.Event, command: str = "") -> str | None:
         """First speakable unit; fill on a working signal or the ordinary delay.
 
         Tool turns (open an app, screenshot, window read) used to leave 4-10 s
         of silence. The unit is pulled on a worker thread so the filler can
         play meanwhile; the generator is never advanced from two threads at once.
+        Small talk ("hi", "thanks") waits longer before filling: "let me think"
+        in answer to "hi" sounds robotic (owner, 2026-12-09). A tool's working
+        signal still fills at once.
         """
         after = self.filler_after_seconds
+        if after and after > 0 and command and is_small_talk(command):
+            after = max(after, SMALL_TALK_FILLER_SECONDS)
         if not after or after <= 0 or not callable(getattr(self.tts, "speak", None)):
             try:
                 return next(units)
@@ -846,7 +860,7 @@ class LocalConversationalVoicePipeline:
             # A pause in the model's stream releases the first words already received.
             units = speakable_language_units(iter_speakable_units(idle_ticks(produce(), STREAM_IDLE_SECONDS)), bengali_voice=self._bengali_voice())
             try:
-                first = self._first_unit_with_filler(units, wake)
+                first = self._first_unit_with_filler(units, wake, command)
             except VoiceCancelledError as error:
                 raise VoiceCancelledError(spoken=error.spoken) from error
         self._report_timing("core", core_started)
@@ -1299,10 +1313,19 @@ class DoubleClapListeningSession:
     follow_up_timeout_seconds: float = 8.0
     sleeper: Callable[[float], None] = time.sleep
     pending_wake_transcript: Callable[[float], str | None] | None = None
+    #: Conversation mode: every answered turn opens a fresh follow-up window,
+    #: so talking back and forth never needs the wake word again. The session
+    #: still ends on silence, "bye", an approval, or the caps below.
+    keep_listening: bool = False
+    max_conversation_turns: int = 40
+    max_conversation_seconds: float = 15 * 60
+    clock: Callable[[], float] = time.monotonic
 
     def __post_init__(self) -> None:
         if self.max_follow_ups < 0 or self.follow_up_timeout_seconds <= 0:
             raise ValueError("follow-up limits must be positive")
+        if self.max_conversation_turns < 1 or self.max_conversation_seconds <= 0:
+            raise ValueError("conversation limits must be positive")
 
     def start(self, timestamp: float) -> InteractionEvent | None:
         try:
@@ -1330,10 +1353,14 @@ class DoubleClapListeningSession:
         if not first.accepted or first.awaiting_approval:
             return None  # an approval prompt ends the session; its answer is spoken after Yes
         previous = first
-        remaining = self.max_follow_ups
+        keep_listening = self.keep_listening and self.max_follow_ups > 0
+        remaining = 1 if keep_listening else self.max_follow_ups
         # Interruptions do not use up follow-up turns, but the session stays bounded.
-        turn_budget = self.max_follow_ups + 6
+        turn_budget = self.max_conversation_turns if keep_listening else self.max_follow_ups + 6
+        deadline = self.clock() + self.max_conversation_seconds
         while turn_budget > 0 and (remaining > 0 or previous.barge_in):
+            if keep_listening and self.clock() >= deadline:
+                break
             turn_budget -= 1
             if previous.barge_in:
                 # The user is already speaking: listen now, from the audio that
@@ -1348,16 +1375,15 @@ class DoubleClapListeningSession:
                 follow_up = self.pipeline.run_once(
                     ConversationMode.DIRECT,
                     capture_timeout_seconds=self.follow_up_timeout_seconds,
+                    **({"echo_of": previous.response} if keep_listening and previous.response else {}),
                 )
             except UtteranceTimeoutError:
                 break
-            if not follow_up.accepted or re.fullmatch(
-                r"(?:goodbye|stop listening|that's all|that is all)",
-                (follow_up.command or "").strip(),
-                flags=re.IGNORECASE,
-            ):
+            if not follow_up.accepted or is_goodbye(follow_up.command or ""):
                 break
             if follow_up.awaiting_approval:
                 break  # same: the answer comes after the Windows dialog
+            if keep_listening:
+                remaining = 1  # the user answered: listen for one more turn
             previous = follow_up
         return None

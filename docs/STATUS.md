@@ -24,7 +24,14 @@ adding history (history lives in CHANGELOG.md and git).
   7 s; `BAKSHI_VOICE_BACKCHANNEL_MS=0` turns it off). Max turn length 20 s →
   45 s. Bengali voice: Mimic 3 `vits-mimic3-bn-multi_low` (16 speakers, HUD
   "Bengali voice" picker) in `D:\bakshi\models\sherpa-onnx`; licence and
-  credit notes in `docs/BENGALI_TTS.md`. Needs a live test after shipping.
+  credit notes in `docs/BENGALI_TTS.md`. Shipped as **v0.2.2** to the daily
+  copy (2026-12-09). Needs the owner's live test.
+- **Conversation mode** (2026-12-09, local commit, not shipped yet): after an
+  answer Bakshi keeps listening, with no wake word, while you keep talking. It
+  ends on "bye"/"that's all", 10 s of silence, its own reply heard back,
+  40 turns or 15 min. `BAKSHI_VOICE_CONVERSATION_MODE=0` restores the old
+  3 follow-ups. Small talk ("hi", "thanks", "kemon acho") waits 4.5 s
+  instead of 2 s before a thinking line.
 
 - **Daily copy:** v0.2.1 in `D:\bakshi\Bakshi-Release` (b95ece7, updated
   2026-12-05; smoke check 7/7 OK; package.json still says 0.2.0).
@@ -81,14 +88,18 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Known gaps
 
-- Voice still feels slow and "robotic" next to ChatGPT/Claude voice (owner,
-  2026-12-09): ~4–7 s from end of speech to first sound (brain step ~3 s), the
-  thinking line fires even for "hi", and it stops listening after 0.8 s of
-  silence / a few follow-ups, so the wake word is needed again. Next batch:
-  no filler for chit-chat, faster first reply, a conversation mode that keeps
-  listening, smarter end-of-turn. A paid live speech-to-speech mode is the
-  owner's call (costs money, audio leaves the PC). Tongue-click sound would
-  need a recorded sample; Kokoro can't make it.
+- Voice still feels slower and more "robotic" than ChatGPT/Claude voice
+  (owner, 2026-12-09). Measured 2026-12-09: the brain step was 3 s median
+  (up to 8 s for "hi") in the last live logs, all from the USB F: drive; on
+  D: a full "hi" turn through the running HUD takes 0.8–1.8 s and Gemini
+  alone 0.4–1.2 s (thinking level makes no clear difference). Re-measure in
+  the next live test. Still open: smarter end-of-turn (0.8 s silence can cut
+  a sentence), a paid live speech-to-speech mode (owner's call: costs money,
+  audio leaves the PC). Tongue-click sound would need a recorded sample.
+- `F:\ultron` still not renamed and the PATH still has `F:\ultron\ollama`:
+  Ollama runs from `F:\ultron\ollama` (started by a `cmd /C set PATH=…`
+  launcher not found in Startup, Run keys or tasks), and seven old Claude
+  sessions still have F:\ultron as their folder.
 
 - F: (USB exFAT HDD, dirty, 231 disk errors in November) still holds %APPDATA% (Roaming), a junction to `F:\RelocatedCaches\Apps\ClaudeRoaming`. Owner: run `chkdsk F: /f` at a restart, then move Roaming back to C: or D: (all apps closed). F: becomes the backup drive.
 - Reply time ~3.4–3.7 s median (target 3.0); biggest part is Kokoro on CPU.

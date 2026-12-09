@@ -1,0 +1,137 @@
+"""Conversation mode and small talk (owner, 2026-12-09).
+
+"ChatGPT doesn't need its name to be called": after an answer Bakshi keeps
+listening while the user keeps talking, until "bye", silence or a cap. And
+"I say hi, he's like, wait a moment": small talk waits longer before a
+thinking line.
+"""
+
+from __future__ import annotations
+
+import unittest
+from pathlib import Path
+
+from voice.config import VoiceSettings
+from voice.conversation import FILLER_PHRASES, DoubleClapListeningSession, SMALL_TALK_FILLER_SECONDS
+from voice.local_conversation_audio import UtteranceTimeoutError
+from voice.phrases import is_goodbye, is_small_talk
+from voice.tests.test_conversation import FakeCapture, FakeCore, QueueStt, make_pipeline
+from voice.tests.test_filler import SlowCore, pipeline_with
+
+
+class TalkThenSilence(FakeCapture):
+    """Speech for ``turns`` captures, then nobody speaks (follow-up timeout)."""
+
+    def __init__(self, turns: int) -> None:
+        super().__init__()
+        self.turns = turns
+
+    def capture(self, destination: Path, *, timeout_seconds: float | None = None) -> None:
+        if len(self.paths) >= self.turns:
+            self.paths.append(destination)
+            self.timeouts.append(timeout_seconds)
+            raise UtteranceTimeoutError("no follow-up speech")
+        super().capture(destination, timeout_seconds=timeout_seconds)
+
+
+def session_for(transcripts: list[str], **options) -> tuple[DoubleClapListeningSession, FakeCore, TalkThenSilence]:
+    capture = TalkThenSilence(len(transcripts))
+    core = FakeCore()
+    pipeline, _sink, _tts, _gate = make_pipeline(capture=capture, stt=QueueStt(*transcripts), core=core)
+    options.setdefault("sleeper", lambda _seconds: None)
+    return DoubleClapListeningSession(pipeline, **options), core, capture
+
+
+class ConversationModeTests(unittest.TestCase):
+    def test_keeps_listening_past_the_old_follow_up_limit(self) -> None:
+        said = ["Hello Bakshi", "Tell me a joke", "Another one", "Why is that funny", "Okay and the weather", "What about tomorrow"]
+        session, core, capture = session_for(said, max_follow_ups=3, follow_up_timeout_seconds=10.0, keep_listening=True)
+        session.start(1.0)
+        self.assertEqual(core.messages, said)
+        self.assertEqual(capture.timeouts, [None] + [10.0] * 6, "every follow-up waits the same window")
+
+    def test_without_conversation_mode_the_old_limit_stays(self) -> None:
+        said = ["Hello Bakshi", "One", "Two", "Three", "Four"]
+        session, core, _capture = session_for(said, max_follow_ups=3)
+        session.start(1.0)
+        self.assertEqual(core.messages, said[:4])
+
+    def test_bye_ends_the_conversation_after_its_reply(self) -> None:
+        session, core, capture = session_for(["Hello", "How are you", "Okay bye Bakshi.", "never heard"], keep_listening=True)
+        session.start(1.0)
+        self.assertEqual(core.messages, ["Hello", "How are you", "Okay bye Bakshi."])
+        self.assertEqual(len(capture.paths), 3)
+
+    def test_silence_ends_the_conversation(self) -> None:
+        session, core, capture = session_for(["Hello", "Thanks"], keep_listening=True)
+        session.start(1.0)
+        self.assertEqual(core.messages, ["Hello", "Thanks"])
+        self.assertEqual(len(capture.paths), 3, "the third capture timed out and closed the session")
+
+    def test_turn_and_time_caps_keep_the_session_bounded(self) -> None:
+        said = [f"Turn {n}" for n in range(10)]
+        session, core, _capture = session_for(said, keep_listening=True, max_conversation_turns=4)
+        session.start(1.0)
+        self.assertEqual(len(core.messages), 5, "the first turn plus four follow-ups")
+
+        now = [0.0]
+
+        def clock() -> float:
+            now[0] += 100.0
+            return now[0]
+
+        session, core, _capture = session_for(said, keep_listening=True, max_conversation_seconds=250.0, clock=clock)
+        session.start(1.0)
+        # Deadline 100 + 250 = 350; checks at 200 and 300 pass, 400 closes the session.
+        self.assertEqual(len(core.messages), 3, "the time cap closes the session")
+
+    def test_its_own_reply_heard_back_ends_the_session_unanswered(self) -> None:
+        # FakeCore answers "Here is your plan."; the speakers' echo must not become a new question.
+        session, core, _capture = session_for(["Plan my day", "here is your plan", "never heard"], keep_listening=True)
+        session.start(1.0)
+        self.assertEqual(core.messages, ["Plan my day"])
+
+    def test_zero_follow_ups_still_means_no_follow_up(self) -> None:
+        session, core, _capture = session_for(["Hello", "More"], keep_listening=True, max_follow_ups=0)
+        session.start(1.0)
+        self.assertEqual(core.messages, ["Hello"])
+
+    def test_setting_is_on_by_default_and_can_be_switched_off(self) -> None:
+        self.assertTrue(VoiceSettings.from_env({}).conversation_mode)
+        self.assertEqual(VoiceSettings.from_env({}).follow_up_timeout_seconds, 10.0)
+        for value in ("0", "off", "false"):
+            self.assertFalse(VoiceSettings.from_env({"BAKSHI_VOICE_CONVERSATION_MODE": value}).conversation_mode)
+        self.assertEqual(VoiceSettings.from_env({"BAKSHI_VOICE_FOLLOW_UP_TIMEOUT_S": "45"}).follow_up_timeout_seconds, 45.0)
+
+
+class PhraseRuleTests(unittest.TestCase):
+    def test_goodbyes(self) -> None:
+        for text in ("Bye.", "bye bye", "Okay, bye Bakshi!", "Goodbye", "That's all.", "thanks bye", "See you later", "chalo bye", "अलविदा"):
+            self.assertTrue(is_goodbye(text), text)
+        for text in ("Say bye to my mom on WhatsApp", "Why did he say goodbye", "Hello", ""):
+            self.assertFalse(is_goodbye(text), text)
+
+    def test_small_talk(self) -> None:
+        for text in ("Hi.", "Hey Bakshi", "Hello!", "How are you?", "Thank you so much", "Good morning", "kemon acho", "नमस्ते", "কেমন আছো?"):
+            self.assertTrue(is_small_talk(text), text)
+        for text in ("Open notepad", "What's on my screen?", "Hi, what is the weather in Kolkata today?", ""):
+            self.assertFalse(is_small_talk(text), text)
+
+
+class SmallTalkFillerTests(unittest.TestCase):
+    def test_small_talk_waits_longer_before_a_thinking_line(self) -> None:
+        self.assertGreater(SMALL_TALK_FILLER_SECONDS, 2.0)
+        pipeline, tts = pipeline_with(SlowCore(0.3), filler_after=0.05)
+        pipeline.stt = QueueStt("Hi.")
+        pipeline.run_once()
+        self.assertEqual(tts.messages, ["Notepad is open now."], "no 'let me think' in answer to hi")
+
+    def test_other_slow_answers_still_get_a_filler(self) -> None:
+        pipeline, tts = pipeline_with(SlowCore(0.3), filler_after=0.05)
+        pipeline.run_once()
+        self.assertEqual(len(tts.messages), 2, tts.messages)
+        self.assertIn(tts.messages[0], FILLER_PHRASES)
+
+
+if __name__ == "__main__":
+    unittest.main()

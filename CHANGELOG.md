@@ -40,6 +40,15 @@ Shipping steps for the owner: "Owner steps" in
 - One voice turn can last up to 45 s (was 20 s; `BAKSHI_VOICE_MAX_UTTERANCE_S`).
 - Bengali voice: Bengali replies use the Mimic 3 Bengali model (16 voices,
   pick one in the HUD) when it is in `models\sherpa-onnx\vits-mimic3-bn-multi_low`.
+  (v0.2.2)
+- Conversation mode: after an answer Bakshi keeps listening without the wake
+  word until you say "bye", go quiet for 10 s, or 40 turns / 15 minutes pass
+  (`BAKSHI_VOICE_CONVERSATION_MODE=0` for the old 3 follow-ups). He ignores
+  his own reply heard back from the speakers.
+- No "let me think" in answer to "hi" or "thanks": small talk waits 4.5 s
+  before a thinking line.
+- Agent Room cards D-56 (Google Search through Gemini, off by default) and
+  D-57 (design report for multi-step PC control).
 - Agent Room `/continue` resumes work from the task board and starts ready cards.
 - The Agent Room prepares the DeepSeek checkout before starting its worker.
 - Auto-merge copies `node_modules` on exFAT when it cannot link the directory.

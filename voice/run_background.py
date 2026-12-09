@@ -285,6 +285,7 @@ def build_activation_host(
             pipeline,
             max_follow_ups=follow_up_turns,
             follow_up_timeout_seconds=settings.follow_up_timeout_seconds,
+            keep_listening=settings.conversation_mode,
             pending_wake_transcript=take_pending_wake_transcript,
         )
 
