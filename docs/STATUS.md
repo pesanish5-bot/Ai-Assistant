@@ -63,7 +63,7 @@ adding history (history lives in CHANGELOG.md and git).
   finishes its uninstall (see `docs/RENAME-TO-BAKSHI.md`).
 - **GitHub (public, open source):** `production-pass` is the default branch
   (2026-12-07) and pushed daily; tags v0.1.0–v0.1.21 pushed. `main` is still
-  the old Nov 9 version. Team board for Amit, Akshat and Dutta: `docs/TEAM.md`
+  the old Nov 9 version. Team board for Amit, Akshyat and Dutta: `docs/TEAM.md`
   (pinned issue #1 "Daily check-in").
 
 ## In progress
