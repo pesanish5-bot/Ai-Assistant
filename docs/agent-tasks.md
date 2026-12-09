@@ -75,7 +75,7 @@ git switch -c deepseek/<card-id>
 | D-54 | Sync status docs: D-52 done at f004275, D-53 blocked on T-035 | Docs | done (`5fcb2ae`) |
 | D-55 | Report: which STATUS.md "Next" item 1 entries are already merged | Report | done (report T-042) |
 | D-56 | Google Search through Gemini for live facts (setting, off by default) | TypeScript + tests | done (`ba87c44`, T-043) |
-| D-57 | Report: design for multi-step PC control with approvals | Report | todo |
+| D-57 | Report: design for multi-step PC control with approvals | Report | done (report T-044) |
 | D-58 | Sync status docs: D-53 done, D-49 unblocked, D-54/55/57 finished | Docs | todo |
 | D-59 | Report: why the reminders test fails in the full test:node run | Report | todo |
 
