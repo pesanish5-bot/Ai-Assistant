@@ -78,6 +78,9 @@ git switch -c deepseek/<card-id>
 | D-57 | Report: design for multi-step PC control with approvals | Report | done (report T-044) |
 | D-58 | Sync status docs: D-53 done, D-49 unblocked, D-54/55/57 finished | Docs | todo |
 | D-59 | Report: why the reminders test fails in the full test:node run | Report | todo |
+| D-60 | Reminders test: use a fixed clock for the concurrent-create test | Tests only | todo |
+| D-61 | Sync status docs: D-58 done (T-045), D-59 report done (T-046) | Docs | todo |
+| D-62 | Report: why Gemini search is skipped when a turn offers other tools | Report | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -1128,3 +1131,45 @@ _Proposed by Claude (Agent Room), approved by the owner._
 **Do:** Find the reminders test file and the test that fails under the full `test:node` run. Not verified: I was not given the file name, so search tests/ for the reminders suite and name it in the report. Run the full suite and the reminders file alone a few times each, and record pass/fail counts and the failing assertion. Read the test and the code it calls for real-clock waits, fixed sleeps or timers that depend on machine load. Propose a concrete fix (for example, a fake clock or a wider wait) with the exact file and lines, but change nothing.
 
 **Done when:** The report names the failing test by file and test name. It gives the measured fail rate in full-suite and alone runs with the exact commands used. It points to the timing cause in the source with file:line, or says plainly "I don't know" if it could not reproduce the failure. It ends with a proposed fix small enough for a follow-up "Tests only" or "TypeScript + tests" card.
+
+---
+
+## D-60 — Reminders test: use a fixed clock for the concurrent-create test
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md says "1 fail (the reminders timing flake; 7/7 when re-run alone)". Report T-046 found that the concurrent-create test sets a deadline "10 seconds into the future" and that "Each queued create checks the real clock when it starts (core/reminders.ts:85,106–112)". So a slow full run can push queued creates past that deadline.
+
+**Files:** tests/reminders.test.ts
+
+**Do:** In "reminders preserve concurrent creates, overdue items, and pending capacity" (tests/reminders.test.ts:12), pass a fixed clock to createFileReminderStore. Team memory says the store already accepts one (core/reminders.ts:85). Keep the 12 creates, the overdue check and the explicit claimDue times as they are. Change no file under core/. Not verified: the exact name and shape of the clock option. Read core/reminders.ts:85 before editing and do not guess it.
+
+**Done when:** Only tests/reminders.test.ts changed. `node --test tests/reminders.test.ts` passes. The test no longer depends on real elapsed time: a short note shows that the T-046 delayed-first-write reproduction now passes. `npm run test:node` reports no reminders failure.
+
+---
+
+## D-61 — Sync status docs: D-58 done (T-045), D-59 report done (T-046)
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** The card table still lists D-58 and D-59 as "todo", but board reports T-045 (D-58 sync) and T-046 (D-59 report) are finished. The STATUS.md DeepSeek row ends at "D-49 is todo with its source table in the card body" and does not mention D-58 or D-59.
+
+**Files:** docs/agent-tasks.md, docs/STATUS.md
+
+**Do:** In docs/agent-tasks.md, mark D-58 done (cite T-045) and D-59 done as a report (cite T-046) in the table and in any card-body status notes. In the docs/STATUS.md DeepSeek row, add that D-58 and the D-59 report are finished. Replace old wording instead of adding history. Not verified: whether T-045's edits were committed, since that report says "No commit was created". Check first and cite a commit hash only if git shows one.
+
+**Done when:** Only these two files changed and `git diff --check` passes. D-58 and D-59 show done with their T-numbers. STATUS.md is no longer than the checkout baseline (compare with `git cat-file --filters HEAD:docs/STATUS.md`). No other card status changed.
+
+---
+
+## D-62 — Report: why Gemini search is skipped when a turn offers other tools
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md says of D-56: "Small gap: a turn that also offers another tool gets no search." Report T-043 says core/llm.ts adds Google Search only "for requests without function tools, tool continuations or private-context markers".
+
+**Files:** read only
+
+**Do:** Read core/llm.ts, core/brain.ts and tests/gemini-search.test.ts. Find where the search tool is skipped when function tools are present, and list which turn types hit that path. Note any comment or test that explains why. Describe one or two possible fixes with the files they would touch, and mark anything about Gemini API limits as "Not verified". Make no API calls and change no files.
+
+**Done when:** A local report cites file:line for the skip condition and lists the affected turn types. It separates facts from "Not verified" items and proposes at most two fix options with sizes, or says "I don't know" where the code does not show the answer.
