@@ -78,6 +78,10 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Next
 
+The full plan, phase by phase (voice, Student Mode, PC control, daily life,
+heart layer, release, more audiences): `docs/ROADMAP.md` (2026-12-10). Phase 0
+is in flight; D-53 done and D-49 unblocked (2026-12-10).
+
 1. Brief Codex batch 7. Since v0.1.22 (2026-12-03, not pushed): Agent Room
    `/continue` + ready DeepSeek checkouts (Codex), auto-merge copies
    `node_modules` on exFAT instead of failing, `/review` reads DeepSeek
