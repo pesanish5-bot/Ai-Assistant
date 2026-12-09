@@ -32,6 +32,18 @@ adding history (history lives in CHANGELOG.md and git).
   40 turns or 15 min. `BAKSHI_VOICE_CONVERSATION_MODE=0` restores the old
   3 follow-ups. Small talk ("hi", "thanks", "kemon acho") waits 4.5 s
   instead of 2 s before a thinking line.
+- **Google Search through Gemini** (D-56, T-043, merged 2026-12-10 `5d1e9cc`,
+  not in the daily copy): `BAKSHI_GEMINI_SEARCH=on` lets Gemini check live
+  facts (scores, weather, news) with Google Search. **Off by default**; it can
+  cost money beyond Google's free quota, so the owner checks the pricing page
+  first. Never combined with Bakshi's own tools or private turns. Small gap: a
+  turn that also offers another tool gets no search. Typecheck clean,
+  test:node 373/373.
+- **Agent Room on D: (NTFS):** Codex's sandbox can't write a worktree's git
+  index (it lives in the main `.git`), so T-043 finished but couldn't commit.
+  The room now commits a finished worker's leftover changes on the task's own
+  branch (only with a report, only on that branch); review and auto-merge
+  checks still decide. test:agents 92/92.
 
 - **Daily copy:** v0.2.3 in `D:\bakshi\Bakshi-Release` (067648c, updated
   2026-12-09; package.json still says 0.2.0). Tags v0.2.2/v0.2.3 are local only.

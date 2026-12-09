@@ -11,10 +11,7 @@ const { verdictOf } = require('./automerge.cjs');
 const diffLimit = 60_000;
 const reportLimit = 8_000;
 
-function git(args, { cwd } = {}) {
-  const result = spawnSync('git', ['-c', 'safe.directory=*', ...args], { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 20_000_000 });
-  return { code: result.status ?? 1, out: result.stdout ?? '', err: (result.stderr ?? '') + (result.error?.message ?? '') };
-}
+const { git } = board;
 
 // Main checkout = the folder that owns .git (even when the room runs from a worktree).
 function findMainRepo(repoRoot, runGit = git) {

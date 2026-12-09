@@ -226,3 +226,54 @@ test('finished tasks move to review when the agent wrote its report, else back t
     assert.equal(board.updateTask(s.boardDir, 't-001', { status: 'done' }).status, 'done');
   } finally { s.done(); }
 });
+
+test('a finished worker whose commit was blocked gets its changes committed on its own branch', () => {
+  const s = sandbox();
+  try {
+    const make = description => {
+      const { task } = board.createTask({ ...s, agent: 'codex', description });
+      board.updateTask(s.boardDir, task.id, { status: 'working', pid: 111 });
+      mkdirSync(task.folder, { recursive: true });
+      return task;
+    };
+    const report = task => {
+      mkdirSync(join(task.folder, 'tasks', 'board', 'reports'), { recursive: true });
+      writeFileSync(join(task.folder, 'tasks', 'board', 'reports', `${task.id}.md`), '# Report');
+    };
+    const dirty = make('Dirty with report'); report(dirty);
+    const wrong = make('On the wrong branch'); report(wrong);
+    const clean = make('Clean with report'); report(clean);
+    const unfinished = make('Dirty without report');
+    const calls = [];
+    const runGit = args => {
+      calls.push(args);
+      const folder = args[1];
+      const task = [dirty, wrong, clean, unfinished].find(t => t.folder === folder);
+      if (args[2] === 'status') return { code: 0, out: task === clean ? '' : ' M core/a.ts\n?? tests/a.test.ts\n', err: '' };
+      if (args[2] === 'branch') return { code: 0, out: `${task === wrong ? 'production-pass' : task.branch}\n`, err: '' };
+      return { code: 0, out: '', err: '' };
+    };
+    board.refreshTasks(s.boardDir, { alive: () => false, runGit });
+    const tasks = board.loadTasks(s.boardDir);
+    const commits = calls.filter(args => args[2] === 'commit');
+    assert.equal(commits.length, 1);
+    assert.equal(commits[0][1], dirty.folder);
+    assert.match(commits[0][5], /^T-001: Dirty with report$/);
+    assert.match(commits[0][7], /Codex finished this task but left the changes uncommitted/);
+    assert.ok(calls.some(args => args[1] === dirty.folder && args[2] === 'add'));
+    assert.match(tasks[0].note, /room committed the changes the worker left — \/review T-001/);
+    assert.equal(tasks[1].status, 'review');
+    assert.match(tasks[1].note, /could not be committed \(its folder is not on codex\/t002-/);
+    assert.ok(!calls.some(args => args[1] === wrong.folder && args[2] === 'add'), 'never commits on another branch');
+    assert.match(tasks[2].note, /^report ready — \/review T-003$/);
+    assert.equal(tasks[3].status, 'queued');
+    assert.ok(!calls.some(args => args[1] === unfinished.folder), 'half-done work without a report stays for /handover');
+    // A failed commit is reported, not hidden.
+    const failing = make('Commit refused'); report(failing);
+    const refusing = args => args[2] === 'commit' ? { code: 128, out: '', err: "fatal: Unable to create 'index.lock': Permission denied\n" }
+      : args[2] === 'branch' ? { code: 0, out: failing.branch, err: '' }
+      : { code: 0, out: ' M x\n', err: '' };
+    board.refreshTasks(s.boardDir, { alive: () => false, runGit: refusing });
+    assert.match(board.findTask(s.boardDir, failing.id).note, /could not be committed \(fatal: Unable to create 'index\.lock': Permission denied\)/);
+  } finally { s.done(); }
+});

@@ -74,7 +74,7 @@ git switch -c deepseek/<card-id>
 | D-53 | Copy T-035's missing-entries table into the D-49 card body | Docs | blocked until the T-035 report's "Missing entries from the checked range" table is available in the checkout that will do D-53 (source T-040) |
 | D-54 | Sync status docs: D-52 done at f004275, D-53 blocked on T-035 | Docs | done (`5fcb2ae`) |
 | D-55 | Report: which STATUS.md "Next" item 1 entries are already merged | Report | done (report T-042) |
-| D-56 | Google Search through Gemini for live facts (setting, off by default) | TypeScript + tests | todo |
+| D-56 | Google Search through Gemini for live facts (setting, off by default) | TypeScript + tests | done (`ba87c44`, T-043) |
 | D-57 | Report: design for multi-step PC control with approvals | Report | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.

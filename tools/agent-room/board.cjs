@@ -2,6 +2,7 @@
 // Work mode: task briefs (inbox), the board, reports, and safe work folders.
 const { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync, copyFileSync } = require('node:fs');
 const { join, resolve, sep } = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { slugify, plain } = require('./discussion.cjs');
 
 const statuses = ['queued', 'working', 'review', 'done'];
@@ -135,7 +136,7 @@ function renderBrief(task, base) {
     '',
     `1. Run the checks your change needs (see AGENTS.md); report pass/fail counts, not logs.`,
     `2. Write your report to tasks/board/reports/${task.id}.md in your work folder: what changed (files), checks and results, what you were unsure about, and a "## Notes for next time" section: up to 5 short facts you checked about the code that would save the next agent time (where things live, how to run something, gotchas).`,
-    '3. Commit the code on your branch with a Co-Authored-By line for your agent. Keep the report in the local board folder. A report-only task has nothing to commit; that is fine.',
+    '3. Commit the code on your branch with a Co-Authored-By line for your agent. Keep the report in the local board folder. A report-only task has nothing to commit; that is fine. If git refuses (for example "Permission denied" on index.lock), leave the changes in place and say so in the report: the room commits them on your branch.',
     '4. Write the report and commit messages in plain English (the owner reads them), whatever language the task text or the code comments use.',
     '',
     '### Rules',
@@ -208,15 +209,44 @@ function isAlive(pid) {
   try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
 }
 
+function git(args, { cwd } = {}) {
+  const result = spawnSync('git', ['-c', 'safe.directory=*', ...args], { cwd, encoding: 'utf8', windowsHide: true, maxBuffer: 20_000_000 });
+  return { code: result.status ?? 1, out: result.stdout ?? '', err: (result.stderr ?? '') + (result.error?.message ?? '') };
+}
+
+// A worker in a git worktree can't always commit: its sandbox may write only inside its folder,
+// while the worktree's index lives in the main repo's .git (seen on NTFS, T-043). When it finished
+// with a report, the room commits what it left on the task's own branch; review and the auto-merge
+// checks still decide what lands. Returns undefined (nothing to do), { committed } or { error }.
+function commitLeftovers(task, runGit = git) {
+  if (task.kind !== 'worktree' || !task.branch || !existsSync(task.folder)) return undefined;
+  const inFolder = (...args) => runGit(['-C', task.folder, ...args]);
+  const status = inFolder('status', '--porcelain');
+  if (status.code !== 0 || !status.out.trim()) return undefined;
+  const branch = inFolder('branch', '--show-current');
+  if (branch.code !== 0 || branch.out.trim() !== task.branch) return { error: `its folder is not on ${task.branch}` };
+  if (inFolder('add', '-A').code !== 0) return { error: 'git add failed' };
+  const agent = taskAgents[task.agent]?.name ?? task.agent;
+  const title = `${task.id}: ${String(task.task).split(/\r?\n/)[0].slice(0, 60)}`;
+  const commit = inFolder('commit', '-q', '-m', title, '-m', `${agent} finished this task but left the changes uncommitted (its sandbox may not write the git index), so the Agent Room committed them.`);
+  if (commit.code !== 0) return { error: plain(commit.err).trim().split(/\r?\n/).at(-1) || 'git commit failed' };
+  return { committed: true };
+}
+
 // Moves finished "working" tasks on: report found → review; no report → back to queued with a note.
-function refreshTasks(boardDir, { alive = isAlive, now = new Date() } = {}) {
+// With a report, changes the worker left uncommitted are committed on its branch first.
+function refreshTasks(boardDir, { alive = isAlive, now = new Date(), runGit = git } = {}) {
   const tasks = loadTasks(boardDir);
   let changed = false;
   for (const task of tasks) {
     if (task.status !== 'working' || alive(task.pid)) continue;
     const report = collectReport(boardDir, task);
+    const leftovers = report ? commitLeftovers(task, runGit) : undefined;
     task.status = report ? 'review' : 'queued';
-    task.note = report ? `report ready — /review ${task.id}` : `run ended without a report${task.exitCode != null ? ` (exit ${task.exitCode})` : ''}; see logs/${task.id}.log`;
+    task.note = !report ? `run ended without a report${task.exitCode != null ? ` (exit ${task.exitCode})` : ''}; see logs/${task.id}.log`
+      : leftovers?.error ? `report ready, but its uncommitted changes could not be committed (${leftovers.error}) — /review ${task.id}`
+      : leftovers?.committed ? `report ready; the room committed the changes the worker left — /review ${task.id}`
+      : `report ready — /review ${task.id}`;
     task.updated = now.toISOString();
     task.finished = now.toISOString(); // the wall shows "finished 2m ago"
     delete task.pid;
@@ -231,4 +261,5 @@ module.exports = {
   statuses, taskAgents, normalizeAgent, paths, loadTasks, saveTasks, renderBoard, nextId,
   assertSafeWorkFolder, isInside, planFolder, workPreamble, renderBrief, workPrompt,
   createTask, updateTask, findTask, reportFiles, collectReport, refreshTasks, isAlive,
+  git, commitLeftovers,
 };
