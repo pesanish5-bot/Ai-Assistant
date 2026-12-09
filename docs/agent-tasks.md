@@ -76,6 +76,8 @@ git switch -c deepseek/<card-id>
 | D-55 | Report: which STATUS.md "Next" item 1 entries are already merged | Report | done (report T-042) |
 | D-56 | Google Search through Gemini for live facts (setting, off by default) | TypeScript + tests | done (`ba87c44`, T-043) |
 | D-57 | Report: design for multi-step PC control with approvals | Report | todo |
+| D-58 | Sync status docs: D-53 done, D-49 unblocked, D-54/55/57 finished | Docs | todo |
+| D-59 | Report: why the reminders test fails in the full test:node run | Report | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -1097,3 +1099,32 @@ _Proposed by Claude (owner chat, 2026-12-09), approved by the owner._
 **Done when:** The report lists today's computer tools with their file paths, gives the design sections above and the proposed cards. No tracked files change.
 
 ---
+
+---
+
+## D-58 — Sync status docs: D-53 done, D-49 unblocked, D-54/55/57 finished
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md still says "D-53 is blocked on the missing T-035 report (source T-040). D-49 is blocked until the T-035 report's "Missing entries from the checked range" table is available", but the card table says D-53 is "done (by Claude, 2026-12-10)" and D-49 has its "source table now in card body". D-57 is still "todo" in the table even though "board: T-044 done (report)".
+
+**Files:** docs/STATUS.md, docs/agent-tasks.md
+
+**Do:** In the DeepSeek row of docs/STATUS.md, replace the D-53 and D-49 blocker sentences with: D-53 done (by Claude, 2026-12-10), D-49 todo with its source table in the card body. Add D-54 (`5fcb2ae`), D-55 (report T-042) and D-57 (report T-044) to the finished work. In the docs/agent-tasks.md table, change D-57 to "done (report T-044)". STATUS.md gives D-56 as `5d1e9cc` and the card table gives `ba87c44`. Check both with `git -c safe.directory=* log --oneline -1 <id>` and record the result in the report. Do not change either ID unless git shows that one is wrong. Not verified: which ID is the merge
+[Excerpt ends here]
+
+**Done when:** The diff touches only those two files and `git diff --check` passes. STATUS.md has no "D-53 is blocked" or "D-49 is blocked" text and stays at about its current length (95 lines per T-041). The D-57 cell reads done with T-044. Byte comparisons against `git cat-file --filters HEAD:<path>` show the D-36, D-45 and D-56 entries are unchanged, unless the report explains a git-confirmed fix.
+
+---
+
+## D-59 — Report: why the reminders test fails in the full test:node run
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md says "test:node 366 pass, 1 fail (the reminders timing flake; 7/7 when re-run alone)". No card in the list covers this flake. D-06 only added more reminder tests.
+
+**Files:** read only
+
+**Do:** Find the reminders test file and the test that fails under the full `test:node` run. Not verified: I was not given the file name, so search tests/ for the reminders suite and name it in the report. Run the full suite and the reminders file alone a few times each, and record pass/fail counts and the failing assertion. Read the test and the code it calls for real-clock waits, fixed sleeps or timers that depend on machine load. Propose a concrete fix (for example, a fake clock or a wider wait) with the exact file and lines, but change nothing.
+
+**Done when:** The report names the failing test by file and test name. It gives the measured fail rate in full-suite and alone runs with the exact commands used. It points to the timing cause in the source with file:line, or says plainly "I don't know" if it could not reproduce the failure. It ends with a proposed fix small enough for a follow-up "Tests only" or "TypeScript + tests" card.
