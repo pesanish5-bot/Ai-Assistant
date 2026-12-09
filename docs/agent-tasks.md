@@ -78,9 +78,9 @@ git switch -c deepseek/<card-id>
 | D-57 | Report: design for multi-step PC control with approvals | Report | done (report T-044) |
 | D-58 | Sync status docs: D-53 done, D-49 unblocked, D-54/55/57 finished | Docs | done (`1122750`, T-045) |
 | D-59 | Report: why the reminders test fails in the full test:node run | Report | done (report T-046) |
-| D-60 | Reminders test: use a fixed clock for the concurrent-create test | Tests only | todo |
-| D-61 | Sync status docs: D-58 done (T-045), D-59 report done (T-046) | Docs | todo |
-| D-62 | Report: why Gemini search is skipped when a turn offers other tools | Report | todo |
+| D-60 | Reminders test: use a fixed clock for the concurrent-create test | Tests only | done (`4f5e2fe`, T-047) |
+| D-61 | Sync status docs: D-58 done (T-045), D-59 report done (T-046) | Docs | done (`6b78e67`, T-048) |
+| D-62 | Report: why Gemini search is skipped when a turn offers other tools | Report | done (report T-049) |
 | D-63 | Sync status docs: D-60, D-61 and D-62 finished | Docs | todo |
 | D-64 | Report: why hand-tracker and overlay tests fail to load in worktrees | Report | todo |
 
