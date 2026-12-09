@@ -54,7 +54,7 @@ git switch -c deepseek/<card-id>
 | D-33 | Student Mode: research brief and official-source allowlist | Docs | done |
 | D-34 | Student Mode: database schema and security rules (SQL file) | SQL + docs | done |
 | D-35 | Student Mode: owner setup (code location, accounts, keys, installs) | Owner | decided 2026-12-07; owner makes the accounts |
-| D-36 | Student Mode: web app skeleton and Maths tutor chat | Web app (Codex) | todo |
+| D-36 | Student Mode: web app skeleton and Maths tutor chat | Web app (Codex) | done (`132d685`; owner live check pending) |
 | D-37 | Student Mode: sign-up, onboarding chat, guardian consent | Web app (Codex) | blocked (after D-34, D-36) |
 | D-38 | Student Mode: admin panel, owner only | Web app (Codex) | blocked (after D-37) |
 | D-39 | Student Mode: import Class 10 Maths as the first approved pack | Web app | blocked (after D-32, D-34, D-36) |
@@ -63,7 +63,7 @@ git switch -c deepseek/<card-id>
 | D-42 | Sync STATUS.md and agent-tasks.md with finished D-22 to D-34 | Docs | done |
 | D-43 | Locked-auth voice uses the same Kokoro thread cap | Python + tests | done |
 | D-44 | Report: why the process-runner test exceeds its 15 s limit | Report | done |
-| D-45 | Process runner: stop waiting after the timeout when taskkill fails | TypeScript + tests | todo (fix `5ce59fc` waiting for review) |
+| D-45 | Process runner: stop waiting after the timeout when taskkill fails | TypeScript + tests | done (`0a05674`) |
 | D-46 | Sync STATUS.md and agent-tasks.md with finished D-42 to D-44 | Docs | done |
 | D-47 | Sync STATUS.md and agent-tasks.md with D-45 review and D-46 done | Docs | done |
 | D-48 | Report: what CHANGELOG Unreleased misses since D-30 (7992591) | Report | done |
