@@ -46,7 +46,7 @@ Shipping steps for the owner: "Owner steps" in
   (`BAKSHI_VOICE_CONVERSATION_MODE=0` for the old 3 follow-ups). He ignores
   his own reply heard back from the speakers.
 - No "let me think" in answer to "hi" or "thanks": small talk waits 4.5 s
-  before a thinking line.
+  before a thinking line. (v0.2.3)
 - Agent Room cards D-56 (Google Search through Gemini, off by default) and
   D-57 (design report for multi-step PC control).
 - Agent Room `/continue` resumes work from the task board and starts ready cards.

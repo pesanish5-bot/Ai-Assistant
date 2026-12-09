@@ -15,8 +15,7 @@ adding history (history lives in CHANGELOG.md and git).
   both `.env.local` files (`F:/ultron` → `D:/bakshi`), then a live test.
   Details: `docs/MOVE-TO-D-DRIVE.md`. `F:\ultron` is still not renamed (the
   Claude app keeps it open): quit Claude or restart, then run the script.
-- **Voice + screen batch** (2026-12-09, local commit, not in the daily copy
-  yet): "what's on my screen" fixed — Windows Defender flagged the PowerShell
+- **Voice + screen batch** (2026-12-09): "what's on my screen" fixed — Windows Defender flagged the PowerShell
   screenshot code as a hacking tool (false positive), so capture is now a tiny
   C# helper built with the .NET compiler that comes with Windows. The thinking
   line varies (12 phrases, never the same twice in a row). During long talk
@@ -26,15 +25,16 @@ adding history (history lives in CHANGELOG.md and git).
   "Bengali voice" picker) in `D:\bakshi\models\sherpa-onnx`; licence and
   credit notes in `docs/BENGALI_TTS.md`. Shipped as **v0.2.2** to the daily
   copy (2026-12-09). Needs the owner's live test.
-- **Conversation mode** (2026-12-09, local commit, not shipped yet): after an
+- **Conversation mode** (2026-12-09, `067648c`, shipped as **v0.2.3** to the
+  daily copy; needs the owner's live test): after an
   answer Bakshi keeps listening, with no wake word, while you keep talking. It
   ends on "bye"/"that's all", 10 s of silence, its own reply heard back,
   40 turns or 15 min. `BAKSHI_VOICE_CONVERSATION_MODE=0` restores the old
   3 follow-ups. Small talk ("hi", "thanks", "kemon acho") waits 4.5 s
   instead of 2 s before a thinking line.
 
-- **Daily copy:** v0.2.1 in `D:\bakshi\Bakshi-Release` (b95ece7, updated
-  2026-12-05; smoke check 7/7 OK; package.json still says 0.2.0).
+- **Daily copy:** v0.2.3 in `D:\bakshi\Bakshi-Release` (067648c, updated
+  2026-12-09; package.json still says 0.2.0). Tags v0.2.2/v0.2.3 are local only.
 - **production-pass:** v0.1.21 + Codex batch 5 (start-up timing, `npm run
   bakshi:smoke`, Bengali TTS and wake-word research) + tester/helper docs +
   DeepSeek D-01–D-07 (merged 2026-11-29) + fix: Hindi/Bengali-script speed
