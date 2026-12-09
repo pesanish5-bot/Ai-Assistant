@@ -81,8 +81,8 @@ git switch -c deepseek/<card-id>
 | D-60 | Reminders test: use a fixed clock for the concurrent-create test | Tests only | done (`4f5e2fe`, T-047) |
 | D-61 | Sync status docs: D-58 done (T-045), D-59 report done (T-046) | Docs | done (`6b78e67`, T-048) |
 | D-62 | Report: why Gemini search is skipped when a turn offers other tools | Report | done (report T-049) |
-| D-63 | Sync status docs: D-60, D-61 and D-62 finished | Docs | todo |
-| D-64 | Report: why hand-tracker and overlay tests fail to load in worktrees | Report | todo |
+| D-63 | Sync status docs: D-60, D-61 and D-62 finished | Docs | done (`fc88925`, T-050) |
+| D-64 | Report: why hand-tracker and overlay tests fail to load in worktrees | Report | done (report T-051) |
 | D-65 | Sync status docs: D-63 done (T-050), D-64 report done (T-051) | Docs | todo |
 | D-66 | TESTING.md: worktrees without node_modules fail two test files | Docs | todo |
 
