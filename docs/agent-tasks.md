@@ -83,8 +83,8 @@ git switch -c deepseek/<card-id>
 | D-62 | Report: why Gemini search is skipped when a turn offers other tools | Report | done (report T-049) |
 | D-63 | Sync status docs: D-60, D-61 and D-62 finished | Docs | done (`fc88925`, T-050) |
 | D-64 | Report: why hand-tracker and overlay tests fail to load in worktrees | Report | done (report T-051) |
-| D-65 | Sync status docs: D-63 done (T-050), D-64 report done (T-051) | Docs | todo |
-| D-66 | TESTING.md: worktrees without node_modules fail two test files | Docs | todo |
+| D-65 | Sync status docs: D-63 done (T-050), D-64 report done (T-051) | Docs | done (`2fcd4f6`, T-052) |
+| D-66 | TESTING.md: worktrees without node_modules fail two test files | Docs | done (`cc3c7a5`, T-053) |
 | D-67 | Sync status docs: D-65 done (T-052), D-66 done (T-053) | Docs | todo |
 | D-68 | Report: preview password attempt limit and error logging in student-web | Report | todo |
 
