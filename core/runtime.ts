@@ -236,6 +236,7 @@ export class BakshiRuntime {
       this.brain = new ConversationBrain(provider, this.tools, {
         maxToolSteps: this.config.agent?.maxToolSteps ?? 4,
         timezone: this.config.timezone,
+        geminiSearchEnabled: this.config.web?.geminiSearchEnabled,
         ...(this.providerStack?.routed ? {
           tierFor: (message, source) => {
             const decision = selectModelTier(message, source, tiers);

@@ -730,6 +730,7 @@ export interface ConversationBrainOptions {
   /** Local UI action source for act_in_app; absent means the tool is never offered. */
   uiAction?: BrainUiActionSource;
   clipboard?: BrainClipboardSource;
+  geminiSearchEnabled?: boolean;
   /** IANA time zone; when set, every turn tells the model the local date and time. */
   timezone?: string;
   /** Clock for the date/time line (tests). */
@@ -764,6 +765,7 @@ export class ConversationBrain {
   private readonly windowText?: BrainWindowTextSource;
   private readonly uiAction?: BrainUiActionSource;
   private readonly clipboard?: BrainClipboardSource;
+  private readonly geminiSearchEnabled: boolean;
   private readonly timezone?: string;
   private readonly now: () => Date;
   private companionGuidance = "";
@@ -784,6 +786,7 @@ export class ConversationBrain {
     this.windowText = options.windowText;
     this.uiAction = options.uiAction;
     this.clipboard = options.clipboard;
+    this.geminiSearchEnabled = options.geminiSearchEnabled === true;
     this.timezone = options.timezone;
     this.now = options.now ?? (() => new Date());
   }
@@ -838,7 +841,12 @@ export class ConversationBrain {
       }
     }
     if (this.companionGuidance) parts.push(this.companionGuidance);
-    if (unconfigured.includes("search_web")) {
+    if (this.geminiSearchEnabled) {
+      parts.push(
+        "When Gemini's built-in Google Search tool is offered, use it to verify public live facts. "
+        + "Keep private information out of search queries and say when a current fact cannot be verified.",
+      );
+    } else if (unconfigured.includes("search_web")) {
       parts.push(
         "The user asked for live web facts, but BRAVE_SEARCH_API_KEY is not configured. "
         + "Say that public web search is unavailable until that key is added in .env.local, "
@@ -888,6 +896,7 @@ export class ConversationBrain {
     for await (const delta of this.provider.streamText({
       system: this.systemFor(source, offer.unconfigured),
       messages,
+      ...(this.geminiSearchEnabled ? { geminiSearch: true as const } : {}),
       ...this.tier(invocation.message, source),
     })) {
       if (!delta) continue;
@@ -942,6 +951,7 @@ export class ConversationBrain {
       const response = await this.provider.generate({
         system,
         messages, continuation,
+        ...(this.geminiSearchEnabled ? { geminiSearch: true as const } : {}),
         ...(offered?.length ? { tools: offered } : {}),
         ...(clipboardTerminal ? { noProviderFallback: true as const } : {}),
         ...tier,

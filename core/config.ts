@@ -73,6 +73,7 @@ export interface BakshiConfig {
   };
   web?: {
     braveSearchApiKey?: string;
+    geminiSearchEnabled?: boolean;
   };
   /** Optional read-only https ICS calendar feed. */
   calendar?: {
@@ -342,6 +343,7 @@ export function loadConfig(
       ...(token ? { token } : {}),
     },
     web: {
+      geminiSearchEnabled: environment.BAKSHI_GEMINI_SEARCH?.trim().toLowerCase() === "on",
       ...(environment.BRAVE_SEARCH_API_KEY?.trim()
         ? { braveSearchApiKey: environment.BRAVE_SEARCH_API_KEY.trim() }
         : {}),
