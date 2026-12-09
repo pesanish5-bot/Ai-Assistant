@@ -67,11 +67,11 @@ git switch -c deepseek/<card-id>
 | D-46 | Sync STATUS.md and agent-tasks.md with finished D-42 to D-44 | Docs | done |
 | D-47 | Sync STATUS.md and agent-tasks.md with D-45 review and D-46 done | Docs | done |
 | D-48 | Report: what CHANGELOG Unreleased misses since D-30 (7992591) | Report | done |
-| D-49 | CHANGELOG.md: add the Unreleased lines the D-48 audit proposed | Docs | blocked until the T-035 report's "Missing entries from the checked range" table is available in the checkout that will do D-49 (source T-036) |
+| D-49 | CHANGELOG.md: add the Unreleased lines the D-48 audit proposed | Docs | todo (source table now in card body) |
 | D-50 | Sync STATUS.md and agent-tasks.md with D-47, D-48, D-35 and D-36 | Docs | done (`c6c2411`) |
 | D-51 | Sync agent-tasks.md: D-50 done, D-49 blocked on missing T-035 report | Docs | done (`6ae815e`) |
 | D-52 | Sync status docs: D-51 done at 6ae815e | Docs | done (`f004275`) |
-| D-53 | Copy T-035's missing-entries table into the D-49 card body | Docs | blocked until the T-035 report's "Missing entries from the checked range" table is available in the checkout that will do D-53 (source T-040) |
+| D-53 | Copy T-035's missing-entries table into the D-49 card body | Docs | done (by Claude, 2026-12-10) |
 | D-54 | Sync status docs: D-52 done at f004275, D-53 blocked on T-035 | Docs | done (`5fcb2ae`) |
 | D-55 | Report: which STATUS.md "Next" item 1 entries are already merged | Report | done (report T-042) |
 | D-56 | Google Search through Gemini for live facts (setting, off by default) | TypeScript + tests | done (`ba87c44`, T-043) |
@@ -961,9 +961,21 @@ _Proposed by Claude (Agent Room), approved by the owner._
 
 **Files:** CHANGELOG.md
 
-**Do:** Read the full T-035 report and copy each line from its "Missing entries from the checked range" table into the existing Unreleased section of CHANGELOG.md, keeping the commit IDs the report gives. Do not change the v0.2.0 entry or any released section. Not verified: the report path; team memory says tasks/board/.gitignore keeps reports/ local, so look under tasks/board/reports/ and stop if T-035.md is missing. Not verified: the full table, because only the rows for 712cd1f, 1b59d12 and the start of 9977bf8 were visible here, so do not add lines the report does not contain.
+**Do:** Copy each line from the source table below (9 rows, taken from the T-035 report) into the existing Unreleased section of CHANGELOG.md, keeping the commit IDs. Do not change the v0.2.0 entry or any released section, and do not add lines the table does not contain. You do not need tasks/board/reports/T-035.md.
 
-**Blocked.** T-036 found that `tasks/board/reports/T-035.md` was missing from its checkout. D-49 can proceed once the report's "Missing entries from the checked range" table is available in the checkout that will do the work.
+**Source table (copied from T-035 by Claude for D-53, 2026-12-10).** Use these rows; you do not need the report file:
+
+| Commit | Proposed changelog line |
+| --- | --- |
+| `712cd1f` | Doctor and setup now warn when a separate voice-model drive has less than 10 GB free and report when that drive is unavailable. |
+| `1b59d12` | On Windows, Agent Room auto-merge retries a failed dependency copy once with fewer threads. |
+| `9977bf8` | Updated the beta guide for v0.2.1, with Hindi test phrases, a smoke-check step, and known desktop-island issues. |
+| `9977bf8`, `ccc8c02`, `826abe4` | Added a guide for testers and content builders, with Git setup on `production-pass` and steps for filing issues with screenshots. |
+| `6ccd6c5`, `3f2d9ae`, `1dabddc`, `0623da6` | Added a team guide with setup steps, team roles, daily check-ins, and issue reporting. |
+| `c7577c4` | Added a command-line checker for Student Mode knowledge packs, with a guide to the format. |
+| `becf9a6` | Added a Student Mode research guide and an allowlist of official sources for pack authors. |
+| `fdf3e2c` | Added the initial Student Mode database schema with access rules for students, guardians, and owner admins. |
+| `f8d3b58` | Made the Student Mode examples generic for the public repository. |
 
 **Done when:** Every commit in T-035's table has one matching line under Unreleased, the diff touches only CHANGELOG.md, nothing above Unreleased changed, and git diff --check is clean.
 
@@ -1016,7 +1028,7 @@ _Proposed by Claude (Agent Room), approved by the owner._
 
 _Proposed by Claude (Agent Room), approved by the owner._
 
-**Status:** Blocked until the T-035 report's "Missing entries from the checked range" table is available in the checkout that will do D-53 (source T-040).
+**Status:** Done 2026-12-10 by Claude in the main checkout (the report is there); D-49 is now todo.
 
 **Why:** D-49 is "blocked until the T-035 report's \"Missing entries from the checked range\" table is available in the checkout that will do D-49", and T-036 found tasks/board/reports/T-035.md "absent in this checkout". Board reports are kept local by tasks/board/.gitignore line 5 (team memory), so the table never travels between checkouts.
 
