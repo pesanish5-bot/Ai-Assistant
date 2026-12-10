@@ -190,9 +190,9 @@ def read_clip(path: Path) -> object:
 
 def run(
     folder: Path, *, models: list[str], end_silence_ms: int,
-    make_vad: Callable[[float], object], make_stt: Callable[[str], object],
+    make_vad: Callable[[float], object], make_stt: Callable[[str], object], only: str = "",
 ) -> tuple[list[ClipResult], dict[str, object]]:
-    clips = load_manifest(folder)
+    clips = [clip for clip in load_manifest(folder) if clip.file.startswith(only)]
     results: list[ClipResult] = []
     end_silence = end_silence_ms / 1000
     for clip in clips:
@@ -204,12 +204,32 @@ def run(
             len(segments), commit, pauses, premature,
             endpoint_wait_s=end_silence if commit is not None and not premature else None,
         ))
+    import tempfile
+
+    import numpy as np
+    import soundfile as sf
+
+    from .local_conversation_audio import SileroVadMicrophoneCapture
+
+    with tempfile.TemporaryDirectory(prefix="bakshi-replay-") as temporary:
+        # Live Bakshi raises quiet speech to a steady level before recognition; do the same.
+        levelled: dict[str, Path] = {}
+        for clip in clips:
+            path = Path(temporary) / clip.file
+            sf.write(str(path), SileroVadMicrophoneCapture._normalize_level(np, read_clip(folder / clip.file)), SAMPLE_RATE, subtype="PCM_16")
+            levelled[clip.file] = path
+        _transcribe_all(clips, results, models, make_stt, levelled)
+    return results, summarise(results, models)
+
+
+def _transcribe_all(clips: list[Clip], results: list[ClipResult], models: list[str],
+                    make_stt: Callable[[str], object], levelled: dict[str, Path]) -> None:
     for model in models:
         stt = make_stt(model)
         getattr(stt, "prewarm", lambda: None)()
         for clip, result in zip(clips, results):
             started = time.perf_counter()
-            heard = stt.transcribe(folder / clip.file)  # type: ignore[attr-defined]
+            heard = stt.transcribe(levelled[clip.file])  # type: ignore[attr-defined]
             result.heard[model] = {
                 "ms": round((time.perf_counter() - started) * 1000),
                 "text": heard,
@@ -217,7 +237,6 @@ def run(
                 "cer": char_error_rate(clip.text, heard) if clip.text else None,
             }
         stt = None  # Free GPU memory before the next model loads.
-    return results, summarise(results, models)
 
 
 def main() -> int:
@@ -229,6 +248,8 @@ def main() -> int:
     parser.add_argument("folder", type=Path, help="Folder with WAV files and clips.tsv")
     parser.add_argument("--stt", nargs="+", default=["small"], help="Whisper models to compare (small, large-v3-turbo …)")
     parser.add_argument("--end-silence-ms", type=int, help="Silence that ends a turn (default: Bakshi's setting)")
+    parser.add_argument("--language", help="Force Whisper's language (en, bn, hi); default: Bakshi's setting (auto)")
+    parser.add_argument("--only", default="", help="Only clips whose file name starts with this (bn-, mx- …)")
     parser.add_argument("--show-text", action="store_true", help="Also print what was heard (private)")
     parser.add_argument("--json", type=Path, help="Results file (default: results-<time>.json in the folder)")
     args = parser.parse_args()
@@ -255,11 +276,11 @@ def main() -> int:
 
     def make_stt(model: str) -> object:
         return FasterWhisperSmallAdapter(
-            model_root=model_root, model_size=model, language=config.stt_language,
+            model_root=model_root, model_size=model, language=args.language or config.stt_language,
             beam_size=config.stt_beam_size, hotwords=config.stt_hotwords,
         )
 
-    results, summary = run(args.folder, models=args.stt, end_silence_ms=end_silence_ms, make_vad=make_vad, make_stt=make_stt)
+    results, summary = run(args.folder, models=args.stt, end_silence_ms=end_silence_ms, make_vad=make_vad, make_stt=make_stt, only=args.only)
     print(f"Replayed {len(results)} clips  end-silence={end_silence_ms} ms  models={', '.join(args.stt)}")
     for result in results:
         line = (f"{result.file:<22} {result.kind:<10} {result.lang:<8} segments={result.segments} "
@@ -276,6 +297,7 @@ def main() -> int:
         "measuredAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "endSilenceMs": end_silence_ms,
         "models": args.stt,
+        "language": args.language or config.stt_language or "auto",
         "summary": summary,
         "clips": [vars(result) for result in results],
     }

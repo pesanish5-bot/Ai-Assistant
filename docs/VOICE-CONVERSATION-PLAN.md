@@ -298,3 +298,37 @@ SPEAKING ─▶ barge-in ─▶ INTERRUPTED: stop the audio, tell the core
   - First synthetic check: a sentence with a 1.4 s pause after "and" is cut
     off today (premature), as expected. On English, `large-v3-turbo` took
     ~0.95 s against ~0.33 s for `small`.
+- **Baseline, owner's voice, 2026-12-10** (65 of 70 clips; 800 ms end
+  silence; audio levelled like live).
+
+  Cut off too early (Bakshi would have answered before the owner finished):
+
+  | Lines | Cut off early |
+  | --- | --- |
+  | With a deliberate "…" pause | 50% |
+  | Plain finished lines | 33% |
+  | Plain finished lines, Bengali only | 86% |
+  | Hand-offs | 33% |
+
+  Many natural pauses run longer than 0.8 s, so V2 matters a lot.
+
+  Hearing (character error rate; lower is better; above 100% means mostly
+  wrong words added):
+
+  | Language | `small`, auto | `large-v3-turbo`, auto | `large-v3-turbo`, forced Bengali | Seconds per clip (turbo) |
+  | --- | --- | --- | --- | --- |
+  | English | 16% | 10% | — | ~1.1 |
+  | Hindi | 34% | 40% | — | ~1.3 |
+  | Mixed Hindi-English | 69% | 57% | — | ~1.3 |
+  | Mixed Bengali-English | 91% | 80% | 65% | ~1.4 |
+  | Bengali | 118% | 126% | **82%** | ~1.2 |
+
+  - **Bengali hearing is broken today.** With the language on auto, Whisper
+    takes Bengali for English, Hindi or Urdu. It writes it in Latin letters
+    or the wrong script, or hallucinates, and `small` sometimes stalls
+    ~10 s.
+  - Forcing Bengali on `large-v3-turbo` gives real Bengali script that is
+    phonetically close but misspelled.
+  - V4 is now the top priority for Bengali: language hint, a better model,
+    or a cloud transcription. The cloud option needs the owner's OK, because
+    the audio would leave the PC.
