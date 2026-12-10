@@ -92,8 +92,8 @@ git switch -c deepseek/<card-id>
 | D-71 | Report: are the new v0.2.2–v0.2.3 and Gemini settings documented | Report | done (report T-058) |
 | D-72 | README voice paragraph: conversation mode and backchannel defaults | Docs | done (`c152e96`, T-059) |
 | D-73 | Sync status docs: D-70 done (T-057), D-71 report done (T-058) | Docs | done (`827284a`, T-060) |
-| D-74 | Sync status docs: D-72 done (T-059), D-73 done (T-060) | Docs | todo |
-| D-75 | BETA.md: how testers turn off conversation mode and mm-hmm | Docs | todo |
+| D-74 | Sync status docs: D-72 done (T-059), D-73 done (T-060) | Docs | done (`3a0708d`, T-061) |
+| D-75 | BETA.md: how testers turn off conversation mode and mm-hmm | Docs | done (`b742073`, T-062) |
 | D-76 | D-76 Sync status docs: D-74 done (T-061), D-75 done (T-062) | Docs | todo |
 | D-77 | README: mention BAKSHI_GEMINI_SEARCH, off by default, cost warning | Docs | todo |
 
