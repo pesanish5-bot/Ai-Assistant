@@ -67,7 +67,7 @@ git switch -c deepseek/<card-id>
 | D-46 | Sync STATUS.md and agent-tasks.md with finished D-42 to D-44 | Docs | done |
 | D-47 | Sync STATUS.md and agent-tasks.md with D-45 review and D-46 done | Docs | done |
 | D-48 | Report: what CHANGELOG Unreleased misses since D-30 (7992591) | Report | done |
-| D-49 | CHANGELOG.md: add the Unreleased lines the D-48 audit proposed | Docs | todo (source table now in card body) |
+| D-49 | CHANGELOG.md: add the Unreleased lines the D-48 audit proposed | Docs | done (by Claude, 2026-12-10) |
 | D-50 | Sync STATUS.md and agent-tasks.md with D-47, D-48, D-35 and D-36 | Docs | done (`c6c2411`) |
 | D-51 | Sync agent-tasks.md: D-50 done, D-49 blocked on missing T-035 report | Docs | done (`6ae815e`) |
 | D-52 | Sync status docs: D-51 done at 6ae815e | Docs | done (`f004275`) |

@@ -64,6 +64,15 @@ Shipping steps for the owner: "Owner steps" in
 - Expanded command router test coverage in T-005 (D-11).
 - CI now uses Node 24 (D-10).
 - The router keeps Hindi and Bengali vowel signs and ignores nuktas, so "ताज बोलो" no longer matches "तेज़ बोलो".
+- Doctor and setup now warn when a separate voice-model drive has less than 10 GB free and report when that drive is unavailable (`712cd1f`).
+- On Windows, Agent Room auto-merge retries a failed dependency copy once with fewer threads (`1b59d12`).
+- Updated the beta guide for v0.2.1, with Hindi test phrases, a smoke-check step, and known desktop-island issues (`9977bf8`).
+- Added a guide for testers and content builders, with Git setup on `production-pass` and steps for filing issues with screenshots (`9977bf8`, `ccc8c02`, `826abe4`).
+- Added a team guide with setup steps, team roles, daily check-ins, and issue reporting (`6ccd6c5`, `3f2d9ae`, `1dabddc`, `0623da6`).
+- Added a command-line checker for Student Mode knowledge packs, with a guide to the format (`c7577c4`).
+- Added a Student Mode research guide and an allowlist of official sources for pack authors (`becf9a6`).
+- Added the initial Student Mode database schema with access rules for students, guardians, and owner admins (`fdf3e2c`).
+- Made the Student Mode examples generic for the public repository (`f8d3b58`).
 
 ## v0.1.22 — Hindi voice download, clearer key messages, faster voice start (2026-12-03)
 

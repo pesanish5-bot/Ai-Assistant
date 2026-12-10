@@ -32,7 +32,7 @@ we build it. Each step says **who** does it and **when it counts as done**.
 | --- | --- | --- | --- |
 | 0.1 | Live test of v0.2.3: conversation mode, no filler for "hi", screen, varied fillers, "mm-hmm", Bengali, speed | Owner | Owner reports what worked and what didn't |
 | 0.2 | D-57: written safety design for multi-step PC control | Room (T-044, running) | Report reviewed by Claude, approved by the owner |
-| 0.3 | D-49: missing changelog lines | Room | Merged |
+| 0.3 | D-49: missing changelog lines | Claude (done 2026-12-10) | Merged |
 | 0.4 | Finish the move: rename `F:\ultron`, run Ollama from D:, clean the PATH | Claude, with the owner's OK | `F:\ultron-old-2026-12-09` exists, nothing runs from F: |
 | 0.5 | Google Search (D-56, built): check Google's price page, then turn it on | Owner | `BAKSHI_GEMINI_SEARCH=on` and "what's the score?" answers live |
 | 0.6 | Push `production-pass` to GitHub so the team gets the new work | Owner says when | Pushed |
