@@ -19,9 +19,12 @@ function wallOptions(entry, shared, env = process.env, version = codeVersion()) 
   const bash = process.platform === 'win32' ? join(portable, 'usr', 'bin', 'bash.exe') : 'bash';
   const mintty = join(portable, 'usr', 'bin', 'mintty.exe');
   const script = join(__dirname, 'tmux-wall.sh').replaceAll('\\', '/');
+  // Without HOME, MSYS2 makes up /home/<user>, so git in the room misses the owner's
+  // ~/.gitconfig and refuses to commit ("unable to auto-detect email address").
+  const home = env.HOME || env.USERPROFILE;
   return {
     bash, mintty, script,
-    env: { ...env, MSYSTEM: 'MSYS', LANG: 'C.UTF-8', BAKSHI_NODE_EXE: process.execPath,
+    env: { ...env, ...(home ? { HOME: home } : {}), MSYSTEM: 'MSYS', LANG: 'C.UTF-8', BAKSHI_NODE_EXE: process.execPath,
       BAKSHI_ROOM_ENTRY: entry, BAKSHI_ROOM_VERSION: version, BAKSHI_SHARE_BOARD: shared ? '1' : '0' },
   };
 }

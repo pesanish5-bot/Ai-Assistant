@@ -29,6 +29,9 @@ test('the wall gets the fingerprint and rebuilds an open wall started from older
   const { env } = wallOptions('F:/x/room.cjs', true, { LOCALAPPDATA: 'C:/L' }, 'abc123def456');
   assert.equal(env.BAKSHI_ROOM_VERSION, 'abc123def456');
   assert.equal(wallOptions('F:/x/room.cjs', true, {}).env.BAKSHI_ROOM_VERSION, codeVersion());
+  // The wall keeps the owner's real home folder, so git finds their name and email.
+  assert.equal(wallOptions('F:/x/room.cjs', true, { USERPROFILE: 'C:\\Users\\me' }, 'v').env.HOME, 'C:\\Users\\me');
+  assert.equal(wallOptions('F:/x/room.cjs', true, { HOME: '/home/me', USERPROFILE: 'C:\\Users\\me' }, 'v').env.HOME, '/home/me');
   const script = readFileSync(join(__dirname, '..', 'tmux-wall.sh'), 'utf8');
   assert.match(script, /show-environment -t "=\$session" BAKSHI_ROOM_VERSION/);
   assert.match(script, /"\$\{version#BAKSHI_ROOM_VERSION=\}" != "\$\{BAKSHI_ROOM_VERSION:-\}"/);
