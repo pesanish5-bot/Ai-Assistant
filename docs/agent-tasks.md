@@ -90,8 +90,8 @@ git switch -c deepseek/<card-id>
 | D-69 | Sync status docs: D-67 done (T-054), D-68 report done (T-055) | Docs | done (`3f52489`, T-056) |
 | D-70 | Sync status docs: D-69 done (T-056) | Docs | done (`4921309`, T-057) |
 | D-71 | Report: are the new v0.2.2–v0.2.3 and Gemini settings documented | Report | done (report T-058) |
-| D-72 | README voice paragraph: conversation mode and backchannel defaults | Docs | todo |
-| D-73 | Sync status docs: D-70 done (T-057), D-71 report done (T-058) | Docs | todo |
+| D-72 | README voice paragraph: conversation mode and backchannel defaults | Docs | done (`c152e96`, T-059) |
+| D-73 | Sync status docs: D-70 done (T-057), D-71 report done (T-058) | Docs | done (`827284a`, T-060) |
 | D-74 | Sync status docs: D-72 done (T-059), D-73 done (T-060) | Docs | todo |
 | D-75 | BETA.md: how testers turn off conversation mode and mm-hmm | Docs | todo |
 
