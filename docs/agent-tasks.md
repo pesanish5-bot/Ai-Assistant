@@ -90,6 +90,8 @@ git switch -c deepseek/<card-id>
 | D-69 | Sync status docs: D-67 done (T-054), D-68 report done (T-055) | Docs | done (`3f52489`, T-056) |
 | D-70 | Sync status docs: D-69 done (T-056) | Docs | todo |
 | D-71 | Report: are the new v0.2.2–v0.2.3 and Gemini settings documented | Report | todo |
+| D-72 | README voice paragraph: conversation mode and backchannel defaults | Docs | todo |
+| D-73 | Sync status docs: D-70 done (T-057), D-71 report done (T-058) | Docs | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -1308,3 +1310,32 @@ _Proposed by Claude (Agent Room), approved by the owner._
 **Do:** Search the tracked docs and any committed example settings file (but not .env or .env.local files) for each of the three setting names. For each one, list where it is documented with file:line, or say "not found". Also check whether the default value and how to turn it off match the code that reads the setting, citing file:line, and whether the Gemini cost warning appears next to BAKSHI_GEMINI_SEARCH. End with a table of proposed one-line doc additions (file, place, exact text) that a later Docs card can apply.
 
 **Done when:** The report has one row per setting with file:line evidence or "not found", quotes the code location where each setting is read, marks anything unconfirmed as "Not verified", and changes no tracked files.
+
+---
+
+## D-72 — README voice paragraph: conversation mode and backchannel defaults
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md says conversation mode keeps listening after an answer and that "`BAKSHI_VOICE_CONVERSATION_MODE=0` restores the old 3 follow-ups", and that "`BAKSHI_VOICE_BACKCHANNEL_MS=0` turns it off". Report T-058 found "The README's voice paragraph still presents the old three-follow-up behavior and an eight-second wait as the running host's defaults (`README.md:195`)".
+
+**Files:** README.md
+
+**Do:** First read README.md around line 195, voice/config.py:148–151 and the T-058 report table, and use only defaults that the code confirms. Team memory says the follow-up timeout default is ten seconds at voice/config.py:151. T-058 says the backchannel default is 6000 ms at voice/config.py:148. Rewrite the paragraph so it describes conversation mode as the default. Name BAKSHI_VOICE_CONVERSATION_MODE=0 (old 3 follow-ups) and BAKSHI_VOICE_BACKCHANNEL_MS=0 (no "mm-hmm") as the off switches. Not verified: where the "eight-second wait" comes from. If no code supports it, remove it, and if the source i
+[Excerpt ends here]
+
+**Done when:** Only README.md changes, by fewer than about 30 lines. Every default or setting name in the new text matches a cited line in voice/config.py, or in the T-058 report. The text no longer says three follow-ups are the default. `git diff --check` passes.
+
+---
+
+## D-73 — Sync status docs: D-70 done (T-057), D-71 report done (T-058)
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** The STATUS.md DeepSeek row ends at "D-69 (`3f52489`, T-056) done", while the card table still lists D-70 and D-71 as todo. Report T-057 says it "Marked D-69 done", and report T-058 is the D-71 settings documentation audit.
+
+**Files:** docs/agent-tasks.md, docs/STATUS.md
+
+**Do:** Mark D-70 done with T-057, and D-71 done with report T-058, in docs/agent-tasks.md. Add both to the DeepSeek row on line 74 of docs/STATUS.md, shortening older wording so the row barely grows. Not verified: the commit hash for T-057. Find it with git log on the T-057 branch, and if it cannot be found, write "T-057" without a hash and say so in the report. Leave D-49 as todo, and keep STATUS.md lines 10–12 byte-for-byte the same, comparing against `git cat-file --filters HEAD:<path>`.
+
+**Done when:** The diff touches only the D-70 and D-71 cells and the DeepSeek row. STATUS.md still has 152 lines, and lines 10–12 match HEAD exactly. D-49 is unchanged. Any cited hash resolves in git, and `git diff --check` passes.
