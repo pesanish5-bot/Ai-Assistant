@@ -87,6 +87,7 @@ git switch -c deepseek/<card-id>
 | D-66 | TESTING.md: worktrees without node_modules fail two test files | Docs | done (`cc3c7a5`, T-053) |
 | D-67 | Sync status docs: D-65 done (T-052), D-66 done (T-053) | Docs | todo |
 | D-68 | Report: preview password attempt limit and error logging in student-web | Report | todo |
+| D-69 | Sync status docs: D-67 done (T-054), D-68 report done (T-055) | Docs | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -1263,3 +1264,17 @@ _Proposed by Claude (Agent Room), approved by the owner._
 **Do:** Read the D-36 code under student-web/ without running npm install or the app. Find where the preview password is checked, whether failed attempts are counted or limited, and where server-side errors are caught or logged. Cite file:line for each finding and write "not found" where nothing exists. Propose the smallest fix for each gap, under about 200 lines and with no new dependencies, and mark any part that would need the owner's decision. Not verified: the exact file names inside student-web/, because they were not in the context I was given.
 
 **Done when:** The report answers three questions with file:line citations or "not found": where the password check happens, whether an attempt limit exists, and where server errors are logged. It gives one proposed fix per gap. git status shows no tracked file changed, and the report is kept local by tasks/board/.gitignore line 5.
+
+---
+
+## D-69 — Sync status docs: D-67 done (T-054), D-68 report done (T-055)
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** The card table still says "D-67 ... todo" and "D-68 ... todo", but report T-054 says "Completed D-67" and the board shows "T-055 done (report)". The STATUS.md DeepSeek row ends its sync list at "D-65 (T-052) done" and "D-66 test setup docs done (T-053)", so it does not yet mention D-67 or D-68.
+
+**Files:** docs/agent-tasks.md, docs/STATUS.md
+
+**Do:** In docs/agent-tasks.md, mark D-67 done (T-054) and D-68 done (report T-055). Change only those two status cells. In the DeepSeek row of docs/STATUS.md (line 74 per team memory), add D-67 to the status syncs and D-68 to the reports, and shorten older wording so the row barely grows. Get the D-67 commit hash with git log on the T-054 branch (codex/t054-complete-only-d-67-sync-status). If no commit exists, because T-054 reported "Git staging failed with permission denied" on index.lock, write "T-054" with no hash and say so in the report. Do not invent a hash. Leave D-49 as todo.
+
+**Done when:** git diff touches only these two files. In docs/agent-tasks.md only the D-67 and D-68 status cells change. In docs/STATUS.md only the DeepSeek row changes, the file still has 152 lines, and the D-drive test counts on lines 10 to 12 match `git cat-file --filters HEAD:docs/STATUS.md` byte for byte. `git diff --check` passes. Any commit hash in the diff exists in `git log`.
