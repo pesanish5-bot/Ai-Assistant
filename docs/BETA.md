@@ -34,6 +34,19 @@ to find.
 - **Quick health check:** `npm run bakshi:smoke` checks a running Bakshi in
   seconds and changes nothing.
 
+### Voice in v0.2.3
+
+After an answer, Bakshi keeps listening so you can speak again without the
+wake word. The conversation ends when you say "bye" or "that's all", or after
+10 seconds of silence. Bakshi may say a soft "mm-hmm" during pauses while you talk.
+
+Set either option in `.env.local` in your Bakshi folder, then restart Bakshi.
+
+- `BAKSHI_VOICE_CONVERSATION_MODE=0` returns to up to three follow-up turns.
+- `BAKSHI_VOICE_BACKCHANNEL_MS=0` turns off the listening sounds.
+
+See the [README voice settings](../README.md#local-voice-vad-stt-and-tts).
+
 ## What you need
 
 - Windows 10 or 11
