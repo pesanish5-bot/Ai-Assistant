@@ -85,8 +85,8 @@ git switch -c deepseek/<card-id>
 | D-64 | Report: why hand-tracker and overlay tests fail to load in worktrees | Report | done (report T-051) |
 | D-65 | Sync status docs: D-63 done (T-050), D-64 report done (T-051) | Docs | done (`2fcd4f6`, T-052) |
 | D-66 | TESTING.md: worktrees without node_modules fail two test files | Docs | done (`cc3c7a5`, T-053) |
-| D-67 | Sync status docs: D-65 done (T-052), D-66 done (T-053) | Docs | todo |
-| D-68 | Report: preview password attempt limit and error logging in student-web | Report | todo |
+| D-67 | Sync status docs: D-65 done (T-052), D-66 done (T-053) | Docs | done (`adaa548`, T-054) |
+| D-68 | Report: preview password attempt limit and error logging in student-web | Report | done (report T-055) |
 | D-69 | Sync status docs: D-67 done (T-054), D-68 report done (T-055) | Docs | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
