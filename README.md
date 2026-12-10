@@ -72,6 +72,11 @@ All `.env*` files except `.env.example`, the complete `.bakshi/` directory, the 
 
 Set `GEMINI_API_KEY` privately in the ignored `.env.local` with `BAKSHI_LLM_PROVIDER=gemini` and restart both Bakshi processes. The default model is `gemini-3.5-flash-lite`, which responded to a local API probe on 2026-10-14 after the previous model repeatedly returned HTTP 503; provider availability can change. Another model can be selected with `BAKSHI_LLM_MODEL` when available. `OPENAI_API_KEY` still works when the provider is `openai`. Never paste a key into chat, a prompt, the Vault, or logs. Set `BAKSHI_LLM_PROVIDER=disabled` for local skills/dictation only.
 
+Google Search in Gemini is off by default. Set `BAKSHI_GEMINI_SEARCH=on` to look up live facts.
+Search runs separately from Bakshi's own tools. Bakshi skips it on private turns
+and whenever the turn offers another tool.
+Search can cost money beyond Google's free quota. See the [setup guide's cost warning](docs/SETUP.md#commands-in-order).
+
 Try `Draft a polite email asking for the website content`, `Translate this into Bengali: ...`, then `Make that shorter`. General conversation and drafting use the cloud brain; deterministic local skill commands still go through the existing skills. `What time is it?` reads the computer clock in `BAKSHI_TIMEZONE` locally, without a cloud call. Voice and typing share the HUD transcript. Speech defaults to English (Michael), the optional multilingual Kokoro v1.0 download adds Hindi voices, and Bengali replies are text-only.
 
 Say `Bakshi`, then `dictate: ...` or `write this down ...` to put recognized words in the HUD without calling the cloud model. Use COPY to paste the result elsewhere. This does not inject keystrokes into another application, save a note automatically, or send a message. STT errors still need review.
