@@ -92,6 +92,8 @@ git switch -c deepseek/<card-id>
 | D-71 | Report: are the new v0.2.2–v0.2.3 and Gemini settings documented | Report | done (report T-058) |
 | D-72 | README voice paragraph: conversation mode and backchannel defaults | Docs | todo |
 | D-73 | Sync status docs: D-70 done (T-057), D-71 report done (T-058) | Docs | todo |
+| D-74 | Sync status docs: D-72 done (T-059), D-73 done (T-060) | Docs | todo |
+| D-75 | BETA.md: how testers turn off conversation mode and mm-hmm | Docs | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -1339,3 +1341,33 @@ _Proposed by Claude (Agent Room), approved by the owner._
 **Do:** Mark D-70 done with T-057, and D-71 done with report T-058, in docs/agent-tasks.md. Add both to the DeepSeek row on line 74 of docs/STATUS.md, shortening older wording so the row barely grows. Not verified: the commit hash for T-057. Find it with git log on the T-057 branch, and if it cannot be found, write "T-057" without a hash and say so in the report. Leave D-49 as todo, and keep STATUS.md lines 10–12 byte-for-byte the same, comparing against `git cat-file --filters HEAD:<path>`.
 
 **Done when:** The diff touches only the D-70 and D-71 cells and the DeepSeek row. STATUS.md still has 152 lines, and lines 10–12 match HEAD exactly. D-49 is unchanged. Any cited hash resolves in git, and `git diff --check` passes.
+
+---
+
+## D-74 — Sync status docs: D-72 done (T-059), D-73 done (T-060)
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** The card table still shows D-72 and D-73 as "todo" while the board says "T-059 done (merged)" and "T-060 done (merged)". The STATUS.md DeepSeek row ends its sync list at "D-70 (`4921309`, T-057)", and T-060 reports that it "records both completions in the DeepSeek row" for D-70 and D-71.
+
+**Files:** docs/agent-tasks.md, docs/STATUS.md
+
+**Do:** In docs/agent-tasks.md, mark D-72 done with T-059 and D-73 done with T-060. Copy each commit hash from git log on its merged branch. Not verified: neither hash is in the context, and T-059 says "No commit was created" because the room commits leftover changes. If a hash cannot be found, write the task ID only and say so in the report. In the DeepSeek row of docs/STATUS.md, add D-72 and D-73 to the done list, keep the row's growth small, and leave lines 10–12 and both D-49 entries byte-for-byte unchanged. Do not use team memory's 152-line baseline: T-060 found "The starting HEAD and the edited 
+[Excerpt ends here]
+
+**Done when:** The diff touches only the two status cells and the DeepSeek row, the line count matches HEAD, lines 10–12 and the D-49 entries match HEAD byte for byte, every cited hash resolves with git cat-file -e, and git diff --check passes.
+
+---
+
+## D-75 — BETA.md: how testers turn off conversation mode and mm-hmm
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md says outside installs use "`docs/BETA.md` (updated for v0.2.1)". The daily copy is v0.2.3, and its new behaviour includes "`BAKSHI_VOICE_CONVERSATION_MODE=0` restores the old 3 follow-ups" and "`BAKSHI_VOICE_BACKCHANNEL_MS=0` turns it off". The T-058 report found that these setting names are "not found in `README.md`, `docs/TESTING.md`, `docs/BETA.md`, and `docs/HELPERS.md`", and D-72/T-059 fixed only the README.
+
+**Files:** docs/BETA.md
+
+**Do:** Read docs/BETA.md first. Add a short tester note, about 10 lines, saying that after an answer Bakshi keeps listening without the wake word and stops on "bye"/"that's all" or 10 s of silence, and that it may say "mm-hmm" in pauses. Give the two off switches exactly as STATUS.md and T-058 state them, and link to the README voice paragraph instead of repeating the defaults. Do not mention BAKSHI_GEMINI_SEARCH, because STATUS.md says it is "not in the daily copy" and "can cost money". Do not edit .env.example. Assumption: BETA.md has a natural place for a "what's new / voice" note. If it doesn't, 
+[Excerpt ends here]
+
+**Done when:** Only docs/BETA.md changes, by roughly 15 lines or fewer. Both setting names and their "=0" off values appear exactly as written in voice/config.py:148–152 (team memory 33). No Gemini setting is mentioned, and git diff --check passes.
