@@ -87,7 +87,7 @@ git switch -c deepseek/<card-id>
 | D-66 | TESTING.md: worktrees without node_modules fail two test files | Docs | done (`cc3c7a5`, T-053) |
 | D-67 | Sync status docs: D-65 done (T-052), D-66 done (T-053) | Docs | done (`adaa548`, T-054) |
 | D-68 | Report: preview password attempt limit and error logging in student-web | Report | done (report T-055) |
-| D-69 | Sync status docs: D-67 done (T-054), D-68 report done (T-055) | Docs | todo |
+| D-69 | Sync status docs: D-67 done (T-054), D-68 report done (T-055) | Docs | done (`3f52489`, T-056) |
 | D-70 | Sync status docs: D-69 done (T-056) | Docs | todo |
 | D-71 | Report: are the new v0.2.2–v0.2.3 and Gemini settings documented | Report | todo |
 
