@@ -47,6 +47,17 @@ Shipping steps for the owner: "Owner steps" in
   his own reply heard back from the speakers.
 - No "let me think" in answer to "hi" or "thanks": small talk waits 4.5 s
   before a thinking line. (v0.2.3)
+- Talking over Bakshi in Bengali or Hindi works like English: "থামো",
+  "চুপ করো", "रुको", "बस करो" or "ruko" stop him, and his own Bengali or
+  Hindi voice heard back is never taken as your words.
+- After you interrupt, Bakshi remembers only the part of his answer you heard
+  (marked as interrupted), so he can pick up from there instead of acting as
+  if you heard it all.
+- Voice benchmark: `python -m voice.record_clips` records 70 test lines
+  (English, Bengali, mixed, Hindi) into your private data folder, and
+  `python -m voice.replay` measures early cut-offs and hearing accuracy per
+  language. Each voice turn logs one `turn_summary` timing line, with no
+  words or audio (`docs/VOICE-BENCHMARK.md`).
 - Agent Room cards D-56 (Google Search through Gemini, off by default) and
   D-57 (design report for multi-step PC control).
 - Agent Room `/continue` resumes work from the task board and starts ready cards.

@@ -3,12 +3,25 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
 from .paths import bakshi_runtime_dir
+
+
+def language_label(text: str) -> str:
+    """en / hi / bn, or mixed-hi / mixed-bn when two or more Latin words join them."""
+
+    bengali = len(re.findall(r"[ঀ-৿]", text))
+    hindi = len(re.findall(r"[ऀ-ॿ]", text))
+    latin_words = len(re.findall(r"[A-Za-z]{2,}", text))
+    if not bengali and not hindi:
+        return "en" if latin_words else "none"
+    base = "bn" if bengali >= hindi else "hi"
+    return f"mixed-{base}" if latin_words >= 2 else base
 
 
 def voice_interrupt_path() -> Path:
@@ -91,11 +104,18 @@ class TurnLatencySession:
         self.clock = clock
         self.started = clock()
         self.marks: dict[str, int] = {}
+        self.notes: dict[str, str] = {}
+
+    def note(self, key: str, value: object) -> None:
+        """A short label for the turn summary (language, barge-in …). Never text or audio."""
+        self.notes[key] = re.sub(r"[^A-Za-z0-9_.-]", "_", str(value))[:24]
 
     def mark(self, name: str) -> int:
         elapsed = round((self.clock() - self.started) * 1000)
         self.marks[name] = elapsed
         self._emit(f"mark_{name}", elapsed)
+        if name in {"completion", "cancellation"} and "summarised" not in self.notes:
+            self._emit_summary(name)
         if name == "completion":
             for metric, start, end in (
                 ("speech_end_to_stt", "last_user_speech", "final_transcript"),
@@ -108,6 +128,25 @@ class TurnLatencySession:
                 if start in self.marks and end in self.marks and self.marks[end] >= self.marks[start]:
                     self._emit(metric, self.marks[end] - self.marks[start])
         return elapsed
+
+    def _emit_summary(self, outcome: str) -> None:
+        """One line per turn for docs/VOICE-CONVERSATION-PLAN.md (V0): the numbers the
+        acceptance tests need, readable without joining many log lines."""
+
+        fields = {"outcome": "answered" if outcome == "completion" else "cancelled"}
+        for key, start, end in (
+            ("answer_ms", "last_user_speech", "first_audio_write"),
+            ("filler_ms", "last_user_speech", "filler_audio_write"),
+            ("stt_ms", "last_user_speech", "final_transcript"),
+            ("model_ms", "final_transcript", "first_text_delta"),
+            ("tts_ms", "first_text_delta", "first_audio_write"),
+        ):
+            if start in self.marks and end in self.marks and self.marks[end] >= self.marks[start]:
+                fields[key] = str(self.marks[end] - self.marks[start])
+        fields.update(self.notes)
+        self.notes["summarised"] = "1"
+        # Commas, never spaces: a stage name stays one token, like every other timing line.
+        self._emit("turn_summary," + ",".join(f"{key}={value}" for key, value in fields.items()), self.marks.get(outcome, 0))
 
     def stage(self, name: str, started: float) -> int:
         duration = round((self.clock() - started) * 1000)

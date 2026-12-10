@@ -1,0 +1,71 @@
+file	kind	lang	text
+en-01.wav	complete	en	What time is my first class tomorrow?
+en-02.wav	complete	en	Can you remind me to call home at eight tonight?
+en-03.wav	complete	en	Explain photosynthesis in two sentences.
+en-04.wav	complete	en	What's on my screen right now?
+en-05.wav	complete	en	How many days are left until my exam on the twenty-eighth?
+en-06.wav	complete	en	Open VS Code and the Bakshi project.
+en-07.wav	complete	en	I finished the backend today, it took longer than I thought.
+en-08.wav	complete	en	Thanks, that's all for now.
+en-09.wav	unfinished	en	I was thinking about the exam and … the project deadline next week.
+en-10.wav	unfinished	en	So basically what I want is … a reminder every morning at seven.
+en-11.wav	unfinished	en	The thing is, I'm tired after college, so … I can only work at night.
+en-12.wav	unfinished	en	Can you check whether … the tests passed on the last build?
+en-13.wav	unfinished	en	I want to build a feature like … a friend who reminds you to study.
+en-14.wav	unfinished	en	My plan for today is, um … finish the voice part first.
+en-15.wav	handoff	en	That's my idea. You tell, what do you think?
+en-16.wav	handoff	en	Okay, your turn.
+en-17.wav	stop	en	Stop.
+en-18.wav	stop	en	Wait, wait, hold on.
+en-19.wav	interrupt	en	No, I meant the other file.
+en-20.wav	interrupt	en	Actually, let me finish my point first.
+bn-01.wav	complete	bn	কাল সকালে আমার প্রথম ক্লাস কটায়?
+bn-02.wav	complete	bn	আজকের আবহাওয়া কেমন?
+bn-03.wav	complete	bn	আমাকে রাত আটটায় বাড়িতে ফোন করার কথা মনে করিয়ে দিও।
+bn-04.wav	complete	bn	সালোকসংশ্লেষণ দুই লাইনে বুঝিয়ে বলো।
+bn-05.wav	complete	bn	আজকে অনেক কাজ করেছি, এখন একটু ক্লান্ত লাগছে।
+bn-06.wav	complete	bn	আমার পরীক্ষা আঠাশ তারিখ থেকে শুরু।
+bn-07.wav	complete	bn	ধন্যবাদ, আপাতত এটুকুই।
+bn-08.wav	unfinished	bn	আমি ভাবছিলাম মানে … কালকের পরীক্ষাটা নিয়ে।
+bn-09.wav	unfinished	bn	জিনিসটা হচ্ছে কলেজ থেকে ফিরে আমি ক্লান্ত থাকি, তো … রাতেই কাজ করতে হয়।
+bn-10.wav	unfinished	bn	আমার প্ল্যান হলো প্রথমে … ভয়েসের কাজটা শেষ করা।
+bn-11.wav	unfinished	bn	আমি চাই এমন একটা ফিচার যেটা … পড়ার সময় মনে করিয়ে দেবে।
+bn-12.wav	unfinished	bn	কারণ কাল সকালে আমার … একটা ক্লাস আছে।
+bn-13.wav	unfinished	bn	আর তারপর … বাজারে যেতে হবে।
+bn-14.wav	handoff	bn	এটাই আমার আইডিয়া। তুমি বলো, কেমন লাগলো?
+bn-15.wav	handoff	bn	আচ্ছা, এবার তুমি বলো।
+bn-16.wav	stop	bn	থামো।
+bn-17.wav	stop	bn	চুপ করো একটু।
+bn-18.wav	stop	bn	দাঁড়াও দাঁড়াও, এক মিনিট।
+bn-19.wav	interrupt	bn	না না, আমি অন্য ফাইলটার কথা বলছিলাম।
+bn-20.wav	interrupt	bn	আগে আমার কথাটা শেষ করতে দাও।
+mx-01.wav	complete	mixed-bn	আমার backend টা আজকে complete করতে হবে।
+mx-02.wav	complete	mixed-bn	Bakshi, আমার exam এর routine টা একটু বানিয়ে দাও।
+mx-03.wav	complete	mixed-bn	আমি beta version টা এই মাসের মধ্যে release করতে চাই।
+mx-04.wav	unfinished	mixed-bn	Voice টা যদি একবার smooth হয়ে যায় … তাহলে student feature টা শুরু করবো।
+mx-05.wav	unfinished	mixed-bn	Basically আমার main problem হচ্ছে … time management।
+mx-06.wav	complete	mixed-bn	আজকে college থেকে এসে খুব tired লাগছে।
+mx-07.wav	handoff	mixed-bn	Okay, এবার তুমি বলো, কী মনে হয়?
+mx-08.wav	stop	mixed-bn	Stop করো, আমি একটু ভাবি।
+mx-09.wav	complete	mixed-bn	Screen এ কী আছে একটু দেখো তো।
+mx-10.wav	complete	mixed-bn	Reminder দাও, রাত দশটায় পড়তে বসবো।
+mx-11.wav	unfinished	mixed-bn	আমি ভাবছিলাম যে, like … একটা Android app ও বানাবো।
+mx-12.wav	complete	mixed-bn	Thanks ভাই, পরে কথা হবে।
+mx-13.wav	complete	mixed-hi	कल सुबह seven बजे का alarm लगा दो।
+mx-14.wav	complete	mixed-hi	मेरा project almost done है, बस testing बाकी है।
+mx-15.wav	unfinished	mixed-hi	Yaar, मैं सोच रहा था कि … weekend पर कुछ नया try करें।
+mx-16.wav	complete	mixed-hi	Screen पर क्या दिख रहा है, बताओ।
+mx-17.wav	handoff	mixed-hi	Okay, अब तुम बताओ।
+mx-18.wav	stop	mixed-hi	रुको, एक minute।
+mx-19.wav	unfinished	mixed-hi	मुझे एक reminder चाहिए … रात को दवाई लेने का।
+mx-20.wav	complete	mixed-hi	Thanks, बाद में बात करते हैं।
+hi-01.wav	complete	hi	कल मौसम कैसा रहेगा?
+hi-02.wav	complete	hi	मुझे शाम छह बजे पानी पीने की याद दिलाना।
+hi-03.wav	complete	hi	प्रकाश संश्लेषण दो लाइनों में समझाओ।
+hi-04.wav	complete	hi	मेरी परीक्षा अट्ठाईस तारीख से है।
+hi-05.wav	unfinished	hi	मैं सोच रहा था कि … कल जल्दी उठूँ।
+hi-06.wav	unfinished	hi	बात यह है कि कॉलेज के बाद … मैं बहुत थक जाता हूँ।
+hi-07.wav	handoff	hi	अब आप बताइए, क्या सोचते हैं?
+hi-08.wav	stop	hi	रुको।
+hi-09.wav	stop	hi	बस करो।
+hi-10.wav	interrupt	hi	नहीं, मेरा मतलब दूसरी फ़ाइल से था।

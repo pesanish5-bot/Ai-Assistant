@@ -51,7 +51,7 @@ SMALL_TALK_FILLER_SECONDS = 4.5
 STREAM_IDLE_SECONDS = 0.25
 from .tuning import VoiceTuningFile
 from .state import VoiceState, VoiceStateMachine
-from .turn_control import TurnControl, TurnLatencySession, voice_interrupt_path
+from .turn_control import TurnControl, TurnLatencySession, language_label, voice_interrupt_path
 from .windows_activation import MicrophoneUnavailableError
 from .windows_activation import ConversationStoppedError, ListeningPipelineError
 from .write_approval import (
@@ -582,6 +582,9 @@ class LocalConversationalVoicePipeline:
         if self.approval_follower is not None:
             self.approval_follower.cancel()
         # A Hindi question: load the Hindi voice while the model thinks.
+        if self._latency is not None:
+            self._latency.note("lang", language_label(command))
+            self._latency.note("after_barge_in", "yes" if self._after_barge_in else "no")
         prepare_language = getattr(self.tts, "prepare_language", None)
         if callable(prepare_language):
             try:
@@ -608,6 +611,11 @@ class LocalConversationalVoicePipeline:
             if self._latency is not None:
                 self._latency.mark("cancellation")
             spoken = error.spoken.strip() or None
+            # Tell the core on the next request how much of this reply was heard,
+            # so its history does not claim the whole answer reached the user.
+            note_interrupted = getattr(self.core, "note_interrupted", None)
+            if callable(note_interrupted):
+                note_interrupted(spoken or "")
             return VoiceTurnResult(
                 mode, transcript, command, spoken, True,
                 cancelled=True, barge_in=self._handoff is not None,
@@ -1015,6 +1023,7 @@ class LocalConversationalVoicePipeline:
                         self._latency.mark("end_of_turn")
                         silence_ms = getattr(self.capture, "last_end_silence_ms", None)
                         if isinstance(silence_ms, int) and silence_ms >= 0:
+                            self._latency.note("end_silence_ms", silence_ms)
                             try:
                                 if self.timing_reporter is not None:
                                     self.timing_reporter("end_silence_observed", silence_ms)

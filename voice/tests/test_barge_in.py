@@ -201,6 +201,23 @@ class TextGuardTests(unittest.TestCase):
         self.assertFalse(looks_like_echo("stop", "Press stop to end the timer."))
         self.assertFalse(looks_like_echo("anything", ""))
 
+    def test_bengali_and_hindi_stop_phrases(self) -> None:
+        for phrase in ["থামো", "চুপ করো।", "বকশী, থামো", "আর না", "रुको", "बस करो", "बख्शी, चुप हो जाओ", "ruko", "chup koro please"]:
+            self.assertTrue(is_stop_phrase(phrase), phrase)
+        for phrase in ["থামো না, আরেকটু বলো তো কালকের প্ল্যান", "बस स्टॉप कहाँ है", "রুটিন বানাও"]:
+            self.assertFalse(is_stop_phrase(phrase), phrase)
+
+    def test_bengali_and_hindi_echo_is_recognized(self) -> None:
+        bengali = "ঠিক আছে, এখন বাংলায় বলি। তোমার দিন কেমন গেলো?"
+        self.assertTrue(looks_like_echo("তোমার দিন কেমন গেলো", bengali))
+        self.assertTrue(looks_like_echo("এখন বাংলায় বলি", bengali))
+        self.assertFalse(looks_like_echo("কালকের পরীক্ষার রুটিন বানাও", bengali))
+        hindi = "ठीक है, मैं कल सुबह आठ बजे याद दिला दूँगा।"
+        self.assertTrue(looks_like_echo("कल सुबह आठ बजे याद दिला", hindi))
+        self.assertFalse(looks_like_echo("मौसम कैसा है आज", hindi))
+        # Mixed: English words inside a Bengali reply still count.
+        self.assertTrue(looks_like_echo("beta version পর্যন্ত পৌঁছানো", "এইটাকে একটা beta version পর্যন্ত পৌঁছানো দরকার।"))
+
 
 class ScriptedStream:
     """A microphone that plays back a scripted level for each block."""

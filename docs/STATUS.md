@@ -83,6 +83,16 @@ heart layer, release, more audiences): `docs/ROADMAP.md` (2026-12-10). Phase 0
 is in flight; D-53 and D-49 done by Claude (2026-12-10; the room skipped D-49
 because an old task had claimed it).
 
+**Voice plan** (owner approved 2026-12-10): `docs/VOICE-CONVERSATION-PLAN.md`,
+steps V0–V8, built from the owner's ChatGPT English/Bengali reference chat.
+- V1 done: Bengali and Hindi stop words and echo detection; after a
+  barge-in, the core keeps only the heard part of the reply.
+- V0 done: a `turn_summary` line per voice turn; `voice/replay.py` and
+  `voice/record_clips.py`.
+- Waiting for the owner to record the 70 benchmark lines
+  (`docs/VOICE-BENCHMARK.md`, ~20 min).
+- Next: V2, smarter end of turn.
+
 1. Brief Codex batch 7. Since v0.1.22 (2026-12-03, not pushed): Agent Room
    `/continue` + ready DeepSeek checkouts (Codex), auto-merge copies
    `node_modules` on exFAT instead of failing, `/review` reads DeepSeek

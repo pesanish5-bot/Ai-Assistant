@@ -355,12 +355,17 @@ class ConversationalVoiceTests(unittest.TestCase):
         from voice.turn_control import TurnControl
 
         class StreamingCore:
+            interrupted: list[str] = []
+
             def execute_stream(self, message: str):
                 def gen():
                     yield "First sentence. "
                     yield "Second sentence stays unsaid."
                     return "First sentence. Second sentence stays unsaid."
                 return gen()
+
+            def note_interrupted(self, spoken: str) -> None:
+                self.interrupted.append(spoken)
 
         class CancellingTts:
             def __init__(self, control: TurnControl) -> None:
@@ -390,6 +395,8 @@ class ConversationalVoiceTests(unittest.TestCase):
         self.assertEqual(tts.messages, ["First sentence."])
         self.assertEqual(result.response, "First sentence.")
         self.assertTrue(any(event.name is EventName.VOICE_CANCELLED for event in pipeline.events.events))
+        # The core is told how much was heard, so its history is not the whole reply.
+        self.assertEqual(StreamingCore.interrupted, ["First sentence."])
 
     def test_local_tts_stops_between_chunks_when_session_locks(self) -> None:
         import numpy as np

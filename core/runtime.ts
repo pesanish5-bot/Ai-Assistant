@@ -73,6 +73,8 @@ export interface RuntimeRequest {
   rememberPermission?: boolean;
   sessionId?: string;
   source?: "text" | "voice";
+  /** Voice only: the words of the previous reply the user heard before talking over it. */
+  interruptedReply?: string;
 }
 
 export type RuntimeResponse =
@@ -557,6 +559,7 @@ export class BakshiRuntime {
     }
     const startedAt = performance.now();
     try {
+      this.noteInterruptedReply(sessionId, request, source);
       if (!request.confirmationId) {
         this.conversation.pending(sessionId);
         this.brain?.clear(sessionId);
@@ -590,6 +593,7 @@ export class BakshiRuntime {
     const startedAt = performance.now();
     let firstTextAt: number | undefined;
     try {
+      this.noteInterruptedReply(sessionId, request, source);
       if (!request.confirmationId) {
         this.conversation.pending(sessionId);
         this.brain?.clear(sessionId);
@@ -653,6 +657,14 @@ export class BakshiRuntime {
         yield { type: "error", response };
       }
     } finally { this.conversation.finish(sessionId); }
+  }
+
+  /** A voice request after a barge-in: the last reply is kept only as far as it was heard. */
+  private noteInterruptedReply(sessionId: string, request: RuntimeRequest, source: "text" | "voice"): void {
+    if (source !== "voice" || typeof request.interruptedReply !== "string") return;
+    if (this.conversation.markInterrupted(sessionId, request.interruptedReply)) {
+      this.logger.log("info", "voice.reply_interrupted", { heardChars: request.interruptedReply.length });
+    }
   }
 
   private async finalizeSession(

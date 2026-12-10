@@ -32,11 +32,21 @@ from typing import Callable, Protocol
 SAMPLE_RATE = 16_000
 BLOCK_SIZE = 512
 
+# Stop requests in English, Bengali and Hindi (script and romanised), so a
+# Bengali or Hindi "stop" after a barge-in silences Bakshi like "stop" does.
+_STOP_WORDS = (
+    r"stop|stop it|stop talking|stop speaking|wait|hold on|pause|cancel|quiet|be quiet|silence|"
+    r"enough|that's enough|that is enough|shut up|never mind|nevermind|okay stop|ok stop|"
+    # Bengali: thamo / thamun / theme jao / chup / chup koro / ar na / darao / ek minute
+    r"থামো|থামুন|থাম|থেমে যাও|থামো তো|চুপ|চুপ করো|চুপ কর|চুপ করুন|আর না|দাঁড়াও|এক মিনিট|"
+    # Hindi: ruko / rukiye / ruk jao / bas / bas karo / chup / chup ho jao / thehro / ek minute / rehne do
+    r"रुको|रुकिए|रुक जाओ|बस|बस करो|बस कीजिए|चुप|चुप हो जाओ|चुप रहो|ठहरो|एक मिनट|रहने दो|"
+    r"ruko|ruk jao|bas|bas karo|chup|chup karo|chup koro|thamo|thamun|rehne do"
+)
 _STOP_PHRASE = re.compile(
-    r"^(?:(?:hey|ok|okay|please|just|bakshi)[\s,]+)*"
-    r"(?:stop|stop it|stop talking|stop speaking|wait|hold on|pause|cancel|quiet|be quiet|silence|"
-    r"enough|that's enough|that is enough|shut up|never mind|nevermind|okay stop|ok stop)"
-    r"(?:[\s,]+(?:please|bakshi|now))*[.!?]*$",
+    r"^(?:(?:hey|ok|okay|please|just|bakshi|বকশী|বকশি|बख्शी|ভাই|भाई)[\s,]+)*"
+    rf"(?:{_STOP_WORDS})"
+    r"(?:[\s,]+(?:please|bakshi|now|এবার|এখন|প্লিজ|অব|अब|प्लीज़|प्लीज|ভাই|भाई))*[.!?।]*$",
     re.IGNORECASE,
 )
 
@@ -47,8 +57,14 @@ def is_stop_phrase(text: str) -> bool:
     return bool(_STOP_PHRASE.match(text.strip()))
 
 
+# Letters, digits and apostrophes in any script, plus the Devanagari and Bengali
+# blocks whole (their vowel signs are combining marks that \w does not cover),
+# minus the danda marks । ॥ that end sentences.
+_WORD = re.compile(r"(?:[^\W_]|[ऀ-ॣ०-৿'])+")
+
+
 def _words(text: str) -> list[str]:
-    return re.findall(r"[a-z0-9']+", text.casefold())
+    return _WORD.findall(text.casefold())
 
 
 def looks_like_echo(transcript: str, spoken_reply: str) -> bool:

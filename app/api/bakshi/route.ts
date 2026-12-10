@@ -12,6 +12,7 @@ interface RequestBody {
   sessionId?: unknown;
   source?: unknown;
   stream?: unknown;
+  interruptedReply?: unknown;
 }
 
 export async function GET(request: Request) {
@@ -57,6 +58,9 @@ export async function POST(request: Request) {
   if (body.stream !== undefined && typeof body.stream !== "boolean") {
     return Response.json({ error: "stream must be a boolean." }, { status: 400 });
   }
+  if (body.interruptedReply !== undefined && (typeof body.interruptedReply !== "string" || body.interruptedReply.length > 12_000)) {
+    return Response.json({ error: "interruptedReply must be a string of 12,000 characters or fewer." }, { status: 400 });
+  }
 
   const limit = acquireRequestBudget(auth.remote);
   if (!limit.ok) {
@@ -72,6 +76,7 @@ export async function POST(request: Request) {
     rememberPermission: body.rememberPermission === true,
     ...(typeof body.sessionId === "string" ? { sessionId: body.sessionId } : {}),
     source: body.source === "voice" ? "voice" as const : "text" as const,
+    ...(typeof body.interruptedReply === "string" ? { interruptedReply: body.interruptedReply } : {}),
   };
 
   if (body.stream === true) {

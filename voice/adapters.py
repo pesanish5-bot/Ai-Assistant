@@ -55,6 +55,16 @@ class LocalBakshiHttpAdapter:
         self.endpoint = endpoint
         self.timeout = timeout
         self._last_pending: PendingWriteApproval | None = None
+        self._interrupted: str | None = None
+
+    def note_interrupted(self, spoken: str) -> None:
+        """The user talked over the last reply; `spoken` is what they heard (may be empty)."""
+        self._interrupted = spoken[:12_000]
+
+    def _take_interrupted(self, body: dict[str, object]) -> None:
+        if self._interrupted is not None:
+            body["interruptedReply"] = self._interrupted
+            self._interrupted = None
 
     def take_last_pending(self) -> PendingWriteApproval | None:
         """The approval the last streamed reply asked for, once (then cleared)."""
@@ -75,6 +85,7 @@ class LocalBakshiHttpAdapter:
         body: dict[str, object] = {"message": message, "sessionId": "local", "source": "voice"}
         if confirmation_id:
             body["confirmationId"] = confirmation_id
+        self._take_interrupted(body)
         request = urllib.request.Request(
             self.endpoint,
             data=json.dumps(body).encode(),
@@ -102,14 +113,16 @@ class LocalBakshiHttpAdapter:
 
         if not message.strip():
             raise ValueError("message is required")
+        body: dict[str, object] = {
+            "message": message,
+            "sessionId": "local",
+            "source": "voice",
+            "stream": True,
+        }
+        self._take_interrupted(body)
         request = urllib.request.Request(
             self.endpoint,
-            data=json.dumps({
-                "message": message,
-                "sessionId": "local",
-                "source": "voice",
-                "stream": True,
-            }).encode(),
+            data=json.dumps(body).encode(),
             headers={"Content-Type": "application/json", "Accept": "application/x-ndjson"},
             method="POST",
         )

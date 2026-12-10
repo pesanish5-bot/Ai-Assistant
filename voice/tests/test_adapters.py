@@ -21,6 +21,22 @@ class LocalCoreAdapterTests(unittest.TestCase):
             request = mocked.call_args.args[0]
             self.assertEqual(json.loads(request.data), {"message": "Hello Bakshi", "source": "voice", "sessionId": "local"})
 
+    def test_an_interrupted_reply_is_reported_once_with_the_next_request(self) -> None:
+        adapter = LocalBakshiHttpAdapter()
+        adapter.note_interrupted("The tests finished with two")
+        with patch("urllib.request.urlopen", return_value=io.BytesIO(json.dumps({"status": "ok", "human": "Sure"}).encode())) as mocked:
+            adapter.execute("show the failures")
+            self.assertEqual(json.loads(mocked.call_args.args[0].data)["interruptedReply"], "The tests finished with two")
+        stream = io.BytesIO(b'{"type":"delta","text":"Okay"}\n{"type":"done","response":{"status":"ok","human":"Okay"}}\n')
+        with patch("urllib.request.urlopen", return_value=stream) as mocked:
+            self.assertEqual(list(adapter.execute_stream("next")), ["Okay"])
+            self.assertNotIn("interruptedReply", json.loads(mocked.call_args.args[0].data))
+        adapter.note_interrupted("")  # Interrupted before any word was heard.
+        stream = io.BytesIO(b'{"type":"delta","text":"Hi"}\n{"type":"done","response":{"status":"ok","human":"Hi"}}\n')
+        with patch("urllib.request.urlopen", return_value=stream) as mocked:
+            list(adapter.execute_stream("hello"))
+            self.assertEqual(json.loads(mocked.call_args.args[0].data)["interruptedReply"], "")
+
     def test_dictation_acknowledges_without_reading_private_text_aloud(self) -> None:
         payload = {"status": "ok", "human": "private dictated text", "output": {"skill": "dictation"}}
         with patch("urllib.request.urlopen", return_value=io.BytesIO(json.dumps(payload).encode())):

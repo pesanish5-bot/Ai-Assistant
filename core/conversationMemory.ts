@@ -19,6 +19,10 @@ interface Session {
   pending?: { message: string; challenge: PermissionChallenge };
 }
 
+const WORD = /[\p{L}\p{M}\p{N}']+/gu;
+export const INTERRUPTED_NOTE = "… [the user interrupted here and did not hear the rest]";
+export const NOT_HEARD_NOTE = "[the user interrupted before hearing this reply]";
+
 export function validateSessionId(id: string): void {
   if (!/^[a-zA-Z0-9_-]{1,80}$/.test(id)) throw new Error("Invalid conversation session id.");
 }
@@ -94,6 +98,32 @@ export class ConversationMemory {
     while (session.messages.length > 24 || session.messages.reduce((total, item) => total + item.text.length, 0) > 32_000) session.messages.shift();
     session.updatedAt = this.clock();
     this.save();
+  }
+
+  /**
+   * The user talked over the last spoken reply. Keep only the part they heard
+   * (about as many words as `spoken` holds, cut from Bakshi's own text, so
+   * nothing new can be written into the history) and mark where it stopped.
+   */
+  markInterrupted(id: string, spoken: string): boolean {
+    const session = this.session(id);
+    const last = session.messages[session.messages.length - 1];
+    if (!last || last.role !== "assistant" || last.source !== "voice" || last.text.endsWith(INTERRUPTED_NOTE) || last.text === NOT_HEARD_NOTE) return false;
+    const heardWords = spoken.match(WORD)?.length ?? 0;
+    if (heardWords >= (last.text.match(WORD)?.length ?? 0)) return false; // Everything was heard.
+    let cut = 0;
+    if (heardWords > 0) {
+      let seen = 0;
+      for (const match of last.text.matchAll(WORD)) {
+        cut = (match.index ?? 0) + match[0].length;
+        if (++seen >= heardWords) break;
+      }
+    }
+    const heard = last.text.slice(0, cut).trim();
+    last.text = heard ? `${heard} ${INTERRUPTED_NOTE}` : NOT_HEARD_NOTE;
+    session.updatedAt = this.clock();
+    this.save();
+    return true;
   }
 
   history(id: string): LanguageModelRequest["messages"] {
