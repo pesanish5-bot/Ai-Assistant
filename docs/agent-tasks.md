@@ -96,6 +96,8 @@ git switch -c deepseek/<card-id>
 | D-75 | BETA.md: how testers turn off conversation mode and mm-hmm | Docs | done (`b742073`, T-062) |
 | D-76 | D-76 Sync status docs: D-74 done (T-061), D-75 done (T-062) | Docs | todo |
 | D-77 | README: mention BAKSHI_GEMINI_SEARCH, off by default, cost warning | Docs | todo |
+| D-78 | Sync status docs: D-76 done (T-063), D-77 done (T-064) | Docs | todo |
+| D-79 | Report: what CHANGELOG Unreleased misses for v0.2.2, v0.2.3, Gemini | Report | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -1401,3 +1403,31 @@ _Proposed by Claude (Agent Room), approved by the owner._
 **Do:** Add a short paragraph or bullet to the README where it describes AI or Gemini features. It should name `BAKSHI_GEMINI_SEARCH=on` and say it is off by default. It should also say the setting can cost money beyond the free quota, is never combined with Bakshi's own tools or private turns, and is skipped when a turn offers another tool. Link to the cost warning in docs/SETUP.md (team memory: lines 59–63) instead of repeating it. Not verified: which README section fits best. Read README.md first and do not invent a new heading if a matching one exists.
 
 **Done when:** The README diff is under about 15 lines, is in one place, and names the setting exactly as in STATUS.md. The link resolves to the SETUP.md heading that holds the cost warning. `git diff --check` passes.
+
+---
+
+## D-78 — Sync status docs: D-76 done (T-063), D-77 done (T-064)
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** The card list still shows "D-76 ... todo" and "D-77 ... todo", but report T-063 says it marked D-74 and D-75 done ("Four card checks passed, with zero failures"), and report T-064 says the README paragraph was added ("Documentation checks passed with 3 passed and 0 failed"). The STATUS.md DeepSeek row ends at "D-75 tester voice settings (`b742073`, T-062) done" and does not mention D-76 or D-77.
+
+**Files:** docs/agent-tasks.md, docs/STATUS.md
+
+**Do:** Mark D-76 done with T-063 and D-77 done with T-064 in docs/agent-tasks.md. Add both to the DeepSeek row of docs/STATUS.md, which team memory places on line 74. T-063 says "No commit was created", and the T-064 excerpt does not say whether a commit exists. Cite a commit hash only if `git log production-pass` shows one that resolves with `git cat-file -e`; otherwise cite only the task ID. Shorten older wording in the row if needed so it grows only a little, and leave lines 10–12 unchanged.
+
+**Done when:** The diff touches only the D-76 and D-77 status cells and the DeepSeek row. docs/STATUS.md still has 163 lines. Lines 10–12 match `git cat-file --filters HEAD:docs/STATUS.md` byte for byte. Every cited hash resolves with `git cat-file -e`. `git diff --check` passes. Assumption: D-76 and D-77 are on lines 97 and 98 of docs/agent-tasks.md, right after D-75 on line 96. Not verified.
+
+---
+
+## D-79 — Report: what CHANGELOG Unreleased misses for v0.2.2, v0.2.3, Gemini
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md says "Shipped as v0.2.2 to the daily copy (2026-12-09)", "shipped as v0.2.3 to the daily copy", Google Search through Gemini was "merged 2026-12-10 `5d1e9cc`", and "Tags v0.2.2/v0.2.3 are local only". The last CHANGELOG work in the card list was D-49, which only added the lines the D-48 audit proposed. Not verified: whether CHANGELOG.md already covers anything from 2026-12-09 or later.
+
+**Files:** read only
+
+**Do:** Read CHANGELOG.md and find D-49's commit with `git log`. List the user-facing changes since then that STATUS.md names: screen capture via the C# helper, varied thinking lines, the "mm-hmm" backchannel and its setting, 45 s max turn, the Bengali Mimic 3 voice, conversation mode and its setting, and Gemini Search (off by default, cost warning). For each change, say whether CHANGELOG.md mentions it, and propose the exact missing line with its commit hash. Do not edit any tracked file.
+
+**Done when:** The report has a table with one row per change listed above. Each row says covered or missing, and every cited hash resolves with `git cat-file -e`. Each missing row has a proposed CHANGELOG line ready to copy. `git status` shows no tracked-file changes.
