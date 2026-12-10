@@ -94,6 +94,8 @@ git switch -c deepseek/<card-id>
 | D-73 | Sync status docs: D-70 done (T-057), D-71 report done (T-058) | Docs | done (`827284a`, T-060) |
 | D-74 | Sync status docs: D-72 done (T-059), D-73 done (T-060) | Docs | todo |
 | D-75 | BETA.md: how testers turn off conversation mode and mm-hmm | Docs | todo |
+| D-76 | D-76 Sync status docs: D-74 done (T-061), D-75 done (T-062) | Docs | todo |
+| D-77 | README: mention BAKSHI_GEMINI_SEARCH, off by default, cost warning | Docs | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -1371,3 +1373,31 @@ _Proposed by Claude (Agent Room), approved by the owner._
 [Excerpt ends here]
 
 **Done when:** Only docs/BETA.md changes, by roughly 15 lines or fewer. Both setting names and their "=0" off values appear exactly as written in voice/config.py:148–152 (team memory 33). No Gemini setting is mentioned, and git diff --check passes.
+
+---
+
+## D-76 — D-76 Sync status docs: D-74 done (T-061), D-75 done (T-062)
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** The card list still shows D-74 and D-75 as "todo" although board T-061 and T-062 are done, and the STATUS.md DeepSeek row ends at "D-73 (T-060) done". Both reports say the edits were left in the worktree for the room to commit because `index.lock` was denied.
+
+**Files:** docs/agent-tasks.md, docs/STATUS.md
+
+**Do:** Find the commits that landed T-061 and T-062 on `production-pass` with `git log`. If a commit is not there, write "commit pending" and do not guess a hash. Mark D-74 and D-75 done in their status cells in docs/agent-tasks.md, citing the task and the commit. Add both to the DeepSeek row in docs/STATUS.md and shorten older wording so the row grows only slightly. Not verified: the line numbers of the D-74 and D-75 cells. Team memory only lists cells up to D-73 (lines 93–94), so look them up.
+
+**Done when:** `git diff` shows only the two status cells and the DeepSeek row (line 74). Lines 10–12 of STATUS.md match HEAD byte for byte, compared using `git cat-file --filters HEAD:docs/STATUS.md`. Every cited hash resolves with `git cat-file -e`. `git diff --check` passes.
+
+---
+
+## D-77 — README: mention BAKSHI_GEMINI_SEARCH, off by default, cost warning
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md says "`BAKSHI_GEMINI_SEARCH=on` lets Gemini check live facts ... Off by default; it can cost money beyond Google's free quota, so the owner checks the pricing page first." The T-058 audit found the setting "not found in `README.md`". D-72 fixed only the README voice paragraph.
+
+**Files:** README.md
+
+**Do:** Add a short paragraph or bullet to the README where it describes AI or Gemini features. It should name `BAKSHI_GEMINI_SEARCH=on` and say it is off by default. It should also say the setting can cost money beyond the free quota, is never combined with Bakshi's own tools or private turns, and is skipped when a turn offers another tool. Link to the cost warning in docs/SETUP.md (team memory: lines 59–63) instead of repeating it. Not verified: which README section fits best. Read README.md first and do not invent a new heading if a matching one exists.
+
+**Done when:** The README diff is under about 15 lines, is in one place, and names the setting exactly as in STATUS.md. The link resolves to the SETUP.md heading that holds the cost warning. `git diff --check` passes.
