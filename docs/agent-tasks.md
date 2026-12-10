@@ -88,6 +88,8 @@ git switch -c deepseek/<card-id>
 | D-67 | Sync status docs: D-65 done (T-052), D-66 done (T-053) | Docs | done (`adaa548`, T-054) |
 | D-68 | Report: preview password attempt limit and error logging in student-web | Report | done (report T-055) |
 | D-69 | Sync status docs: D-67 done (T-054), D-68 report done (T-055) | Docs | todo |
+| D-70 | Sync status docs: D-69 done (T-056) | Docs | todo |
+| D-71 | Report: are the new v0.2.2–v0.2.3 and Gemini settings documented | Report | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -1278,3 +1280,31 @@ _Proposed by Claude (Agent Room), approved by the owner._
 **Do:** In docs/agent-tasks.md, mark D-67 done (T-054) and D-68 done (report T-055). Change only those two status cells. In the DeepSeek row of docs/STATUS.md (line 74 per team memory), add D-67 to the status syncs and D-68 to the reports, and shorten older wording so the row barely grows. Get the D-67 commit hash with git log on the T-054 branch (codex/t054-complete-only-d-67-sync-status). If no commit exists, because T-054 reported "Git staging failed with permission denied" on index.lock, write "T-054" with no hash and say so in the report. Do not invent a hash. Leave D-49 as todo.
 
 **Done when:** git diff touches only these two files. In docs/agent-tasks.md only the D-67 and D-68 status cells change. In docs/STATUS.md only the DeepSeek row changes, the file still has 152 lines, and the D-drive test counts on lines 10 to 12 match `git cat-file --filters HEAD:docs/STATUS.md` byte for byte. `git diff --check` passes. Any commit hash in the diff exists in `git log`.
+
+---
+
+## D-70 — Sync status docs: D-69 done (T-056)
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** The card table still lists "D-69 / Sync status docs: D-67 done (T-054), D-68 report done (T-055) / Docs / todo", but report T-056 says "Completed D-69 in `codex/t056-complete-only-d-69-sync-status`". The STATUS.md DeepSeek row does not list D-69 yet.
+
+**Files:** docs/agent-tasks.md, docs/STATUS.md
+
+**Do:** In docs/agent-tasks.md, change only the D-69 status cell to done with T-056, and add the commit hash only if `git log` on codex/t056-complete-only-d-69-sync-status shows one. Not verified: T-056 says "Git returned permission den…", so the commit may not exist; if there is none, write "T-056" without a hash. In docs/STATUS.md, add D-69 (T-056) to the DeepSeek row (line 74 per team memory) and shorten older wording so the row barely grows. Leave D-49 as todo and keep lines 10–12 (D-drive test counts) byte for byte.
+
+**Done when:** git diff touches only the two files and only the D-69 cell and the DeepSeek row; STATUS.md still has 152 lines; lines 10–12 match `git cat-file --filters HEAD:docs/STATUS.md`; any hash quoted exists in git history; `git diff --check` passes.
+
+---
+
+## D-71 — Report: are the new v0.2.2–v0.2.3 and Gemini settings documented
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** STATUS.md names three new settings: "`BAKSHI_VOICE_BACKCHANNEL_MS=0` turns it off", "`BAKSHI_VOICE_CONVERSATION_MODE=0` restores the old 3 follow-ups" and "`BAKSHI_GEMINI_SEARCH=on` lets Gemini check live facts … Off by default; it can cost money". Not verified: whether any user-facing doc (README, docs/TESTING.md, docs/BETA.md, docs/HELPERS.md) mentions them.
+
+**Files:** read only
+
+**Do:** Search the tracked docs and any committed example settings file (but not .env or .env.local files) for each of the three setting names. For each one, list where it is documented with file:line, or say "not found". Also check whether the default value and how to turn it off match the code that reads the setting, citing file:line, and whether the Gemini cost warning appears next to BAKSHI_GEMINI_SEARCH. End with a table of proposed one-line doc additions (file, place, exact text) that a later Docs card can apply.
+
+**Done when:** The report has one row per setting with file:line evidence or "not found", quotes the code location where each setting is read, marks anything unconfirmed as "Not verified", and changes no tracked files.
