@@ -3,8 +3,8 @@
 This is the one page for everyone helping build Bakshi. Bookmark it:
 **https://github.com/pesanish5-bot/Ai-Assistant/blob/production-pass/docs/TEAM.md**
 
-It always shows the newest version (no download needed to read it). The owner
-and Claude update **Today's work** every working day.
+It always shows the newest version (no download needed to read it). Your task
+for each day is posted on Slack, in **#all-bakshi**.
 
 ## Who's who: the founding team
 
@@ -24,7 +24,8 @@ team works from what they find.
 
 ## The week
 
-- **Monday to Saturday:** work days. Do **Today's work** below.
+- **Monday to Saturday:** work days. Do the task posted for you in
+  **#all-bakshi** on Slack.
 - **Sunday:** off.
 - **Friday or Saturday:** 20-minute team call: what broke, what help you
   need, new ideas. The owner picks the time in the group.
@@ -60,9 +61,12 @@ check-in and carry it over; that's normal, not a failure.
    [aistudio.google.com](https://aistudio.google.com/). Never share it, not
    even with the owner.
 
-## Today's work
+## Coming up
 
-_Updated 2026-12-10 by Claude for the owner._
+**Today's task is on Slack (#all-bakshi), not here.** This is the longer list
+the daily tasks are picked from. If the two differ, follow Slack.
+
+_Updated 2026-12-12 by Claude for the owner._
 
 **You don't need Bakshi installed on your PC for any of this.** Installing is
 hard right now (making it easy is planned). If your install got stuck, post
