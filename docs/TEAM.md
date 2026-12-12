@@ -95,9 +95,8 @@ then into cards for the Agent Room.
 
 ## Daily check-in (2 minutes, every work day)
 
-Open the pinned **Daily check-in** issue in the
-[Issues tab](https://github.com/pesanish5-bot/Ai-Assistant/issues) and add a
-comment:
+Post a message in **#all-bakshi** on the team's Slack (not on GitHub). Not on
+Slack yet? Ask the owner for an invite.
 
 ```
 Done today:
@@ -106,7 +105,8 @@ Need from Anish/Claude:
 Ideas:
 ```
 
-Paste screenshots straight into the comment (see below).
+Paste screenshots straight into the message (Windows + Shift + S, then
+Ctrl + V). Never post a key or password.
 
 ## Something broke? Report it
 
