@@ -173,7 +173,11 @@ async function tryMerge(task, deps) {
   if (scripts.length) {
     if (scripts.some(s => s !== 'test:voice' && s !== 'test:launcher')) {
       if (!existsSync(join(task.folder, 'node_modules'))) print(`${task.id}: preparing node_modules (a local copy on exFAT can take a few minutes) …`);
-      try { await linkModules(task.folder, mainRepo); } catch (error) { return hold(`could not link or copy node_modules: ${error.message}`); }
+      try {
+        await linkModules(task.folder, mainRepo);
+        // Student Mode has its own packages; its type check needs them.
+        if (scripts.includes('test:student')) await linkModules(join(task.folder, 'student-web'), join(mainRepo, 'student-web'));
+      } catch (error) { return hold(`could not link or copy node_modules: ${error.message}`); }
     }
     const logFile = join(logDir, `${task.id}-tests.log`);
     for (const script of scripts) {

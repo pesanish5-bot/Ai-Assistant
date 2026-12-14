@@ -69,6 +69,14 @@ async function merge(state = {}, extra = {}) {
   } finally { rmSync(folder, { recursive: true, force: true }); }
 }
 
+test('a Student Mode change links both package folders, so its type check can run', async () => {
+  const linked = [];
+  const { result } = await merge({ nameStatus: 'M\tstudent-web/lib/preview.ts\n' }, { linkModules: (folder, main) => linked.push([folder, main]) });
+  assert.equal(result.merged, true);
+  assert.deepEqual(linked.map(([, main]) => main), ['F:/main', join('F:/main', 'student-web')]);
+  assert.equal(linked[1][0], join(linked[0][0], 'student-web'));
+});
+
 test('a clean, reviewed, tested change is fast-forwarded into production-pass and never pushed', async () => {
   const { result, calls, tests } = await merge();
   assert.deepEqual(result, { merged: true, sha: 'abc1234', tests: ['test:voice'] });

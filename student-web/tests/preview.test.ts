@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { beforeEach, test } from "node:test";
+import { beforeEach, mock, test } from "node:test";
 import { POST } from "../app/api/chat/route.ts";
 import { previewRejection } from "../lib/preview.ts";
 
@@ -8,11 +8,11 @@ const wrong = `Basic ${Buffer.from("owner:wrong").toString("base64")}`;
 const correct = `Basic ${Buffer.from(`owner:${password}`).toString("base64")}`;
 const windowMs = 15 * 60 * 1000;
 let now = 0;
+mock.method(performance, "now", () => now);
 
-beforeEach((t) => {
+beforeEach(() => {
   process.env.STUDENT_PREVIEW_PASSWORD = password;
   now += windowMs;
-  t.mock.method(performance, "now", () => now);
 });
 
 function headers(authorization?: string, address?: string) {
