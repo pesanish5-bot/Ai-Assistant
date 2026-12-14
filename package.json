@@ -28,6 +28,7 @@
     "voice:barge-in-check": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/voice-tool.ps1 voice.barge_in_check",
     "typecheck": "tsc --noEmit",
     "test:node": "node --test tests/*.test.ts",
+    "test:student": "npm --prefix student-web test",
     "test:voice": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-voice.ps1",
     "test:launcher": "powershell -NoProfile -ExecutionPolicy Bypass -File tests/launcher-scripts.test.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -File tests/release-scripts.test.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -File tests/setup-scripts.test.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -File tests/report-scripts.test.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -File tests/uninstall-scripts.test.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -File tests/autostart-scripts.test.ps1 && powershell -NoProfile -ExecutionPolicy Bypass -File tests/migrate-old-name.test.ps1",
     "test:island": "node scripts/test-island-overlay.mjs",

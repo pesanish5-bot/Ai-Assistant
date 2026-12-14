@@ -94,10 +94,18 @@ git switch -c deepseek/<card-id>
 | D-73 | Sync status docs: D-70 done (T-057), D-71 report done (T-058) | Docs | done (`827284a`, T-060) |
 | D-74 | Sync status docs: D-72 done (T-059), D-73 done (T-060) | Docs | done (`3a0708d`, T-061) |
 | D-75 | BETA.md: how testers turn off conversation mode and mm-hmm | Docs | done (`b742073`, T-062) |
-| D-76 | D-76 Sync status docs: D-74 done (T-061), D-75 done (T-062) | Docs | todo |
-| D-77 | README: mention BAKSHI_GEMINI_SEARCH, off by default, cost warning | Docs | todo |
-| D-78 | Sync status docs: D-76 done (T-063), D-77 done (T-064) | Docs | todo |
-| D-79 | Report: what CHANGELOG Unreleased misses for v0.2.2, v0.2.3, Gemini | Report | todo |
+| D-76 | D-76 Sync status docs: D-74 done (T-061), D-75 done (T-062) | Docs | done (`26f5218`, T-063) |
+| D-77 | README: mention BAKSHI_GEMINI_SEARCH, off by default, cost warning | Docs | done (`94310a5`, T-064) |
+| D-78 | Sync status docs: D-76 done (T-063), D-77 done (T-064) | Docs | done (by Claude, 2026-12-14) |
+| D-79 | Report: what CHANGELOG Unreleased misses for v0.2.2, v0.2.3, Gemini | Report | later (low value; after the pilot cards) |
+| D-80 | Student Mode: shrink phone photos before sending | Web app + tests | todo |
+| D-81 | Student Mode: limit wrong password attempts | Web app + tests | todo |
+| D-82 | Student Mode: safe server error log | Web app + tests | todo |
+| D-83 | PC control: benchmark list of 30 spoken commands | Docs | todo |
+| D-84 | PC control: plan format and validation, nothing runs yet | TypeScript + tests | todo |
+| D-85 | Student Mode: switch from Gemini to the chosen provider | Web app + tests | blocked (owner picks the provider) |
+| D-86 | Student Mode: pilot codes, daily cap, off switch | Web app + tests | blocked (after D-85) |
+| D-87 | PC control: run an approved plan, with Stop and limits | TypeScript + tests | blocked (after D-84; owner decides the approval style) |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -1431,3 +1439,115 @@ _Proposed by Claude (Agent Room), approved by the owner._
 **Do:** Read CHANGELOG.md and find D-49's commit with `git log`. List the user-facing changes since then that STATUS.md names: screen capture via the C# helper, varied thinking lines, the "mm-hmm" backchannel and its setting, 45 s max turn, the Bengali Mimic 3 voice, conversation mode and its setting, and Gemini Search (off by default, cost warning). For each change, say whether CHANGELOG.md mentions it, and propose the exact missing line with its commit hash. Do not edit any tracked file.
 
 **Done when:** The report has a table with one row per change listed above. Each row says covered or missing, and every cited hash resolves with `git cat-file -e`. Each missing row has a proposed CHANGELOG line ready to copy. `git status` shows no tracked-file changes.
+
+---
+
+## D-80 — Student Mode: shrink phone photos before sending
+
+_Written by Claude, 2026-12-14 (roadmap step 2.4)._
+
+**Why:** Photo answers already work in the code, but only up to 2 MB. Normal phone photos are 3–8 MB, so most students would see an error on their first try. Phone photos can also carry the place they were taken.
+
+**Files:** `student-web/app/tutor-chat.tsx`, new `student-web/lib/photo.ts`, new `student-web/tests/photo.test.ts`, the photo lines in `student-web/README.md`.
+
+**Do:** When a photo is chosen, always redraw it in the browser (`createImageBitmap` + canvas, no new package) as a JPEG with the long side at most 2000 px, keeping it the right way up. Redrawing also drops location data. If the result is still over `MAX_PHOTO_BYTES`, lower the JPEG quality in a few fixed steps, then show a clear message. Accept originals up to 25 MB. Show a small preview of the photo before sending, with alt text. Disable Send while the photo is being prepared. If the student picks or removes a photo meanwhile, the older result must not replace it. Put the size maths and quality loop in `lib/photo.ts` so Node can test them without a browser. Keep the server's own 2 MB check unchanged.
+
+**Done when:** `npm run test:student` passes, with tests for landscape, portrait, already-small and still-too-big photos. No dependency was added. The report says plainly that a real phone was not tested.
+
+---
+
+## D-81 — Student Mode: limit wrong password attempts
+
+_Written by Claude, 2026-12-14 (roadmap step 2.5, from the T-055 report)._
+
+**Why:** Anyone with the link could guess the preview password without limit.
+
+**Files:** `student-web/lib/preview.ts`, `student-web/proxy.ts`, `student-web/app/api/chat/route.ts`, new `student-web/tests/preview.test.ts`.
+
+**Do:** Count failed attempts per visitor in a size-bounded in-memory map: 10 wrong tries in 15 minutes, then `429` with `Retry-After` until the window ends. Both entry points use the same helper. A request with no credentials is the normal first browser visit: answer `401` as today and do not count it. While blocked, even a correct password gets `429`. Use the first `x-forwarded-for` address as the visitor, falling back to one shared key when it is missing. Keep the `timingSafeEqual` check. Add one `shortcut:` comment: the count lives in one server process, so the page and the API, or several hosted copies, each count separately; a shared store is needed before paid use.
+
+**Done when:** `npm run test:student` passes, with tests for: 10 failures then `429`, recovery after the window (fake clock), no-credential visits not counted, two visitors counted separately, and the map staying bounded. No dependency was added.
+
+---
+
+## D-82 — Student Mode: safe server error log
+
+_Written by Claude, 2026-12-14 (roadmap step 2.5, from the T-055 report)._
+
+**Why:** When the tutor fails, the student sees "could not reply" and the owner sees nothing at all.
+
+**Files:** `student-web/app/api/chat/route.ts`, `student-web/lib/tutor.ts`, `student-web/tests/tutor.test.ts`.
+
+**Do:** Write one `console.error` line per failed request with only: the route, a fixed reason code (`not_configured`, `prompt_files`, `provider_http`, `timeout`, `bad_reply`, `empty_reply`) and the provider's HTTP status if there is one. Never log messages, photos, keys, headers, the provider's reply or the raw error. Do not log a student closing the page as a failure. Client responses stay exactly as they are. Name things "provider", not "Gemini", because D-85 will switch it.
+
+**Done when:** `npm run test:student` passes, with one test per reason code, and a test proving that a message, a photo and a key never appear in the log. No dependency was added.
+
+---
+
+## D-83 — PC control: benchmark list of 30 spoken commands
+
+_Written by Claude, 2026-12-14 (step 0 of the approved computer-use plan)._
+
+**Why:** We need a fixed list to prove that PC control is getting better. Today "play a song" only opens a search page, and there is no score.
+
+**Files:** new `docs/PC-BENCHMARK.md`. Read `core/brain.ts`, `core/router.ts` and `core/runtime.ts` to see which tools are really offered.
+
+**Do:** Write 30 commands the owner would say: apps and windows 4, files 6, media 5, websites 3, email 3, WhatsApp 2, calendar and reminders 3, system settings 2, screen 2. At least 8 are Hindi, Bengali or mixed. Use made-up names and files. For each give: the command, what counts as a pass, the time limit, and what the code should do today (works / partly / missing) with the file that shows it. Label that column "Expected from code, not tested". Add an empty score table (date, version, passes, median time) and five lines on how to run it. Include 3 commands Bakshi must refuse (a payment, a password, switching off antivirus), counted inside the 30.
+
+**Done when:** There are exactly 30 numbered rows, every "works" or "partly" names a real file, the score table is empty, and only this one file changed.
+
+---
+
+## D-84 — PC control: plan format and validation, nothing runs yet
+
+_Written by Claude, 2026-12-14 (card 1 of the approved D-57 safety design, without its screen)._
+
+**Why:** Bakshi can do one action per request. Multi-step jobs need a plan the owner can read and approve first. This card builds only the plan and its checks.
+
+**Files:** new `core/pcPlan.ts`, new `tests/pc-plan.test.ts`. Read `core/permissions.ts`, `core/integrations/allowlist.ts` and `docs/SECURITY.md`. Change no existing file.
+
+**Do:** Validate an untrusted plan (for example from the AI model) into a frozen plan with an id, owner session, creation and expiry time, and ordered steps. Allowed step kinds in this version: open an allowlisted app, bring an allowlisted app to the front, fill one empty text field. Each step has the app, the target, the exact text if any, and what should be visible afterwards. Limits: 1–6 steps, 2 minutes until expiry. Refuse the whole plan with a plain reason for: an unknown step kind, an app not on the allowlist, extra or missing fields, too many steps, over-long text, and any target that looks like a password, one-time code or payment field. Any edit makes a new plan id. Give every plan a digest over everything shown to the owner (reuse `digestPermissionInput`). Add a function that returns the preview lines with the full text, never shortened. Nothing here may start a program, call Windows, or ask for or grant approval.
+
+**Done when:** `npm run typecheck` and `npm run test:node` pass. Tests cover each refusal, freezing, expiry (fake clock), a changed digest after any edit, another session being refused, and the full text in the preview. The new file imports nothing that launches a process. Under 400 changed lines.
+
+---
+
+## D-85 — Student Mode: switch from Gemini to the chosen provider
+
+_Written by Claude, 2026-12-14 (roadmap step 2.3). Blocked until the owner picks the provider; Claude then completes this card._
+
+**Why:** Google's Gemini API terms don't allow services likely to be used by under-18s, so no student may use Student Mode on Gemini.
+
+**Files:** `student-web/lib/tutor.ts`, `student-web/app/api/chat/route.ts`, `student-web/app/tutor-chat.tsx`, `student-web/.env.example`, `student-web/README.md`, `student-web/tests/tutor.test.ts`.
+
+**Do:** Call only the chosen provider, for text and photos, with no fallback to Gemini. The screen says the tutor is an AI and can make mistakes.
+
+**Done when:** No Gemini call or key name is left in `student-web/`, and `npm run test:student` passes with a fake provider.
+
+---
+
+## D-86 — Student Mode: pilot codes, daily cap, off switch
+
+_Written by Claude, 2026-12-14 (roadmap step 2.5). Blocked until D-85; Claude completes the details then._
+
+**Why:** The pilot needs one code per student, a limit on daily cost, and a way to stop everything at once.
+
+**Files:** to be named after D-85.
+
+**Do:** One code per student that can be switched off alone, a daily limit that also holds when the host runs several copies, and one setting that turns Student Mode off with a friendly message.
+
+**Done when:** Each of the three has its own test.
+
+---
+
+## D-87 — PC control: run an approved plan, with Stop and limits
+
+_Written by Claude, 2026-12-14 (cards 2 and 3 of the D-57 design). Blocked until D-84 is merged and the owner chooses the approval style._
+
+**Why:** This makes multi-step jobs real, so it needs the Stop button and the owner's approval rule first.
+
+**Files:** to be named after D-84.
+
+**Do:** Run the approved steps one at a time, check each result on screen, and stop at once on the Stop button, voice "stop" or Esc. Off by default.
+
+**Done when:** Claude has split this into small cards with tests for stop, limits and changed windows.

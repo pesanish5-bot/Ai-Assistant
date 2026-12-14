@@ -28,6 +28,7 @@ test('protected files, deleted tests and big changes are held; docs need no test
 
   assert.deepEqual(automerge.testsFor(['docs/STATUS.md', 'README.md']), []);
   assert.deepEqual(automerge.testsFor(['voice/a.py']), ['test:voice']);
+  assert.deepEqual(automerge.testsFor(['student-web/lib/photo.ts', 'student-web/README.md']), ['test:student']);
   assert.deepEqual(automerge.testsFor(['scripts/start-bakshi.ps1', 'core/router.ts']), ['typecheck', 'test:node', 'test:launcher']);
   assert.equal(automerge.verdictOf('Fine.\n**VERDICT: MERGE**'), 'MERGE');
   assert.equal(automerge.verdictOf('VERDICT: FIX FIRST'), 'FIX FIRST');

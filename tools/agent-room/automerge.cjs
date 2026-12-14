@@ -34,11 +34,12 @@ function testsFor(files) {
   const wanted = new Set();
   for (const file of files) {
     if (/\.(md|txt)$/i.test(file) || file.startsWith('docs/')) continue;
-    if (file.startsWith('voice/') || file.endsWith('.py')) wanted.add('test:voice');
+    if (file.startsWith('student-web/')) wanted.add('test:student');
+    else if (file.startsWith('voice/') || file.endsWith('.py')) wanted.add('test:voice');
     else if (/\.ps1$/i.test(file) || file.startsWith('scripts/')) wanted.add('test:launcher');
     else { wanted.add('typecheck'); wanted.add('test:node'); }
   }
-  return ['typecheck', 'test:node', 'test:voice', 'test:launcher'].filter(s => wanted.has(s));
+  return ['typecheck', 'test:node', 'test:student', 'test:voice', 'test:launcher'].filter(s => wanted.has(s));
 }
 
 // Checks the changed files. Returns { files, lines, holds: [reasons] }.
