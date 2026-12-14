@@ -6,7 +6,7 @@ import {
   MAX_TURNS,
   type Message,
 } from "../../../lib/chat.ts";
-import { previewAllowed, previewDenied } from "../../../lib/preview.ts";
+import { previewRejection } from "../../../lib/preview.ts";
 import { askTutor } from "../../../lib/tutor.ts";
 
 export const runtime = "nodejs";
@@ -86,7 +86,8 @@ function parseMessages(value: unknown): Message[] | undefined {
 }
 
 export async function POST(request: Request) {
-  if (!previewAllowed(request.headers)) return previewDenied();
+  const rejection = previewRejection(request.headers);
+  if (rejection) return rejection;
   const fetchSite = request.headers.get("sec-fetch-site");
   if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
     return json({ error: "Open the Student Mode page to use this preview." }, 403);
