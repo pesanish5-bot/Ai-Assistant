@@ -107,6 +107,8 @@ git switch -c deepseek/<card-id>
 | D-86 | Student Mode: pilot codes, daily cap, off switch | Web app + tests | blocked (after D-85) |
 | D-87 | PC control: run an approved plan, with Stop and limits | TypeScript + tests | blocked (after D-84; owner decides the approval style) |
 | D-88 | Student Mode: safeguards for under-18s | Web app + tests | blocked (after D-85; owner approves the wording) |
+| D-89 | Sync status docs: D-81 to D-85 done (T-066 to T-070) | Docs | todo |
+| D-90 | Reminders: accept spelled-out numbers like "twenty minutes" | TypeScript + tests | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -1576,3 +1578,31 @@ _Written by Claude, 2026-12-14, from Anthropic's guidelines for organizations se
 **Do:** Tutor rules that keep to schoolwork and answer a worried or unsafe message by pointing to a trusted adult. A "report a problem" button. A short page for students and parents: it is an AI, what is stored, for how long, who to contact, and which privacy rules apply.
 
 **Done when:** Each part has a test, the owner approved the page's wording, and Claude checked it against the guidelines.
+
+---
+
+## D-89 — Sync status docs: D-81 to D-85 done (T-066 to T-070)
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** The card table still lists D-81, D-82, D-83, D-84 and D-85 as "todo", but the board says T-066 to T-070 are "done (merged)". STATUS.md still says "Verified blocker: Gemini API terms forbid services likely used by under-18s, so Student Mode must move off Gemini before any student", and the T-068 report says "Student Mode switches to Anthropic".
+
+**Files:** docs/agent-tasks.md, docs/STATUS.md
+
+**Do:** In docs/agent-tasks.md, mark D-81 (T-066), D-82 (T-067), D-83 (T-069), D-84 (T-070) and D-85 (T-068) as done. Add each commit hash only if `git log` on production-pass shows it, because T-066 and T-069 report that no commit was created in the worktree. Change D-86 from "blocked (after D-85)" to todo, and leave D-87 and D-88 blocked because they wait on owner decisions. In docs/STATUS.md, replace the Gemini blocker wording and the DeepSeek row with one short line each saying that T-068 moved Student Mode to Anthropic, and keep the file to one page.
+
+**Done when:** `git diff` touches only the two files and stays under about 40 changed lines. Each of D-81 to D-85 shows done with its T-number. Every hash quoted exists in `git log production-pass`. STATUS.md no longer says Student Mode must still move off Gemini. Line endings match `git cat-file --filters HEAD:<path>` (CRLF).
+
+---
+
+## D-90 — Reminders: accept spelled-out numbers like "twenty minutes"
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** No STATUS.md line names this. It comes from team memory item 35, checked during T-069's benchmark work: "`core/reminders.ts` accepts `20 minutes` in the benchmark reminder and rejects `twenty minutes`." Assumption: speech-to-text sometimes writes numbers as words, so spoken reminders can fail the docs/PC-BENCHMARK.md reminder row.
+
+**Files:** core/reminders.ts, the existing reminders test file under tests/ (Not verified: its exact name; the worker should find it with a search for imports of core/reminders.ts)
+
+**Do:** In core/reminders.ts, before the existing duration parsing, convert English number words for durations to digits. Cover one to fifty-nine, including forms like "twenty five" and "twenty-five", plus "a"/"an" meaning 1 (for example "an hour"). Leave the existing digit path unchanged, and leave Hindi and Bengali number words out of scope. Add tests for "twenty minutes", "twenty-five minutes", "an hour", a nonsense word that is still rejected, and the existing "20 minutes" case.
+
+**Done when:** The focused reminders test passes, and `npm.cmd run test:node` shows no new failures. The only accepted failures are the known hand-tracker and overlay load failures in worktrees from D-64/D-66, as T-070 reported. The diff is about 150 lines or fewer and touches only the two files.
