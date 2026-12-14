@@ -99,15 +99,15 @@ git switch -c deepseek/<card-id>
 | D-78 | Sync status docs: D-76 done (T-063), D-77 done (T-064) | Docs | done (by Claude, 2026-12-14) |
 | D-79 | Report: what CHANGELOG Unreleased misses for v0.2.2, v0.2.3, Gemini | Report | later (low value; after the pilot cards) |
 | D-80 | Student Mode: shrink phone photos before sending | Web app + tests | done (`2c139b7`, T-065; phone check pending) |
-| D-81 | Student Mode: limit wrong password attempts | Web app + tests | todo |
-| D-82 | Student Mode: safe server error log | Web app + tests | todo |
-| D-85 | Student Mode: switch from Gemini to Anthropic | Web app + tests | todo |
-| D-83 | PC control: benchmark list of 30 spoken commands | Docs | todo |
-| D-84 | PC control: plan format and validation, nothing runs yet | TypeScript + tests | todo |
-| D-86 | Student Mode: pilot codes, daily cap, off switch | Web app + tests | blocked (after D-85) |
-| D-87 | PC control: run an approved plan, with Stop and limits | TypeScript + tests | blocked (after D-84; owner decides the approval style) |
-| D-88 | Student Mode: safeguards for under-18s | Web app + tests | blocked (after D-85; owner approves the wording) |
-| D-89 | Sync status docs: D-81 to D-85 done (T-066 to T-070) | Docs | todo |
+| D-81 | Student Mode: limit wrong password attempts | Web app + tests | done (`1e3a310`, T-066) |
+| D-82 | Student Mode: safe server error log | Web app + tests | done (`3098ead`, T-067) |
+| D-85 | Student Mode: switch from Gemini to Anthropic | Web app + tests | done (`c98f746`, T-068) |
+| D-83 | PC control: benchmark list of 30 spoken commands | Docs | done (`e85c518`, T-069) |
+| D-84 | PC control: plan format and validation, nothing runs yet | TypeScript + tests | done (`4093860`, T-070) |
+| D-86 | Student Mode: pilot codes, daily cap, off switch | Web app + tests | blocked (Claude completes the card first) |
+| D-87 | PC control: run an approved plan, with Stop and limits | TypeScript + tests | blocked (owner decides the approval style) |
+| D-88 | Student Mode: safeguards for under-18s | Web app + tests | blocked (owner approves the wording) |
+| D-89 | Sync status docs: D-81 to D-85 done (T-066 to T-070) | Docs | done (by Claude, 2026-12-14; T-071 not merged) |
 | D-90 | Reminders: accept spelled-out numbers like "twenty minutes" | TypeScript + tests | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
@@ -1561,7 +1561,7 @@ _Written by Claude, 2026-12-14 (cards 2 and 3 of the D-57 design). Blocked until
 
 **Files:** to be named after D-84.
 
-**Do:** Run the approved steps one at a time, check each result on screen, and stop at once on the Stop button, voice "stop" or Esc. Off by default.
+**Do:** Run the approved steps one at a time, check each result on screen, and stop at once on the Stop button, voice "stop" or Esc. Off by default. First fix two gaps from the T-070 review in `core/pcPlan.ts`: refuse hidden and direction-changing characters in the text to type (`\p{Cf}`, but allow the joiners Hindi and Bengali need), and add Hindi and Bengali words to the sensitive-target filter.
 
 **Done when:** Claude has split this into small cards with tests for stop, limits and changed windows.
 
