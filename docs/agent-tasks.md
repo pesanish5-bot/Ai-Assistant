@@ -104,7 +104,7 @@ git switch -c deepseek/<card-id>
 | D-85 | Student Mode: switch from Gemini to Anthropic | Web app + tests | done (`c98f746`, T-068) |
 | D-83 | PC control: benchmark list of 30 spoken commands | Docs | done (`e85c518`, T-069) |
 | D-84 | PC control: plan format and validation, nothing runs yet | TypeScript + tests | done (`4093860`, T-070) |
-| D-86 | Student Mode: pilot codes, daily cap, off switch | Web app + tests | todo |
+| D-86 | Student Mode: pilot codes, daily cap, off switch | Web app + tests | done (`7083374`, T-072; real counter not tried) |
 | D-87 | PC control: run an approved plan, with Stop and limits | TypeScript + tests | blocked (owner decides the approval style) |
 | D-88 | Student Mode: safeguards for under-18s | Web app + tests | blocked (owner approves the wording) |
 | D-89 | Sync status docs: D-81 to D-85 done (T-066 to T-070) | Docs | done (by Claude, 2026-12-14; T-071 not merged) |

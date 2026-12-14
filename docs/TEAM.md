@@ -66,7 +66,7 @@ check-in and carry it over; that's normal, not a failure.
 **Today's task is on Slack (#all-bakshi), not here.** This is the longer list
 the daily tasks are picked from. If the two differ, follow Slack.
 
-_Updated 2026-12-12 by Claude for the owner._
+_Updated 2026-12-15 by Claude for the owner._
 
 **You don't need Bakshi installed on your PC for any of this.** Installing is
 hard right now (making it easy is planned). If your install got stuck, post
@@ -78,6 +78,7 @@ where it stopped, with a screenshot, in your check-in. Don't spend more than
 | Amit | Set up (section above): download the code and install Bakshi with [BETA.md](BETA.md). If the download or any install step fails, report it with a screenshot | Bakshi opens at http://localhost:3000, or you've reported where it stopped |
 | Akshyat | **1. Write the test list.** 30–50 things to say to Bakshi, in English, Hindi, Bengali and mixed (time, "what's on my screen", open an app, a reminder, small talk like "hi", a long question, interrupting him, saying "bye"), each with what a good answer looks like. Put it in a new file `docs/testing/test-list.md` with GitHub's **Add file** button and open a pull request | The pull request is open |
 | Akshyat | **2. Test on the owner's PC by video call.** The owner shares the screen and talks to Bakshi using your list. You score each line (pass / fail / weird) and open one [bug report](https://github.com/pesanish5-bot/Ai-Assistant/issues/new?template=bug.yml) per real problem | Every problem you saw is an issue |
+| Akshyat | **Tests waiting for you.** Everything built but not yet tried by a person, in one list: [waiting-tests.md](testing/waiting-tests.md). Do part C (voice) first, on a video call with the owner | Every line has a score, and real problems are issues |
 | Akshyat | **3. "Pretend student" questions.** 20 real Class 10 Maths questions from easy to tricky, plus the mistakes students usually make on each, to test the Maths tutor. Same way: new file `docs/testing/maths-student-questions.md`, pull request | The pull request is open |
 | Dutta | **1. Science research, step 1.** Read the Maths pack [class10-maths-knowledge.md](student-mode/class10-maths-knowledge.md) as the example, then find the official **Class 10 CBSE Science** 2026–27 syllabus and sample paper on cbseacademic.nic.in and note their links and dates | Your check-in lists the links and dates, or what you couldn't find |
 | Dutta | **2. Start the Science pack on GitHub's website.** Follow [the research brief](student-mode/RESEARCH-BRIEF.md) and [the pack format](../tools/student-mode/PACK-FORMAT.md); write the first chapter with **Add file** in the browser and open a pull request. The pack checker tells us if the format is right | The pull request is open with chapter 1 |
