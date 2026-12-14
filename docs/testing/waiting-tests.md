@@ -2,9 +2,10 @@
 
 Everything that is built but not yet tried by a person. Updated 2026-12-15.
 
-**How to test:** on a video call with Anish, who runs it on his PC and signs in.
-You don't need to install anything, and you never need a key or password. Say
-what to type or say next, and score each line: **pass**, **fail** or **weird**.
+**How to test:** do part C on your own PC, with your own Bakshi. Part A is on a
+video call with Anish, who shares the screen and signs in. Part B is on your
+phone. You never need anyone else's key or password. Score each line: **pass**,
+**fail** or **weird**.
 For each real problem, open a
 [bug report](https://github.com/pesanish5-bot/Ai-Assistant/issues/new?template=bug.yml)
 with the test number and a screenshot.
@@ -50,7 +51,9 @@ internet connection out for 15 minutes.
 
 ## C. Bakshi on the PC: voice (v0.2.3)
 
-Can be done now.
+Can be done now, on your own PC. Run `git pull` in the Bakshi folder first and
+restart Bakshi, so you test the newest version. Skip anything that needs
+pasting a screenshot or document; Bakshi can't take those yet.
 
 | No. | Do this | Pass if |
 | --- | --- | --- |
