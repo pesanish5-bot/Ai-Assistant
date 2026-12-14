@@ -98,14 +98,15 @@ git switch -c deepseek/<card-id>
 | D-77 | README: mention BAKSHI_GEMINI_SEARCH, off by default, cost warning | Docs | done (`94310a5`, T-064) |
 | D-78 | Sync status docs: D-76 done (T-063), D-77 done (T-064) | Docs | done (by Claude, 2026-12-14) |
 | D-79 | Report: what CHANGELOG Unreleased misses for v0.2.2, v0.2.3, Gemini | Report | later (low value; after the pilot cards) |
-| D-80 | Student Mode: shrink phone photos before sending | Web app + tests | todo |
+| D-80 | Student Mode: shrink phone photos before sending | Web app + tests | done (`2c139b7`, T-065; phone check pending) |
 | D-81 | Student Mode: limit wrong password attempts | Web app + tests | todo |
 | D-82 | Student Mode: safe server error log | Web app + tests | todo |
+| D-85 | Student Mode: switch from Gemini to Anthropic | Web app + tests | todo |
 | D-83 | PC control: benchmark list of 30 spoken commands | Docs | todo |
 | D-84 | PC control: plan format and validation, nothing runs yet | TypeScript + tests | todo |
-| D-85 | Student Mode: switch from Gemini to the chosen provider | Web app + tests | blocked (owner picks the provider) |
 | D-86 | Student Mode: pilot codes, daily cap, off switch | Web app + tests | blocked (after D-85) |
 | D-87 | PC control: run an approved plan, with Stop and limits | TypeScript + tests | blocked (after D-84; owner decides the approval style) |
+| D-88 | Student Mode: safeguards for under-18s | Web app + tests | blocked (after D-85; owner approves the wording) |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -1512,17 +1513,27 @@ _Written by Claude, 2026-12-14 (card 1 of the approved D-57 safety design, witho
 
 ---
 
-## D-85 — Student Mode: switch from Gemini to the chosen provider
+## D-85 — Student Mode: switch from Gemini to Anthropic
 
-_Written by Claude, 2026-12-14 (roadmap step 2.3). Blocked until the owner picks the provider; Claude then completes this card._
+_Written by Claude, 2026-12-14 (roadmap step 2.3). The owner chose Anthropic on 2026-12-14. Do this after D-82._
 
 **Why:** Google's Gemini API terms don't allow services likely to be used by under-18s, so no student may use Student Mode on Gemini.
 
 **Files:** `student-web/lib/tutor.ts`, `student-web/app/api/chat/route.ts`, `student-web/app/tutor-chat.tsx`, `student-web/.env.example`, `student-web/README.md`, `student-web/tests/tutor.test.ts`.
 
-**Do:** Call only the chosen provider, for text and photos, with no fallback to Gemini. The screen says the tutor is an AI and can make mistakes.
+**Do:** Call only Anthropic, for text and photos. No fallback to Gemini. Keep plain `fetch` (no new package; installs need the owner's OK).
 
-**Done when:** No Gemini call or key name is left in `student-web/`, and `npm run test:student` passes with a fake provider.
+- `POST https://api.anthropic.com/v1/messages` with headers `x-api-key` (from `ANTHROPIC_API_KEY`), `anthropic-version: 2026-10-21` and JSON content type.
+- Model from `STUDENT_MODEL`: only `claude-haiku-5-5` (default) or `claude-sonnet-5-5`. Any other value counts as not configured.
+- `max_tokens: 16000` and `output_config: { effort: "medium" }`. Thinking is on by default and counts towards `max_tokens`. Do not send `thinking`, `temperature`, `top_p`, `top_k` or a final assistant turn.
+- `system` is an array of text blocks: tutor instructions, Maths pack, preview note. Put `cache_control: { type: "ephemeral" }` on the last one.
+- A photo is `{ type: "image", source: { type: "base64", media_type, data } }`, placed before the text in the same user turn.
+- Read the reply by joining blocks with `type === "text"`; the first block can be `thinking`. `stop_reason: "refusal"` gives a short, kind "I can't help with that one" message. `stop_reason: "max_tokens"` is a failure, never half a marking. Log both with their own reason codes, as D-82 does.
+- Marking takes longer: 110 s provider timeout and `export const maxDuration = 120` in the route.
+- After each success, log one line with the model and token counts only (input, cache write, cache read, output), so the owner can see the real cost.
+- The screen always says the tutor is an AI and can make mistakes.
+
+**Done when:** No Gemini call, key or model name is left in `student-web/`. `npm run test:student` passes with a fake provider and tests for: text, photo order and shape, a reply starting with a `thinking` block, refusal, cut-off reply, a wrong model name, and no content in the log. No real API call was made, and the report says so.
 
 ---
 
@@ -1551,3 +1562,17 @@ _Written by Claude, 2026-12-14 (cards 2 and 3 of the D-57 design). Blocked until
 **Do:** Run the approved steps one at a time, check each result on screen, and stop at once on the Stop button, voice "stop" or Esc. Off by default.
 
 **Done when:** Claude has split this into small cards with tests for stop, limits and changed windows.
+
+---
+
+## D-88 — Student Mode: safeguards for under-18s
+
+_Written by Claude, 2026-12-14, from Anthropic's guidelines for organizations serving minors. Blocked until D-85 is merged and the owner approves the wording._
+
+**Why:** Anthropic allows products for minors with safeguards: age checks, content filtering, monitoring, guidance for students, a public statement on child-privacy rules, and telling users it is an AI. Codes and consent (D-86, step 2.7) cover who gets in. The rest has no card yet.
+
+**Files:** to be named after D-85.
+
+**Do:** Tutor rules that keep to schoolwork and answer a worried or unsafe message by pointing to a trusted adult. A "report a problem" button. A short page for students and parents: it is an AI, what is stored, for how long, who to contact, and which privacy rules apply.
+
+**Done when:** Each part has a test, the owner approved the page's wording, and Claude checked it against the guidelines.
