@@ -2,23 +2,39 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { Message } from "./chat.ts";
 
-type GeminiReply = {
+type ProviderReply = {
   candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
 };
+
+export type TutorFailureReason = "prompt_files" | "provider_http" | "timeout" | "bad_reply" | "empty_reply";
+
+export class TutorFailure extends Error {
+  readonly reason: TutorFailureReason;
+  readonly providerStatus?: number;
+
+  constructor(reason: TutorFailureReason, providerStatus?: number) {
+    super(reason);
+    this.reason = reason;
+    this.providerStatus = providerStatus;
+  }
+}
 
 export async function askTutor(messages: Message[], apiKey: string, signal: AbortSignal) {
   const [instructions, pack] = await Promise.all([
     readFile(path.join(process.cwd(), "../docs/student-mode/tutor-instructions.md"), "utf8"),
     readFile(path.join(process.cwd(), "../docs/student-mode/class10-maths-knowledge.md"), "utf8"),
-  ]);
+  ]).catch(() => {
+    throw new TutorFailure("prompt_files");
+  });
   const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.8-flash";
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const providerTimeout = AbortSignal.timeout(45_000);
   const response = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
     cache: "no-store",
     redirect: "error",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]),
+    signal: AbortSignal.any([signal, providerTimeout]),
     body: JSON.stringify({
       systemInstruction: {
         parts: [
@@ -33,10 +49,19 @@ export async function askTutor(messages: Message[], apiKey: string, signal: Abor
       })),
       generationConfig: { maxOutputTokens: 4096 },
     }),
+  }).catch(() => {
+    throw new TutorFailure(providerTimeout.aborted ? "timeout" : "provider_http");
   });
-  if (!response.ok) throw new Error("Gemini request failed");
+  if (!response.ok) throw new TutorFailure("provider_http", response.status);
 
-  const reply: GeminiReply = await response.json();
-  return reply.candidates?.[0]?.content?.parts?.
-    filter((part) => !part.thought).map((part) => part.text ?? "").join("").trim();
+  let text: string | undefined;
+  try {
+    const reply: ProviderReply = await response.json();
+    text = reply.candidates?.[0]?.content?.parts?.
+      filter((part) => !part.thought).map((part) => part.text ?? "").join("").trim();
+  } catch {
+    throw new TutorFailure(providerTimeout.aborted ? "timeout" : "bad_reply", response.status);
+  }
+  if (!text) throw new TutorFailure("empty_reply", response.status);
+  return text;
 }

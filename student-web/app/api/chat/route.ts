@@ -7,7 +7,7 @@ import {
   type Message,
 } from "../../../lib/chat.ts";
 import { previewRejection } from "../../../lib/preview.ts";
-import { askTutor } from "../../../lib/tutor.ts";
+import { askTutor, TutorFailure, type TutorFailureReason } from "../../../lib/tutor.ts";
 
 export const runtime = "nodejs";
 
@@ -15,6 +15,10 @@ const MAX_REQUEST_BYTES = 4 * 1024 * 1024;
 
 function json(data: { reply: string } | { error: string }, status = 200) {
   return Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
+}
+
+function logTutorFailure(signal: AbortSignal, reason: TutorFailureReason | "not_configured", providerStatus?: number) {
+  if (!signal.aborted) console.error(JSON.stringify({ route: "/api/chat", reason, providerStatus }));
 }
 
 async function readJson(request: Request): Promise<unknown> {
@@ -108,13 +112,20 @@ export async function POST(request: Request) {
   if (!messages) return json({ error: "Check the message or attach a JPEG, PNG or WebP up to 2 MB." }, 400);
 
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return json({ error: "The tutor is unavailable until the owner configures Gemini." }, 503);
+  if (!apiKey) {
+    logTutorFailure(request.signal, "not_configured");
+    return json({ error: "The tutor is unavailable until the owner configures Gemini." }, 503);
+  }
 
   try {
     const reply = await askTutor(messages, apiKey, request.signal);
-    if (reply) return json({ reply: reply.slice(0, MAX_REPLY_LENGTH) });
-    return json({ error: "The tutor did not return a reply. Try rephrasing your message." }, 502);
-  } catch {
+    return json({ reply: reply.slice(0, MAX_REPLY_LENGTH) });
+  } catch (error) {
+    const failure = error instanceof TutorFailure ? error : undefined;
+    logTutorFailure(request.signal, failure?.reason ?? "bad_reply", failure?.providerStatus);
+    if (failure?.reason === "empty_reply") {
+      return json({ error: "The tutor did not return a reply. Try rephrasing your message." }, 502);
+    }
     return json({ error: "The tutor could not reply. Try sending your message again." }, 502);
   }
 }
