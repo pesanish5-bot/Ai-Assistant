@@ -1,18 +1,19 @@
 import assert from "node:assert/strict";
 import path from "node:path";
 import { beforeEach, test } from "node:test";
-import { POST } from "../app/api/chat/route.ts";
+import { maxDuration, POST } from "../app/api/chat/route.ts";
+import { MAX_REPLY_LENGTH } from "../lib/chat.ts";
 
 const previewPassword = "sample-preview-password";
-const fixtureKey = "sample-gemini-credential";
+const fixtureKey = "sample-anthropic-credential";
 const authorization = `Basic ${Buffer.from(`owner:${previewPassword}`).toString("base64")}`;
 const lesson = { role: "user", text: "TEACH Probability" };
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aP9sAAAAASUVORK5CYII=";
 
 beforeEach(() => {
   process.env.STUDENT_PREVIEW_PASSWORD = previewPassword;
-  process.env.GEMINI_API_KEY = fixtureKey;
-  delete process.env.GEMINI_MODEL;
+  process.env.ANTHROPIC_API_KEY = fixtureKey;
+  delete process.env.STUDENT_MODEL;
 });
 
 function request(messages: unknown, headers: Record<string, string> = {}, signal?: AbortSignal) {
@@ -24,7 +25,7 @@ function request(messages: unknown, headers: Record<string, string> = {}, signal
   });
 }
 
-test("the preview challenges unauthorized requests without calling Gemini", async (t) => {
+test("the preview challenges unauthorized requests without calling the provider", async (t) => {
   const log = t.mock.method(console, "error", () => {});
   const fetch = t.mock.method(globalThis, "fetch", async () => new Response());
   for (const auth of ["", "Basic bm90LXRoZS1vd25lcg==", "Bearer foo"]) {
@@ -41,20 +42,45 @@ test("the preview challenges unauthorized requests without calling Gemini", asyn
 
 test("TEACH Probability sends the tutor instructions, Maths pack and chat history", async (t) => {
   const log = t.mock.method(console, "error", () => {});
+  const usageLog = t.mock.method(console, "info", () => {});
   const reply = "Use $P(E)=\\frac{1}{2}$.";
   const fetch = t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-    assert.equal(input, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent");
-    assert.equal(new Headers(init?.headers).get("x-goog-api-key"), fixtureKey);
+    assert.equal(input, "https://api.anthropic.com/v1/messages");
+    assert.equal(init?.method, "POST");
+    assert.equal(init?.cache, "no-store");
+    assert.equal(init?.redirect, "error");
+    assert.deepEqual(Object.fromEntries(new Headers(init?.headers)), {
+      "anthropic-version": "2026-10-21",
+      "content-type": "application/json",
+      "x-api-key": fixtureKey,
+    });
     const body = JSON.parse(String(init?.body));
-    assert.match(body.systemInstruction.parts[0].text, /Bakshi Student Mode — tutor instructions/);
-    assert.match(body.systemInstruction.parts[1].text, /Ready lesson: Probability/);
-    assert.match(body.systemInstruction.parts[2].text, /Start requested lessons directly/);
-    assert.deepEqual(body.contents, [
-      { role: "user", parts: [{ text: lesson.text }] },
-      { role: "model", parts: [{ text: "Let's flip a coin." }] },
-      { role: "user", parts: [{ text: "What is the chance of heads?" }] },
+    assert.deepEqual(Object.keys(body).sort(), ["max_tokens", "messages", "model", "output_config", "system"]);
+    assert.equal(body.model, "claude-haiku-5-5");
+    assert.equal(body.max_tokens, 16_000);
+    assert.deepEqual(body.output_config, { effort: "medium" });
+    assert.match(body.system[0].text, /Bakshi Student Mode — tutor instructions/);
+    assert.match(body.system[1].text, /Ready lesson: Probability/);
+    assert.match(body.system[2].text, /Start requested lessons directly/);
+    assert.deepEqual(body.system.map(({ type, cache_control }: { type: string; cache_control?: unknown }) => ({ type, cache_control })), [
+      { type: "text", cache_control: undefined },
+      { type: "text", cache_control: undefined },
+      { type: "text", cache_control: { type: "ephemeral" } },
     ]);
-    return Response.json({ candidates: [{ content: { parts: [{ thought: true, text: "Internal" }, { text: reply }] } }] });
+    assert.deepEqual(body.messages, [
+      { role: "user", content: [{ type: "text", text: lesson.text }] },
+      { role: "assistant", content: [{ type: "text", text: "Let's flip a coin." }] },
+      { role: "user", content: [{ type: "text", text: "What is the chance of heads?" }] },
+    ]);
+    return Response.json({
+      stop_reason: "end_turn",
+      content: [
+        { type: "thinking", thinking: "Sample private reasoning" },
+        { type: "text", text: "Use " },
+        { type: "text", text: "$P(E)=\\frac{1}{2}$." },
+      ],
+      usage: { input_tokens: 23, cache_creation_input_tokens: 4_000, cache_read_input_tokens: 7, output_tokens: 13 },
+    });
   });
   const response = await POST(request([
     lesson,
@@ -64,25 +90,46 @@ test("TEACH Probability sends the tutor instructions, Maths pack and chat histor
   assert.equal(fetch.mock.callCount(), 1);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
-  assert.equal(response.headers.get("x-goog-api-key"), null);
+  assert.equal(response.headers.get("x-api-key"), null);
   assert.deepEqual(await response.json(), { reply });
   assert.equal(log.mock.callCount(), 0);
+  assert.deepEqual(usageLog.mock.calls.map((call) => call.arguments), [
+    ['{"model":"claude-haiku-5-5","input_tokens":23,"cache_creation_input_tokens":4000,"cache_read_input_tokens":7,"output_tokens":13}'],
+  ]);
 });
 
 test("CHECK ANSWER forwards a valid photo in the user's turn", async (t) => {
+  const usageLog = t.mock.method(console, "info", () => {});
+  process.env.STUDENT_MODEL = "claude-sonnet-5-5";
+  const text = "CHECK ANSWER\nSample private student work";
   const photo = { mimeType: "image/png", data: png };
+  const reply = "Sample private feedback.";
   const fetch = t.mock.method(globalThis, "fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
-    assert.deepEqual(JSON.parse(String(init?.body)).contents, [
-      { role: "user", parts: [{ text: "CHECK ANSWER" }, { inlineData: photo }] },
+    const body = JSON.parse(String(init?.body));
+    assert.equal(body.model, "claude-sonnet-5-5");
+    assert.deepEqual(body.messages, [
+      { role: "user", content: [
+        { type: "image", source: { type: "base64", media_type: "image/png", data: png } },
+        { type: "text", text },
+      ] },
     ]);
-    return Response.json({ candidates: [{ content: { parts: [{ text: "Here is your feedback." }] } }] });
+    return Response.json({
+      model: fixtureKey,
+      stop_reason: "end_turn",
+      content: [{ type: "text", text: reply }],
+      usage: { input_tokens: 1, output_tokens: { text, png, fixtureKey, authorization, reply } },
+    });
   });
-  const response = await POST(request([{ role: "user", text: "CHECK ANSWER", photo }]));
+  const response = await POST(request([{ role: "user", text, photo }]));
   assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { reply });
   assert.equal(fetch.mock.callCount(), 1);
+  assert.deepEqual(usageLog.mock.calls.map((call) => call.arguments), [
+    ['{"model":"claude-sonnet-5-5","input_tokens":1,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":null}'],
+  ]);
 });
 
-test("invalid turns, photo types, request types and cross-origin requests stop before Gemini", async (t) => {
+test("invalid turns, photo types, request types and cross-origin requests stop before the provider", async (t) => {
   const log = t.mock.method(console, "error", () => {});
   const fetch = t.mock.method(globalThis, "fetch", async () => new Response());
   const photo = { mimeType: "image/png", data: png };
@@ -111,16 +158,33 @@ test("the route bounds the body even without a content-length header", async (t)
 });
 
 const genericTutorError = { error: "The tutor could not reply. Try sending your message again." };
+const configError = { error: "The tutor is unavailable until the owner configures Anthropic." };
 
 test("missing provider configuration logs not_configured", async (t) => {
   const log = t.mock.method(console, "error", () => {});
   const fetch = t.mock.method(globalThis, "fetch", async () => new Response());
-  delete process.env.GEMINI_API_KEY;
+  delete process.env.ANTHROPIC_API_KEY;
   const response = await POST(request([lesson]));
   assert.equal(response.status, 503);
-  assert.deepEqual(await response.json(), { error: "The tutor is unavailable until the owner configures Gemini." });
+  assert.deepEqual(await response.json(), configError);
   assert.equal(fetch.mock.callCount(), 0);
   assert.deepEqual(log.mock.calls.map((call) => call.arguments), [
+    ['{"route":"/api/chat","reason":"not_configured"}'],
+  ]);
+});
+
+test("an unsupported or blank model logs not_configured and skips the provider", async (t) => {
+  const log = t.mock.method(console, "error", () => {});
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response());
+  for (const model of ["claude-opus-5-5", ""]) {
+    process.env.STUDENT_MODEL = model;
+    const response = await POST(request([lesson]));
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), configError);
+  }
+  assert.equal(fetch.mock.callCount(), 0);
+  assert.deepEqual(log.mock.calls.map((call) => call.arguments), [
+    ['{"route":"/api/chat","reason":"not_configured"}'],
     ['{"route":"/api/chat","reason":"not_configured"}'],
   ]);
 });
@@ -176,7 +240,8 @@ test("an expired provider deadline logs timeout", async (t) => {
   const response = await POST(request([lesson]));
   assert.equal(response.status, 502);
   assert.deepEqual(await response.json(), genericTutorError);
-  assert.deepEqual(timeout.mock.calls.map((call) => call.arguments), [[45_000]]);
+  assert.deepEqual(timeout.mock.calls.map((call) => call.arguments), [[110_000]]);
+  assert.equal(maxDuration, 120);
   assert.deepEqual(log.mock.calls.map((call) => call.arguments), [
     ['{"route":"/api/chat","reason":"timeout"}'],
   ]);
@@ -216,13 +281,69 @@ test("invalid provider JSON logs bad_reply and its status", async (t) => {
 test("a reply without visible text logs empty_reply and its status", async (t) => {
   const log = t.mock.method(console, "error", () => {});
   t.mock.method(globalThis, "fetch", async () => Response.json({
-    candidates: [{ content: { parts: [{ thought: true, text: "Sample hidden text" }, { text: "  " }] } }],
+    stop_reason: "end_turn",
+    content: [{ type: "thinking", thinking: "Sample hidden text" }, { type: "text", text: "  " }],
   }));
   const response = await POST(request([lesson]));
   assert.equal(response.status, 502);
   assert.deepEqual(await response.json(), { error: "The tutor did not return a reply. Try rephrasing your message." });
   assert.deepEqual(log.mock.calls.map((call) => call.arguments), [
     ['{"route":"/api/chat","reason":"empty_reply","providerStatus":200}'],
+  ]);
+});
+
+test("a refusal shows a kind reply and logs the fixed refusal reason", async (t) => {
+  const log = t.mock.method(console, "error", () => {});
+  const usageLog = t.mock.method(console, "info", () => {});
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({
+    stop_reason: "refusal",
+    stop_details: { category: "Sample private refusal detail" },
+    content: [{ type: "text", text: "Sample private refusal text" }],
+  }));
+  const response = await POST(request([lesson]));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    reply: "I can't help with that one. Is there another maths question you'd like to try?",
+  });
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(usageLog.mock.callCount(), 0);
+  assert.deepEqual(log.mock.calls.map((call) => call.arguments), [
+    ['{"route":"/api/chat","reason":"refusal","providerStatus":200}'],
+  ]);
+});
+
+for (const reason of ["max_tokens", "model_context_window_exceeded"]) {
+  test(`a reply cut off by ${reason} logs its reason and withholds the partial marking`, async (t) => {
+    const log = t.mock.method(console, "error", () => {});
+    const usageLog = t.mock.method(console, "info", () => {});
+    const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({
+      stop_reason: reason,
+      content: [{ type: "text", text: "Sample partial marking" }],
+    }));
+    const response = await POST(request([{ role: "user", text: "CHECK ANSWER" }]));
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), genericTutorError);
+    assert.equal(fetch.mock.callCount(), 1);
+    assert.equal(usageLog.mock.callCount(), 0);
+    assert.deepEqual(log.mock.calls.map((call) => call.arguments), [
+      [JSON.stringify({ route: "/api/chat", reason, providerStatus: 200 })],
+    ]);
+  });
+}
+
+test("a reply longer than the chat limit is rejected before it can be cut off", async (t) => {
+  const log = t.mock.method(console, "error", () => {});
+  const usageLog = t.mock.method(console, "info", () => {});
+  t.mock.method(globalThis, "fetch", async () => Response.json({
+    stop_reason: "end_turn",
+    content: [{ type: "text", text: "x".repeat(MAX_REPLY_LENGTH + 1) }],
+  }));
+  const response = await POST(request([lesson]));
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), genericTutorError);
+  assert.equal(usageLog.mock.callCount(), 0);
+  assert.deepEqual(log.mock.calls.map((call) => call.arguments), [
+    ['{"route":"/api/chat","reason":"bad_reply","providerStatus":200}'],
   ]);
 });
 
@@ -253,7 +374,7 @@ test("the log omits student text, photo, key, headers and the provider reply", a
   const [{ arguments: [, init] }] = fetch.mock.calls;
   assert.ok(String(init?.body).includes(text));
   assert.ok(String(init?.body).includes(png));
-  assert.equal(new Headers(init?.headers).get("x-goog-api-key"), fixtureKey);
+  assert.equal(new Headers(init?.headers).get("x-api-key"), fixtureKey);
   const calls = log.mock.calls.map((call) => call.arguments);
   assert.deepEqual(calls, [
     ['{"route":"/api/chat","reason":"bad_reply","providerStatus":200}'],

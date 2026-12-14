@@ -10,6 +10,7 @@ import { previewRejection } from "../../../lib/preview.ts";
 import { askTutor, TutorFailure, type TutorFailureReason } from "../../../lib/tutor.ts";
 
 export const runtime = "nodejs";
+export const maxDuration = 120;
 
 const MAX_REQUEST_BYTES = 4 * 1024 * 1024;
 
@@ -111,18 +112,22 @@ export async function POST(request: Request) {
   const messages = parseMessages(payload);
   if (!messages) return json({ error: "Check the message or attach a JPEG, PNG or WebP up to 2 MB." }, 400);
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
+  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
+  const model = process.env.STUDENT_MODEL ?? "claude-haiku-5-5";
+  if (!apiKey || (model !== "claude-haiku-5-5" && model !== "claude-sonnet-5-5")) {
     logTutorFailure(request.signal, "not_configured");
-    return json({ error: "The tutor is unavailable until the owner configures Gemini." }, 503);
+    return json({ error: "The tutor is unavailable until the owner configures Anthropic." }, 503);
   }
 
   try {
-    const reply = await askTutor(messages, apiKey, request.signal);
-    return json({ reply: reply.slice(0, MAX_REPLY_LENGTH) });
+    const reply = await askTutor(messages, apiKey, model, request.signal);
+    return json({ reply });
   } catch (error) {
     const failure = error instanceof TutorFailure ? error : undefined;
     logTutorFailure(request.signal, failure?.reason ?? "bad_reply", failure?.providerStatus);
+    if (failure?.reason === "refusal") {
+      return json({ reply: "I can't help with that one. Is there another maths question you'd like to try?" });
+    }
     if (failure?.reason === "empty_reply") {
       return json({ error: "The tutor did not return a reply. Try rephrasing your message." }, 502);
     }

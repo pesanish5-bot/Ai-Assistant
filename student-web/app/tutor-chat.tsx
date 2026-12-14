@@ -125,6 +125,7 @@ export default function TutorChat() {
       <header className="tutor-header">
         <h1>Bakshi Student Mode</h1>
         <p>CBSE Class 10 Maths · Standard (041)</p>
+        <p>Bakshi is an AI tutor and can make mistakes.</p>
       </header>
 
       <section className="thread" role="log" aria-label="Tutor conversation">

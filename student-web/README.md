@@ -1,9 +1,9 @@
 # Bakshi Student Mode preview
 
 Run this app from `student-web/` on Node 24. In an owner setup with dependencies
-installed, copy `.env.example` to `.env.local` and supply the Gemini API key and
-a long, unique preview password. `GEMINI_MODEL` is optional. The default is
-[`gemini-3.8-flash`](https://aistudio.google.com/docs/models/gemini-3.8-flash).
+installed, copy `.env.example` to `.env.local` and supply `ANTHROPIC_API_KEY` and
+a long, unique preview password. `STUDENT_MODEL` defaults to
+`claude-haiku-5-5` when unset. The other supported value is `claude-sonnet-5-5`.
 Keep all preview credentials in local or hosting environment settings.
 
 Run `npm run dev` from `student-web/` and open the URL it prints. Use `owner` as
@@ -22,11 +22,11 @@ with requests. Use only made-up students and sample work for the owner preview.
 3. In a fresh private window, confirm the page and a POST to `/api/chat` require
    the preview credential. In the authenticated window, confirm the chat request
    stays on the local origin. Check the browser network panel and the static
-   client assets from `npm run build` for the Gemini key and Gemini request
-   header. The HTTP Basic credential belongs to the preview gate.
+   client assets from `npm run build` for the Anthropic key and the
+   `x-api-key` header. The HTTP Basic credential belongs to the preview gate.
 
 Node 24 can run `npm test` here with no installed app dependencies. The route
-tests use a mocked Gemini endpoint. For a hosted build rooted at `student-web/`,
+tests use a mocked Anthropic endpoint. For a hosted build rooted at `student-web/`,
 make the two prompt files under the repo's `docs/student-mode/` available to the
 build. `next.config.mjs` includes them in file tracing for `/api/chat`.
 
