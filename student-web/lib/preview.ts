@@ -14,6 +14,30 @@ function digest(value: string) {
   return createHash("sha256").update(value).digest();
 }
 
+function readBasicCredentials(authorization: string | null) {
+  const basic = authorization?.match(/^Basic ([A-Za-z0-9+/]+={0,2})$/i);
+  return basic && Buffer.from(basic[1], "base64").toString("utf8");
+}
+
+function studentCodeDigests(config: string | undefined) {
+  const codes = new Map<string, Buffer>();
+  if (config) {
+    for (const entry of config.split(",")) {
+      const match = /^(s[0-9]{1,2}):[A-Za-z0-9]{12,}$/.exec(entry);
+      if (!match || codes.has(match[1])) return [];
+      codes.set(match[1], digest(entry));
+    }
+  }
+  return codes.values();
+}
+
+/** Read the identity from the same headers after previewRejection allows them. */
+export function previewIdentity(headers: Headers): string {
+  const credentials = readBasicCredentials(headers.get("authorization"));
+  if (!credentials) throw new Error("Preview credentials missing after authentication.");
+  return credentials.split(":", 1)[0];
+}
+
 export function previewRejection(headers: Headers): Response | undefined {
   const password = process.env.STUDENT_PREVIEW_PASSWORD;
   const authorization = headers.get("authorization");
@@ -46,10 +70,15 @@ export function previewRejection(headers: Headers): Response | undefined {
     });
   }
 
-  const basic = authorization.match(/^Basic ([A-Za-z0-9+/]+={0,2})$/i);
-  if (basic) {
-    const credentials = Buffer.from(basic[1], "base64").toString("utf8");
-    if (timingSafeEqual(digest(credentials), digest(`owner:${password}`))) return;
+  const credentials = readBasicCredentials(authorization);
+  if (credentials) {
+    const supplied = digest(credentials);
+    let allowed = timingSafeEqual(supplied, digest(`owner:${password}`));
+    for (const expected of studentCodeDigests(process.env.STUDENT_CODES)) {
+      const matches = timingSafeEqual(supplied, expected);
+      allowed = allowed || matches;
+    }
+    if (allowed) return;
   }
 
   if (attempt) attempt.failures++;
@@ -58,7 +87,7 @@ export function previewRejection(headers: Headers): Response | undefined {
 }
 
 function previewDenied(configured: boolean) {
-  return new Response(configured ? "Enter the owner preview password." : "Preview unavailable.", {
+  return new Response(configured ? "Enter your preview username and password or pilot code." : "Preview unavailable.", {
     status: configured ? 401 : 503,
     headers: {
       "Cache-Control": "no-store",

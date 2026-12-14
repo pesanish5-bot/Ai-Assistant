@@ -6,7 +6,8 @@ import {
   MAX_TURNS,
   type Message,
 } from "../../../lib/chat.ts";
-import { previewRejection } from "../../../lib/preview.ts";
+import { pilotRejection } from "../../../lib/pilot.ts";
+import { previewIdentity, previewRejection } from "../../../lib/preview.ts";
 import { askTutor, TutorFailure, type TutorFailureReason } from "../../../lib/tutor.ts";
 
 export const runtime = "nodejs";
@@ -117,6 +118,12 @@ export async function POST(request: Request) {
   if (!apiKey || (model !== "claude-haiku-5-5" && model !== "claude-sonnet-5-5")) {
     logTutorFailure(request.signal, "not_configured");
     return json({ error: "The tutor is unavailable until the owner configures Anthropic." }, 503);
+  }
+
+  const id = previewIdentity(request.headers);
+  if (id !== "owner") {
+    const pilot = await pilotRejection(id, request.signal);
+    if (pilot) return json({ error: pilot.error }, pilot.status);
   }
 
   try {

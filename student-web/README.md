@@ -9,7 +9,7 @@ Keep all preview credentials in local or hosting environment settings.
 Run `npm run dev` from `student-web/` and open the URL it prints. Use `owner` as
 the username when the browser prompts and enter the configured preview password.
 Use HTTPS for hosted previews because the browser sends an HTTP Basic credential
-with requests. Use only made-up students and sample work for the owner preview.
+with requests. Use sample work without personal details.
 
 1. At a phone-width viewport, choose **Teach Probability**. Check the first
    reply and send a follow-up. Confirm that formulas render and the composer
@@ -26,10 +26,32 @@ with requests. Use only made-up students and sample work for the owner preview.
    `x-api-key` header. The HTTP Basic credential belongs to the preview gate.
 
 Node 24 can run `npm test` here with no installed app dependencies. The route
-tests use a mocked Anthropic endpoint. For a hosted build rooted at `student-web/`,
+tests mock Anthropic and Upstash. For a hosted build rooted at `student-web/`,
 make the two prompt files under the repo's `docs/student-mode/` available to the
 build. `next.config.mjs` includes them in file tracing for `/api/chat`.
 
 The chat keeps the conversation in the current page. Each request sends up to
 25 recent messages, including the latest attached photo while it remains in
 that window.
+
+## Student pilot
+
+1. Keep `STUDENT_PREVIEW_PASSWORD` set for the owner account. Give each pilot
+   student a different ID made from `s` and one or two digits, such as `s1`.
+   Generate a different code for each student with
+   `node -e "console.log(require('node:crypto').randomBytes(12).toString('hex'))"`.
+   Codes must contain at least 12 letters or digits.
+2. Set `STUDENT_CODES` to comma-separated `id:code` pairs, with no spaces.
+   Share each ID and code privately. Students enter the ID as the username and
+   their code as the password in the browser prompt. Adding, removing or
+   changing a code requires a redeploy.
+3. Set `KV_REST_API_URL` and `KV_REST_API_TOKEN` to the Upstash database's HTTPS
+   REST URL and write-capable REST token. `STUDENT_DAILY_LIMIT` is a whole number
+   from 1 to 200 and defaults to 30. The daily allowance resets at midnight in
+   India. Attempts that reach the store count even when a switch or tutor error
+   prevents a reply. The owner can use the tutor without the store.
+
+In the Upstash console, use `SET student:off:s1 1` to switch off `s1` and
+`DEL student:off:s1` to restore that code. Use `SET student:off 1` to switch
+off everyone and `DEL student:off` to restore global access. Switches are checked
+on each student message.

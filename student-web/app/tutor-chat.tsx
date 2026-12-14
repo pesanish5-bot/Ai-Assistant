@@ -102,7 +102,7 @@ export default function TutorChat() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: context }),
       });
-      if (response.status === 401) throw new Error("Reload the page to enter the owner preview password.");
+      if (response.status === 401) throw new Error("Reload the page to sign in to the preview again.");
       const result: { reply?: string; error?: string } = await response.json().catch(() => ({}));
       if (!response.ok || !result.reply) throw new Error(result.error || "The tutor could not reply. Try again.");
       setMessages([...turns, { role: "assistant", text: result.reply }]);
@@ -209,7 +209,7 @@ export default function TutorChat() {
             {pending ? "Sending…" : "Send"}
           </button>
         </div>
-        <p className="preview-note">Owner preview. Use sample work without personal details.</p>
+        <p className="preview-note">Preview. Use sample work without personal details.</p>
       </form>
     </main>
   );
