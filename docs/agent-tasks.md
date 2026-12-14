@@ -104,7 +104,7 @@ git switch -c deepseek/<card-id>
 | D-85 | Student Mode: switch from Gemini to Anthropic | Web app + tests | done (`c98f746`, T-068) |
 | D-83 | PC control: benchmark list of 30 spoken commands | Docs | done (`e85c518`, T-069) |
 | D-84 | PC control: plan format and validation, nothing runs yet | TypeScript + tests | done (`4093860`, T-070) |
-| D-86 | Student Mode: pilot codes, daily cap, off switch | Web app + tests | blocked (Claude completes the card first) |
+| D-86 | Student Mode: pilot codes, daily cap, off switch | Web app + tests | todo |
 | D-87 | PC control: run an approved plan, with Stop and limits | TypeScript + tests | blocked (owner decides the approval style) |
 | D-88 | Student Mode: safeguards for under-18s | Web app + tests | blocked (owner approves the wording) |
 | D-89 | Sync status docs: D-81 to D-85 done (T-066 to T-070) | Docs | done (by Claude, 2026-12-14; T-071 not merged) |
@@ -1541,15 +1541,27 @@ _Written by Claude, 2026-12-14 (roadmap step 2.3). The owner chose Anthropic on 
 
 ## D-86 — Student Mode: pilot codes, daily cap, off switch
 
-_Written by Claude, 2026-12-14 (roadmap step 2.5). Blocked until D-85; Claude completes the details then._
+_Written by Claude, 2026-12-15 (roadmap step 2.5)._
 
-**Why:** The pilot needs one code per student, a limit on daily cost, and a way to stop everything at once.
+**Why:** The pilot needs one code per student, a daily limit, and a way to stop everything at once. The website can run as several copies that share no memory, so counts and switches need a small shared store: Upstash Redis, called with plain `fetch`.
 
-**Files:** to be named after D-85.
+**Files:** new `student-web/lib/pilot.ts` and `student-web/tests/pilot.test.ts`; `student-web/lib/preview.ts`, `student-web/app/api/chat/route.ts`, `student-web/app/page.tsx`, `student-web/app/tutor-chat.tsx`, `student-web/.env.example`, `student-web/README.md`, existing tests if needed.
 
-**Do:** One code per student that can be switched off alone, a daily limit that also holds when the host runs several copies, and one setting that turns Student Mode off with a friendly message.
+**Do:** Add no package. Create no account and call no real service.
 
-**Done when:** Each of the three has its own test.
+- **Codes:** `STUDENT_CODES=s1:code,s2:code` in the environment. An id is `s` plus 1 or 2 digits, never a name. A code is 12 or more letters and digits. Students use the same browser prompt as the owner: id as username, code as password. Compare in constant time against every entry and keep the D-81 lockout. If any entry is malformed or an id repeats, accept no student code; the owner still works. Codes don't work while the owner password is unset.
+- **Who is it:** `previewRejection` stays the only gate. Add a helper that returns the id (`owner` or `s1`) of a request that already passed it.
+- **Before each student message:** after the message and configuration checks and just before `askTutor`, send one `POST {KV_REST_API_URL}/pipeline` with `Authorization: Bearer {KV_REST_API_TOKEN}`, a 5 s timeout, `redirect: "error"`, and this JSON body:
+  `[["MGET","student:off","student:off:s1"],["INCR","student:count:2026-12-28:s1"],["EXPIRE","student:count:2026-12-28:s1","172800"]]`
+  The date is today in `Asia/Kolkata`. The reply is an array of `{ "result": ... }` or `{ "error": ... }`, in the same order.
+- **Off switch:** any value in `student:off` stops all students; `student:off:s1` stops only s1. Answer 503 "Bakshi is taking a break. Please try again later." or 403 "This code is switched off. Ask the person who gave it to you."
+- **Daily cap:** `STUDENT_DAILY_LIMIT`, default 30, whole number from 1 to 200. Above it, answer 429 "You've used today's messages. Come back tomorrow!" Every attempt counts, even if the tutor then fails, because it may still cost money.
+- **Fail closed:** a missing store setting, bad limit, timeout, error or unexpected reply means no Anthropic call. Answer 503 with the "taking a break" text and log one fixed reason code, never the id, code, token or message.
+- **Owner:** skips the store, so local testing works without it and the owner can test while students are off.
+- Change wording that says only the owner can sign in ("owner preview password"). Leave the "sample work" note; D-88 replaces it.
+- README: how to make a code, how to switch off one student or everyone in the Upstash console (`SET student:off:s1 1`, `DEL student:off:s1`), and that adding or changing a code needs a redeploy.
+
+**Done when:** `npm run test:student` passes with a fake store, with tests for: a good and a wrong code, malformed and repeated entries, one student off while another works, everyone off, message 30 allowed and 31 refused, the India date change at midnight, each fail-closed case with no Anthropic call, the owner skipping the store, and no private data in the log. The report says no real store was called.
 
 ---
 
