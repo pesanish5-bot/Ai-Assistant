@@ -4,27 +4,27 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   acceptsPhotoType,
   MAX_MESSAGE_LENGTH,
-  MAX_PHOTO_BYTES,
   MAX_TURNS,
   PHOTO_TYPES,
   type Message,
-  type PhotoType,
 } from "../lib/chat.ts";
+import { MAX_ORIGINAL_PHOTO_BYTES, preparePhoto } from "../lib/photo.ts";
 import MathText from "./math-text.tsx";
 
-type Attachment = { file: File; mimeType: PhotoType };
+type Photo = NonNullable<Message["photo"]>;
+type Attachment = { name: string; photo?: Photo };
 type ChatEntry = Message & { hasPhoto?: boolean };
 
-function encodePhoto({ file, mimeType }: Attachment): Promise<NonNullable<Message["photo"]>> {
+function encodePhoto(jpeg: Blob): Promise<Photo> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
       const data = typeof reader.result === "string" ? reader.result.split(",")[1] : undefined;
-      if (data) resolve({ mimeType, data });
-      else reject(new Error("The photo could not be read. Choose it again."));
+      if (data) resolve({ mimeType: "image/jpeg", data });
+      else reject(new Error("The prepared photo is empty."));
     };
-    reader.onerror = () => reject(new Error("The photo could not be read. Choose it again."));
-    reader.readAsDataURL(file);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(jpeg);
   });
 }
 
@@ -35,27 +35,54 @@ export default function TutorChat() {
   const [pending, setPending] = useState("");
   const [error, setError] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
+  const photoSelection = useRef(0);
   const threadEnd = useRef<HTMLDivElement>(null);
+  const photo = attachment?.photo;
+  const preparingPhoto = Boolean(attachment && !photo);
 
   useEffect(() => {
     if (messages.length || pending) threadEnd.current?.scrollIntoView({ block: "end" });
   }, [messages, pending]);
 
-  function attachPhoto(file: File) {
-    if (!acceptsPhotoType(file.type) || file.size === 0 || file.size > MAX_PHOTO_BYTES) {
-      setError("Choose a JPEG, PNG or WebP photo up to 2 MB.");
+  async function attachPhoto(file: File) {
+    const selection = ++photoSelection.current;
+    if (!acceptsPhotoType(file.type) || file.size === 0 || file.size > MAX_ORIGINAL_PHOTO_BYTES) {
+      setAttachment(undefined);
+      setError("Choose a JPEG, PNG or WebP photo up to 25 MB.");
       return;
     }
     setError("");
-    setAttachment({ file, mimeType: file.type });
-    if (!draft.trim()) setDraft("CHECK ANSWER");
+    setAttachment({ name: file.name });
+
+    try {
+      const jpeg = await preparePhoto(file);
+      if (selection !== photoSelection.current) return;
+      if (!jpeg) {
+        setAttachment(undefined);
+        setError("This photo is still over 2 MB after resizing. Choose a smaller photo or crop it and try again.");
+        return;
+      }
+      const prepared = await encodePhoto(jpeg);
+      if (selection !== photoSelection.current) return;
+      setAttachment({ name: file.name, photo: prepared });
+      setDraft((current) => current.trim() ? current : "CHECK ANSWER");
+    } catch {
+      if (selection !== photoSelection.current) return;
+      setAttachment(undefined);
+      setError("The photo could not be prepared. Try another JPEG, PNG or WebP photo.");
+    }
+  }
+
+  function removePhoto() {
+    photoSelection.current++;
+    setAttachment(undefined);
   }
 
   async function send(text: string) {
     const trimmed = text.trim();
-    const prefix = attachment && !/^CHECK ANSWER\b/i.test(trimmed) ? "CHECK ANSWER\n" : "";
+    const prefix = photo && !/^CHECK ANSWER\b/i.test(trimmed) ? "CHECK ANSWER\n" : "";
     const message = prefix + trimmed;
-    if (pending || !message) return;
+    if (pending || preparingPhoto || !message) return;
     if (message.length > MAX_MESSAGE_LENGTH) {
       setError("Shorten the message before sending your photo.");
       return;
@@ -65,7 +92,6 @@ export default function TutorChat() {
     setError("");
 
     try {
-      const photo = attachment ? await encodePhoto(attachment) : undefined;
       const userTurn: ChatEntry = { role: "user", text: message, photo, hasPhoto: Boolean(photo) };
       // Keep just the latest work photo in context so subsequent requests stay small.
       const history = photo ? messages.map((entry) => ({ ...entry, photo: undefined })) : messages;
@@ -139,8 +165,18 @@ export default function TutorChat() {
         {error && <p className="error" role="alert">{error}</p>}
         {attachment && (
           <div className="attachment">
-            <span>{attachment.file.name}</span>
-            <button type="button" disabled={Boolean(pending)} onClick={() => setAttachment(undefined)}>Remove</button>
+            {photo && (
+              <img
+                src={`data:${photo.mimeType};base64,${photo.data}`}
+                alt="Preview of your work photo"
+                width={56}
+                height={56}
+                style={{ objectFit: "contain" }}
+              />
+            )}
+            <span>{attachment.name}</span>
+            {preparingPhoto && <span role="status">Preparing photo…</span>}
+            <button type="button" disabled={Boolean(pending)} onClick={removePhoto}>Remove</button>
           </div>
         )}
         <label className="sr-only" htmlFor="message">Message Bakshi</label>
@@ -161,14 +197,14 @@ export default function TutorChat() {
             hidden
             onChange={(event) => {
               const file = event.currentTarget.files?.[0];
-              if (file) attachPhoto(file);
+              if (file) void attachPhoto(file);
               event.currentTarget.value = "";
             }}
           />
           <button className="photo" type="button" disabled={Boolean(pending)} onClick={() => fileInput.current?.click()}>
             {attachment ? "Change photo" : "Attach work photo"}
           </button>
-          <button className="send" type="submit" disabled={Boolean(pending) || (!draft.trim() && !attachment)}>
+          <button className="send" type="submit" disabled={Boolean(pending) || preparingPhoto || (!draft.trim() && !photo)}>
             {pending ? "Sending…" : "Send"}
           </button>
         </div>
