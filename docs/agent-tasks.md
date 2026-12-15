@@ -110,6 +110,19 @@ git switch -c deepseek/<card-id>
 | D-89 | Sync status docs: D-81 to D-85 done (T-066 to T-070) | Docs | done (by Claude, 2026-12-14; T-071 not merged) |
 | D-90 | Reminders: accept spelled-out numbers like "twenty minutes" | TypeScript + tests | todo |
 | D-91 | Sync status docs: D-90 done (T-073), D-86 done (T-072) | Docs | todo |
+| D-92 | Student Mode: prove no photo or message is saved | Web app + tests | todo |
+| D-93 | Student Mode: marking-check tool for 30 made-up answers | Script + tests | todo |
+| D-94 | Student Mode: a code works only after parent consent | Web app + tests | todo |
+| D-95 | Student Mode: ready to put online on Vercel | Web app + tests | todo |
+| D-96 | Report: security and privacy review of the pilot version | Report | todo |
+| D-97 | Public website: home page | Static site | todo |
+| D-98 | Public website: beta waitlist, adults only | Site function + tests | todo |
+| D-99 | Public website: privacy page (draft) | Static site | todo |
+| D-100 | Public website: automatic checks before launch | Script + tests | todo |
+| D-101 | PC control: approve a whole plan on one screen | HUD + tests | blocked (same approval-style choice as D-87) |
+| D-102 | PC control: activity log records each action's result | TypeScript + tests | todo |
+| D-103 | Brain: Google Search on turns that also offer tools | TypeScript + tests | todo |
+| D-104 | Student Mode: heart rules in the tutor | Web app + tests | blocked (owner approves the heart rules wording, H2) |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -1634,3 +1647,165 @@ _Proposed by Claude (Agent Room), approved by the owner._
 [Excerpt ends here]
 
 **Done when:** docs/agent-tasks.md shows D-90 as done with a hash that `git cat-file -t <hash>` confirms is a commit on production-pass. docs/STATUS.md mentions D-86 and D-90 with their task IDs. `git diff --stat` shows only those two files with small, balanced changes. The line endings stay CRLF.
+
+---
+
+_Cards D-92 to D-104 written by Claude, 2026-12-15, approved by the owner the same day (roadmap "Room cards by month", December and January). Every card: add no package, create no account, call no real service, and never read or print `.env.local`._
+
+## D-92 — Student Mode: prove no photo or message is saved
+
+**Why:** Roadmap 2.5 asked for "photo deletion 30 days after the pilot". The code suggests the website never stores photos or messages: `student-web/lib/photo.ts` shrinks the photo in the browser and `app/api/chat/route.ts` passes it to Anthropic. Not verified: that nothing else writes them anywhere. If nothing is saved, there is nothing for us to delete, and parents should be told exactly that.
+
+**Files:** `student-web/tests/` (new test file), `student-web/README.md`, `docs/student-mode/` (a short "what is stored" note).
+
+**Do:** Read every server file in `student-web/` and list each place data could be written (files, store, logs, cache headers). Add a test that sends a chat request with a made-up photo through the route with a fake provider and a fake store, and checks that no file is written, the store receives only the D-86 counter keys, the log line holds no message or photo text, and replies carry `no-store`. Write the note: what we keep (the daily counter, error reason codes), for how long, and that Anthropic receives messages and photos under its own retention terms (link the official page; don't state a number you didn't read there).
+
+**Done when:** `npm run test:student` passes, and the report lists every write the code makes. If anything stores a photo or message, the report says where and stops without a fix.
+
+---
+
+## D-93 — Student Mode: marking-check tool for 30 made-up answers
+
+**Why:** Roadmap 2.6: before the pilot, Bakshi must mark 30 team-written answers within 1 mark of the official scheme on at least 24. The tutor already marks "x out of y marks" (`docs/student-mode/tutor-instructions.md`). We need a repeatable way to score it.
+
+**Files:** new `student-web/scripts/marking-check.ts`, `student-web/tests/marking-check.test.ts`, `student-web/README.md`, a sample input `docs/student-mode/marking-check-example.tsv` with 3 made-up rows.
+
+**Do:** Input is a TSV kept outside the repo (default `D:\bakshi\data\marking-check\answers.tsv`): id, question, answer text, official marks, out of. For each row, call `askTutor` with one message asking it to mark the answer, read the "x out of y" from the reply, and write `results-<time>.tsv` next to the input: id, official, Bakshi, difference, pass (within 1). Print the count within 1 mark and whether it meets 24 of 30. Refuse an input path inside the repository. A row whose reply has no readable mark counts as a fail. It needs `--yes-this-costs-money` to call the real API; without it, print how many calls it would make and stop.
+
+**Done when:** Tests pass with a fake provider (good mark, off by 2, unreadable reply, the 24/30 rule, the refusal of a repo path, no call without the flag). The report says no real API call was made.
+
+---
+
+## D-94 — Student Mode: a code works only after parent consent
+
+**Why:** Roadmap 2.7: "No consent, no pilot code." Today a code works as soon as it is in `STUDENT_CODES`. A second check stops a code from working by mistake before the signed note has arrived.
+
+**Files:** `student-web/lib/pilot.ts`, `student-web/tests/pilot.test.ts`, `student-web/README.md`, new `docs/student-mode/consent-note-draft.md`.
+
+**Do:** In the same store pipeline as D-86, also read `student:consent:s1`. Without a value, answer 403 "Your parent or guardian needs to sign the consent note first." and make no Anthropic call. Fail closed like D-86. The owner skips this check. README: the owner sets `SET student:consent:s1 2026-12-28` in the Upstash console after a signed note arrives. Draft the consent note in plain English (what the pilot is, that it is an AI, what is stored and for how long from D-92, who to contact, how to stop), marked "DRAFT, owner and lawyer to approve". Use no real names.
+
+**Done when:** `npm run test:student` passes with tests for: consent present, consent missing, store failure, the owner skipping it, and no Anthropic call without consent.
+
+---
+
+## D-95 — Student Mode: ready to put online on Vercel
+
+**Why:** Roadmap 2.8. `lib/tutor.ts` reads its instructions from `../docs/student-mode/` through `process.cwd()`. That folder is outside `student-web/`, so on Vercel it may not exist. Not verified: how Vercel's file tracing treats it.
+
+**Files:** `student-web/next.config.mjs`, `student-web/lib/tutor.ts` if needed, `student-web/README.md`, tests.
+
+**Do:** Make sure the two prompt files reach the deployed server, either with Next.js `outputFileTracingIncludes` or by building them into the app. Keep one copy of each file, not two that can drift. Run `npm --prefix student-web run build` and confirm the files are in the trace output. Add the security headers Next.js doesn't set (`X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy` with camera only for this site, `frame-ancestors 'none'`). README: a step-by-step deploy list for the owner (Vercel project root `student-web`, Node 24, each environment variable by name only, Mumbai region if offered, how to test with the owner login).
+
+**Done when:** The build passes, a test or check shows the prompt files are included, the headers are set, and `npm run test:student` passes. Nothing is deployed.
+
+---
+
+## D-96 — Report: security and privacy review of the pilot version
+
+**Why:** Roadmap 2.5 says no student uses the site until this review has no open finding.
+
+**Files:** report only.
+
+**Do:** Start only if D-92 to D-95 show done in the table above; otherwise stop and report. Review all of `student-web/`: sign-in and lockout, codes and consent, the daily cap and off switch, fail-closed paths, what is logged, what is sent to Anthropic, photo handling, headers, secrets in the client bundle (`npm --prefix student-web run build`, then search `.next/static` for key names), and the deploy steps. Rank each finding: blocks the pilot, fix soon, or note.
+
+**Done when:** The report lists each finding with a file and line, and says plainly whether anything blocks the pilot.
+
+---
+
+## D-97 — Public website: home page
+
+**Why:** The public website opens with the beta waitlist on Mon 11 Jan 2027 (roadmap target dates).
+
+**Files:** new folder `website/` with `index.html`, `styles.css` and the images it needs (no framework, no package, no outside fonts, scripts or trackers).
+
+**Do:** One page that works on a phone and without JavaScript: what Bakshi is (a caring AI companion for Windows and for students), the idea in one line ("Every AI company measures how much you use it. Bakshi measures how much you no longer need it."), the modes (Student Mode first, Finance mode), that it is honest about being an AI, and the beta dates as "coming 2027", with every date or claim marked `<!-- owner to confirm -->`. No marking-accuracy claim until the pilot proves it. A "Join the beta waitlist" button that links to `#waitlist` (the form comes in D-98). Good contrast, real headings, alt text.
+
+**Done when:** The page opens from the file system, passes an HTML check you can run offline, and the report includes a screenshot description at phone and laptop width.
+
+---
+
+## D-98 — Public website: beta waitlist, adults only
+
+**Why:** Roadmap 2.10: collect parent sign-ups during the pilot. Children under 18 must not sign up themselves (DPDP Act).
+
+**Files:** `website/index.html` (the form), new `website/api/waitlist.ts`, `website/lib/waitlist.ts`, `website/tests/waitlist.test.ts`; root `package.json` gets `"test:website": "node --test website/tests/*.test.ts"`.
+
+**Do:** Start only if `website/index.html` exists on production-pass (D-97); otherwise stop and report. The form asks for: email, "I am a parent / an adult learner / a teacher", which mode interests them (Student, Finance), a required "I am 18 or older" box, and a required consent box with a link to the privacy page. Add a hidden honeypot field. The function (`export async function POST(request: Request)`, Web standard) checks each field, lowercases the email, and stores `SET waitlist:<email> <json> NX` in Upstash with the same plain-`fetch` style as D-86 (`KV_REST_API_URL`, `KV_REST_API_TOKEN`). The JSON holds only role, modes, and the consent time. Limit each address to 5 tries a day with a key built from a SHA-256 hash of the IP and the date, expiring after a day, and store no IP. Answer the same "Thanks, you're on the list" for new and already-listed emails. Fail closed with a polite error. Log only fixed reason codes.
+
+**Done when:** `npm run test:website` passes with a fake store for: a good sign-up, a missing 18+ box, a bad email, the honeypot, the duplicate answer, the rate limit, store failure, and no email in any log line.
+
+---
+
+## D-99 — Public website: privacy page (draft)
+
+**Why:** The waitlist collects emails, so it needs a clear privacy notice before it goes online.
+
+**Files:** new `website/privacy.html`, a link from `website/index.html`.
+
+**Do:** Start only if `website/api/waitlist.ts` exists on production-pass (D-98); otherwise stop and report. A short plain-English page, marked "DRAFT, owner and lawyer to approve": who we are (Bakshi, contact email `<!-- owner to fill -->`), what the waitlist stores (from D-98, nothing more), why, where (Upstash), how long (until the beta opens, then deleted unless they join), that we never sell it, how to ask for deletion, adults only, and that the beta has its own notice. No legal claims you can't point to in the code.
+
+**Done when:** Every item matches what D-98 stores, and the report lists anything the owner must fill in.
+
+---
+
+## D-100 — Public website: automatic checks before launch
+
+**Why:** The site must be fast and usable on cheap phones, and must never load trackers.
+
+**Files:** new `website/tests/site.test.ts`.
+
+**Do:** Start only if `website/privacy.html` exists on production-pass (D-99); otherwise stop and report. Using only Node's standard library, check every `.html` file in `website/`: each link and image points to a file that exists, each image has alt text, each form field has a label, there is exactly one `h1`, `lang` is set, the viewport meta is present, there is no `<script src>` or stylesheet from another domain, and the whole page with its images is under 500 KB. Add a short "real phone check" section to `docs/testing/waiting-tests.md` for Akshyat (open the site on two phones, sign up with a made-up email, read the privacy page).
+
+**Done when:** `npm run test:website` passes, and the report lists anything fixed in the pages.
+
+---
+
+## D-101 — PC control: approve a whole plan on one screen
+
+_Blocked: needs the same approval-style choice as D-87._
+
+**Why:** Roadmap 3.2: Bakshi shows the whole plan, you approve, and each risky step asks again.
+
+**Files:** to be named after the owner's choice. It builds on `core/pcPlan.ts` (D-84).
+
+**Do:** A HUD panel that lists every step of a validated plan in plain words, marks the risky ones, and has Approve, Cancel and an always-visible Stop.
+
+**Done when:** Claude has turned it into a full card after the owner's choice.
+
+---
+
+## D-102 — PC control: activity log records each action's result
+
+**Why:** Roadmap 3.3: "Every action written to an activity log you can read." `core/actionLog.ts` records each approval decision (`approved`, `denied`, ...) but not what happened afterwards, so the log can't show whether an action worked.
+
+**Files:** `core/actionLog.ts`, the code that runs an approved write action (find it from the callers of `ActionLog.append`), `app/api/permissions/recent/route.ts`, `components/HudStatusPanels.tsx`, tests.
+
+**Do:** After an approved action runs, append one more entry with the same `challengeId` and an outcome: `done`, `failed` or `cancelled`, plus a short fixed reason code (never file contents, typed text or message text). Keep the file append-only. Show the outcome next to each recent approval in the HUD.
+
+**Done when:** Tests cover done, failed and cancelled, and an entry never holds user text. `npm run typecheck` passes, and `npm run test:node` shows no new failures (the known hand-tracker and overlay failures in worktrees are accepted).
+
+---
+
+## D-103 — Brain: Google Search on turns that also offer tools
+
+**Why:** Roadmap 3.5. In `core/llm.ts` Google Search is added only when the request has no function tools, so any turn that offers a tool can't search.
+
+**Files:** `core/llm.ts`, its tests.
+
+**Do:** First check Google's current Gemini API documentation for whether the default model accepts `googleSearch` together with `functionDeclarations` in one request. If it does, send both when `geminiSearch` is on, keeping the existing `continuation` and `noProviderFallback` rules. If it doesn't, or you can't confirm it, change nothing and write a report saying so and what would be needed.
+
+**Done when:** Either tests show both tools in the request body when search is on (and neither change when it is off), or the report explains why not, with the documentation link.
+
+---
+
+## D-104 — Student Mode: heart rules in the tutor
+
+_Blocked: the owner approves the heart rules wording first (heart plan step H2, written by Claude)._
+
+**Why:** Heart layer plan (`docs/HEART-LAYER-PLAN.md`): the tutor reads the heart rules before replying.
+
+**Files:** to be named when the wording is approved.
+
+**Do:** Load the approved heart rules with the tutor instructions, and add tests that the rules reach the provider request.
+
+**Done when:** Claude has written the full card after the wording is approved.
