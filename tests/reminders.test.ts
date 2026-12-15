@@ -57,6 +57,26 @@ test('timer parser supports spoken forms and rejects unsafe or missing durations
   assert.equal(parseAbsoluteReminder('remind me to stretch at 9 am', new Date('2026-03-07T15:00:00Z'), 'America/New_York')?.fireAt.toISOString(), '2026-03-08T13:00:00.000Z');
 });
 
+test('relative reminders accept English number words and preserve reminder text', () => {
+  const now = new Date('2026-11-19T04:00:00Z');
+  const cases = [
+    { input: 'remind me in twenty minutes to drink water', kind: 'reminder', text: 'drink water', time: '04:20:00' },
+    { input: 'remind me to read for twenty minutes in Twenty-Five minutes', kind: 'reminder', text: 'read for twenty minutes', time: '04:25:00' },
+    { input: 'set a timer for twenty five minutes', kind: 'timer', text: 'Timer finished', time: '04:25:00' },
+    { input: 'set an alarm in an hour', kind: 'alarm', text: 'Reminder', time: '05:00:00' },
+    { input: 'set a timer for a minute', kind: 'timer', text: 'Timer finished', time: '04:01:00' },
+    { input: 'set a timer for one hour 2 minutes fifty-nine seconds', kind: 'timer', text: 'Timer finished', time: '05:02:59' },
+    { input: 'remind me in 20 minutes to drink water', kind: 'reminder', text: 'drink water', time: '04:20:00' },
+    { input: 'remind me to 20 minutes to check back in an hour', kind: 'reminder', text: 'check back in an hour', time: '04:20:00' },
+  ];
+  for (const { input, kind, text, time } of cases) {
+    assert.deepEqual(parseRelativeDelay(input, now), { kind, text, fireAt: new Date(`2026-11-19T${time}Z`) }, input);
+  }
+  for (const input of ['set a timer for blorf minutes', 'set a timer for sixty minutes', 'set a timer for two seconds']) {
+    assert.equal(parseRelativeDelay(input, now), null, input);
+  }
+});
+
 test('active reminders are never evicted to make space for a new timer', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'bakshi-capacity-'));
   try {
@@ -110,12 +130,14 @@ test('timer chat routes locally, persists, lists and cancels without an LLM', as
   const dir = await mkdtemp(path.join(tmpdir(), 'bakshi-timer-chat-'));
   try {
     const runtime = new BakshiRuntime({ config: { dataDir: dir, vaultDir: path.join(dir, 'vault'), timezone: 'Asia/Kolkata', github: { repositories: [] } }, logger: new MemoryLogger() });
-    const result = await runtime.execute({ message: 'set a timer for 5 minutes', sessionId: 'test' });
-    assert.match(JSON.stringify(result), /Timer finished/);
-    assert.equal((await createFileReminderStore(dir).list()).length, 1);
-    assert.match(JSON.stringify(await runtime.execute({ message: 'list timers', sessionId: 'test' })), /Timer finished/);
-    await runtime.execute({ message: 'cancel timer', sessionId: 'test' });
-    assert.equal((await createFileReminderStore(dir).list()).length, 0);
+    for (const duration of ['5 minutes', 'five minutes']) {
+      const result = await runtime.execute({ message: `set a timer for ${duration}`, sessionId: 'test' });
+      assert.match(JSON.stringify(result), /Timer finished/);
+      assert.equal((await createFileReminderStore(dir).list()).length, 1);
+      assert.match(JSON.stringify(await runtime.execute({ message: 'list timers', sessionId: 'test' })), /Timer finished/);
+      await runtime.execute({ message: 'cancel timer', sessionId: 'test' });
+      assert.equal((await createFileReminderStore(dir).list()).length, 0);
+    }
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 

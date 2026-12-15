@@ -184,13 +184,48 @@ export function createFileReminderStore(dataDir: string, clock = () => new Date(
   };
 }
 
+const smallNumbers = [
+  "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+  "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen",
+];
+const tensWords = ["twenty", "thirty", "forty", "fifty"];
+const numberWord = String.raw`(?:${smallNumbers.join("|")}|(?:${tensWords.join("|")})(?:[-\s]+(?:${smallNumbers.slice(0, 9).join("|")}))?|an?)`;
+const hourUnit = "hours?|hrs?|h";
+const minuteUnit = "minutes?|mins?|m";
+const secondUnit = "seconds?|secs?|s";
+const durationUnit = String.raw`(?:${hourUnit}|${minuteUnit}|${secondUnit})(?=[\s\d:]|$)`;
+const commandPrefix = String.raw`(?:set\s+)?(?:an?\s+)?(?:timer|remind(?:er)?(?:\s+me)?|alarm)\s+(?:(?:for|in|to)\s+)?`;
+const leadingDuration = new RegExp(String.raw`^(${commandPrefix})((?:(?:\d{1,3}\s*|${numberWord}\s+)${durationUnit}\s*)+)`, "i");
+const trailingSpokenDuration = new RegExp(String.raw`^remind me to (.+) in (${numberWord}\s+${durationUnit}.*)$`, "i");
+const spokenAmount = new RegExp(String.raw`\b(${numberWord})(?=\s+${durationUnit})`, "gi");
+const relativeDelay = new RegExp(
+  String.raw`^${commandPrefix}(?:(\d{1,3})\s*(?:${hourUnit})\s*)?(?:(\d{1,3})\s*(?:${minuteUnit})\s*)?(?:(\d{1,3})\s*(?:${secondUnit})\s*)?(?:(?:to|about|for|:)\s+(.+))?$`,
+  "i",
+);
+
+function normalizeDurationWords(message: string): string {
+  return message.replace(leadingDuration, (_match, command: string, duration: string) =>
+    command + duration.replace(spokenAmount, (_amount, words: string) => {
+      const [first, second] = words.toLowerCase().split(/[-\s]+/);
+      if (first === "a" || first === "an") return "1";
+      const tens = tensWords.indexOf(first);
+      if (tens === -1) return String(smallNumbers.indexOf(first) + 1);
+      return String((tens + 2) * 10 + (second ? smallNumbers.indexOf(second) + 1 : 0));
+    }),
+  );
+}
+
 export function parseRelativeDelay(message: string, now: Date): { kind: ReminderKind; text: string; fireAt: Date } | null {
   message = message.trim().replace(/[.!?]+$/, "");
   const trailing = /^remind me to (.+) in (\d.*)$/i.exec(message);
   if (trailing) message = `remind me in ${trailing[2]} to ${trailing[1]}`;
-  const timer = message.match(
-    /^(?:set\s+)?(?:an?\s+)?(?:timer|remind(?:er)?(?:\s+me)?|alarm)\s+(?:(?:for|in|to)\s+)?(?:(\d{1,3})\s*(?:hours?|hrs?|h)\s*)?(?:(\d{1,3})\s*(?:minutes?|mins?|m)\s*)?(?:(\d{1,3})\s*(?:seconds?|secs?|s)\s*)?(?:(?:to|about|for|:)\s+(.+))?$/i,
-  );
+  let timer = relativeDelay.exec(message);
+  // The digit pattern can match reminder text alone, with no duration captures.
+  if (!timer || !(timer[1] || timer[2] || timer[3])) {
+    const spokenTrailing = trailingSpokenDuration.exec(message);
+    if (spokenTrailing) message = `remind me in ${spokenTrailing[2]} to ${spokenTrailing[1]}`;
+    timer = relativeDelay.exec(normalizeDurationWords(message));
+  }
   if (!timer) return null;
   const hours = Number(timer[1] ?? 0);
   const minutes = Number(timer[2] ?? 0);
