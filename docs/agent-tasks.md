@@ -109,6 +109,7 @@ git switch -c deepseek/<card-id>
 | D-88 | Student Mode: safeguards for under-18s | Web app + tests | blocked (owner approves the wording) |
 | D-89 | Sync status docs: D-81 to D-85 done (T-066 to T-070) | Docs | done (by Claude, 2026-12-14; T-071 not merged) |
 | D-90 | Reminders: accept spelled-out numbers like "twenty minutes" | TypeScript + tests | todo |
+| D-91 | Sync status docs: D-90 done (T-073), D-86 done (T-072) | Docs | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -1618,3 +1619,18 @@ _Proposed by Claude (Agent Room), approved by the owner._
 **Do:** In core/reminders.ts, before the existing duration parsing, convert English number words for durations to digits. Cover one to fifty-nine, including forms like "twenty five" and "twenty-five", plus "a"/"an" meaning 1 (for example "an hour"). Leave the existing digit path unchanged, and leave Hindi and Bengali number words out of scope. Add tests for "twenty minutes", "twenty-five minutes", "an hour", a nonsense word that is still rejected, and the existing "20 minutes" case.
 
 **Done when:** The focused reminders test passes, and `npm.cmd run test:node` shows no new failures. The only accepted failures are the known hand-tracker and overlay load failures in worktrees from D-64/D-66, as T-070 reported. The diff is about 150 lines or fewer and touches only the two files.
+
+---
+
+## D-91 — Sync status docs: D-90 done (T-073), D-86 done (T-072)
+
+_Proposed by Claude (Agent Room), approved by the owner._
+
+**Why:** The card table still lists "D-90 / Reminders: accept spelled-out numbers like "twenty minutes" / TypeScript + tests / todo", but its board entry says "T-073 done (merged)". The STATUS.md DeepSeek row ends at "D-76–D-78 done." and does not mention D-86 or D-90.
+
+**Files:** docs/agent-tasks.md, docs/STATUS.md
+
+**Do:** Find the T-073 commit for D-90 on production-pass with git log, and confirm the D-86 commit `7083374` (T-072) is there too. In docs/agent-tasks.md, mark D-90 done with its verified hash and T-073. In docs/STATUS.md, update the DeepSeek row (and the Student Mode row, if it still stops at D-34) so it records D-86 (T-072, real counter not tried) and D-90 (T-073). Replace old wording instead of adding lines, keep the file to one page, and keep CRLF endings (team memory 30 gives the baseline: `git cat-file --filters HEAD:<path>`). Not verified: the exact T-073 commit hash, which this card does not 
+[Excerpt ends here]
+
+**Done when:** docs/agent-tasks.md shows D-90 as done with a hash that `git cat-file -t <hash>` confirms is a commit on production-pass. docs/STATUS.md mentions D-86 and D-90 with their task IDs. `git diff --stat` shows only those two files with small, balanced changes. The line endings stay CRLF.
