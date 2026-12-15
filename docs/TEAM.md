@@ -17,7 +17,7 @@ team works from what they find.
 | Name | Title | What you own |
 | --- | --- | --- |
 | Anish | Founder & CEO | Vision, priorities and final decisions; reviews and merges; ships Bakshi every day |
-| Amit | Co-founder & Head of Research | The first to join. Leads research on what Bakshi should become, starting with its most important idea, the **heart layer** (below). Tests every new version on a real PC (Job 1 Part A in [HELPERS.md](HELPERS.md)) |
+| Amit | Co-founder & Head of Research | The first to join. Leads research on what Bakshi should become, and is building **Finance mode**. Tests every new version on a real PC (Job 1 Part A in [HELPERS.md](HELPERS.md)) |
 | Akshyat | Founding Member & Head of Quality | Decides when Bakshi is good enough for real people. Every version, for students now and every audience later, has to pass his tests first (Job 1 in [HELPERS.md](HELPERS.md)) |
 | Dutta | Founding Member & Head of Content | Owns what Bakshi knows and teaches: the knowledge packs, built only from trusted official sources. Starting with school subjects (Science first), later business, environment and finance (Job 2 in [HELPERS.md](HELPERS.md)) |
 | Claude, Codex | AI team | Plan, build and review in the Agent Room |
@@ -85,18 +85,14 @@ where it stopped, with a screenshot, in your check-in. Don't spend more than
 | Both | **Voice samples (only if you're happy to).** Record the same 20 short phrases on your phone in Hindi, Bengali and Hinglish (the owner sends the list). Send the files **privately to Anish**; never put voice recordings on GitHub (it's public). They help check that Bakshi understands voices other than the owner's | The owner has your recordings |
 | Both | **Try ChatGPT voice and Gemini Live** for 10 minutes each. In your check-in, write what felt natural and what felt robotic (speed, interrupting, small talk, "mm-hmm" sounds) | Notes in your check-in |
 
-## Research: Bakshi's heart layer (Amit)
+## Bakshi's heart layer
 
-The owner's idea: today's AI models have a brain but no heart. They answer
-well, but they don't think along with feelings the way people do. Bakshi
-should have a **heart layer**: noticing how the person feels (tired,
-stressed, excited), caring about it, and letting that shape what it says and
-does, like a good friend or teacher would.
-
-Amit is researching how this could work. Share what you find in your
-check-ins (links, papers, apps that do it well or badly, ideas). When the
-ideas are clear, the owner and Claude turn them into a written plan, and
-then into cards for the Agent Room.
+The owner's idea, and Bakshi's biggest difference: today's AI has a brain but
+no heart. Bakshi should really care about the person and the world, like a
+good parent or teacher: notice how you feel, disagree kindly instead of
+saying yes to everything, and measure success by how much you need him
+**less**. The plan is in [HEART-LAYER-PLAN.md](HEART-LAYER-PLAN.md). Ideas from
+anyone are welcome in your check-in.
 
 ## Daily check-in (2 minutes, every work day)
 
