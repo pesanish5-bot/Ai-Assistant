@@ -122,7 +122,7 @@ git switch -c deepseek/<card-id>
 | D-101 | PC control: approve a whole plan on one screen | HUD + tests | todo |
 | D-102 | PC control: activity log records each action's result | TypeScript + tests | todo |
 | D-103 | Brain: Google Search on turns that also offer tools | TypeScript + tests | todo |
-| D-104 | Student Mode: heart rules in the tutor | Web app + tests | blocked (owner approves the heart rules wording, H2) |
+| D-104 | Student Mode: heart rules in the tutor | Web app + tests | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -1825,12 +1825,12 @@ _Rewritten 2026-12-15 after the owner chose the approval style._
 
 ## D-104 — Student Mode: heart rules in the tutor
 
-_Blocked: the owner approves the heart rules wording first (heart plan step H2, written by Claude)._
+_Written by Claude, 2026-12-15. The owner approved the heart rules (`docs/heart-rules.md`, heart plan step H2) the same day._
 
-**Why:** Heart layer plan (`docs/HEART-LAYER-PLAN.md`): the tutor reads the heart rules before replying.
+**Why:** The heart layer (`docs/HEART-LAYER-PLAN.md`) means every brain Bakshi uses reads his heart rules before replying. The tutor in `student-web/lib/tutor.ts` reads only `tutor-instructions.md` and the Maths pack today.
 
-**Files:** to be named when the wording is approved.
+**Files:** `student-web/lib/tutor.ts`, `student-web/tests/tutor.test.ts`, `student-web/next.config.mjs` (only if D-95 lists prompt files there), `student-web/README.md`.
 
-**Do:** Load the approved heart rules with the tutor instructions, and add tests that the rules reach the provider request.
+**Do:** Read `../docs/heart-rules.md` together with the two existing prompt files and send it as its own system text block between the tutor instructions and the pack. The tutor instructions (with D-88's safety section) stay first, because the safety rules win. Keep the single `cache_control` on the last block so caching still covers all of them. If the heart rules file can't be read, fail the same way as the others (`prompt_files`, no provider call). If D-95 made the prompt files reach the deployed server, include `heart-rules.md` the same way. Don't edit the wording of `heart-rules.md`; it is owner-approved.
 
-**Done when:** Claude has written the full card after the wording is approved.
+**Done when:** `npm run test:student` passes with tests showing: the heart rules reach the provider request, in the order instructions, heart rules, pack; the cache marker is still on the last block only; and a missing heart rules file means no provider call. The diff touches only the files above.
