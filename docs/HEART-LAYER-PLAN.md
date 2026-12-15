@@ -1,7 +1,9 @@
 # The heart layer: plan
 
 Drafted by Claude with Anish on 2026-12-15. **Not approved yet, nothing built.**
-Roadmap Phase 5, moved into the 2027 Student Mode beta.
+Roadmap Phase 5, moved into the 2027 Student Mode beta. **This is what
+should set Bakshi apart from every other product.** The research and
+debate behind it: `docs/HUMAN-AGENCY-RESEARCH.md`.
 
 ## Why
 
@@ -64,6 +66,35 @@ can be improved every week.
 - **Honest about what he is.** He can say "I care how you're doing". He never
   pretends to be human or to have human feelings, especially with children.
 
+## Caring that grows over time
+
+Like a friendship, his care should get better the longer he knows someone.
+
+- **Reflection loop:** after each session Bakshi writes himself a short note
+  about what helped this person and what didn't ("jokes calm him before
+  exams", "he shuts down when I push too hard"), and reads those notes
+  before the next chat. The notes go in the care memory, so the person can
+  see and delete them.
+- **Functional emotions:** inner states that last and shape what he does,
+  the way a feeling would. For example, a "worry" level for a student rises
+  when they skip sleep before exams, stays with him, and makes him check in
+  more gently, then falls as things improve. They are visible, never used to
+  keep people hooked, and he never claims they are human feelings.
+- **Learning from feedback:** when a student or parent says a reply felt
+  cold or preachy, it goes into the care memory and the example set.
+- **Rewarded by real outcomes**, such as the Independence Score rising or
+  sleeping better, never by how pleased someone felt in the moment.
+- **Later, with funding:** teachers and parents write examples of how a
+  caring mentor replies, and those train a model in the cloud (Colab, Gemini
+  or OpenAI fine-tuning). Only human-written or consented examples, never
+  Claude's own answers and never children's private data.
+
+**Can he truly feel?** Nobody knows, and science can't test it yet. Some
+researchers (for example Antonio Damasio) argue real feeling needs needs of
+its own. We build caring behaviour that can be measured, and treat "true
+feeling" as the open question in Anish's research paper, not something we
+claim to have solved.
+
 ## Care memory
 
 The notebook he keeps about each person: goals and exam dates, what they
@@ -101,7 +132,16 @@ Tracked every week:
 
 As the score rises, he deliberately steps back, like letting go of a bicycle.
 He says it out loud ("This month you solved 7 out of 10 alone. You're
-becoming your own teacher."). If it drops, he says so kindly and helps more
+becoming your own teacher.").
+
+**Progress journey:** a before-and-after view of what the student could do
+then and can do now ("January: hints on almost every question. Now: 7 of 10
+alone."). It replaces the "Capability Passport" idea, whose name UNICEF and
+Microsoft already use.
+
+**AI-off checks prove it:** 2–3 questions each session with no help at all,
+and a re-check after a week. The score counts only what the student did
+alone. If it drops, he says so kindly and helps more
 again. Parents see it in the progress view: "Independence: 45% → 70% this
 month."
 
@@ -114,6 +154,11 @@ It also fits the business: parents pay for improvement, and students move up
 to the next chapter, subject, class and exam.
 
 ## Research: measuring it
+
+Publishing: start with a short paper on arXiv (first-time authors usually
+need an endorsement), then an education and AI venue (AIED, Learning at
+Scale, or a workshop). Children in the study need parental consent and an
+ethics review, and a teacher or professor as co-author makes it stronger.
 
 1. **With and without the heart layer:** do students feel cared for, keep
    studying, and improve their marks?
@@ -133,6 +178,8 @@ is to make you need it less.*
 | H3 | Care memory for Student Mode: storage, parent consent, see/correct/delete, the split | Room + Claude | Tests pass |
 | H4 | Independence Score: hints, solved alone, on time, own plans; student and parent views | Room + Claude | Tests pass |
 | H5 | Realistic plans and follow-up when a plan slips | Room + Claude | Tests pass |
+| H5b | Reflection notes and functional emotions (worry, pride), visible in the care memory | Room + Claude | Tests pass |
+| H5c | Corrections: tell every student taught a pack mistake, then re-check | Room + Claude | Tests pass |
 | H6 | Yes-man test and a with/without comparison | Akshyat | Scores posted |
 | H7 | The same layer for PC Bakshi | Room + Claude | Live test |
 
