@@ -105,8 +105,7 @@ git switch -c deepseek/<card-id>
 | D-83 | PC control: benchmark list of 30 spoken commands | Docs | done (`e85c518`, T-069) |
 | D-84 | PC control: plan format and validation, nothing runs yet | TypeScript + tests | done (`4093860`, T-070) |
 | D-86 | Student Mode: pilot codes, daily cap, off switch | Web app + tests | done (`7083374`, T-072; real counter not tried) |
-| D-87 | PC control: run an approved plan, with Stop and limits | TypeScript + tests | blocked (owner decides the approval style) |
-| D-88 | Student Mode: safeguards for under-18s | Web app + tests | blocked (owner approves the wording) |
+| D-88 | Student Mode: safeguards for under-18s | Web app + tests | todo |
 | D-89 | Sync status docs: D-81 to D-85 done (T-066 to T-070) | Docs | done (by Claude, 2026-12-14; T-071 not merged) |
 | D-90 | Reminders: accept spelled-out numbers like "twenty minutes" | TypeScript + tests | todo |
 | D-91 | Sync status docs: D-90 done (T-073), D-86 done (T-072) | Docs | todo |
@@ -119,7 +118,8 @@ git switch -c deepseek/<card-id>
 | D-98 | Public website: beta waitlist, adults only | Site function + tests | todo |
 | D-99 | Public website: privacy page (draft) | Static site | todo |
 | D-100 | Public website: automatic checks before launch | Script + tests | todo |
-| D-101 | PC control: approve a whole plan on one screen | HUD + tests | blocked (same approval-style choice as D-87) |
+| D-87 | PC control: run an approved plan, with Stop and limits | TypeScript + tests | todo |
+| D-101 | PC control: approve a whole plan on one screen | HUD + tests | todo |
 | D-102 | PC control: activity log records each action's result | TypeScript + tests | todo |
 | D-103 | Brain: Google Search on turns that also offer tools | TypeScript + tests | todo |
 | D-104 | Student Mode: heart rules in the tutor | Web app + tests | blocked (owner approves the heart rules wording, H2) |
@@ -1581,29 +1581,49 @@ _Written by Claude, 2026-12-15 (roadmap step 2.5)._
 
 ## D-87 — PC control: run an approved plan, with Stop and limits
 
-_Written by Claude, 2026-12-14 (cards 2 and 3 of the D-57 design). Blocked until D-84 is merged and the owner chooses the approval style._
+_Written by Claude, 2026-12-14 (cards 2 and 3 of the D-57 design). Rewritten 2026-12-15 after the owner chose the approval style: each plan offers "Run the whole plan" or "Step by step", and the person picks every time._
 
-**Why:** This makes multi-step jobs real, so it needs the Stop button and the owner's approval rule first.
+**Why:** `core/pcPlan.ts` (D-84) can check a plan but nothing runs one. This card adds the runner, off by default, with no screen yet (D-101 adds the screen).
 
-**Files:** to be named after D-84.
+**Files:** `core/pcPlan.ts`, new `core/pcPlanRunner.ts`, `core/config.ts`, new `tests/pc-plan-runner.test.ts`, `tests/pc-plan.test.ts`.
 
-**Do:** Run the approved steps one at a time, check each result on screen, and stop at once on the Stop button, voice "stop" or Esc. Off by default. First fix two gaps from the T-070 review in `core/pcPlan.ts`: refuse hidden and direction-changing characters in the text to type (`\p{Cf}`, but allow the joiners Hindi and Bengali need), and add Hindi and Bengali words to the sensitive-target filter.
+**Do:**
+- First close two gaps from the T-070 review in `core/pcPlan.ts`: refuse hidden and direction-changing characters in the text to type (`\p{Cf}`, but allow the zero-width joiner and non-joiner Hindi and Bengali need), and add Hindi and Bengali words to the sensitive-target filter. Add tests for both.
+- `runPcPlan(plan, mode, deps, signal)`, where `mode` is `"whole"` or `"step"`. `deps` holds the functions that do one step, read what is visible, and (in `"step"` mode) ask before each step. Use the existing approved paths in `core/integrations/computerActions.ts` and `core/integrations/desktop.ts` for the real ones; tests use fakes.
+- Before every step call `assertPcPlanCurrent`. In `"step"` mode wait for a yes before each step; a no or a timeout ends the plan. In `"whole"` mode the three current step kinds run without asking again. Any step kind added later that sends, deletes or changes settings must ask in both modes: add a `stepNeedsApproval(step)` check that is false for today's three kinds, with a test.
+- After each step, check `expectedVisible` with the desktop read. If it can't be confirmed, stop and report; never repeat a step. For `fill_empty_text`, check the field is still empty and the same app is in front first, or stop.
+- `signal` is the Stop (HUD button, voice "stop", Esc, wired in D-101): when it fires, nothing further runs and any waiting question is cancelled. A restart never resumes a plan.
+- Return each step's outcome (`done`, `failed`, `cancelled`, `not_run`) with a fixed reason code and no user text. D-102 writes these to the activity log.
+- Off unless `BAKSHI_PC_PLANS=on`.
 
-**Done when:** Claude has split this into small cards with tests for stop, limits and changed windows.
+**Done when:** Tests with fakes cover: both modes, a no in step mode, Stop before and in the middle of a step, an expired plan, a failed check that stops the plan, a changed window before typing, no repeat after a failure, `stepNeedsApproval`, the two `pcPlan.ts` fixes, and the switch being off by default. `npm run typecheck` passes and `npm run test:node` shows no new failures (the known hand-tracker and overlay failures in worktrees are accepted).
 
 ---
 
 ## D-88 — Student Mode: safeguards for under-18s
 
-_Written by Claude, 2026-12-14, from Anthropic's guidelines for organizations serving minors. Blocked until D-85 is merged and the owner approves the wording._
+_Written by Claude, 2026-12-14, from Anthropic's guidelines for organizations serving minors. Wording approved by the owner 2026-12-15, who also asked for a feedback button._
 
-**Why:** Anthropic allows products for minors with safeguards: age checks, content filtering, monitoring, guidance for students, a public statement on child-privacy rules, and telling users it is an AI. Codes and consent (D-86, step 2.7) cover who gets in. The rest has no card yet.
+**Why:** Anthropic allows products for minors with safeguards: age checks, content filtering, monitoring, guidance for students, a public statement on child-privacy rules, and telling users it is an AI. Codes and consent (D-86, D-94) cover who gets in. This card adds the rest.
 
-**Files:** to be named after D-85.
+**Files:** `docs/student-mode/tutor-instructions.md`, `student-web/app/tutor-chat.tsx`, `student-web/app/page.tsx`, new `student-web/app/api/report/route.ts`, new `student-web/lib/report.ts`, new `student-web/app/about/page.tsx`, `student-web/tests/` (new tests, and the D-92 storage test if it exists), `student-web/README.md`.
 
-**Do:** Tutor rules that keep to schoolwork and answer a worried or unsafe message by pointing to a trusted adult. A "report a problem" button. A short page for students and parents: it is an AI, what is stored, for how long, who to contact, and which privacy rules apply.
+**Do:**
+1. **Tutor rules.** Add a "Keeping students safe" section to `tutor-instructions.md` with these rules, in these words or very close:
+   - Stay on schoolwork. If asked about something else, say kindly: "I'm here for your studies. Let's get back to it."
+   - If a student sounds sad, unsafe or hurt, don't act as a counsellor. Say you care, and ask them to talk to a parent, teacher or trusted adult today. Give Tele-MANAS 14416 (free, 24 hours) and Childline 1098, and 112 in an emergency.
+   - Never ask for a full name, school, address, phone number or a photo of a face. If the student shares one, don't repeat it.
+   - Never pretend to be human. If asked, say: "I'm an AI tutor, not a person."
+   - No romance, and no role-play as a friend or partner.
+2. **Report a problem.** Under every tutor reply, a small "Report a problem" button with three choices: Wrong answer, Upsetting reply, Something else.
+3. **Feedback.** One "Feedback" button on the page: Helpful / Not helpful plus an optional comment of up to 300 characters, with the hint "Please don't write your name or personal details."
+4. **Storing reports and feedback.** `POST /api/report` behind the same `previewRejection` gate. Store `SET report:<random id> <json> EX 2592000` (30 days) in Upstash with the same plain-`fetch` style as D-86. The JSON holds: kind (report or feedback), the choice, the reported tutor reply only (never the student's message or photo), the comment, the date, and the student id (`s1`, never a name). Limit each id to 20 a day. Fail closed with "Sorry, that didn't send. Please try again later." Log only fixed reason codes. README: how the owner reads them in the Upstash console.
+5. **About page.** `/about`, readable without signing in, and linked from the tutor screen. Use this text, with the contact left for the owner:
 
-**Done when:** Each part has a test, the owner approved the page's wording, and Claude checked it against the guidelines.
+   > **About Bakshi tutor.** Bakshi is an AI tutor, not a person. It can make mistakes, so check important answers with your teacher. We don't save your messages or photos: they go to our AI provider (Anthropic) to get an answer. We keep how many messages you sent today, and a reply you report or feedback you send, for 30 days. If something feels wrong, press "Report a problem" or talk to a trusted adult. In an emergency call 112. Contact: [owner to fill]. This pilot follows India's DPDP Act, and a parent or guardian must agree before a student can use it.
+6. Replace the "sample work" note D-86 left in place.
+
+**Done when:** `npm run test:student` passes with tests for: the rules reaching the provider request, a report and a feedback stored with a 30-day expiry and no student message, the daily limit, store failure, no private text in any log line, and `/about` readable without signing in while `/` still needs it. Claude checks the result against Anthropic's guidelines for minors before the pilot.
 
 ---
 
@@ -1762,15 +1782,20 @@ _Cards D-92 to D-104 written by Claude, 2026-12-15, approved by the owner the sa
 
 ## D-101 — PC control: approve a whole plan on one screen
 
-_Blocked: needs the same approval-style choice as D-87._
+_Rewritten 2026-12-15 after the owner chose the approval style._
 
-**Why:** Roadmap 3.2: Bakshi shows the whole plan, you approve, and each risky step asks again.
+**Why:** Roadmap 3.2: Bakshi shows the whole plan and the person chooses how to run it, every time.
 
-**Files:** to be named after the owner's choice. It builds on `core/pcPlan.ts` (D-84).
+**Files:** new `components/PcPlanPanel.tsx`, new routes under `app/api/pc-plan/`, `core/runtime.ts` (wiring), `core/pcPlanRunner.ts`, tests.
 
-**Do:** A HUD panel that lists every step of a validated plan in plain words, marks the risky ones, and has Approve, Cancel and an always-visible Stop.
+**Do:** Start only if `core/pcPlanRunner.ts` exists on production-pass (D-87); otherwise stop and report.
+- A HUD panel lists every step of a validated plan in plain words (`pcPlanPreviewLines`) and has three buttons: **Run the whole plan**, **Step by step** (highlighted as the default) and **Cancel**. In step mode it shows "Next: …" with **Do this step** and **Stop**.
+- A **Stop** button is visible the whole time a plan runs. Voice "stop" and Esc do the same. All three fire the runner's signal from D-87.
+- Approvals go through the same trusted-HUD check as today's write approvals (see `app/api/permissions/write-confirm/` and `isTrustedHudMutation`). Never accept an approval from anywhere else, and never loosen `core/localHttp.ts`.
+- Show each step's outcome as it finishes.
+- Off unless `BAKSHI_PC_PLANS=on`.
 
-**Done when:** Claude has turned it into a full card after the owner's choice.
+**Done when:** Tests cover: both buttons, Cancel, Stop from each of the three sources, an approval from an untrusted request refused, an expired plan refused, and the switch being off by default. `npm run typecheck` passes and `npm run test:node` shows no new failures.
 
 ---
 
@@ -1780,7 +1805,7 @@ _Blocked: needs the same approval-style choice as D-87._
 
 **Files:** `core/actionLog.ts`, the code that runs an approved write action (find it from the callers of `ActionLog.append`), `app/api/permissions/recent/route.ts`, `components/HudStatusPanels.tsx`, tests.
 
-**Do:** After an approved action runs, append one more entry with the same `challengeId` and an outcome: `done`, `failed` or `cancelled`, plus a short fixed reason code (never file contents, typed text or message text). Keep the file append-only. Show the outcome next to each recent approval in the HUD.
+**Do:** After an approved action runs (and, if `core/pcPlanRunner.ts` exists, after each plan step using the outcomes D-87 returns), append one more entry with the same `challengeId` and an outcome: `done`, `failed` or `cancelled`, plus a short fixed reason code (never file contents, typed text or message text). Keep the file append-only. Show the outcome next to each recent approval in the HUD.
 
 **Done when:** Tests cover done, failed and cancelled, and an entry never holds user text. `npm run typecheck` passes, and `npm run test:node` shows no new failures (the known hand-tracker and overlay failures in worktrees are accepted).
 
