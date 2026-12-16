@@ -110,7 +110,7 @@ git switch -c deepseek/<card-id>
 | D-90 | Reminders: accept spelled-out numbers like "twenty minutes" | TypeScript + tests | done (`86d3dbe`, T-073) |
 | D-91 | Sync status docs: D-90 done (T-073), D-86 done (T-072) | Docs | done (by Claude, 2026-12-16; T-074 dropped) |
 | D-92 | Student Mode: prove no photo or message is saved | Web app + tests | done (`6039d89`, T-076; typecheck run by Claude) |
-| D-93 | Student Mode: marking-check tool for 30 made-up answers | Script + tests | todo |
+| D-93 | Student Mode: marking-check tool for 30 made-up answers | Script + tests | done (`3f30056`, T-077; typecheck fix and README merge by Claude) |
 | D-94 | Student Mode: a code works only after parent consent | Web app + tests | todo |
 | D-95 | Student Mode: ready to put online on Vercel | Web app + tests | todo |
 | D-96 | Report: security and privacy review of the pilot version | Report | todo |
