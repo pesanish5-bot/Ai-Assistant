@@ -268,6 +268,15 @@ nothing and I'm starting CSE"), then:
    move on"). Bakshi's own browser (roadmap 3.4) keeps it fresh and looks up
    live facts (internships, hackathon dates, salaries, certificate prices) on
    trusted sites, showing the link and date, and filters out fake internships.
+10. **Coach coding mode** (owner, 2026-12-16): Bakshi's own CLI and editor for
+    students, like Claude Code or Codex, but it teaches instead of building.
+    Asked to "make me X", Bakshi plans it with the student and guides each
+    step; the student writes the code. Hints first, full code only when they
+    are truly stuck, then an explain-back (heart rule 3). Goal: students who
+    can code without AI, not students who depend on it.
+Ideas to discuss: first open-source pull request and programmes like Google
+Summer of Code; small study groups of students on the same track; a short
+daily coding problem for placement practice, hints only.
 Open questions: how to keep salary and college data fresh and honest; how
 resources are chosen and checked; a business or advertising tie-in with any
 course company only if clearly disclosed. Comes after the school beta.
