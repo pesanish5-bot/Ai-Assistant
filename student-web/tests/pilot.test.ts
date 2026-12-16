@@ -44,23 +44,26 @@ function tutorReply() {
 }
 
 function mockPilot(t: TestContext) {
-  const flags = new Map<string, string>();
+  const access = new Map([
+    ["student:consent:s1", "2026-12-28"],
+    ["student:consent:s12", "2026-12-28"],
+  ]);
   const counts = new Map<string, number>();
   const tutor = t.mock.fn(tutorReply);
   t.mock.method(console, "info", () => {});
   const fetch = t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     if (input === tutorUrl) return tutor();
     assert.equal(input, storeUrl);
-    const [[, globalKey, studentKey], [, countKey]] = JSON.parse(String(init?.body));
+    const [[, ...accessKeys], [, countKey]] = JSON.parse(String(init?.body)) as string[][];
     const count = (counts.get(countKey) ?? 0) + 1;
     counts.set(countKey, count);
     return Response.json([
-      { result: [flags.get(globalKey) ?? null, flags.get(studentKey) ?? null] },
+      { result: accessKeys.map((key) => access.get(key) ?? null) },
       { result: count },
       { result: 1 },
     ]);
   });
-  return { counts, fetch, flags, tutor };
+  return { access, counts, fetch, tutor };
 }
 
 async function assertError(response: Response, status: number, error: string) {
@@ -122,17 +125,37 @@ test("the route uses one timed pipeline per accepted message and changes date at
       "content-type": "application/json",
     });
     assert.deepEqual(JSON.parse(String(init?.body)), [
-      ["MGET", "student:off", "student:off:s1"], ["INCR", key], ["EXPIRE", key, "172800"],
+      ["MGET", "student:off", "student:off:s1", "student:consent:s1"],
+      ["INCR", key], ["EXPIRE", key, "172800"],
     ]);
   }
 });
 
+test("student chat requires consent for its own ID on each request", async (t) => {
+  const { access, fetch, tutor } = mockPilot(t);
+  const key = "student:consent:s1";
+  const needsConsent = "Your parent or guardian needs to sign the consent note first.";
+  access.delete(key);
+  await assertError(await post(), 403, needsConsent);
+  access.set(key, " ");
+  await assertError(await post(), 403, needsConsent);
+  assert.equal(tutor.mock.callCount(), 0);
+  assert.deepEqual(fetch.mock.calls.map(({ arguments: [input] }) => input), [storeUrl, storeUrl]);
+
+  access.set(key, "2026-12-28");
+  assert.equal((await post()).status, 200);
+  access.delete(key);
+  await assertError(await post(), 403, needsConsent);
+  assert.equal(tutor.mock.callCount(), 1);
+});
+
 test("one code can be switched off, and the global switch takes precedence for all students", async (t) => {
-  const { flags, tutor } = mockPilot(t);
-  flags.set("student:off:s1", "");
+  const { access, tutor } = mockPilot(t);
+  access.delete("student:consent:s1");
+  access.set("student:off:s1", "");
   await assertError(await post(), 403, "This code is switched off. Ask the person who gave it to you.");
   assert.equal((await post("s12", otherCode)).status, 200);
-  flags.set("student:off", "0");
+  access.set("student:off", "0");
   await assertError(await post(), 503, takingBreak);
   await assertError(await post("s12", otherCode), 503, takingBreak);
   assert.equal(tutor.mock.callCount(), 1);
@@ -173,9 +196,10 @@ test("wrong codes, invalid messages and missing tutor configuration reach neithe
   assert.equal(fetch.mock.callCount(), 0);
 });
 
-test("the owner skips the store with students switched off or with missing store settings", async (t) => {
-  const { fetch, flags } = mockPilot(t);
-  flags.set("student:off", "1");
+test("the owner skips the store when consent is absent, students are switched off, or settings are missing", async (t) => {
+  const { access, fetch } = mockPilot(t);
+  access.clear();
+  access.set("student:off", "1");
   assert.equal((await post("owner", ownerPassword)).status, 200);
   delete process.env.KV_REST_API_URL;
   delete process.env.KV_REST_API_TOKEN;
@@ -206,7 +230,7 @@ test("missing store settings and invalid limits fail closed without any outbound
 });
 
 const privateStoreError = `Store echoed s1 ${studentCode} ${storeToken} ${studentText}`;
-const switches = { result: [null, null] };
+const access = { result: [null, null, "2026-12-28"] };
 const increment = { result: 1 };
 const expire = { result: 1 };
 const redisError = { error: privateStoreError };
@@ -216,13 +240,15 @@ const storeFailures: Record<string, () => Response> = {
   "non-success HTTP response": () => new Response(privateStoreError, { status: 401 }),
   "invalid JSON": () => new Response(privateStoreError),
   "non-array reply": () => Response.json({ result: privateStoreError }),
-  "incomplete reply": () => Response.json([switches, increment]),
-  "switch command error": () => Response.json([redisError, increment, expire]),
-  "increment command error": () => Response.json([switches, redisError, expire]),
-  "expiry command error": () => Response.json([switches, increment, redisError]),
-  "invalid switch result": () => Response.json([{ result: [null, 0] }, increment, expire]),
-  "invalid increment result": () => Response.json([switches, { result: "1" }, expire]),
-  "invalid expiry result": () => Response.json([switches, increment, { result: 0 }]),
+  "incomplete reply": () => Response.json([access, increment]),
+  "access read command error": () => Response.json([redisError, increment, expire]),
+  "increment command error": () => Response.json([access, redisError, expire]),
+  "expiry command error": () => Response.json([access, increment, redisError]),
+  "invalid switch result": () => Response.json([{ result: [null, 0, "2026-12-28"] }, increment, expire]),
+  "incomplete access result": () => Response.json([{ result: [null, null] }, increment, expire]),
+  "invalid consent result": () => Response.json([{ result: [null, null, true] }, increment, expire]),
+  "invalid increment result": () => Response.json([access, { result: "1" }, expire]),
+  "invalid expiry result": () => Response.json([access, increment, { result: 0 }]),
 };
 
 for (const [failure, storeReply] of Object.entries(storeFailures)) {
@@ -244,7 +270,7 @@ test("the five second timeout covers the response body and fails closed", async 
     t.mock.method(response, "json", async () => {
       deadline.abort(new DOMException(privateStoreError, "TimeoutError"));
       init?.signal?.throwIfAborted();
-      return [switches, increment, expire];
+      return [access, increment, expire];
     });
     return response;
   });

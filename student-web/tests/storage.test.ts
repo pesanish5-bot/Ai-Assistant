@@ -45,7 +45,11 @@ test("a student photo chat writes only the counter, logs metadata, and returns n
   const error = t.mock.method(console, "error", () => {});
   const otherLogs = (["log", "warn", "debug", "trace", "dir"] as const).map((method) =>
     t.mock.method(console, method, () => {}));
-  const storeReply = t.mock.fn(() => Response.json([{ result: [null, null] }, { result: 1 }, { result: 1 }]));
+  const storeReply = t.mock.fn(() => Response.json([
+    { result: [null, null, "2026-12-28"] },
+    { result: 1 },
+    { result: 1 },
+  ]));
   const providerReply = t.mock.fn(() => Response.json({
     stop_reason: "end_turn",
     content: [{ type: "text", text: tutorText }],
@@ -101,7 +105,7 @@ test("a student photo chat writes only the counter, logs metadata, and returns n
       });
       const counterKey = "student:count:2026-12-28:s1";
       assert.deepEqual(body, [
-        ["MGET", "student:off", "student:off:s1"],
+        ["MGET", "student:off", "student:off:s1", "student:consent:s1"],
         ["INCR", counterKey],
         ["EXPIRE", counterKey, "172800"],
       ]);

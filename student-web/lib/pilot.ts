@@ -36,7 +36,7 @@ export async function pilotRejection(id: string, requestSignal: AbortSignal) {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify([
-        ["MGET", offKey, `${offKey}:${id}`],
+        ["MGET", offKey, `${offKey}:${id}`, `student:consent:${id}`],
         ["INCR", countKey],
         ["EXPIRE", countKey, "172800"],
       ]),
@@ -52,14 +52,16 @@ export async function pilotRejection(id: string, requestSignal: AbortSignal) {
   }
 
   if (!Array.isArray(reply) || reply.length !== 3 || !reply.every(isResult)) return storeUnavailable();
-  const [flags, count, expired] = reply.map(({ result }) => result);
-  if (!Array.isArray(flags) || flags.length !== 2 ||
-      !flags.every((flag) => flag === null || typeof flag === "string") ||
+  const [access, count, expired] = reply.map(({ result }) => result);
+  if (!Array.isArray(access) || access.length !== 3 ||
+      !access.every((value) => value === null || typeof value === "string") ||
       typeof count !== "number" || !Number.isSafeInteger(count) || count < 1 || expired !== 1) {
     return storeUnavailable();
   }
 
-  if (flags[0] !== null) return takingBreak;
-  if (flags[1] !== null) return { status: 403, error: "This code is switched off. Ask the person who gave it to you." };
+  const [globalOff, studentOff, consent] = access;
+  if (globalOff !== null) return takingBreak;
+  if (studentOff !== null) return { status: 403, error: "This code is switched off. Ask the person who gave it to you." };
+  if (!consent?.trim()) return { status: 403, error: "Your parent or guardian needs to sign the consent note first." };
   if (count > limit) return { status: 429, error: "You've used today's messages. Come back tomorrow!" };
 }

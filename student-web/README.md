@@ -50,19 +50,27 @@ daily counter, log fields and retention details.
    `node -e "console.log(require('node:crypto').randomBytes(12).toString('hex'))"`.
    Codes must contain at least 12 letters or digits.
 2. Set `STUDENT_CODES` to comma-separated `id:code` pairs, with no spaces.
-   Share each ID and code privately. Students enter the ID as the username and
-   their code as the password in the browser prompt. Adding, removing or
-   changing a code requires a redeploy.
+   Adding, removing or changing a code requires a redeploy.
 3. Set `KV_REST_API_URL` and `KV_REST_API_TOKEN` to the Upstash database's HTTPS
    REST URL and write-capable REST token. `STUDENT_DAILY_LIMIT` is a whole number
    from 1 to 200 and defaults to 30. The daily allowance resets at midnight in
-   India. Attempts that reach the store count even when a switch or tutor error
-   prevents a reply. The owner can use the tutor without the store.
+   India. Attempts that reach the store count even when missing consent, a
+   switch or a tutor error prevents a reply. The owner can use the tutor without
+   the store.
+4. Have the [parent consent note](../docs/student-mode/consent-note-draft.md)
+   approved before sending it to parents or guardians. After you receive a
+   signed note, record its receipt date for that student's ID in the Upstash
+   console, for example `SET student:consent:s1 2026-12-28`. Keep the signed
+   note outside the app and Upstash. Share each ID and code privately after
+   recording consent. Students enter the ID as the username and the code as the
+   password in the browser prompt.
 
+The tutor checks consent on each student message. If consent is withdrawn,
+use `DEL student:consent:s1` with the student's ID to stop their tutor access.
 In the Upstash console, use `SET student:off:s1 1` to switch off `s1` and
-`DEL student:off:s1` to restore that code. Use `SET student:off 1` to switch
-off everyone and `DEL student:off` to restore global access. Switches are checked
-on each student message.
+`DEL student:off:s1` to clear that switch. Use `SET student:off 1` to switch
+off everyone and `DEL student:off` to clear the global switch. Switches are
+checked on each student message.
 
 ## Reports and feedback
 
