@@ -111,10 +111,10 @@ git switch -c deepseek/<card-id>
 | D-91 | Sync status docs: D-90 done (T-073), D-86 done (T-072) | Docs | done (by Claude, 2026-12-16; T-074 dropped) |
 | D-92 | Student Mode: prove no photo or message is saved | Web app + tests | done (`6039d89`, T-076; typecheck run by Claude) |
 | D-93 | Student Mode: marking-check tool for 30 made-up answers | Script + tests | done (`3f30056`, T-077; typecheck fix and README merge by Claude) |
-| D-94 | Student Mode: a code works only after parent consent | Web app + tests | todo |
-| D-95 | Student Mode: ready to put online on Vercel | Web app + tests | todo |
+| D-94 | Student Mode: a code works only after parent consent | Web app + tests | done (`95b861c`, T-078) |
+| D-95 | Student Mode: ready to put online on Vercel | Web app + tests | done (`c601ec7`, T-079; build and prompt trace checked by Claude) |
 | D-96 | Report: security and privacy review of the pilot version | Report | todo |
-| D-97 | Public website: home page | Static site | todo |
+| D-97 | Public website: home page | Static site | done (`57ee739`, T-081) |
 | D-98 | Public website: beta waitlist, adults only | Site function + tests | todo |
 | D-99 | Public website: privacy page (draft) | Static site | todo |
 | D-100 | Public website: automatic checks before launch | Script + tests | todo |
