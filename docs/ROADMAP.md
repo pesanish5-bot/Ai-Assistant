@@ -239,6 +239,23 @@ Students first, then versions for business people, environmentalists, finance
 people and others. Same Bakshi, different **knowledge packs** and modes (the
 pack format is already general). One audience at a time, each with its own
 plan and cards when its turn comes.
+**College students: career mentor (owner and Amit, 2026-12-16).** Not a
+tutor for each college's syllabus. Like a skills course (frontend, backend, AI),
+but free to follow. Bakshi asks what the student wants (for example "I know
+nothing and I'm starting CSE"), then:
+1. Shows the careers, honest current salary ranges and the best colleges for
+   that path, with sources and dates.
+2. If they have no college yet: suggests options and walks them through
+   counselling and forms; the student fills and submits everything themselves.
+3. Gives a step-by-step roadmap (Git and GitHub, the basics a software engineer
+   needs, then the chosen track), using hand-picked free resources such as
+   YouTube courses, linked, never copied.
+4. Checks they are really learning: small tasks, explain-back, projects on
+   GitHub (the heart rules: hint first, aim to be needed less).
+5. Plans ahead: placements and interviews, or MTech, MBA and other study.
+Open questions: how to keep salary and college data fresh and honest; how
+resources are chosen and checked; a business or advertising tie-in with any
+course company only if clearly disclosed. Comes after the school beta.
 
 ## Research track — Bakshi Lab (runs beside all phases)
 
