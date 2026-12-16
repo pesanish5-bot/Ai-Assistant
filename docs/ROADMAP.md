@@ -277,6 +277,14 @@ nothing and I'm starting CSE"), then:
 Ideas to discuss: first open-source pull request and programmes like Google
 Summer of Code; small study groups of students on the same track; a short
 daily coding problem for placement practice, hints only.
+**Every branch, not only CSE** (owner, 2026-12-16): the same mentor steps work
+for all engineering branches, each with its own tracks, projects, certificates
+and competitions. Examples: mechanical (CAD, design, manufacturing, EVs),
+electrical (power systems, embedded, chip design), automobile (EVs, vehicle
+design; student contests like SAE BAJA), civil, electronics, chemical and more.
+Hands-on branches need lab and workshop projects, not only code, and GATE or
+PSU jobs are a common path to plan for. Start with CSE, then add one branch at
+a time, each with its own hand-picked resource list.
 Open questions: how to keep salary and college data fresh and honest; how
 resources are chosen and checked; a business or advertising tie-in with any
 course company only if clearly disclosed. Comes after the school beta.
