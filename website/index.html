@@ -57,12 +57,38 @@
         </div>
       </section>
 
-      <section class="waitlist" id="waitlist" aria-labelledby="waitlist-title" tabindex="-1">
-        <div class="shell">
-          <h2 id="waitlist-title">Beta waitlist</h2>
-          <!-- owner to confirm -->
-          <p>Coming 2027. Sign-ups aren’t open yet.</p>
-        </div>
+      <section class="modes shell" id="waitlist" aria-labelledby="waitlist-title" tabindex="-1">
+        <h2 id="waitlist-title">Beta waitlist</h2>
+        <p>Parents, adult learners and teachers aged 18 or older can join.</p>
+        <form action="/api/waitlist" method="post">
+          <p>
+            <label for="waitlist-email">Email address</label><br>
+            <input id="waitlist-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+          </p>
+          <fieldset>
+            <legend>I am a</legend>
+            <label><input type="radio" name="role" value="parent" required> Parent</label><br>
+            <label><input type="radio" name="role" value="adult-learner" required> Adult learner</label><br>
+            <label><input type="radio" name="role" value="teacher" required> Teacher</label>
+          </fieldset>
+          <fieldset>
+            <legend>Which modes interest you?</legend>
+            <label><input type="checkbox" name="modes" value="student"> Student Mode</label><br>
+            <label><input type="checkbox" name="modes" value="finance"> Finance mode</label>
+          </fieldset>
+          <p>
+            <label><input type="checkbox" name="adult" value="yes" required> I am 18 or older.</label>
+          </p>
+          <p>
+            Read the <a href="privacy.html">privacy notice</a> before signing up.<br>
+            <label><input type="checkbox" name="consent" value="yes" required>
+              I agree that Bakshi can store my details and email me about the beta.</label>
+          </p>
+          <div hidden>
+            <label>Leave this field empty <input name="website" autocomplete="off" tabindex="-1"></label>
+          </div>
+          <button class="primary-link" type="submit">Join the beta waitlist</button>
+        </form>
       </section>
     </main>
   </body>
