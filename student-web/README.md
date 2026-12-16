@@ -34,6 +34,14 @@ The chat keeps the conversation in the current page. Each request sends up to
 25 recent messages, including the latest attached photo while it remains in
 that window.
 
+## Privacy and storage
+
+Bakshi's Student Mode app keeps messages, tutor replies and photos in memory
+while you use the page and while the server handles a request. The app sends
+chat content to Anthropic to generate replies. See the
+[Student Mode storage note](../docs/student-mode/what-is-stored.md) for the
+daily counter, log fields and retention details.
+
 ## Student pilot
 
 1. Keep `STUDENT_PREVIEW_PASSWORD` set for the owner account. Give each pilot
