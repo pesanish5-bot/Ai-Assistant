@@ -107,7 +107,7 @@ test("the documented CLI runs the example without provider configuration", (t) =
   const { directory, inputPath } = input(t, readFileSync(sample, "utf8"));
   const result = spawnSync(process.execPath, ["scripts/marking-check.ts", inputPath], {
     encoding: "utf8",
-    env: {},
+    env: {} as NodeJS.ProcessEnv,
   });
 
   assert.ifError(result.error);
