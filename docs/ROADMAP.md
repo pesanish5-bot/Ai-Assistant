@@ -259,6 +259,15 @@ nothing and I'm starting CSE"), then:
    the same question get different projects, not a stock list.
 7. Keeps them posted on internships and hackathons that fit their level and
    track, with dates and links checked; plus resume help and mock interviews.
+8. Asks the career goal first: cloud, security, data science, AI and ML, web,
+   mobile, DevOps, fintech, game development, embedded, UI/UX and more. Students
+   who do not know yet try a small taste of a few tracks before choosing. The
+   roadmap and the certificates follow the goal (for example AWS for cloud).
+9. Guidance, not more content: the team hand-picks a short trusted list of
+   free videos and courses for each track ("watch this next, build this, then
+   move on"). Bakshi's own browser (roadmap 3.4) keeps it fresh and looks up
+   live facts (internships, hackathon dates, salaries, certificate prices) on
+   trusted sites, showing the link and date, and filters out fake internships.
 Open questions: how to keep salary and college data fresh and honest; how
 resources are chosen and checked; a business or advertising tie-in with any
 course company only if clearly disclosed. Comes after the school beta.
