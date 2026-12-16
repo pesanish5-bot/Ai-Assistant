@@ -1,6 +1,6 @@
 # Bakshi roadmap — the full plan, one step at a time
 
-Updated 2026-12-10. This is every feature we have talked about, in the order
+Updated 2026-12-14 (this week's plan and the OpenClaw note added). This is every feature we have talked about, in the order
 we build it. Each step says **who** does it and **when it counts as done**.
 `docs/STATUS.md` says where we are today; this file says where we are going.
 
@@ -26,11 +26,87 @@ we build it. Each step says **who** does it and **when it counts as done**.
 
 ---
 
-## Phase 0 — Finish what is already in flight (this week)
+## This week — Tue 15 to Fri 18 Dec 2026
+
+| Day | Room (type `continue`) | Owner | Claude |
+| --- | --- | --- | --- |
+| Tue 15 | D-81 password limit, D-82 error log (D-80 phone photos merged Mon 14) | Free space on C:; Anthropic account, $5, monthly limit, key in `.env.local` (2.1) | Review both; voice V2, smarter end of turn (1.2) |
+| Wed 16 | D-85 switch to Anthropic, D-83 PC benchmark | Ask three Maths teachers | Review D-85; draft the safeguards wording (D-88); voice V2 |
+| Thu 17 | D-84 PC plan checks | Tutor test call with Akshyat (2.2, needs the $5); approve the D-88 wording | Complete D-86 (codes, daily cap, off switch) |
+| Fri 18 | D-86, D-88 | Team call; one batched live test of v0.2.3 (0.1) | Score the week; prepare the marking check (2.6) |
+
+Next gate: pilot go/no-go on Wed 23 Dec.
+
+**OpenClaw (checked 2026-12-14).** A free, open-source general assistant that
+already does most of Phases 3 and 4 (apps, browser, WhatsApp, email triggers,
+schedules). Bakshi should not race it there. Claude's suggestion, owner to decide: keep PC
+control to steps 0–5 of the computer-use plan for now, put Student Mode
+marking first, and decide "build or connect to something existing" before
+starting email, WhatsApp and calendar.
+
+---
+
+## Target dates (set 2026-12-15, Claude's estimate; owner to confirm)
+
+| Milestone | Target |
+| --- | --- |
+| Phase 0 done (Akshyat's voice test, old F: copy deleted) | Fri 18 Dec 2026 |
+| Heart plan approved (5.1) | Fri 18 Dec 2026 |
+| Maths pilot go/no-go | Wed 23 Dec 2026 |
+| Maths pilot starts (2B), after consent and teachers | Mon 4 Jan 2027 |
+| Owner records the last 5 Hindi benchmark lines, hi-06 to hi-10 (65 of 70 done 2026-12-10) | Fri 18 Dec 2026 |
+| Voice V2 end of turn, V3 faster first word, V4 Bengali hearing (Claude) | Thu 31 Dec 2026, ships Mon 4 Jan |
+| Voice V5 Bengali speech, V6 "mm-hmm", V7 reply style, V8 interrupting; owner picks a voice | Fri 29 Jan 2027, ships Mon 1 Feb |
+| Heart rules wording (5.2); DPDP lawyer found | Sun 31 Jan 2027 |
+| PC control steps 0–5 (D-87 onwards) | Sun 31 Jan 2027 |
+| Name decided: company name, product name, trademark check (bakshi.in, .co.in, .com taken on 2026-12-15) | Thu 24 Dec 2026 |
+| Domain bought (owner, costs money) | Mon 28 Dec 2026 |
+| Co-founder agreement signed; company registration started with a CA | Sun 10 Jan 2027 |
+| **Public website with beta waitlist** (parents and adults only) | **Mon 11 Jan 2027** |
+| Private Limited company registered; then DPIIT recognition | Sun 31 Jan 2027 |
+| Database: Supabase in Mumbai (schema ready in `docs/student-mode/schema.sql`), for sign-up D-37 | Mon 15 Feb 2027 |
+| Pilot day-30 review (2.11) | Wed 3 Feb 2027 |
+| **Finance mode beta** (adults; if Amit confirms and the SEBI check passes) | **Mon 1 Mar 2027** |
+| Class 10 Maths early access for pilot families (2C) | Mon 5 Apr 2027 |
+| Heart layer H3–H5c built and tested | Fri 30 Apr 2027 |
+| Yes-man test (5.6) | Mon 31 May 2027 |
+| **Student Mode beta: CBSE Class 6–12, all subjects** | **Mon 5 Jul 2027** (needs about 2 packs approved a week from Feb) |
+| Daily-life helper (Phase 4), build or connect decided first | Aug–Oct 2027 |
+| **Final release, v1.0** (both modes, before board-exam revision season) | **Mon 1 Nov 2027** |
+| Open-source PC release; Play Store app (Phase 6) | Mon 6 Dec 2027 |
+
+**Monthly releases.** A release on the first Monday of each month. Weeks
+1–3: build and review. Week 4: freeze, Akshyat's batched live test, fixes
+only. Anything not ready waits for next month; the date never moves. No
+release with a failing test or an open safety finding. The previous version
+stays installable as a way back. Safety fixes can ship any day. A plain-words
+changelog goes out with each release, and a short update goes to
+supporters/investors.
+
+**Room cards by month (planned 2026-12-15; cards are written into
+`docs/agent-tasks.md` only on the owner's yes, numbers may shift).** The room
+finishes a card in 5–50 minutes; the real limits are reviews, owner decisions
+and live tests.
+
+| Month | Cards | What |
+| --- | --- | --- |
+| Dec 2026 | ~8 | D-91 sync; D-88 under-18 safeguards; D-87 run approved PC plan; photo deletion; marking-check tool; consent step; Vercel readiness; pilot security review |
+| Jan 2027 | ~8 | Public site: home, waitlist (18+), privacy page, phone tests (by 11 Jan); PC plan approval screen, activity log, 30-command benchmark; heart rules wired in |
+| Feb | ~5 | Finance mode in the mode switch, education-only rules, beta invites; Maths pack (D-39); sign-up with guardian consent (D-37) |
+| Mar | ~9 | Admin panel (D-38); full security review (D-41); pack drafting (D-40); first pack cards |
+| Apr–Jun | ~40 | Heart layer H3–H6 (8 cards); about 30 subject pack cards; load and cost tests; beta invites; security review |
+| Jul–Oct | ~20 | Beta fixes; payments; CI; installer; safety gate for many users |
+| Nov–Dec | ~6 | v1.0 freeze fixes; open-source release; Android app |
+
+**Money plan:** private, in `founder/money-plan.md` (never committed).
+
+---
+
+## Phase 0 — Finish what is already in flight
 
 | # | Step | Who | Done when |
 | --- | --- | --- | --- |
-| 0.1 | Live test of v0.2.3: conversation mode, no filler for "hi", screen, varied fillers, "mm-hmm", Bengali, speed | Owner | Owner reports what worked and what didn't |
+| 0.1 | Live test of v0.2.3: conversation mode, no filler for "hi", screen, varied fillers, "mm-hmm", Bengali, speed | Akshyat, on their own PC | Part C of `docs/testing/waiting-tests.md` is scored |
 | 0.2 | D-57: written safety design for multi-step PC control | Room (T-044, running) | Report reviewed by Claude, approved by the owner |
 | 0.3 | D-49: missing changelog lines | Claude (done 2026-12-10) | Merged |
 | 0.4 | Finish the move: rename `F:\ultron`, run Ollama from D:, clean the PATH | Claude, with the owner's OK | `F:\ultron-old-2026-12-09` exists, nothing runs from F: |
@@ -56,21 +132,50 @@ sentences, fast and natural replies.
 
 ## Phase 2 — Student Mode website, the first launch (Room)
 
-Goal: the owner's brother (Class 10 CBSE) uses the real Bakshi link for Maths,
-then any subject. Plan: `docs/student-mode/PLAN.md`.
+Goal: prove that Bakshi marks Class 10 Maths answers like a teacher does, in a
+free pilot with 5–10 real students. Accounts, payments and more subjects come
+only after that proof. Background: `docs/student-mode/PLAN.md`; where it
+differs (Gemini, the order of the cards), this file wins.
+
+**Rule: no student uses Student Mode while it runs on Gemini**, the paid tier
+included. The founder check (2026-12-11) found that Google's API terms don't
+allow services likely to be used by under-18s. This covers the owner's brother
+too. Desktop Bakshi for adults can stay on Gemini.
+
+### 2A — Before the pilot
+
+Target start: Mon 28 Dec 2026. Fallback: Mon 4 Jan 2027. The owner decides at
+the go/no-go on Wed 23 Dec. Room cards: 2.3 is D-85, 2.4 is D-80, 2.5 is D-81, D-82, D-86 and D-88 (safeguards for under-18s).
 
 | # | Step | Who | Done when |
 | --- | --- | --- | --- |
-| 2.1 | D-35: create the Gemini key, Supabase (Mumbai) and Vercel accounts | Owner | Keys in `student-web/.env.local` (never in git) |
-| 2.2 | D-36 live check: run the Maths tutor preview, try it on a phone | Owner | Works on the phone, no key in the network tab |
-| 2.3 | D-39: load Class 10 Maths as the first approved knowledge pack | Room | Maths answers come from the approved pack |
-| 2.4 | D-37: sign-up, a getting-to-know-you chat, guardian consent | Room | A made-up student can sign up end to end |
-| 2.5 | D-38: admin panel, owner only | Room | Owner sees students and packs; nobody else can |
-| 2.6 | D-40: Bakshi researches a new subject (draft, check against official sources, owner approves) | Room | A second subject added with the owner's approval |
-| 2.7 | D-41: security and privacy review | Room (report) + Claude | Every finding fixed or accepted by the owner |
-| 2.8 | Before any real student: paid Gemini (children's data), password rate limit, error logging | Owner + Room | All three done |
-| 2.9 | First real student: the brother | Owner | He uses it for a week; feedback goes into D-08 |
-| 2.10 | Beta for more students; domain (e.g. bakshi.ai) if the owner buys it | Owner | Beta link shared |
+| 2.1 | Provider chosen 2026-12-14: Anthropic, Haiku 5.5 first, Sonnet 5.5 if Haiku fails the marking check (2.6). Create the account and key | Owner (costs money) | Provider chosen, key in `student-web/.env.local` (never in git), monthly spend limit set |
+| 2.2 | D-36 live check with made-up questions: run the Maths tutor preview, try it on a phone | Akshyat, on a call with the owner | Part A of `docs/testing/waiting-tests.md` is scored; no key in the network tab |
+| 2.3 | Switch Student Mode to that provider, with no fallback to Gemini; the screen says "this is an AI" | Room + Claude review | No Gemini call left in `student-web/`, tests pass |
+| 2.4 | **Photo answers**: upload works in code up to 2 MB, never tried live; D-80 makes normal phone photos fit | Room + Claude review | Works on a real phone with a made-up answer |
+| 2.5 | Pilot safety: one code per student, daily spend cap, off switch, password rate limit, error log, photo deletion 30 days after the pilot | Room + Claude review | Each one tested, and Claude's security and privacy review of the pilot version has no open finding |
+| 2.6 | Marking check on 30 answers written by the team, no student data | Owner + Dutta | Within 1 mark of the official scheme on at least 24 of 30; otherwise fix the marking and repeat |
+| 2.7 | Three Maths teachers agree to mark the same answers; parents sign the consent note | Amit + Owner | 3 teachers, at least 5 signed notes. No consent, no pilot code |
+| 2.8 | Put the website online (Vercel) and test it on real phones | Owner + Akshyat | Opening the link to first marked answer takes under 10 minutes |
+
+### 2B — The pilot (4 weeks)
+
+| # | Step | Who | Done when |
+| --- | --- | --- | --- |
+| 2.9 | Free pilot with 5–10 Class 10 students; the brother can be one of them, with consent | All | At least 30 answers compared, Bakshi within 1 mark of the teacher on 80% or more. Below 70%: stop all marking claims and fix it first |
+| 2.10 | Parent waitlist with the planned price; nobody pays | Owner + Amit | 100 parent sign-ups, 30 of them reserving a seat |
+| 2.11 | Day-30 review: real AI cost per student, phone or laptop, what went wrong | Owner | Owner decides: go, fix the offer, or fix the marking |
+
+### 2C — Only if the pilot says go
+
+| # | Step | Who | Done when |
+| --- | --- | --- | --- |
+| 2.12 | D-39: load Class 10 Maths as the first approved knowledge pack; create the Supabase (Mumbai) account if it isn't there yet | Room + Owner | Maths answers come from the approved pack |
+| 2.13 | D-37: sign-up, a getting-to-know-you chat, guardian consent | Room | A made-up student can sign up end to end |
+| 2.14 | D-38: admin panel, owner only | Room | Owner sees students and packs; nobody else can |
+| 2.15 | D-41: full security and privacy review | Room (report) + Claude | Every finding fixed or accepted by the owner |
+| 2.16 | Payments and the paid opening for the April 2027 batch; domain if the owner buys it | Owner | Owner approves each step |
+| 2.17 | D-40: Bakshi researches a new subject (draft, check against official sources, owner approves) | Room | A second subject added with the owner's approval |
 
 ## Phase 3 — Hands: full PC control with approvals (Room + Claude)
 
@@ -98,16 +203,22 @@ These continue the six increments from the first roadmap (2026-12-04).
 | 4.4 | Android without a cable: wireless build, install (approved), quick test, logs; later a phone companion app | Room + owner's phone | Device actions work; build/install not built |
 | 4.5 | Multilingual voices: good Hindi and Bengali speech | Claude | Hindi opt-in, Bengali voice in v0.2.2 |
 
-## Phase 5 — The heart layer
+## Phase 5 — The heart layer (needed for the 2027 beta)
 
-Goal: Bakshi notices how you feel and lets that shape what he says, like a
-person, not only a brain.
+Goal: Bakshi really cares about the person and the world, like a good parent
+or teacher, and measures success by how much you need him **less** (the
+Independence Score). Full plan: `docs/HEART-LAYER-PLAN.md`. Owned by Anish
+and Claude (Amit is on Finance mode).
 
 | # | Step | Who | Done when |
 | --- | --- | --- | --- |
-| 5.1 | Research: what "feelings" means for an assistant, examples | Amit | Findings shared in `docs/TEAM.md` |
-| 5.2 | Written plan with privacy rules: you can see and delete anything he notices, no hidden profiling, extra care for students under 18 | Claude + Amit | Owner approves |
-| 5.3 | Room cards, then an opt-in first version (mood from words and tone of voice changes his replies) | Room + Claude | Owner live test |
+| 5.1 | Approve the heart layer plan | Owner | Approved |
+| 5.2 | Heart rules and the before/after-reply checks | Claude | Owner approves the wording |
+| 5.3 | Student care memory (parents see progress, feelings stay private, safety exception) | Room + Claude | Tests pass |
+| 5.4 | Independence Score for students and parents | Room + Claude | Tests pass |
+| 5.5 | Realistic plans and honest follow-up when a plan slips | Room + Claude | Tests pass |
+| 5.6 | Yes-man test and with/without comparison | Akshyat | Scores posted |
+| 5.7 | The same layer for PC Bakshi | Room + Claude | Owner live test |
 
 ## Phase 6 — Ready for other people
 
