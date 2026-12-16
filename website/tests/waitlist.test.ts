@@ -32,6 +32,7 @@ function submit(body = signupForm(), address = ip) {
 function fakeStore(t: TestContext) {
   const originalEnv = process.env;
   process.env = {
+    NODE_ENV: "test",
     KV_REST_API_URL: "https://redis.example.test",
     KV_REST_API_TOKEN: "fake-for-tests",
   };
