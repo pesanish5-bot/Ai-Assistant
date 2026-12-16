@@ -79,6 +79,8 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Next
 
+- **First thing on 17 Dec (owner asked, Claude builds):** when the Agent Room needs the owner's OK (merge held for package.json, size, FIX FIRST), it asks a clear question in the room, e.g. "T-082 needs your OK: merge it? (y = merge, n = keep waiting, r = show review)", and acts on the answer, instead of a yellow line that needs `/merge`. Code: `tools/agent-room/room.cjs` (the "waits for you" message near line 409).
+
 **Ready for the room (2026-12-14):** only D-90 (reminders); D-86 merged (`7083374`,
 T-072). Live tests now go to Akshyat: `docs/testing/waiting-tests.md`. D-87 and D-88 wait for the owner. `bc3fc4d` fixed the Student Mode page D-81 broke. Auto-merge now runs the Student Mode tests
 and type check (`npm run test:student`) for changes in `student-web/`. This week's plan is at the
