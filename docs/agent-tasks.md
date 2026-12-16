@@ -105,7 +105,7 @@ git switch -c deepseek/<card-id>
 | D-83 | PC control: benchmark list of 30 spoken commands | Docs | done (`e85c518`, T-069) |
 | D-84 | PC control: plan format and validation, nothing runs yet | TypeScript + tests | done (`4093860`, T-070) |
 | D-86 | Student Mode: pilot codes, daily cap, off switch | Web app + tests | done (`7083374`, T-072; real counter not tried) |
-| D-88 | Student Mode: safeguards for under-18s | Web app + tests | todo |
+| D-88 | Student Mode: safeguards for under-18s | Web app + tests | done (`04b71a5`, T-075; reviewed and typechecked by Claude) |
 | D-89 | Sync status docs: D-81 to D-85 done (T-066 to T-070) | Docs | done (by Claude, 2026-12-14; T-071 not merged) |
 | D-90 | Reminders: accept spelled-out numbers like "twenty minutes" | TypeScript + tests | done (`86d3dbe`, T-073) |
 | D-91 | Sync status docs: D-90 done (T-073), D-86 done (T-072) | Docs | done (by Claude, 2026-12-16; T-074 dropped) |
