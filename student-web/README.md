@@ -63,3 +63,34 @@ In the Upstash console, use `SET student:off:s1 1` to switch off `s1` and
 `DEL student:off:s1` to restore that code. Use `SET student:off 1` to switch
 off everyone and `DEL student:off` to restore global access. Switches are checked
 on each student message.
+
+## Marking check
+
+Before the pilot, prepare a TSV with 30 team-written answers and marks from
+the official marking scheme. Use made-up work without personal details.
+Keep the input outside the checkout. Copy the
+[three-row example](../docs/student-mode/marking-check-example.tsv) to see the
+format. Each row has five tab-separated fields in this order. Use a unique ID,
+a question, the made-up answer, the official mark, and the maximum mark.
+The example header is optional. Marks can have up to two decimal places.
+Keep each question and answer on a single line.
+
+From `student-web/` on Node 24, run a dry run and check the call count.
+
+```powershell
+node scripts/marking-check.ts 'D:\bakshi\data\marking-check\answers.tsv'
+```
+
+The input path is optional and defaults to the path above. A paid run sends
+each question and answer to Anthropic. It uses `ANTHROPIC_API_KEY` and optional
+`STUDENT_MODEL` from the current shell environment.
+
+```powershell
+node scripts/marking-check.ts 'D:\bakshi\data\marking-check\answers.tsv' --yes-this-costs-money
+```
+
+The script writes `results-<time>.tsv` beside the input with each ID, official
+mark, Bakshi mark, absolute difference, and pass flag. A reply without a
+readable mark out of the expected total leaves the Bakshi mark and difference
+blank and counts as a failed row. The pilot gate requires 30 rows with at
+least 24 within one mark.
