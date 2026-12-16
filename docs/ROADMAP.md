@@ -253,6 +253,12 @@ nothing and I'm starting CSE"), then:
 4. Checks they are really learning: small tasks, explain-back, projects on
    GitHub (the heart rules: hint first, aim to be needed less).
 5. Plans ahead: placements and interviews, or MTech, MBA and other study.
+6. Project-first: every roadmap stage ends with a real project on GitHub that
+   Bakshi reviews, so final year brings a portfolio. Ideas are made for each
+   student (their interests, city, problems they see), so two students asking
+   the same question get different projects, not a stock list.
+7. Keeps them posted on internships and hackathons that fit their level and
+   track, with dates and links checked; plus resume help and mock interviews.
 Open questions: how to keep salary and college data fresh and honest; how
 resources are chosen and checked; a business or advertising tie-in with any
 course company only if clearly disclosed. Comes after the school beta.
