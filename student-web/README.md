@@ -26,13 +26,45 @@ with requests. Use sample work without personal details.
    `x-api-key` header. The HTTP Basic credential belongs to the preview gate.
 
 Node 24 can run `npm test` here with no installed app dependencies. The route
-tests mock Anthropic and Upstash. For a hosted build rooted at `student-web/`,
-make the two prompt files under the repo's `docs/student-mode/` available to the
-build. `next.config.mjs` includes them in file tracing for `/api/chat`.
+tests mock Anthropic and Upstash.
 
 The chat keeps the conversation in the current page. Each request sends up to
 25 recent messages, including the latest attached photo while it remains in
 that window.
+
+## Deploy an owner preview on Vercel
+
+1. From the repository root on Node 24 with the app dependencies available,
+   run `npm run test:student` and `npm --prefix student-web run build`. Open
+   `student-web/.next/server/app/api/chat/route.js.nft.json` and check that
+   `files` lists paths ending in `docs/student-mode/tutor-instructions.md` and
+   `docs/student-mode/class10-maths-knowledge.md`. The Next.js config points
+   the chat function's trace at those two Markdown files in `docs/student-mode/`.
+   [Next.js file tracing](https://nextjs.org/docs/app/api-reference/config/next-config-js/output#caveats)
+2. Import the repository as a Vercel project. Choose the **Next.js** preset
+   and set **Root Directory** to `student-web`. Under **Build and Deployment**,
+   enable **Include source files outside of the Root Directory in the Build
+   Step** so the build can read the prompts. Set **Node.js Version** to `24.x`.
+   [Vercel monorepo settings](https://vercel.com/docs/monorepos/monorepo-faq#can-i-share-source-files-between-projects-are-shared-packages-supported),
+   [Vercel Node.js settings](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions)
+3. In **Settings → Functions → Function Regions**, select Mumbai (`bom1`) if
+   offered. [Vercel Function settings](https://vercel.com/docs/functions/configuring-functions/region),
+   [Vercel region codes](https://vercel.com/docs/regions#region-list)
+4. In **Settings → Environment Variables**, add the variables for the Preview
+   environment. The owner tutor needs `ANTHROPIC_API_KEY` and
+   `STUDENT_PREVIEW_PASSWORD`. The optional model override is `STUDENT_MODEL`.
+   Reports and feedback need `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
+   Student access also uses `STUDENT_CODES` and the optional
+   `STUDENT_DAILY_LIMIT`. Leave `STUDENT_CODES` unset for owner-only testing.
+5. Create a Preview deployment from the branch with the reviewed changes.
+   Open its HTTPS URL in a fresh private window and confirm `/` prompts for
+   sign-in. Enter `owner` and the configured preview password. Choose
+   **Teach Probability** and confirm a tutor reply and a follow-up with sample
+   work. Repeat the photo check above at phone width.
+6. In the browser's Network panel, inspect the document and `/api/chat`
+   responses for `X-Content-Type-Options: nosniff`,
+   `Referrer-Policy: no-referrer`, `Permissions-Policy: camera=(self)`, and
+   `Content-Security-Policy: frame-ancestors 'none'`.
 
 ## Privacy and storage
 
