@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
   acceptsPhotoType,
   MAX_MESSAGE_LENGTH,
@@ -14,6 +14,91 @@ import MathText from "./math-text.tsx";
 type Photo = NonNullable<Message["photo"]>;
 type Attachment = { name: string; photo?: Photo };
 type ChatEntry = Message & { hasPhoto?: boolean };
+
+function SubmissionForm({ reply }: { reply?: string }) {
+  const formId = useId();
+  const toggle = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const isReport = reply !== undefined;
+  const choices = isReport
+    ? ["Wrong answer", "Upsetting reply", "Something else"]
+    : ["Helpful", "Not helpful"];
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (status === "sending") return;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const choice = fields.get("choice");
+    const submission = isReport
+      ? { kind: "report", choice, reply }
+      : { kind: "feedback", choice, comment: fields.get("comment") };
+
+    setStatus("sending");
+    try {
+      const response = await fetch("/api/report", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(submission),
+      });
+      if (!response.ok) {
+        setStatus("error");
+        return;
+      }
+      form.reset();
+      setOpen(false);
+      setStatus("sent");
+      toggle.current?.focus();
+    } catch {
+      setStatus("error");
+    }
+  }
+
+  return (
+    <div>
+      <button
+        className="photo preview-note"
+        type="button"
+        ref={toggle}
+        aria-expanded={open}
+        aria-controls={formId}
+        onClick={() => setOpen(!open)}
+      >
+        {isReport ? "Report a problem" : "Feedback"}
+      </button>
+      <div id={formId} hidden={!open}>
+        <form className="composer" onSubmit={submit}>
+          <label>
+            <span className="sr-only">{isReport ? "Problem with the reply" : "How was the tutor?"}</span>
+            <select name="choice" required defaultValue="" disabled={status === "sending"}>
+              <option value="" disabled>Choose an option</option>
+              {choices.map((choice) => <option key={choice}>{choice}</option>)}
+            </select>
+          </label>
+          {!isReport && (
+            <label>
+              Comment (optional)
+              <textarea
+                name="comment"
+                rows={2}
+                maxLength={300}
+                aria-describedby={`${formId}-hint`}
+                disabled={status === "sending"}
+              />
+              <span id={`${formId}-hint`} className="preview-note">Please don't write your name or personal details.</span>
+            </label>
+          )}
+          <button className="send" type="submit" disabled={status === "sending"}>
+            {status === "sending" ? "Sending…" : isReport ? "Send report" : "Send feedback"}
+          </button>
+        </form>
+      </div>
+      {status === "sent" && <p role="status">Thanks for letting us know.</p>}
+      {status === "error" && <p className="error" role="alert">Sorry, that didn't send. Please try again later.</p>}
+    </div>
+  );
+}
 
 function encodePhoto(jpeg: Blob): Promise<Photo> {
   return new Promise((resolve, reject) => {
@@ -126,6 +211,10 @@ export default function TutorChat() {
         <h1>Bakshi Student Mode</h1>
         <p>CBSE Class 10 Maths · Standard (041)</p>
         <p>Bakshi is an AI tutor and can make mistakes.</p>
+        <div className="composer-actions">
+          <a href="/about">About Bakshi tutor</a>
+          <SubmissionForm />
+        </div>
       </header>
 
       <section className="thread" role="log" aria-label="Tutor conversation">
@@ -147,6 +236,7 @@ export default function TutorChat() {
               {message.role === "assistant" ? <MathText text={message.text} /> : message.text}
             </div>
             {message.hasPhoto && <p className="sent-photo">Work photo attached</p>}
+            {message.role === "assistant" && <SubmissionForm reply={message.text} />}
           </article>
         ))}
         {pending && (
@@ -209,7 +299,7 @@ export default function TutorChat() {
             {pending ? "Sending…" : "Send"}
           </button>
         </div>
-        <p className="preview-note">Preview. Use sample work without personal details.</p>
+        <p className="preview-note">Keep your name and personal details out of messages and work photos.</p>
       </form>
     </main>
   );

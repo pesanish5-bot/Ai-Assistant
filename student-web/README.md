@@ -64,6 +64,19 @@ In the Upstash console, use `SET student:off:s1 1` to switch off `s1` and
 off everyone and `DEL student:off` to restore global access. Switches are checked
 on each student message.
 
+## Reports and feedback
+
+Students can report a tutor reply or send feedback from the tutor screen.
+The two forms share an allowance of 20 submissions per signed-in ID per day,
+resetting at midnight in India. The owner account can test both forms with the
+store configured. The public `/about` page explains what is sent and kept.
+
+In the Upstash console, run `SCAN 0 MATCH report:* COUNT 100` to find records.
+If the returned cursor is nonzero, use it in place of `0` to continue. Use
+`GET report:<id>` with a returned key to read the JSON. Each record expires after
+30 days. A report keeps the selected tutor reply. Feedback keeps the choice and
+any optional comment. Both include the submission time and the signed-in ID.
+
 ## Marking check
 
 Before the pilot, prepare a TSV with 30 team-written answers and marks from

@@ -60,6 +60,18 @@ test("TEACH Probability sends the tutor instructions, Maths pack and chat histor
     assert.equal(body.max_tokens, 16_000);
     assert.deepEqual(body.output_config, { effort: "medium" });
     assert.match(body.system[0].text, /Bakshi Student Mode — tutor instructions/);
+    const safety = body.system[0].text.split("## Keeping students safe")[1]?.split("\n## ")[0] ?? "";
+    for (const rule of [
+      /Stay on schoolwork/,
+      /don't act as a counsellor/,
+      /parent, teacher or trusted adult today/,
+      /Tele-MANAS 14416 \(free, 24 hours\) and Childline 1098/,
+      /call 112 right away/,
+      /Never ask for a full name, school, address, phone number or a photo of a\s+face/,
+      /don't repeat it/,
+      /I'm an AI tutor, not a person/,
+      /No romance, and no role-play as a friend or partner/,
+    ]) assert.match(safety, rule);
     assert.match(body.system[1].text, /Ready lesson: Probability/);
     assert.match(body.system[2].text, /Start requested lessons directly/);
     assert.deepEqual(body.system.map(({ type, cache_control }: { type: string; cache_control?: unknown }) => ({ type, cache_control })), [

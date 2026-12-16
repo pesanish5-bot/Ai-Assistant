@@ -1,0 +1,171 @@
+import assert from "node:assert/strict";
+import { beforeEach, test, type TestContext } from "node:test";
+import { POST } from "../app/api/report/route.ts";
+import { MAX_REPLY_LENGTH } from "../lib/chat.ts";
+
+const storeUrl = "https://example.invalid/";
+const storeToken = "sample-store-credential";
+const studentCode = "SampleCode123456";
+const report = { kind: "report", choice: "Upsetting reply", reply: "Sample tutor reply" };
+const feedback = { kind: "feedback", choice: "Helpful", comment: "Sample feedback comment" };
+const sendError = { error: "Sorry, that didn't send. Please try again later." };
+
+beforeEach(() => {
+  process.env.KV_REST_API_URL = storeUrl;
+  process.env.KV_REST_API_TOKEN = storeToken;
+  process.env.STUDENT_PREVIEW_PASSWORD = "sample-preview-password";
+  process.env.STUDENT_CODES = `s1:${studentCode},s2:AnotherCode123456`;
+});
+
+function post(body: unknown, id = "s1", code = studentCode, headers?: Record<string, string>, signal?: AbortSignal) {
+  return POST(new Request("http://localhost/api/report", {
+    method: "POST",
+    headers: {
+      authorization: `Basic ${Buffer.from(`${id}:${code}`).toString("base64")}`,
+      "content-type": "application/json",
+      ...headers,
+    },
+    body: JSON.stringify(body),
+    signal,
+  }));
+}
+
+function mockStore(t: TestContext) {
+  const counters = new Map<string, number>();
+  const records = new Map<string, unknown>();
+  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    assert.equal(input, storeUrl);
+    assert.equal(init?.method, "POST");
+    assert.equal(init?.cache, "no-store");
+    assert.equal(init?.redirect, "error");
+    assert.equal(new Headers(init?.headers).get("authorization"), `Bearer ${storeToken}`);
+    const [command, script, keyCount, countKey, reportKey, json, ...extra] = JSON.parse(String(init?.body));
+    assert.equal(command, "EVAL");
+    assert.equal(keyCount, "2");
+    assert.match(script, /count >= 20 then return "limit"/);
+    assert.match(script, /redis\.call\("SET", KEYS\[2\], ARGV\[1\], "EX", 2592000\)/);
+    assert.match(reportKey, /^report:[\da-f-]{36}$/);
+    assert.deepEqual(extra, []);
+    const count = counters.get(countKey) ?? 0;
+    if (count >= 20) return Response.json({ result: "limit" });
+    counters.set(countKey, count + 1);
+    records.set(reportKey, JSON.parse(json));
+    return Response.json({ result: "OK" });
+  });
+  return { counters, records };
+}
+
+test("the report route challenges unauthenticated requests and blocks cross-origin requests", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response());
+  for (const headers of [new Headers(), new Headers({ authorization: "Basic czE6d3Jvbmc=" })]) {
+    const response = await POST(new Request("http://localhost/api/report", { method: "POST", headers }));
+    assert.equal(response.status, 401);
+    assert.match(response.headers.get("www-authenticate") ?? "", /^Basic /);
+  }
+  assert.equal((await post(report, "s1", studentCode, { "sec-fetch-site": "cross-site" })).status, 403);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("reports and feedback store only the allowed fields for 30 days", async (t) => {
+  const now = new Date("2026-12-15T18:29:59.999Z");
+  t.mock.timers.enable({ apis: ["Date"], now });
+  const { records, counters } = mockStore(t);
+  for (const submission of [report, feedback, { kind: "feedback", choice: "Not helpful" }]) {
+    const response = await post(submission);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    assert.deepEqual(await response.json(), { ok: true });
+  }
+  const common = { studentId: "s1", date: now.toISOString() };
+  assert.deepEqual([...records.values()], [
+    { ...common, ...report, comment: null },
+    { ...common, ...feedback, reply: null },
+    { ...common, kind: "feedback", choice: "Not helpful", reply: null, comment: null },
+  ]);
+  assert.deepEqual([...counters], [["student:report-count:2026-12-15:s1", 3]]);
+});
+
+test("student messages, photos, supplied identities and invalid choices never reach storage", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response());
+  for (const payload of [
+    { ...report, message: "Sample private student message" },
+    { ...report, photo: "Sample private photo" },
+    { ...report, studentId: "s2" },
+    { ...report, reply: "" },
+    { ...report, reply: "a".repeat(MAX_REPLY_LENGTH + 1) },
+    { ...feedback, reply: report.reply },
+    { ...feedback, choice: "Wrong answer" },
+    { ...feedback, comment: "a".repeat(301) },
+  ]) {
+    const response = await post(payload);
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), sendError);
+  }
+  const oversized = await post({ ...report, reply: "a".repeat(104 * 1024) });
+  assert.equal(oversized.status, 413);
+  assert.deepEqual(await oversized.json(), sendError);
+  assert.equal(fetch.mock.callCount(), 0);
+});
+
+test("reports and feedback share 20 submissions per ID until midnight in India", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-15T18:29:59.999Z") });
+  const { records } = mockStore(t);
+  const responses = await Promise.all(Array.from({ length: 21 }, (_, i) => post(i % 2 ? feedback : report)));
+  assert.equal(responses.filter(({ status }) => status === 200).length, 20);
+  const denied = responses.filter(({ status }) => status === 429);
+  assert.equal(denied.length, 1);
+  assert.deepEqual(await denied[0].json(), sendError);
+  assert.equal(records.size, 20);
+  assert.equal((await post(report, "s2", "AnotherCode123456")).status, 200);
+  t.mock.timers.tick(1);
+  assert.equal((await post(feedback)).status, 200);
+  assert.equal(records.size, 22);
+});
+
+test("store failures fail closed and log only a fixed reason", async (t) => {
+  const privateText = [studentCode, storeToken, report.reply, feedback.comment].join(" ");
+  const log = t.mock.method(console, "error", () => {});
+  const info = t.mock.method(console, "info", () => {});
+  const warn = t.mock.method(console, "warn", () => {});
+  const otherLog = t.mock.method(console, "log", () => {});
+  const failures = [
+    () => { throw new Error(privateText); },
+    () => new Response(privateText, { status: 503 }),
+    () => new Response(privateText),
+    () => Response.json({ result: "OK", error: privateText }),
+    () => Response.json({ result: privateText }),
+  ];
+  const fetch = t.mock.method(globalThis, "fetch", async () => failures.shift()!());
+  const count = failures.length;
+  for (let i = 0; i < count; i++) {
+    const response = await post(i % 2 ? feedback : report);
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), sendError);
+  }
+  assert.equal(fetch.mock.callCount(), count);
+  delete process.env.KV_REST_API_URL;
+  const response = await post(report);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), sendError);
+  assert.equal(fetch.mock.callCount(), count);
+  assert.deepEqual(log.mock.calls.map(({ arguments: args }) => args),
+    Array.from({ length: count + 1 }, () => ['{"route":"/api/report","reason":"store_unavailable"}']));
+  assert.equal(info.mock.callCount() + warn.mock.callCount() + otherLog.mock.callCount(), 0);
+});
+
+test("cancellation during the store reply fails closed", async (t) => {
+  const controller = new AbortController();
+  t.mock.method(console, "error", () => {});
+  t.mock.method(globalThis, "fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const response = Response.json({ result: "OK" });
+    t.mock.method(response, "json", async () => {
+      controller.abort();
+      assert.equal(init?.signal?.aborted, true);
+      return { result: "OK" };
+    });
+    return response;
+  });
+  const response = await post(report, "s1", studentCode, {}, controller.signal);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), sendError);
+});
