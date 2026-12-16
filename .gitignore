@@ -62,3 +62,6 @@ __pycache__/
 
 # Setup default Python venv if a data folder is placed inside the checkout
 python-env/
+
+# Private founder material (numbers, plans). Never commit.
+founder/

@@ -1,10 +1,11 @@
 # Bakshi status — where we are
 
-Updated 2026-12-09. Keep this to one page; replace old lines instead of
+Updated 2026-12-14. Keep this to one page; replace old lines instead of
 adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
 
+- **Founder pack** (2026-12-11, third run): results and numbers are private, in `founder/` (never committed). Student Mode moved off Gemini to Anthropic on 2026-12-14 (D-85, `c98f746`).
 - **Moved to `D:\bakshi`** (2026-12-09, from `F:\ultron`): release copy is
   `Bakshi-Release`, DeepSeek clone `Bakshi-DeepSeek`, and the desktop
   shortcut points at D:. Tests on D:: typecheck clean, test:node 366 pass,
@@ -64,24 +65,44 @@ adding history (history lives in CHANGELOG.md and git).
 - **GitHub (public, open source):** `production-pass` is the default branch
   (2026-12-07) and pushed daily; tags v0.1.0–v0.1.21 pushed. `main` is still
   the old Nov 9 version. Team board for Amit, Akshyat and Dutta: `docs/TEAM.md`
-  (pinned issue #1 "Daily check-in").
+  (daily check-ins on Slack #all-bakshi since 2026-12-12, not issue #1).
 
 ## In progress
 
 | Who | What | Where | State |
 | --- | --- | --- | --- |
 | Codex | Batch 6: Hindi model download option (23), clear "AI key missing/rejected" message (24), GitHub issue forms (25), doctor "next steps" (26) | `tasks/codex-batch-6.md` | Merged 2026-12-03 (fb1ddfc); free for batch 7 |
-| DeepSeek | D-01–07, D-09–23, D-25–29 done. D-30 changelog (`7992591`), D-31 doctor cache warning (`712cd1f`), D-42 sync (`e6fffc6`) and D-43 locked-auth Kokoro thread-cap test (`f2e7e9d`) merged locally. Syncs D-46, D-47, D-50 (`c6c2411`), D-51 (`6ae815e`), D-52 (`f004275`), D-54 (`5fcb2ae`), D-58 (`1122750`, T-045), D-61 (T-048), D-63 (`fc88925`, T-050), D-65 (T-052), D-67 (`adaa548`, T-054), D-69 (`3f52489`, T-056), D-70 (`4921309`, T-057), D-73 (T-060), D-74 (`3a0708d`, T-061) done. Reports D-44 (runner timeout), D-55 (T-042), D-57 (T-044), D-59 (T-046), D-62 (T-049), D-64 (T-051), D-68 (T-055) and D-71 (T-058) done. D-48 changelog audit, D-53 (Claude, 2026-12-10), D-60 clock race fix (T-047), D-66 test setup (T-053), D-72 README voice defaults (T-059), D-75 tester voice settings (`b742073`, T-062) done. D-49 todo (sources in card). D-08 awaits tester feedback. D-24 blocked on voice turn-taking and echo | `D:\bakshi\Bakshi-DeepSeek`, `docs/agent-tasks.md` | Room proposes next cards |
+| DeepSeek | D-01–07, D-09–23, D-25–29 done. D-30 changelog (`7992591`), D-31 doctor cache warning (`712cd1f`), D-42 sync (`e6fffc6`) and D-43 locked-auth Kokoro thread-cap test (`f2e7e9d`) merged locally. Syncs D-46, D-47, D-50 (`c6c2411`), D-51 (`6ae815e`), D-52 (`f004275`), D-54 (`5fcb2ae`), D-58 (`1122750`, T-045), D-61 (T-048), D-63 (`fc88925`, T-050), D-65 (T-052), D-67 (`adaa548`, T-054), D-69 (`3f52489`, T-056), D-70 (`4921309`, T-057), D-73 (T-060), D-74 (`3a0708d`, T-061) done. Reports D-44 (runner timeout), D-55 (T-042), D-57 (T-044), D-59 (T-046), D-62 (T-049), D-64 (T-051), D-68 (T-055) and D-71 (T-058) done. D-48 changelog audit, D-53 (Claude, 2026-12-10), D-60 clock race fix (T-047), D-66 test setup (T-053), D-72 README voice defaults (T-059), D-75 tester voice settings (`b742073`, T-062) done. D-76–D-78 done. D-08 awaits tester feedback. D-24 blocked on voice turn-taking and echo | `D:\bakshi\Bakshi-DeepSeek`, `docs/agent-tasks.md` | Room proposes next cards |
 | Claude + Codex | Agent Room: `/team` roles each on their own model (`/roles`, `/model`), tmux wall (`npm --prefix D:\bakshi\Ai-Assistant run agents:wall`), `/task` board, `/review`, `/idea`, plan-limit resting + backups (`/limits`) + handover of half-done tasks (`/handover`) + free Local model (Ollama `gemma4:e2b`, last backup for every role); `tools/agent-room/README.md` | `production-pass` | Steps 1–3 merged 2026-12-01. Models in `D:\bakshi\models\ollama`. Gemma's GPU fix (`GGML_CUDA_PDL=0`, `OLLAMA_LLM_LIBRARY=cuda_v12`) saved in HKCU\Environment with `OLLAMA_MODELS`. The wall rebuilds itself when the room code changes. Agents get the whole STATUS.md + a team memory (`/memory`, `/remember`; `/done` learns a task's "Notes for next time") and no-guessing rules. Auto-merge (`/automerge`, `/merge`): finished tasks fast-forward `production-pass` when Claude says MERGE and the room's own tests pass; risky changes wait; never pushes. Open: C: down to ~1.5 GB free |
-| Owner + Claude | Student Mode web app (accounts, database, owner-only admin, Bakshi researches new subjects with owner approval), cards D-32 to D-41. No Gem: the first student gets the website link when it's ready | `docs/student-mode/` (start with PLAN.md) | D-32 pack validator (`c7577c4`), D-33 research brief and source allowlist (`becf9a6`), and D-34 database schema and access rules (`fdf3e2c`) merged locally. The owner made the D-35 decisions on 2026-12-07 and will set up the accounts. D-36 Maths tutor preview merged 2026-12-09 (`132d685`, reviewed by Claude; 6/6 tests) but never run: owner does `npm install` in `student-web/`, fills `.env.local` (Gemini key, strong preview password), `npm run dev`, checks it on a phone and that no key shows in the network tab. Before paid tier/real students: password rate limit, server error logging, Vercel file paths (D-41) |
+| Owner + Claude | Student Mode web app (accounts, database, owner-only admin, Bakshi researches new subjects with owner approval), cards D-32 to D-41. **Plan changed 2026-12-12:** prove the Maths marking in a free pilot first (`docs/ROADMAP.md` Phase 2) | `docs/student-mode/` (start with PLAN.md) | D-32 pack validator (`c7577c4`), D-33 research brief and source allowlist (`becf9a6`), and D-34 database schema and access rules (`fdf3e2c`) merged locally. The owner made the D-35 decisions on 2026-12-07 and will set up the accounts. D-36 Maths tutor preview merged 2026-12-09 (`132d685`, reviewed by Claude; 6/6 tests) but never run: owner does `npm install` in `student-web/`, fills `.env.local` (`ANTHROPIC_API_KEY`, strong preview password), `npm run dev`, checks it on a phone and that no key shows in the network tab. Done 2026-12-14, tests only, not tried on a phone or with a real key: phone photos (D-80), password limit (D-81), error log (D-82), Anthropic (D-85). Before any student, the brother included: codes + cap + off switch (D-86), under-18 safeguards (D-88), Vercel file paths; D-37 to D-41 wait for the pilot result |
 | Co-founder + 2 new helpers | Outside installs from `docs/BETA.md` (updated for v0.2.1); jobs in `docs/HELPERS.md`: tester / "pretend student", and content builder (Science, SST, English packs). Reports as GitHub Issues, work as PRs into `production-pass` | their PCs | Need the owner's GitHub invite and a push of the current `production-pass` |
 
 ## Next
 
+**Ready for the room (2026-12-14):** only D-90 (reminders); D-86 merged (`7083374`,
+T-072). Live tests now go to Akshyat: `docs/testing/waiting-tests.md`. D-87 and D-88 wait for the owner. `bc3fc4d` fixed the Student Mode page D-81 broke. Auto-merge now runs the Student Mode tests
+and type check (`npm run test:student`) for changes in `student-web/`. This week's plan is at the
+top of `docs/ROADMAP.md`.
+
 The full plan, phase by phase (voice, Student Mode, PC control, daily life,
-heart layer, release, more audiences): `docs/ROADMAP.md` (2026-12-10). Phase 0
+heart layer, release, more audiences): `docs/ROADMAP.md` (2026-12-12). Phase 0
 is in flight; D-53 and D-49 done by Claude (2026-12-10; the room skipped D-49
 because an old task had claimed it).
+
+**Heart layer** (2026-12-15, owner's top priority, needed for the 2027 beta):
+`docs/HEART-LAYER-PLAN.md`, waiting for the owner's approval. Bakshi cares
+like a parent, disagrees kindly, and measures success by how much you need
+him less (the Independence Score). Student Mode beta in 2027: CBSE Class 6–12,
+all subjects; Finance mode (Amit) launches first if Student Mode isn't ready.
+
+**Computer-use plan** (Claude, 2026-12-11, **approved by the owner
+2026-12-11; start paused until Claude tokens and Codex are back**, nothing built): `docs/COMPUTER-USE-PLAN.md`: why PC control fails
+today, a full feature catalogue, Bakshi's own browser, safety rules, build
+steps 0–15 with tests, and 9 owner decisions. Replaces Phase 3/4.1 order once approved.
+
+**Adaption Labs credits** (Claude, 2026-12-11, draft, nothing spent): plan in
+`docs/ADAPTION-PLAN.md` (local only), waiting for Adaption's written answer on
+commercial use. Budget numbers are private, in `founder/`.
 
 **Voice plan** (owner approved 2026-12-10): `docs/VOICE-CONVERSATION-PLAN.md`,
 steps V0–V8, built from the owner's ChatGPT English/Bengali reference chat.
@@ -89,8 +110,10 @@ steps V0–V8, built from the owner's ChatGPT English/Bengali reference chat.
   barge-in, the core keeps only the heard part of the reply.
 - V0 done: a `turn_summary` line per voice turn; `voice/replay.py` and
   `voice/record_clips.py`.
-- Waiting for the owner to record the 70 benchmark lines
-  (`docs/VOICE-BENCHMARK.md`, ~20 min).
+- Baseline recorded 2026-12-10: 65 of 70 lines (hi-06 to hi-10 missing),
+  results in `D:\bakshi\data\voice-tests\baseline\results-20261210-191009.json`.
+  Half of unfinished sentences and a third of finished ones are cut off early;
+  Bengali hearing is poor with both `small` and `large-v3-turbo`.
 - Next: V2, smarter end of turn.
 
 1. Brief Codex batch 7. Since v0.1.22 (2026-12-03, not pushed): Agent Room
@@ -150,11 +173,10 @@ steps V0–V8, built from the owner's ChatGPT English/Bengali reference chat.
 
 ## Owner decisions waiting
 
-- Ship the rename: close the wall, stop the daily copy, `npm run
-  bakshi:migrate`, tag v0.2.0, `npm run bakshi:update`, new shortcut, pair
-  the phone again (steps in `docs/RENAME-TO-BAKSHI.md`). Don't run
-  `/continue` in the Agent Room before this.
-
+- Student Mode: Anthropic chosen (2026-12-14; Haiku 5.5 first, Sonnet 5.5 if it
+  fails the marking check). Account and key made 2026-12-15, no credit yet. Owner: buy $5, ask three Maths teachers.
+  When the site goes online: add Upstash Redis (free plan, Mumbai) in Vercel for D-86.
+- Pair the phone again if not done since the rename (`docs/RENAME-TO-BAKSHI.md`).
 - Delete `F:\ultron-old-2026-12-09` after a week with no problems (2026-12-16 or later).
 - Push the 14+ local `production-pass` commits to GitHub.
 - Bengali voice: approve a ~76 MB offline evaluation (`docs/BENGALI_TTS.md`)?
