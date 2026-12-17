@@ -239,6 +239,55 @@ Students first, then versions for business people, environmentalists, finance
 people and others. Same Bakshi, different **knowledge packs** and modes (the
 pack format is already general). One audience at a time, each with its own
 plan and cards when its turn comes.
+**College students: career mentor (owner and Amit, 2026-12-16).** Not a
+tutor for each college's syllabus. Like a skills course (frontend, backend, AI),
+but free to follow. Bakshi asks what the student wants (for example "I know
+nothing and I'm starting CSE"), then:
+1. Shows the careers, honest current salary ranges and the best colleges for
+   that path, with sources and dates.
+2. If they have no college yet: suggests options and walks them through
+   counselling and forms; the student fills and submits everything themselves.
+3. Gives a step-by-step roadmap (Git and GitHub, the basics a software engineer
+   needs, then the chosen track), using hand-picked free resources such as
+   YouTube courses, linked, never copied.
+4. Checks they are really learning: small tasks, explain-back, projects on
+   GitHub (the heart rules: hint first, aim to be needed less).
+5. Plans ahead: placements and interviews, or MTech, MBA and other study.
+6. Project-first: every roadmap stage ends with a real project on GitHub that
+   Bakshi reviews, so final year brings a portfolio. Ideas are made for each
+   student (their interests, city, problems they see), so two students asking
+   the same question get different projects, not a stock list.
+7. Keeps them posted on internships and hackathons that fit their level and
+   track, with dates and links checked; plus resume help and mock interviews.
+8. Asks the career goal first: cloud, security, data science, AI and ML, web,
+   mobile, DevOps, fintech, game development, embedded, UI/UX and more. Students
+   who do not know yet try a small taste of a few tracks before choosing. The
+   roadmap and the certificates follow the goal (for example AWS for cloud).
+9. Guidance, not more content: the team hand-picks a short trusted list of
+   free videos and courses for each track ("watch this next, build this, then
+   move on"). Bakshi's own browser (roadmap 3.4) keeps it fresh and looks up
+   live facts (internships, hackathon dates, salaries, certificate prices) on
+   trusted sites, showing the link and date, and filters out fake internships.
+10. **Coach coding mode** (owner, 2026-12-16): Bakshi's own CLI and editor for
+    students, like Claude Code or Codex, but it teaches instead of building.
+    Asked to "make me X", Bakshi plans it with the student and guides each
+    step; the student writes the code. Hints first, full code only when they
+    are truly stuck, then an explain-back (heart rule 3). Goal: students who
+    can code without AI, not students who depend on it.
+Ideas to discuss: first open-source pull request and programmes like Google
+Summer of Code; small study groups of students on the same track; a short
+daily coding problem for placement practice, hints only.
+**Every branch, not only CSE** (owner, 2026-12-16): the same mentor steps work
+for all engineering branches, each with its own tracks, projects, certificates
+and competitions. Examples: mechanical (CAD, design, manufacturing, EVs),
+electrical (power systems, embedded, chip design), automobile (EVs, vehicle
+design; student contests like SAE BAJA), civil, electronics, chemical and more.
+Hands-on branches need lab and workshop projects, not only code, and GATE or
+PSU jobs are a common path to plan for. Start with CSE, then add one branch at
+a time, each with its own hand-picked resource list.
+Open questions: how to keep salary and college data fresh and honest; how
+resources are chosen and checked; a business or advertising tie-in with any
+course company only if clearly disclosed. Comes after the school beta.
 
 ## Research track — Bakshi Lab (runs beside all phases)
 

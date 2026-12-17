@@ -14,6 +14,8 @@ beforeEach(() => {
   process.env.STUDENT_PREVIEW_PASSWORD = previewPassword;
   process.env.ANTHROPIC_API_KEY = fixtureKey;
   delete process.env.STUDENT_MODEL;
+  delete process.env.STUDENT_PROVIDER;
+  delete process.env.OPENROUTER_API_KEY;
 });
 
 function request(messages: unknown, headers: Record<string, string> = {}, signal?: AbortSignal) {
@@ -395,4 +397,34 @@ test("the log omits student text, photo, key, headers and the provider reply", a
   for (const privateValue of [text, png, fixtureKey, authorization, "Sample provider response echo"]) {
     assert.ok(!output.includes(privateValue), "a private fixture appeared in the log");
   }
+});
+
+test("STUDENT_PROVIDER=openrouter sends the same request to OpenRouter with a Bearer key", async (t) => {
+  t.mock.method(console, "info", () => {});
+  process.env.STUDENT_PROVIDER = "openrouter";
+  process.env.OPENROUTER_API_KEY = "sample-openrouter-credential";
+  const fetch = t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    assert.equal(input, "https://openrouter.ai/api/v1/messages");
+    const headers = Object.fromEntries(new Headers(init?.headers));
+    assert.equal(headers.authorization, "Bearer sample-openrouter-credential");
+    assert.equal(headers["x-api-key"], undefined, "the Anthropic key is not sent to OpenRouter");
+    const body = JSON.parse(String(init?.body));
+    assert.equal(body.model, "anthropic/claude-haiku-5.5");
+    assert.equal(body.system.length, 3);
+    return Response.json({ stop_reason: "end_turn", content: [{ type: "text", text: "Hello." }] });
+  });
+  const response = await POST(request([lesson]));
+  assert.equal(response.status, 200);
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+test("an unknown provider or a missing OpenRouter key stops before any provider call", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const fetch = t.mock.method(globalThis, "fetch", async () => new Response());
+  process.env.STUDENT_PROVIDER = "openrouter";
+  assert.equal((await POST(request([lesson]))).status, 503, "no OpenRouter key");
+  process.env.STUDENT_PROVIDER = "someone-else";
+  process.env.OPENROUTER_API_KEY = "sample-openrouter-credential";
+  assert.equal((await POST(request([lesson]))).status, 503, "unknown provider");
+  assert.equal(fetch.mock.callCount(), 0);
 });

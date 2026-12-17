@@ -79,6 +79,8 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Next
 
+- **Agent Room upgrade (Claude, 2026-12-17, `871f960`):** continue now asks the owner "merge it now?" for waiting tasks; a failed merge check goes back to the same worker for one fix round; a card blocked by its start condition stays open. The room must be restarted to use it. D-96, D-99 and D-100 were freed (T-080, T-083, T-084 blocked).
+
 **Ready for the room (2026-12-14):** only D-90 (reminders); D-86 merged (`7083374`,
 T-072). Live tests now go to Akshyat: `docs/testing/waiting-tests.md`. D-87 and D-88 wait for the owner. `bc3fc4d` fixed the Student Mode page D-81 broke. Auto-merge now runs the Student Mode tests
 and type check (`npm run test:student`) for changes in `student-web/`. This week's plan is at the

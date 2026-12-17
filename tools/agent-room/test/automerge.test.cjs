@@ -160,7 +160,7 @@ function room({ answers = [], review = 'VERDICT: MERGE', testCode = 0 } = {}) {
     spawns.at(-1).emit('exit', 0);
     for (let i = 0; i < 50 && !['done', 'held'].includes(board.findTask(boardDir, task.id).autoState === 'merged' ? 'done' : board.findTask(boardDir, task.id).autoState); i++) await new Promise(res => setTimeout(res, 5));
   };
-  return { room: r, out, gitCalls, boardDir, finishWorker, done: () => rmSync(root, { recursive: true, force: true }) };
+  return { room: r, out, gitCalls, boardDir, finishWorker, spawns, done: () => rmSync(root, { recursive: true, force: true }) };
 }
 
 test('in the room: a finished /task merges itself, is marked done and teaches the memory', async () => {
@@ -208,7 +208,16 @@ test('failed tests can never be overridden', async () => {
     await t.room.handle('/task codex Change voice');
     const task = board.loadTasks(t.boardDir)[0];
     await t.finishWorker(task, 'report');
-    assert.match(board.findTask(t.boardDir, task.id).note, /npm run test:voice failed/);
+    // The first failure goes back to the same worker once, with the failing check.
+    const back = board.findTask(t.boardDir, task.id);
+    assert.equal(back.fixRounds, 1);
+    assert.equal(back.status, 'working');
+    assert.ok(t.out.some(line => /T-001 failed the room's check \(npm run test:voice failed/.test(line)));
+    assert.equal(t.spawns.length, 2);
+    assert.match(t.spawns.at(-1).input, /THE ROOM SENT THIS TASK BACK TO YOU[\s\S]*npm run test:voice failed/);
+    await t.finishWorker(task, 'report');
+    assert.match(board.findTask(t.boardDir, task.id).note, /waiting for you: npm run test:voice failed/, 'only one fix round');
+    assert.equal(t.spawns.length, 2);
     await t.room.handle('/merge T-001');
     assert.equal(board.findTask(t.boardDir, task.id).status, 'review', 'no override offered for failing tests');
   } finally { t.done(); }

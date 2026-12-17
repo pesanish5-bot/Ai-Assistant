@@ -123,6 +123,7 @@ git switch -c deepseek/<card-id>
 | D-102 | PC control: activity log records each action's result | TypeScript + tests | todo |
 | D-103 | Brain: Google Search on turns that also offer tools | TypeScript + tests | todo |
 | D-104 | Student Mode: heart rules in the tutor | Web app + tests | todo |
+| D-105 | Brain: choose the brain from inside Bakshi | TypeScript + HUD + tests | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;
@@ -1834,3 +1835,24 @@ _Written by Claude, 2026-12-15. The owner approved the heart rules (`docs/heart-
 **Do:** Read `../docs/heart-rules.md` together with the two existing prompt files and send it as its own system text block between the tutor instructions and the pack. The tutor instructions (with D-88's safety section) stay first, because the safety rules win. Keep the single `cache_control` on the last block so caching still covers all of them. If the heart rules file can't be read, fail the same way as the others (`prompt_files`, no provider call). If D-95 made the prompt files reach the deployed server, include `heart-rules.md` the same way. Don't edit the wording of `heart-rules.md`; it is owner-approved.
 
 **Done when:** `npm run test:student` passes with tests showing: the heart rules reach the provider request, in the order instructions, heart rules, pack; the cache marker is still on the last block only; and a missing heart rules file means no provider call. The diff touches only the files above.
+
+---
+
+## D-105 — Brain: choose the brain from inside Bakshi
+
+_Written by Claude, 2026-12-17, on the owner's request ("change the model right from Bakshi, like in ChatGPT")._
+
+**Why:** Today the brain is set only by `BAKSHI_LLM_PROVIDER` and `BAKSHI_LLM_MODEL` in `.env.local`, read once at start (`loadConfig()` in `core/config.ts`, used by `core/runtime.ts`). Switching means editing that file and restarting. The owner wants a menu in the HUD, like the model picker in ChatGPT.
+
+**Files:** `core/config.ts` (only to reuse its provider and base-URL checks), a new `core/brainChoice.ts` with tests, `core/runtime.ts` (where the main brain is read), a new `app/api/brain/route.ts`, a small HUD menu component in `components/hud/`, and `docs/MODEL_PROVIDERS.md`.
+
+**Do:**
+1. Choices come from settings, never from the HUD: the `.env.local` brain is always the first choice ("Default"). Extra choices come from a new optional setting `BAKSHI_LLM_CHOICES`, a comma list of `provider:model` (for example `openrouter:some/model,gemini:gemini-3.5-flash-lite`). Validate each with the same rules as the fallback and tier endpoints in `core/config.ts`. Skip, with a warning, any choice whose provider key is missing or that fails the checks. Never accept a free-typed model or address from the HUD.
+2. `GET /api/brain` returns the list (provider, model, a short label, and whether it is the current one) and nothing else: no keys, no base URLs. `POST /api/brain` takes `{ "choice": <index> }` only. Use the same auth and trusted-HUD check as `app/api/quiet-mode/route.ts` (`authorizeRuntimeRequest`, then the trusted-mutation check); reject anything else with 401 or 400.
+3. Save the choice in the data folder (a small JSON file, as quiet mode does). The runtime uses the chosen brain from the next turn on, with no restart, and keeps the existing fallback and tier rules. If the saved choice no longer exists in the settings, use Default.
+4. HUD: a small "Brain" menu showing the labels, with the current one ticked. When the chosen provider is not Gemini, show one line: "Google Search is only on with Gemini." Keyboard and screen-reader friendly.
+5. Document `BAKSHI_LLM_CHOICES` in `docs/MODEL_PROVIDERS.md`, with a note that paid choices (such as OpenRouter) spend credit on every turn.
+
+**Don't:** change `core/localHttp.ts`, approvals, or how keys are read; send any key or base URL to the HUD; add packages.
+
+**Done when:** `npm run typecheck` and `npm run test:node` pass, with tests showing: choices load from settings and bad ones are skipped; GET never contains a key or URL; POST without the trusted check is refused; an out-of-range index is refused; the runtime uses the chosen brain on the next turn; a missing saved choice falls back to Default. The diff touches only the files above.
