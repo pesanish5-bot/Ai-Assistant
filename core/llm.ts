@@ -14,7 +14,7 @@ export interface LanguageModelRequest {
    */
   continuation?: Record<string, unknown>[];
   tools?: ModelFunctionTool[];
-  /** Opt in to Google Search on tool-free Gemini turns. */
+  /** Opt in to Google Search on eligible initial Gemini requests. */
   geminiSearch?: true;
   tier?: ModelTier;
   /** Approved private content must not be retried at a different provider. */
@@ -197,12 +197,9 @@ export class OpenAIResponsesProvider implements LanguageModelProvider {
   }
 }
 
-interface GeminiPart {
-  text?: string;
-  thoughtSignature?: string;
-  functionCall?: { name: string; args?: Record<string, unknown> };
-  functionResponse?: { name: string; response: Record<string, unknown> };
-}
+type GeminiPart = Record<string, unknown>;
+
+type GeminiToolContext = WeakMap<Record<string, unknown>, { parts: GeminiPart[]; callId?: string }>;
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -265,6 +262,8 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
   readonly id = "gemini";
   private readonly options: { apiKey: string; model: string; timeoutMs: number; maxOutputTokens: number };
   private readonly fetcher: typeof fetch;
+  // Keep provider-specific search parts out of the transcript sent to fallback providers.
+  private readonly toolContext: GeminiToolContext = new WeakMap();
 
   constructor(
     options: { apiKey: string; model: string; timeoutMs: number; maxOutputTokens: number },
@@ -283,8 +282,24 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
   }
 
   private requestBody(request: LanguageModelRequest): Record<string, unknown> {
-    const contents = geminiContents(request);
+    const contents = geminiContents(request, this.toolContext);
     if (contents.length === 0) throw new ModelProviderError("invalid_response");
+    const functionDeclarations = request.tools?.map((tool) => ({
+      name: tool.name,
+      description: tool.description,
+      parameters: geminiParameters(tool.parameters),
+    })) ?? [];
+    const hasFunctions = functionDeclarations.length > 0;
+    const searchEnabled = request.geminiSearch && !request.continuation?.length && !request.noProviderFallback
+      && (!hasFunctions || /^gemini-[34][.-]/.test(this.options.model));
+    const tools = [
+      ...(hasFunctions ? [{ functionDeclarations }] : []),
+      ...(searchEnabled ? [{ googleSearch: {} }] : []),
+    ];
+    // Gemini requires context circulation for mixed tools and for replaying their results.
+    // https://ai.google.dev/gemini-api/docs/generate-content/tool-combination#enable
+    const circulateToolContext = (hasFunctions && searchEnabled)
+      || request.continuation?.some((item) => this.toolContext.has(item));
     return {
       systemInstruction: { parts: [{ text: request.system }] },
       contents,
@@ -292,24 +307,17 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
         maxOutputTokens: this.options.maxOutputTokens,
         ...(request.responseFormat === "json" ? { responseMimeType: "application/json" } : {}),
       },
-      ...(request.tools?.length ? {
-        tools: [{
-          functionDeclarations: request.tools.map((tool) => ({
-            name: tool.name,
-            description: tool.description,
-            parameters: geminiParameters(tool.parameters),
-          })),
-        }],
-      } : request.geminiSearch && !request.continuation?.length && !request.noProviderFallback
-        ? { tools: [{ googleSearch: {} }] }
-        : {}),
+      ...(tools.length ? { tools } : {}),
+      ...(circulateToolContext ? { toolConfig: { includeServerSideToolInvocations: true } } : {}),
     };
   }
 
   async generate(request: LanguageModelRequest): Promise<LanguageModelResponse> {
     if (!this.options.apiKey) throw new ModelProviderError("configuration");
     let response: Response;
+    let body: Record<string, unknown>;
     try {
+      body = this.requestBody(request);
       response = await this.fetcher(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.options.model)}:generateContent`,
         {
@@ -317,7 +325,7 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
           redirect: "error",
           signal: AbortSignal.timeout(this.options.timeoutMs),
           headers: { "x-goog-api-key": this.options.apiKey, "Content-Type": "application/json" },
-          body: JSON.stringify(this.requestBody(request)),
+          body: JSON.stringify(body),
         },
       );
     } catch (error) {
@@ -326,7 +334,7 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
     if (!response.ok) throw new ModelProviderError(await geminiErrorCode(response));
     let payload: Record<string, unknown>;
     try { payload = await response.json(); } catch { throw new ModelProviderError("invalid_response"); }
-    return parseGeminiResponse(payload, this.options.model);
+    return parseGeminiResponse(payload, this.options.model, body.toolConfig ? this.toolContext : undefined);
   }
 
   /** SSE text deltas for voice; callers must not log chunk bodies. */
@@ -394,7 +402,7 @@ function geminiStreamDelta(payload: Record<string, unknown>): string {
   return pieces.join("");
 }
 
-function geminiContents(request: LanguageModelRequest): Array<{ role: "user" | "model"; parts: GeminiPart[] }> {
+function geminiContents(request: LanguageModelRequest, toolContext: GeminiToolContext): Array<{ role: "user" | "model"; parts: GeminiPart[] }> {
   const contents: Array<{ role: "user" | "model"; parts: GeminiPart[] }> = [];
   const push = (role: "user" | "model", parts: GeminiPart[]) => {
     const last = contents.at(-1);
@@ -405,10 +413,15 @@ function geminiContents(request: LanguageModelRequest): Array<{ role: "user" | "
     if (!message.content.trim()) continue;
     push(message.role === "assistant" ? "model" : "user", [{ text: message.content }]);
   }
-  const names = new Map<string, string>();
+  const calls = new Map<string, { name: string; id?: string }>();
   for (const item of request.continuation ?? []) {
     if (item.type === "function_call" && typeof item.call_id === "string" && typeof item.name === "string" && typeof item.arguments === "string") {
-      names.set(item.call_id, item.name);
+      const context = toolContext.get(item);
+      calls.set(item.call_id, { name: item.name, id: context?.callId });
+      if (context) {
+        push("model", context.parts);
+        continue;
+      }
       let args: unknown = {};
       try { args = JSON.parse(item.arguments); } catch { args = {}; }
       push("model", [{
@@ -416,28 +429,30 @@ function geminiContents(request: LanguageModelRequest): Array<{ role: "user" | "
         ...(typeof item.thoughtSignature === "string" ? { thoughtSignature: item.thoughtSignature } : {}),
       }]);
     } else if (item.type === "function_call_output" && typeof item.call_id === "string") {
-      const name = names.get(item.call_id);
-      if (!name) throw new ModelProviderError("invalid_response");
+      const call = calls.get(item.call_id);
+      if (!call?.name) throw new ModelProviderError("invalid_response");
       let parsed: unknown = item.output;
       if (typeof parsed === "string") {
         try { parsed = JSON.parse(parsed); } catch { parsed = { result: parsed }; }
       }
-      push("user", [{ functionResponse: { name, response: asRecord(parsed) ?? { result: parsed } } }]);
+      push("user", [{ functionResponse: {
+        name: call.name,
+        response: asRecord(parsed) ?? { result: parsed },
+        ...(call.id !== undefined ? { id: call.id } : {}),
+      } }]);
     }
   }
   return contents;
 }
 
-function parseGeminiResponse(payload: Record<string, unknown>, fallbackModel: string): LanguageModelResponse {
+function parseGeminiResponse(payload: Record<string, unknown>, fallbackModel: string, toolContext?: GeminiToolContext): LanguageModelResponse {
   const candidates = Array.isArray(payload.candidates) ? payload.candidates : [];
   const content = asRecord(asRecord(candidates[0])?.content);
-  const parts = Array.isArray(content?.parts) ? content.parts : [];
+  const parts = (Array.isArray(content?.parts) ? content.parts : []).map(asRecord).filter((part) => part !== null);
   const text: string[] = [];
   const toolCalls: ModelToolCall[] = [];
   const output: Record<string, unknown>[] = [];
-  for (const value of parts) {
-    const part = asRecord(value);
-    if (!part) continue;
+  for (const part of parts) {
     if (typeof part.text === "string" && part.text.trim()) text.push(part.text.trim());
     const call = asRecord(part.functionCall);
     if (call && typeof call.name === "string") {
@@ -445,10 +460,12 @@ function parseGeminiResponse(payload: Record<string, unknown>, fallbackModel: st
       if (args.length > 4_000) throw new ModelProviderError("invalid_response");
       const callId = `gemini-${toolCalls.length}-${call.name}`;
       toolCalls.push({ callId, name: call.name, arguments: args });
-      output.push({
+      const item = {
         type: "function_call", call_id: callId, name: call.name, arguments: args,
         ...(typeof part.thoughtSignature === "string" ? { thoughtSignature: part.thoughtSignature } : {}),
-      });
+      };
+      output.push(item);
+      toolContext?.set(item, { parts, callId: typeof call.id === "string" ? call.id : undefined });
     }
   }
   if ((!text.length && !toolCalls.length) || toolCalls.length > 1) throw new ModelProviderError("invalid_response");

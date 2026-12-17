@@ -16,6 +16,9 @@ const functionTool: ModelFunctionTool = {
   type: "function", strict: true, name: "search_web", description: "Search with approval",
   parameters: { type: "object", properties: { query: { type: "string" } } },
 };
+const declaration = { functionDeclarations: [{
+  name: functionTool.name, description: functionTool.description, parameters: functionTool.parameters,
+}] };
 
 test("Google Search defaults to off and requires an explicit on setting", () => {
   for (const value of [undefined, "off", "true", "invalid"]) {
@@ -37,29 +40,78 @@ test("Gemini sends the original request bytes with search off", async () => {
   };
   const originalBodyWithTool = JSON.stringify({
     ...originalBody,
-    tools: [{ functionDeclarations: [{
-      name: functionTool.name, description: functionTool.description, parameters: functionTool.parameters,
-    }] }],
+    tools: [declaration],
   });
 
   await provider.generate(prompt);
   await provider.generate({ ...prompt, tools: [functionTool] });
-  await provider.generate({ ...prompt, tools: [functionTool], geminiSearch: true });
-  assert.deepEqual(bodies, [JSON.stringify(originalBody), originalBodyWithTool, originalBodyWithTool]);
+  assert.deepEqual(bodies, [JSON.stringify(originalBody), originalBodyWithTool]);
+});
+
+test("Gemini combines opted-in Google Search with functions and preserves mixed tool history", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const parts = [
+    { toolCall: { toolType: "GOOGLE_SEARCH_WEB", id: "search-1", args: { queries: [message] } }, thoughtSignature: "search-signature" },
+    { toolResponse: { toolType: "GOOGLE_SEARCH_WEB", id: "search-1", response: { search_suggestions: "sample" } }, thoughtSignature: "result-signature" },
+    { functionCall: { name: functionTool.name, id: "function-1", args: { query: message } }, thoughtSignature: "function-signature" },
+  ];
+  const provider = new GeminiGenerateProvider(options, async (_url, init) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return Response.json(bodies.length === 1 ? { candidates: [{ content: { parts } }] } : payload);
+  });
+  const request: LanguageModelRequest = { ...prompt, tools: [functionTool], geminiSearch: true, continuation: [] };
+  const first = await provider.generate(request);
+  const toolConfig = { includeServerSideToolInvocations: true };
+  assert.deepEqual(bodies[0].tools, [declaration, { googleSearch: {} }]);
+  assert.deepEqual(bodies[0].toolConfig, toolConfig);
+  assert.equal(first.toolCalls?.length, 1);
+  const [call] = first.toolCalls ?? [];
+  assert.ok(call);
+  assert.equal(call.name, functionTool.name);
+  assert.doesNotMatch(JSON.stringify(first.output), /GOOGLE_SEARCH_WEB/);
+
+  const second = await provider.generate({ ...request, noProviderFallback: true, continuation: [
+    ...(first.output ?? []),
+    { type: "function_call_output", call_id: call.callId, output: '{"score":"2–1"}' },
+  ] });
+  assert.deepEqual(bodies[1].tools, [declaration]);
+  assert.deepEqual(bodies[1].toolConfig, toolConfig);
+  assert.deepEqual(bodies[1].contents, [
+    { role: "user", parts: [{ text: message }] },
+    { role: "model", parts },
+    { role: "user", parts: [{ functionResponse: { name: functionTool.name, id: "function-1", response: { score: "2–1" } } }] },
+  ]);
+  assert.equal(second.text, "The score is 2–1.");
 });
 
 test("Gemini does not add search to tool continuations or requests marked private", async () => {
-  const tools: unknown[] = [];
+  const bodies: Record<string, unknown>[] = [];
   const provider = new GeminiGenerateProvider(options, async (_url, init) => {
-    tools.push(JSON.parse(String(init?.body)).tools);
+    bodies.push(JSON.parse(String(init?.body)));
     return Response.json(payload);
   });
-  await provider.generate({ ...prompt, geminiSearch: true, continuation: [
+  const continuation = [
     { type: "function_call", call_id: "call_1", name: "search_vault", arguments: "{}" },
     { type: "function_call_output", call_id: "call_1", output: "sample local result" },
-  ] });
+  ];
+  await provider.generate({ ...prompt, geminiSearch: true, continuation });
   await provider.generate({ ...prompt, geminiSearch: true, noProviderFallback: true });
-  assert.deepEqual(tools, [undefined, undefined]);
+  await provider.generate({ ...prompt, tools: [functionTool], geminiSearch: true, continuation });
+  await provider.generate({ ...prompt, tools: [functionTool], geminiSearch: true, noProviderFallback: true });
+  assert.deepEqual(bodies.map(({ tools }) => tools), [undefined, undefined, [declaration], [declaration]]);
+  assert.ok(bodies.every(({ toolConfig }) => toolConfig === undefined));
+});
+
+test("Older Gemini models keep search and function tools on separate requests", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const provider = new GeminiGenerateProvider({ ...options, model: "gemini-2.5-flash" }, async (_url, init) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return Response.json(payload);
+  });
+  await provider.generate({ ...prompt, geminiSearch: true });
+  await provider.generate({ ...prompt, tools: [functionTool], geminiSearch: true });
+  assert.deepEqual(bodies.map(({ tools }) => tools), [[{ googleSearch: {} }], [declaration]]);
+  assert.ok(bodies.every(({ toolConfig }) => toolConfig === undefined));
 });
 
 test("Runtime enables Gemini Search and updates the live-facts prompt for text and voice", async (t) => {
