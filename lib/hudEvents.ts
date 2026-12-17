@@ -7,3 +7,12 @@ export const APPROVAL_EVENT = "bakshi:approval";
  * a write only with its own trusted stamp.
  */
 export const WRITE_RESOLVED_EVENT = "bakshi:write-resolved";
+
+export function handlePcPlanEscape(
+  event: Pick<KeyboardEvent, "key" | "repeat" | "altKey" | "ctrlKey" | "metaKey" | "preventDefault">,
+  stop: () => void,
+) {
+  if (event.key !== "Escape" || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+  event.preventDefault();
+  stop();
+}

@@ -570,9 +570,16 @@ class LocalConversationalVoicePipeline:
                     self.tts.speak("I couldn't hear that clearly. Please try again.")
             return VoiceTurnResult(mode, transcript, None, None, False)
 
-        if self._after_barge_in and is_stop_phrase(command):
-            # "Stop" while Bakshi was talking means be quiet, not a new question.
-            return VoiceTurnResult(mode, transcript, command, None, True)
+        if is_stop_phrase(command):
+            try:
+                self._publish(InteractionEvent(
+                    EventName.VOICE_CANCELLED, self.clock(), "voice", {"reason": "pc_plan_stop"},
+                ))
+            except VoicePipelineError:
+                pass
+            if self._after_barge_in:
+                # "Stop" while Bakshi was talking means be quiet, not a new question.
+                return VoiceTurnResult(mode, transcript, command, None, True)
 
         # Revalidate immediately before ordinary text reaches the shared core.
         self._require_conversation_allowed()

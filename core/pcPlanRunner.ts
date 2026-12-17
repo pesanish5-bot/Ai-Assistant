@@ -20,7 +20,9 @@ export interface PcPlanRunnerDeps {
   executeStep: (step: Exclude<PcPlanStep, FillStep>, signal: AbortSignal, assertCurrent: () => void) => Promise<void>;
   /** Check the foreground window and empty field, then return a write bound to that exact field. */
   prepareFill: (step: FillStep, signal: AbortSignal, assertCurrent: () => void) => Promise<(() => Promise<void>) | null>;
-  verifyVisible: (step: PcPlanStep, signal: AbortSignal) => Promise<boolean>;
+  verifyVisible: (step: PcPlanStep, signal: AbortSignal, assertCurrent: () => void) => Promise<boolean>;
+  canRunStep?: (step: PcPlanStep) => boolean;
+  onStepOutcome?: (index: number, outcome: PcPlanStepOutcome) => void;
   /** Trusted question for the given zero-based step index. Abort must close the question. */
   askApproval?: (step: PcPlanStep, index: number, signal: AbortSignal) => Promise<Approval>;
 }
@@ -92,16 +94,17 @@ export async function runPcPlan(
   if (usedPlans.has(plan)) return plan.steps.map(() => ({ status: "not_run", reason: "already_used" }));
   usedPlans.add(plan);
 
-  const assertCurrent = () => {
-    signal.throwIfAborted();
-    try {
-      assertPcPlanCurrent(plan, deps.getOwnerSession());
-    } catch {
-      throw planNotCurrent;
-    }
-  };
   const outcomes: PcPlanStepOutcome[] = plan.steps.map(() => ({ status: "not_run", reason: "plan_ended" }));
   for (const [index, step] of plan.steps.entries()) {
+    const assertCurrent = () => {
+      signal.throwIfAborted();
+      try {
+        assertPcPlanCurrent(plan, deps.getOwnerSession());
+        if (deps.canRunStep?.(step) === false) throw planNotCurrent;
+      } catch {
+        throw planNotCurrent;
+      }
+    };
     let failure: FailureReason = "plan_not_current";
     try {
       assertCurrent();
@@ -136,7 +139,10 @@ export async function runPcPlan(
       }
 
       failure = "expected_not_visible";
-      if (await untilStopped(signal, () => deps.verifyVisible(step, signal)) !== true) {
+      if (await untilStopped(signal, () => {
+        assertCurrent();
+        return deps.verifyVisible(step, signal, assertCurrent);
+      }) !== true) {
         throw new Error("The expected result could not be confirmed.");
       }
       signal.throwIfAborted();
@@ -146,6 +152,8 @@ export async function runPcPlan(
         ? { status: "cancelled", reason: "stopped" }
         : { status: "failed", reason: error === planNotCurrent ? "plan_not_current" : failure };
       break;
+    } finally {
+      deps.onStepOutcome?.(index, outcomes[index]!);
     }
   }
   return outcomes;
@@ -201,11 +209,12 @@ export function createDesktopPcPlanDeps(options: Pick<PcPlanRunnerDeps, "approva
         if (!result.verified) throw new Error("Fill could not be confirmed.");
       };
     },
-    async verifyVisible(step, signal) {
+    async verifyVisible(step, signal, assertCurrent) {
       const app = resolveAllowlistedApp(await load(), step.app);
+      assertCurrent();
       const inventory = await createDesktopAppsTool(() => inspect(signal)).execute({ target: "desktop" }, context);
       if (!inventory.applications.some((name) => name.toLowerCase() === app.processName.toLowerCase())) return false;
-      const window = await readWindowText(app, runner(signal));
+      const window = await readWindowText(app, runner(signal, assertCurrent));
       // Expected results are literal text from the target app's visible title or controls.
       const expected = step.expectedVisible.replace(/\s+/gu, " ").trim();
       return window.windowTitle.includes(expected) || window.elements.some(({ text }) => text.includes(expected));

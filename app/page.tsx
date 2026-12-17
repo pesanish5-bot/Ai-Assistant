@@ -3,6 +3,7 @@ import AssistantOrb from "@/components/AssistantOrb";
 import AssistantConsole from "@/components/AssistantConsole";
 import HudStatusPanels from "@/components/HudStatusPanels";
 import NativeInteractionBridge from "@/components/NativeInteractionBridge";
+import PcPlanPanel from "@/components/PcPlanPanel";
 import s from "@/components/hud/Hud.module.css";
 
 // Self-hosted by next/font at build time; no runtime font requests.
@@ -15,6 +16,7 @@ export default function Home() {
       <AssistantOrb />
       <AssistantConsole />
       <HudStatusPanels />
+      <PcPlanPanel />
       <NativeInteractionBridge />
     </main>
   );

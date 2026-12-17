@@ -1,8 +1,10 @@
 import {
   getInteractionStateProjector,
   isAuthorizedInteractionToken,
-} from "@/core/interactionState";
-import { authorizeRuntimeRequest } from "@/core/localHttp";
+  parseSafeBridgeEvent,
+} from "../../../core/interactionState.ts";
+import { authorizeRuntimeRequest } from "../../../core/localHttp.ts";
+import { stopPcPlanFromVoice } from "../../../core/runtime.ts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,8 +45,12 @@ export async function POST(request: Request) {
   }
 
   try {
-    const snapshot = getInteractionStateProjector().apply(await request.json());
-    return Response.json(snapshot);
+    const event = parseSafeBridgeEvent(await request.json());
+    const projector = getInteractionStateProjector();
+    if (event.name === "voice.cancelled" && event.payload.reason === "pc_plan_stop" && !stopPcPlanFromVoice(event.timestamp * 1_000)) {
+      return Response.json(projector.snapshot());
+    }
+    return Response.json(projector.apply(event));
   } catch (error) {
     return Response.json(
       { error: error instanceof Error ? error.message : "Invalid interaction event." },

@@ -66,6 +66,7 @@ import { createCoachSkill } from "./skills/coachSkill.ts";
 import { formatCompanionGuidance, loadCompanionProfile } from "./companionProfile.ts";
 import { ToolRegistry, type ToolDefinition } from "./tools.ts";
 import { calendarDate, MarkdownVault, type Vault } from "./vault.ts";
+import { PcPlanApproval } from "./pcPlanApproval.ts";
 
 export interface RuntimeRequest {
   message: string;
@@ -150,6 +151,7 @@ export class BakshiRuntime {
   readonly conversation: ConversationMemory;
   readonly journal: Journal;
   readonly metrics = new TurnMetrics();
+  readonly pcPlans: PcPlanApproval;
   private readonly brain?: ConversationBrain;
   private readonly providerStack?: BrainProviderStack;
   private readonly journalEnabled: boolean;
@@ -161,6 +163,7 @@ export class BakshiRuntime {
       dependencies.permissions ??
       createDefaultPermissionService(this.config.dataDir);
     this.logger = dependencies.logger ?? new ConsoleLogger({ debug: this.config.debug === true });
+    this.pcPlans = new PcPlanApproval(this.config, this.logger);
     this.conversation = openConversation(this.config.dataDir);
     this.journalEnabled = this.config.memory?.journalEnabled ?? true;
     this.journal = dependencies.journal ?? (this.journalEnabled
@@ -547,6 +550,7 @@ export class BakshiRuntime {
 
   clearConversation(sessionId = "local"): boolean {
     if (!this.conversation.clear(sessionId)) return false;
+    if (sessionId === "local") this.pcPlans.stop();
     this.brain?.clear(sessionId);
     return true;
   }
@@ -889,9 +893,14 @@ function createDefaultPermissionService(dataDir: string): PermissionService {
   });
 }
 
+const shared = globalThis as typeof globalThis & { __bakshiRuntime?: BakshiRuntime };
+
+export function stopPcPlanFromVoice(spokenAt: number): boolean {
+  return shared.__bakshiRuntime?.pcPlans.stop(undefined, spokenAt) ?? false;
+}
+
 export function getBakshiRuntime(): BakshiRuntime {
   // Share voice/text working memory across route bundles and development reloads.
-  const shared = globalThis as typeof globalThis & { __bakshiRuntime?: BakshiRuntime };
   shared.__bakshiRuntime ??= new BakshiRuntime();
   return shared.__bakshiRuntime;
 }

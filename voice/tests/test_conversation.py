@@ -123,6 +123,15 @@ def make_pipeline(
 
 
 class ConversationalVoiceTests(unittest.TestCase):
+    def test_spoken_stop_signals_the_local_pc_plan(self) -> None:
+        pipeline, sink, _, _ = make_pipeline(
+            capture=FakeCapture(), stt=QueueStt("Bakshi, stop", "Explain how to stop a timer"), core=FakeCore(),
+        )
+        pipeline.run_once(ConversationMode.WAKE_WORD)
+        pipeline.run_once(ConversationMode.DIRECT)
+        stops = [event for event in sink.events if event.name is EventName.VOICE_CANCELLED]
+        self.assertEqual([dict(event.payload) for event in stops], [{"reason": "pc_plan_stop"}])
+
     def test_initial_capture_timeout_speaks_retry_but_silent_followup_exits_quietly(self) -> None:
         pipeline, _, tts, _ = make_pipeline(
             capture=FakeCapture(error=UtteranceTimeoutError("no speech")),

@@ -403,6 +403,35 @@
   background: var(--gold-hover);
 }
 
+.pcPlan {
+  position: absolute;
+  z-index: 12;
+  inset: var(--gutter) 0 auto;
+  width: min(560px, calc(100% - 2 * var(--gutter)));
+  max-height: calc(100% - 2 * var(--gutter));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  margin: 0 auto;
+  background: var(--bg-mid);
+}
+
+.pcPlanSteps {
+  min-height: 0;
+  overflow: auto;
+  margin: 0 0 8px;
+  padding: 0 8px 0 24px;
+  overflow-wrap: anywhere;
+}
+
+.pcPlanSteps li + li {
+  margin-top: 10px;
+}
+
+.pcPlanSteps p {
+  white-space: pre-wrap;
+}
+
 .fine {
   color: var(--muted);
   font-size: 11.5px !important;
