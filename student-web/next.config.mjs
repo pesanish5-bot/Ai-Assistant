@@ -10,6 +10,7 @@ const config = {
   outputFileTracingIncludes: {
     "/api/chat": [
       "../docs/student-mode/tutor-instructions.md",
+      "../docs/heart-rules.md",
       "../docs/student-mode/class10-maths-knowledge.md",
     ],
   },

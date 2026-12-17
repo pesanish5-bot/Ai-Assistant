@@ -37,14 +37,19 @@ The chat keeps the conversation in the current page. Each request sends up to
 25 recent messages, including the latest attached photo while it remains in
 that window.
 
+The tutor sends its instructions, the heart rules and the Maths pack in that
+order. The tutor's under-18 safety rules take priority. If any of the three
+prompt files cannot be read, the server logs `prompt_files` and stops before
+calling the provider.
+
 ## Deploy an owner preview on Vercel
 
 1. From the repository root on Node 24 with the app dependencies available,
    run `npm run test:student` and `npm --prefix student-web run build`. Open
    `student-web/.next/server/app/api/chat/route.js.nft.json` and check that
-   `files` lists paths ending in `docs/student-mode/tutor-instructions.md` and
-   `docs/student-mode/class10-maths-knowledge.md`. The Next.js config points
-   the chat function's trace at those two Markdown files in `docs/student-mode/`.
+   `files` lists paths ending in `docs/student-mode/tutor-instructions.md`,
+   `docs/heart-rules.md` and `docs/student-mode/class10-maths-knowledge.md`.
+   The Next.js config includes all three Markdown files in the chat function's trace.
    [Next.js file tracing](https://nextjs.org/docs/app/api-reference/config/next-config-js/output#caveats)
 2. Import the repository as a Vercel project. Choose the **Next.js** preset
    and set **Root Directory** to `student-web`. Under **Build and Deployment**,

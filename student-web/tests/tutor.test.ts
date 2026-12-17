@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { beforeEach, test } from "node:test";
 import { maxDuration, POST } from "../app/api/chat/route.ts";
@@ -42,10 +43,11 @@ test("the preview challenges unauthorized requests without calling the provider"
   assert.equal(log.mock.callCount(), 0);
 });
 
-test("TEACH Probability sends the tutor instructions, Maths pack and chat history", async (t) => {
+test("TEACH Probability sends the tutor instructions, heart rules, Maths pack and chat history", async (t) => {
   const log = t.mock.method(console, "error", () => {});
   const usageLog = t.mock.method(console, "info", () => {});
   const reply = "Use $P(E)=\\frac{1}{2}$.";
+  const heartRules = await readFile(new URL("../../docs/heart-rules.md", import.meta.url), "utf8");
   const fetch = t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     assert.equal(input, "https://api.anthropic.com/v1/messages");
     assert.equal(init?.method, "POST");
@@ -74,9 +76,11 @@ test("TEACH Probability sends the tutor instructions, Maths pack and chat histor
       /I'm an AI tutor, not a person/,
       /No romance, and no role-play as a friend or partner/,
     ]) assert.match(safety, rule);
-    assert.match(body.system[1].text, /Ready lesson: Probability/);
-    assert.match(body.system[2].text, /Start requested lessons directly/);
+    assert.equal(body.system[1].text, heartRules);
+    assert.match(body.system[2].text, /Ready lesson: Probability/);
+    assert.match(body.system[3].text, /Start requested lessons directly/);
     assert.deepEqual(body.system.map(({ type, cache_control }: { type: string; cache_control?: unknown }) => ({ type, cache_control })), [
+      { type: "text", cache_control: undefined },
       { type: "text", cache_control: undefined },
       { type: "text", cache_control: undefined },
       { type: "text", cache_control: { type: "ephemeral" } },
@@ -212,6 +216,31 @@ test("unreadable prompt files log prompt_files", async (t) => {
   assert.equal(response.status, 502);
   assert.deepEqual(await response.json(), genericTutorError);
   assert.equal(fetch.mock.callCount(), 0);
+  assert.deepEqual(log.mock.calls.map((call) => call.arguments), [
+    ['{"route":"/api/chat","reason":"prompt_files"}'],
+  ]);
+});
+
+test("a missing heart rules file logs prompt_files and skips the provider", async (t) => {
+  const fixtureRoot = await mkdtemp(path.join(process.cwd(), ".tutor-test-"));
+  t.after(() => rm(fixtureRoot, { recursive: true, force: true }));
+  const promptDir = path.join(fixtureRoot, "docs", "student-mode");
+  await mkdir(promptDir, { recursive: true });
+  await writeFile(path.join(promptDir, "tutor-instructions.md"), "Tutor instructions fixture");
+  await writeFile(path.join(promptDir, "class10-maths-knowledge.md"), "Maths pack fixture");
+  t.mock.method(process, "cwd", () => path.join(fixtureRoot, "student-web"));
+  const log = t.mock.method(console, "error", () => {});
+  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({
+    stop_reason: "end_turn",
+    content: [{ type: "text", text: "Sample tutor reply" }],
+  }));
+  t.mock.method(console, "info", () => {});
+
+  const response = await POST(request([lesson]));
+
+  assert.equal(fetch.mock.callCount(), 0);
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), genericTutorError);
   assert.deepEqual(log.mock.calls.map((call) => call.arguments), [
     ['{"route":"/api/chat","reason":"prompt_files"}'],
   ]);
@@ -410,7 +439,7 @@ test("STUDENT_PROVIDER=openrouter sends the same request to OpenRouter with a Be
     assert.equal(headers["x-api-key"], undefined, "the Anthropic key is not sent to OpenRouter");
     const body = JSON.parse(String(init?.body));
     assert.equal(body.model, "anthropic/claude-haiku-5.5");
-    assert.equal(body.system.length, 3);
+    assert.equal(body.system.length, 4);
     return Response.json({ stop_reason: "end_turn", content: [{ type: "text", text: "Hello." }] });
   });
   const response = await POST(request([lesson]));

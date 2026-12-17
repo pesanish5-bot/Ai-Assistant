@@ -62,8 +62,9 @@ export async function askTutor(
   { provider, apiKey, model }: TutorConnection,
   signal: AbortSignal,
 ) {
-  const [instructions, pack] = await Promise.all([
+  const [instructions, heartRules, pack] = await Promise.all([
     readFile(path.join(process.cwd(), "../docs/student-mode/tutor-instructions.md"), "utf8"),
+    readFile(path.join(process.cwd(), "../docs/heart-rules.md"), "utf8"),
     readFile(path.join(process.cwd(), "../docs/student-mode/class10-maths-knowledge.md"), "utf8"),
   ]).catch(() => {
     throw new TutorFailure("prompt_files");
@@ -87,6 +88,7 @@ export async function askTutor(
       output_config: { effort: "medium" },
       system: [
         { type: "text", text: instructions },
+        { type: "text", text: heartRules },
         { type: "text", text: pack },
         {
           type: "text",
