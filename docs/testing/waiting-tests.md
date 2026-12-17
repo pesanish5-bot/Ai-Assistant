@@ -3,8 +3,8 @@
 Everything that is built but not yet tried by a person. Updated 2026-12-15.
 
 **How to test:** do part C on your own PC, with your own Bakshi. Part A is on a
-video call with Anish, who shares the screen and signs in. Part B is on your
-phone. You never need anyone else's key or password. Score each line: **pass**,
+video call with Anish, who shares the screen and signs in. Parts B and D are on
+phones. You never need anyone else's key or password. Score each line: **pass**,
 **fail** or **weird**.
 For each real problem, open a
 [bug report](https://github.com/pesanish5-bot/Ai-Assistant/issues/new?template=bug.yml)
@@ -66,6 +66,18 @@ pasting a screenshot or document; Bakshi can't take those yet.
 | C7 | Ask two questions in Bengali and two in Hindi | It understands and replies in the same language |
 | C8 | Say "remind me in 5 minutes to drink water" | The reminder arrives on time |
 | C9 | Time five replies | Write the seconds down for each |
+
+## D. Public website real phone check
+
+Needs first: the public website preview with the waitlist set up. Repeat these
+checks on two phones. Use a different made-up email on each, such as
+`bakshi-phone-one@example.test` and `bakshi-phone-two@example.test`.
+
+| No. | Do this | Pass if |
+| --- | --- | --- |
+| D1 | Open the homepage and tap **Join the beta waitlist** | The page is readable without zooming or sideways scrolling, and the link takes you to the form |
+| D2 | Open the privacy notice from the form and read it | You can read what Bakshi keeps and how to ask for deletion, and the return link takes you back to the waitlist |
+| D3 | Use your made-up email, pick a role, tick the age and consent boxes, and submit | You see a clear confirmation that you joined the waitlist |
 
 ## When you finish
 
