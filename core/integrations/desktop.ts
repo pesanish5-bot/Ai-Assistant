@@ -9,13 +9,13 @@ export interface DesktopAppInventory {
   truncated: boolean;
 }
 
-async function listVisibleApplications(): Promise<string[]> {
+export async function listVisibleApplications(signal?: AbortSignal): Promise<string[]> {
   if (process.platform !== "win32") throw new Error("Desktop app inspection requires Windows.");
   try {
     const { stdout } = await runFile("powershell.exe", [
       "-NoProfile", "-NonInteractive", "-Command",
       "Get-Process | Where-Object { $_.MainWindowHandle -ne 0 } | ForEach-Object { $_.ProcessName }",
-    ], { timeout: 10_000, maxBuffer: 262_144, windowsHide: true });
+    ], { timeout: 10_000, maxBuffer: 262_144, windowsHide: true, signal });
     return stdout.split(/\r?\n/u).map((name) => name.trim()).filter(Boolean);
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;

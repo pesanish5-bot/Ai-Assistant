@@ -25,6 +25,8 @@ export interface BakshiConfig {
   timezone: string;
   /** Exact opt-in; code patch tools are absent unless explicitly enabled. */
   patchToolsEnabled?: boolean;
+  /** Local PC plans require an exact opt-in and trusted plan approval. */
+  pcPlansEnabled?: boolean;
   /**
    * One-shot screen sharing (computer use step 1). Present when GEMINI_API_KEY is
    * set and BAKSHI_ENABLE_SCREEN_SHARE is not "0"; every use needs trusted approval.
@@ -306,6 +308,7 @@ export function loadConfig(
   return {
     dataDir,
     patchToolsEnabled: environment.BAKSHI_ENABLE_PATCH_TOOLS === "1",
+    pcPlansEnabled: environment.BAKSHI_PC_PLANS === "on",
     windowReadEnabled: requestedProvider !== "disabled" && environment.BAKSHI_ENABLE_WINDOW_READ?.trim() !== "0",
     uiActionEnabled: requestedProvider !== "disabled" && environment.BAKSHI_ENABLE_UI_ACTIONS?.trim() !== "0",
     clipboardReadEnabled: requestedProvider !== "disabled" && environment.BAKSHI_ENABLE_CLIPBOARD_READ?.trim() !== "0",

@@ -83,6 +83,29 @@ test("rejects over-long text and non-string text", () => {
   }
 });
 
+test("rejects invisible format characters and direction changes in typed text", () => {
+  for (const character of ["\u00AD", "\u061C", "\u200B", "\u202E", "\u2067", "\uFEFF", "\u{E0061}"]) {
+    const text = `Before${character}after`;
+    assert.throws(() => validatePcPlan({ steps: [{ ...fill, text }] }, session, allowlist), /format characters/);
+  }
+});
+
+test("preserves joiners and non-joiners in Hindi and Bengali text", () => {
+  const text = "क्\u200Dष\nর্\u200Cয";
+  const step = validatePcPlan({ steps: [{ ...fill, text }] }, session, allowlist).steps[0];
+  assert.deepEqual(step, { ...fill, text });
+});
+
+test("rejects Hindi and Bengali targets for credentials and payments", () => {
+  for (const target of ["नया पासवर्ड", "ओ\u200Bटीपी", "सत्यापन कोड", "पिन", "भुगतान राशि", "कार्ड नंबर",
+    "নতুন পাসওয়ার্ড", "ও-টি-পি", "যাচাই কোড", "পিন", "পরিশোধের পরিমাণ", "কার্ড নম্বর"]) {
+    assert.throws(() => validatePcPlan({ steps: [{ ...fill, target }] }, session, allowlist), /payment field/, target);
+  }
+  for (const target of ["दैनिक नोट", "পিনাকের নোট"]) {
+    assert.doesNotThrow(() => validatePcPlan({ steps: [{ ...fill, target }] }, session, allowlist));
+  }
+});
+
 test("rejects targets that look like passwords, one-time codes, or payment fields", () => {
   for (const target of ["New Password", "Pass_word", "ＰＡＳＳＷＯＲＤ", "bankPIN", "OTPInput", "one-time code",
     "verificationCode", "SMS code", "Authenticator code", "CreditCardNumber", "CVV", "Card expiry",

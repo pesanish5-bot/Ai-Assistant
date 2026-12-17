@@ -6,6 +6,7 @@ const PLAN_LIFETIME_MS = 120_000;
 const MAX_STEPS = 6;
 const MAX_TEXT_LENGTH = 2_000;
 const STEP_FIELDS = ["kind", "app", "target", "expectedVisible"];
+const validatedPlans = new WeakSet<PcPlan>();
 
 interface PcPlanStepDetails {
   readonly app: string;
@@ -70,10 +71,14 @@ function isSensitiveTarget(target: string): boolean {
     .replace(/([A-Z])([A-Z][a-z])/g, "$1 $2")
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
   const compact = words.replace(/[^a-z0-9]/g, "");
+  const localized = words.replace(/[^\p{L}\p{M}\p{N}]/gu, "");
   return /\b(?:otp|totp|hotp|2fa|mfa|pin|cvv2?|cvc2?|csc|iban)\b/.test(words) ||
     /password|passwd|passphrase|passcode|pincode|loginpin/.test(compact) ||
     /onetime|verificationcode|securitycode|auth(?:entication|enticator)?code|recoverycode|smscode|2facode|mfacode/.test(compact) ||
-    /payment|creditcard|debitcard|cardnumber|cardholder|cardexpir|cardcvv|cardcvc|expir(?:y|ation)date|billing|routingnumber|accountnumber/.test(compact);
+    /payment|creditcard|debitcard|cardnumber|cardholder|cardexpir|cardcvv|cardcvc|expir(?:y|ation)date|billing|routingnumber|accountnumber/.test(compact) ||
+    /पासवर्ड|गुप्तशब्द|ओटीपी|पिनकोड|सत्यापनकोड|सुरक्षाकोड|भुगतान|पेमेंट|कार्डनंबर|खातानंबर/.test(localized) ||
+    /পাসওয়ার্ড|পাসওয়ার্ড|গুপ্তশব্দ|ওটিপি|পিনকোড|যাচাইকোড|নিরাপত্তাকোড|পেমেন্ট|পরিশোধ|কার্ডনম্বর|অ্যাকাউন্টনম্বর/.test(localized) ||
+    /(?:^|[^\p{L}\p{M}])(?:पिन|পিন)(?![\p{L}\p{M}])/u.test(words);
 }
 
 function readStep(value: unknown, index: number, allowlist: ComputerAllowlist): PcPlanStep {
@@ -100,6 +105,9 @@ function readStep(value: unknown, index: number, allowlist: ComputerAllowlist): 
   const { text } = record;
   if (typeof text !== "string" || text.length === 0 || text.length > MAX_TEXT_LENGTH) {
     throw new Error(`${description} text must contain 1 to ${MAX_TEXT_LENGTH} characters.`);
+  }
+  if (/(?![\u200C\u200D])\p{Cf}/u.test(text)) {
+    throw new Error(`${description} text contains unsupported format characters.`);
   }
   return Object.freeze({ kind, app, target, expectedVisible, text });
 }
@@ -138,11 +146,14 @@ export function validatePcPlan(
     expiresAt: new Date(now + PLAN_LIFETIME_MS).toISOString(),
     steps: Object.freeze(steps),
   };
-  return Object.freeze({ ...plan, digest: digestPermissionInput(plan) });
+  const validated = Object.freeze({ ...plan, digest: digestPermissionInput(plan) });
+  validatedPlans.add(validated);
+  return validated;
 }
 
 /** Check the session and expiry of a plan returned by validatePcPlan. */
 export function assertPcPlanCurrent(plan: PcPlan, ownerSession: string, now = Date.now()): void {
+  if (!validatedPlans.has(plan)) throw new Error("Plan was not validated in this process.");
   if (plan.ownerSession !== ownerSession) throw new Error("Plan belongs to a different owner session.");
   if (!Number.isFinite(now) || now >= Date.parse(plan.expiresAt)) throw new Error("Plan has expired.");
 }

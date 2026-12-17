@@ -53,7 +53,7 @@ const PREAMBLE = [
 ];
 
 /** Read-only: lists controls of the right kind whose name matches the target. */
-export function uiFindScript(processName: string, target: string, action: UiActionKind): string {
+export function uiFindScript(processName: string, target: string, action: UiActionKind, foregroundEmptyOnly = false): string {
   const roles = (action === "click" ? CLICK_ROLES : TYPE_ROLES).map((role) => `'${role}'`).join(", ");
   return [
     ...PREAMBLE,
@@ -66,7 +66,9 @@ export function uiFindScript(processName: string, target: string, action: UiActi
     "if (-not $procs.Count) { Write-Output '{\"error\":\"no_window\"}'; exit 0 }",
     "$fg = [BakshiAct.Native]::GetForegroundWindow()",
     "$pick = $procs | Where-Object { $_.MainWindowHandle -eq $fg } | Select-Object -First 1",
-    "if (-not $pick) { $pick = $procs[0] }",
+    foregroundEmptyOnly
+      ? "if (-not $pick) { Write-Output '{\"error\":\"no_window\"}'; exit 0 }"
+      : "if (-not $pick) { $pick = $procs[0] }",
     "$root = $P::FromHandle($pick.MainWindowHandle)",
     "$walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker",
     "$queue = New-Object System.Collections.Queue; $queue.Enqueue(@($root, 0)); $seen = 0",
@@ -80,6 +82,14 @@ export function uiFindScript(processName: string, target: string, action: UiActi
     "      $name = ([string]$el.Current.Name -replace '\\s+', ' ').Trim()",
     "      $low = $name.ToLowerInvariant()",
     "      $entry = @{ runtimeId = ($el.GetRuntimeId() -join '.'); role = $role; name = $name }",
+    ...(foregroundEmptyOnly ? [
+      "      if ($low -eq $want) {",
+      "        $value = $null; $entry.eligible = $false",
+      "        try {",
+      "          $entry.eligible = $el.TryGetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern, [ref]$value) -and -not $value.Current.IsReadOnly -and ([string]$value.Current.Value -ceq '')",
+      "        } catch { }",
+      "      }",
+    ] : []),
     "      if ($low -eq $want) { [void]$exact.Add($entry) } elseif ($want.Length -ge 2 -and $low.Contains($want) -and $partial.Count -lt 8) { [void]$partial.Add($entry) }",
     "    }",
     "    if ($depth -lt $maxDepth -and -not $password) {",
@@ -88,12 +98,15 @@ export function uiFindScript(processName: string, target: string, action: UiActi
     "    }",
     "  } catch { }",
     "}",
+    ...(foregroundEmptyOnly ? [
+      "if ($exact.Count -ne 1 -or -not $exact[0].eligible -or $queue.Count -gt 0) { Write-Output '{\"error\":\"unsafe_target\"}'; exit 0 }",
+    ] : []),
     "Write-Output (ConvertTo-Json @{ window = [string][int64]$pick.MainWindowHandle; exact = @($exact); partial = @($partial) } -Depth 4 -Compress)",
   ].join("\n");
 }
 
 /** Re-finds the element by runtime id in the same window, checks it, then performs one pattern action. */
-export function uiActScript(processName: string, target: UiTarget, action: UiActionKind, text: string): string {
+export function uiActScript(processName: string, target: UiTarget, action: UiActionKind, text: string, foregroundOnly = false): string {
   if (!RUNTIME_ID.test(target.runtimeId) || !HWND.test(target.hwnd) || !ROLE.test(target.role)) {
     throw new Error("Invalid UI target.");
   }
@@ -125,11 +138,17 @@ export function uiActScript(processName: string, target: UiTarget, action: UiAct
       "if ($pattern.Current.IsReadOnly) { Write-Output '{\"error\":\"read_only\"}'; exit 0 }",
       "if ([string]$pattern.Current.Value) { Write-Output '{\"error\":\"not_empty\"}'; exit 0 }",
       `$text = ${powershellSingleQuoted(text)}`,
+      ...(foregroundOnly ? [
+        "if ([BakshiAct.Native]::GetForegroundWindow() -ne [IntPtr]" + target.hwnd + " -or $el.GetCurrentPropertyValue($P::IsOffscreenProperty)) { Write-Output '{\"error\":\"no_window\"}'; exit 0 }",
+      ] : []),
       "$pattern.SetValue($text); $done = 'typed'",
-      "$verified = ([string]$pattern.Current.Value) -eq $text",
+      "$verified = ([string]$pattern.Current.Value) -ceq $text",
     ];
   return [
     ...PREAMBLE,
+    ...(foregroundOnly ? [
+      "Add-Type -Namespace BakshiAct -Name Native -MemberDefinition '[DllImport(\"user32.dll\")] public static extern IntPtr GetForegroundWindow();'",
+    ] : []),
     "try { $root = $P::FromHandle([IntPtr]" + target.hwnd + ") } catch { Write-Output '{\"error\":\"no_window\"}'; exit 0 }",
     "$owner = Get-Process -Id $root.Current.ProcessId -ErrorAction SilentlyContinue",
     `if (-not $owner -or $owner.ProcessName -ne ${powershellSingleQuoted(processName)}) { Write-Output '{"error":"no_window"}'; exit 0 }`,
@@ -216,10 +235,12 @@ export function parseUiActOutput(stdout: string, app: AllowlistedApp): UiActOutc
   throw new Error(`Could not complete the action in ${app.label}.`);
 }
 
-export async function findUiTarget(app: AllowlistedApp, target: string, action: UiActionKind, run: Runner = warmPowerShellRunner): Promise<UiTarget> {
+export async function findUiTarget(
+  app: AllowlistedApp, target: string, action: UiActionKind, run: Runner = warmPowerShellRunner, foregroundEmptyOnly = false,
+): Promise<UiTarget> {
   let stdout: string;
   try {
-    ({ stdout } = await powershell(uiFindScript(app.processName, target, action), run, 12_000));
+    ({ stdout } = await powershell(uiFindScript(app.processName, target, action, foregroundEmptyOnly), run, 12_000));
   } catch {
     throw new Error(`Could not read ${app.label}'s controls.`);
   }
@@ -227,11 +248,11 @@ export async function findUiTarget(app: AllowlistedApp, target: string, action: 
 }
 
 export async function performUiAction(
-  app: AllowlistedApp, target: UiTarget, action: UiActionKind, text: string, run: Runner = warmPowerShellRunner,
+  app: AllowlistedApp, target: UiTarget, action: UiActionKind, text: string, run: Runner = warmPowerShellRunner, foregroundOnly = false,
 ): Promise<UiActOutcome> {
   let stdout: string;
   try {
-    ({ stdout } = await powershell(uiActScript(app.processName, target, action, text), run, 10_000));
+    ({ stdout } = await powershell(uiActScript(app.processName, target, action, text, foregroundOnly), run, 10_000));
   } catch {
     throw new Error(`Could not complete the action in ${app.label}.`);
   }

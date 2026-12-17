@@ -40,9 +40,9 @@ export function assertYouTubeWatchUrl(raw: string): URL {
   return url;
 }
 
-/** Escape text for PowerShell single-quoted strings ('' escape). */
+/** Escape the straight and typographic single quotes PowerShell recognizes. */
 export function powershellSingleQuoted(value: string): string {
-  return `'${value.replaceAll("'", "''")}'`;
+  return `'${value.replace(/['\u2018-\u201B]/g, (quote) => quote.repeat(2))}'`;
 }
 
 /** Escape SendKeys special characters so typed text cannot inject key chords. */
@@ -161,7 +161,7 @@ async function focusProcess(processName: string, runner: Runner): Promise<void> 
     "'@;",
     // Windows can refuse a foreground change; report that instead of claiming focus.
     "if (-not [BakshiWin.Native]::SetForegroundWindow($p.MainWindowHandle)) { throw 'Windows refused to bring that window to the front.' };",
-  ].join("");
+  ].join("\n");
   await runner("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
     timeout: 10_000,
     maxBuffer: 16_384,
