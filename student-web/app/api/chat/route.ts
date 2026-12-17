@@ -8,7 +8,7 @@ import {
 } from "../../../lib/chat.ts";
 import { pilotRejection } from "../../../lib/pilot.ts";
 import { previewIdentity, previewRejection } from "../../../lib/preview.ts";
-import { askTutor, TutorFailure, type TutorFailureReason } from "../../../lib/tutor.ts";
+import { askTutor, tutorConnection, TutorFailure, type TutorFailureReason } from "../../../lib/tutor.ts";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -113,9 +113,8 @@ export async function POST(request: Request) {
   const messages = parseMessages(payload);
   if (!messages) return json({ error: "Check the message or attach a JPEG, PNG or WebP up to 2 MB." }, 400);
 
-  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
-  const model = process.env.STUDENT_MODEL ?? "claude-haiku-5-5";
-  if (!apiKey || (model !== "claude-haiku-5-5" && model !== "claude-sonnet-5-5")) {
+  const connection = tutorConnection();
+  if (!connection) {
     logTutorFailure(request.signal, "not_configured");
     return json({ error: "The tutor is unavailable until the owner configures Anthropic." }, 503);
   }
@@ -127,7 +126,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const reply = await askTutor(messages, apiKey, model, request.signal);
+    const reply = await askTutor(messages, connection, request.signal);
     return json({ reply });
   } catch (error) {
     const failure = error instanceof TutorFailure ? error : undefined;

@@ -319,7 +319,7 @@ function createRoom(options) {
     }
   }
 
-  async function start(task, { provider = byId(task.agent), approved = false, context, handover: handoverNote, complete, onStarted } = {}) {
+  async function start(task, { provider = byId(task.agent), approved = false, context, handover: handoverNote, fix, complete, onStarted } = {}) {
     if (!board.taskAgents[task.agent]?.canStart) {
       print(`${board.taskAgents[task.agent]?.name ?? task.agent} is not started from the room. Give it the brief in ${board.paths(boardDir).inbox} yourself.`);
       return false;
@@ -355,7 +355,7 @@ function createRoom(options) {
     const logStart = existsSync(logPath) ? statSync(logPath).size : 0; // this agent's output starts here
     const previous = handoverNote ? task.history?.at(-1)?.agent : undefined;
     const { pid, logFile } = workers.startTask(task, provider, {
-      boardDir, spawnFn: options.spawnFn, context, handover: handoverNote, wait: Boolean(complete),
+      boardDir, spawnFn: options.spawnFn, context, handover: handoverNote, fix, wait: Boolean(complete),
       onExit(code, error) {
         let handedOver = false;
         try {
@@ -407,9 +407,14 @@ function createRoom(options) {
     if (review) { print(`${review.id} is ready for review. Use /review ${review.id} before starting more work.`); return; }
     for (const task of candidates.filter(task => task.status === 'review')) {
       const verdict = task.reviewed ? ` (Claude: ${task.reviewed})` : '';
-      const merge = task.kind === 'clone' ? 'merge it by hand' : `type /merge ${task.id} to put it on production-pass`;
       const why = task.autoState === 'held' && task.note ? ` (${task.note})` : '';
-      print(style(33, `${task.id} is reviewed${verdict} and waits for you${why}: ${merge}, or /done ${task.id} once it's merged or dropped. Review: reports/${task.id}-review.md`));
+      if (task.kind === 'clone') {
+        print(style(33, `${task.id} is reviewed${verdict} and waits for you${why}: merge it by hand, or /done ${task.id} once it's merged or dropped. Review: reports/${task.id}-review.md`));
+        continue;
+      }
+      // Ask the owner plainly instead of leaving a yellow line that needs /merge.
+      if (await confirm(style(33, `${task.id} needs your OK${verdict}${why}.\n  Review: tasks/board/reports/${task.id}-review.md\n  Merge it into ${task.base ?? base} now? Nothing is pushed.`))) await mergeWithOwner(task.id);
+      else print(`${task.id} keeps waiting. Type continue to be asked again, or /done ${task.id} to drop it.`);
     }
     const cardIds = description => [...String(description).toUpperCase().matchAll(/\bD-\d+\b/g)].map(match => match[0]);
     const key = task => {
@@ -422,7 +427,8 @@ function createRoom(options) {
     if (queued) { await start(queued); return; }
 
     const backlog = join(mainRepo, 'docs', 'agent-tasks.md');
-    const assigned = new Set(tasks.flatMap(task => cardIds(task.task)));
+    // A task that stopped because its card wasn't ready doesn't use the card up.
+    const assigned = new Set(tasks.filter(task => task.autoState !== 'blocked').flatMap(task => cardIds(task.task)));
     const cards = existsSync(backlog) ? readFileSync(backlog, 'utf8').matchAll(/^\|\s*(D-\d+)\s*\|\s*([^|]+)\|[^|]+\|\s*todo[ \t]*\|/gm) : [];
     const next = [...cards].find(([, id]) => !assigned.has(id));
     if (!next) {
@@ -596,12 +602,32 @@ function createRoom(options) {
       print(style(32, `✓ ${id} merged into ${task.base ?? base} (${result.sha})${result.tests.length ? ` after ${result.tests.join(', ')} passed` : ''}. Not pushed.${added ? ` Team memory learned ${added} fact${added === 1 ? '' : 's'}.` : ''}`));
     } else if (result.nothingToMerge && board.collectReport(boardDir, task)) {
       // Report-only work (an investigation): nothing to merge, the report is the result.
-      finishTask(id, `report only, nothing to merge — read reports/${id}.md`);
-      board.updateTask(boardDir, id, { autoState: 'report' });
-      print(style(32, `✓ ${id} finished with a report and no code changes. Read tasks/board/reports/${id}.md. Marked done.`));
+      // shortcut: "blocked" near the top of the report means the card's start condition was unmet; a stricter signal would need a report field.
+      const blocked = /\bblocked\b/i.test(readFileSync(board.collectReport(boardDir, task), 'utf8').slice(0, 600));
+      finishTask(id, blocked ? `blocked before starting — the card stays open and is picked again; read reports/${id}.md` : `report only, nothing to merge — read reports/${id}.md`);
+      board.updateTask(boardDir, id, { autoState: blocked ? 'blocked' : 'report' });
+      print(style(32, blocked
+        ? `✓ ${id} stopped before starting because its card isn't ready yet (tasks/board/reports/${id}.md). The card stays open; continue picks it again later.`
+        : `✓ ${id} finished with a report and no code changes. Read tasks/board/reports/${id}.md. Marked done.`));
+    } else if (/^npm run \S+ failed/.test(result.reason ?? '') && task.kind === 'worktree' && !(task.fixRounds > 0) && workerFree(task.agent)) {
+      // One automatic fix round: the worker gets the failing check's output and fixes its own work.
+      const log = join(board.paths(boardDir).logs, `${id}-tests.log`);
+      const lines = existsSync(log) ? readFileSync(log, 'utf8').split(/\r?\n/).filter(line => /error|fail|not ok|✖/i.test(line)).slice(-40).join('\n') : '';
+      const moved = board.updateTask(boardDir, id, { autoState: null, fixRounds: 1, note: `sent back to fix: ${result.reason}` });
+      print(style(36, `↩ ${id} failed the room's check (${result.reason}). Sent back to ${board.taskAgents[task.agent]?.name} to fix once; it merges by itself if the fix passes.`));
+      await start(moved, { approved: true, fix: `${result.reason}\n${lines.slice(-3000)}` });
     } else {
       board.updateTask(boardDir, id, { status: 'review', autoState: 'held', note: `waiting for you: ${result.reason}` });
-      print(style(33, `⏸ ${id} waits for you: ${result.reason}.\n  Look at it (/review ${id}, /board), then /merge ${id} to try again.`));
+      print(style(33, `⏸ ${id} waits for you: ${result.reason}.\n  Type continue and the room asks you about it (look first with /review ${id}).`));
+    }
+    return result;
+  }
+
+  // The owner's merge (from /merge or the continue question): offers the override when a hold allows one.
+  async function mergeWithOwner(id) {
+    const result = await mergeTask(id);
+    if (!result.merged && result.overridable && await confirm(`${id} is held: ${result.reason}.\nMerge it anyway? It still has to pass the tests and merge cleanly. Nothing is pushed.`)) {
+      return mergeTask(id, { force: true });
     }
     return result;
   }
@@ -782,11 +808,7 @@ function createRoom(options) {
       }
       case '/merge': {
         if (!argument) throw new Error('Use /merge <task-id> (see /board).');
-        const id = board.findTask(boardDir, argument).id;
-        const result = await mergeTask(id);
-        if (!result.merged && result.overridable && await confirm(`${id} is held: ${result.reason}.\nMerge it anyway? It still has to pass the tests and merge cleanly. Nothing is pushed.`)) {
-          await mergeTask(id, { force: true });
-        }
+        await mergeWithOwner(board.findTask(boardDir, argument).id);
         return;
       }
       case '/automerge': {
