@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Bakshi waitlist privacy notice</title>
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header shell">
+      <span class="wordmark">Bakshi</span>
+      <nav aria-label="Main navigation">
+        <a href="index.html#waitlist">Back to the waitlist</a>
+      </nav>
+    </header>
+
+    <main class="modes shell" id="main" tabindex="-1">
+      <p class="release">DRAFT, owner and lawyer to approve</p>
+      <h1>Waitlist privacy notice</h1>
+      <p>Bakshi runs the beta waitlist. You must be 18 or older to sign up.</p>
+
+      <p><strong>What we store.</strong> We store your email address, the role you choose
+        (parent, adult learner or teacher), the modes you select (Student Mode or Finance mode),
+        and when you agreed that we could store your details and email you. We use these
+        details to manage the waitlist and email you about the beta. We will never sell
+        your waitlist information.</p>
+
+      <p><strong>Where we store it.</strong> We use Upstash Redis. To limit repeated attempts,
+        we also store a count keyed by the date and a hash of your IP address. A hash is a
+        coded version of the address. The count and its key expire after 24 hours.</p>
+
+      <p><strong>How long we keep your signup.</strong> We plan to keep your signup until the
+        beta opens, then delete it unless you join. The beta will have its own privacy notice.</p>
+
+      <p><strong>How to ask for deletion.</strong> Email Bakshi at
+        <!-- owner to fill -->[contact email] and tell us the email address you used to sign up.</p>
+    </main>
+  </body>
+</html>
