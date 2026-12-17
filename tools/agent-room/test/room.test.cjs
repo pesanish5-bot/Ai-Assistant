@@ -128,7 +128,8 @@ test('continue moves on after a review: the reviewed task waits for the owner, n
     await t.room.handle('/review T-001');
     assert.equal(board.findTask(t.room.boardDir, 'T-001').reviewed, 'MERGE');
     await t.room.handle('/continue');
-    assert.ok(t.out.some(line => /T-001 is reviewed \(Claude: MERGE\).*\/merge T-001.*\/done T-001/.test(line)));
+    assert.ok(t.questions.some(q => /T-001 needs your OK \(Claude: MERGE\)[\s\S]*Merge it into/.test(q)), 'continue asks the owner plainly');
+    assert.ok(t.out.some(line => /T-001 keeps waiting.*\/done T-001/.test(line)));
     assert.ok(!t.out.some(line => /Use \/review T-001/.test(line)));
     assert.match(t.questions.at(-1), /D-10.*Align CI with Node 24/, 'continue offers the next card');
     // An older board row reviewed before this field existed is recognised by its note.
@@ -171,6 +172,26 @@ test('a report-only task (no commits, a report) is closed with its report instea
     assert.equal(task.status, 'done');
     assert.match(task.note, /report only, nothing to merge — read reports\/T-001\.md/);
     assert.ok(t.out.some(line => /T-001 finished with a report and no code changes/.test(line)));
+  } finally { t.done(); }
+});
+
+test('a task blocked by its card start condition leaves the card open for a later continue', async () => {
+  const t = setup({ answers: [false] });
+  try {
+    await t.room.handle('/task codex Complete only D-14 — Privacy page');
+    const reports = board.paths(t.room.boardDir).reports;
+    mkdirSync(reports, { recursive: true });
+    writeFileSync(join(reports, 'T-001.md'), '# T-001\n\nD-14 is blocked on D-13: the waitlist handler is missing.\n');
+    mkdirSync(board.findTask(t.room.boardDir, 'T-001').folder, { recursive: true });
+    writeFileSync(join(t.repoRoot, 'docs', 'agent-tasks.md'), '| D-14 | Privacy page | Static site | todo |\n');
+    board.updateTask(t.room.boardDir, 'T-001', { status: 'review', auto: true });
+    await t.room.handle('/continue');
+    await new Promise(resolve => setTimeout(resolve, 50));
+    const task = board.findTask(t.room.boardDir, 'T-001');
+    assert.equal(task.autoState, 'blocked');
+    assert.match(task.note, /blocked before starting/);
+    await t.room.handle('/continue');
+    assert.match(t.questions.at(-1), /D-14.*Privacy page/, 'the blocked card is offered again');
   } finally { t.done(); }
 });
 
