@@ -8,6 +8,7 @@ const TOOLS = new Map([
   ["computer.ui.act", "Click/type"], ["computer.clipboard.read", "Clipboard"],
   ["computer.app.open", "Open app"], ["computer.window.focus", "Focus app"],
   ["computer.media.play", "Media search"], ["computer.text.type", "Type text"],
+  ["computer.pc_plan", "PC plan"],
   ["dev.patch.apply", "Patch"], ["dev.patch.undo", "Undo patch"], ["dev.project.run", "Project command"],
   ["android.app.open", "Open Android app"], ["android.media.key", "Android media key"],
 ]);
@@ -15,29 +16,57 @@ const DECISIONS = new Map([
   ["approved", "Approved"], ["denied", "Denied"], ["expired", "Expired"],
   ["rejected", "Not confirmed"], ["mismatch", "Not confirmed"],
 ]);
+const OUTCOMES = new Map([
+  ["done", "Done"], ["failed", "Failed"], ["cancelled", "Cancelled"],
+]);
 
 export interface RecentApproval {
   timestamp: string;
   tool: string;
   decision: string;
+  outcome?: string;
+  steps?: { step: number; outcome: string }[];
 }
 
 /** Newest first. Return normalized UTC timestamps and fixed labels, not log fields. */
 export function parseRecentApprovals(text: string): RecentApproval[] {
   const recent: RecentApproval[] = [];
+  const results = new Map<string, Pick<RecentApproval, "outcome" | "steps">>();
   const lines = text.split(/\r?\n/);
   for (let index = lines.length - 1; index >= 0 && recent.length < MAX_APPROVALS; index--) {
-    let entry: { timestamp?: unknown; toolName?: unknown; decision?: unknown } | null;
+    let entry: {
+      timestamp?: unknown; toolName?: unknown; decision?: unknown;
+      challengeId?: unknown; outcome?: unknown; step?: unknown;
+    } | null;
     try { entry = JSON.parse(lines[index]); } catch { continue; }
-    if (typeof entry?.timestamp !== "string" || typeof entry.decision !== "string") continue;
-    const decision = DECISIONS.get(entry.decision);
+    if (typeof entry?.timestamp !== "string") continue;
     const at = Date.parse(entry.timestamp);
-    if (!decision || !Number.isFinite(at) || new Date(at).toISOString() !== entry.timestamp) continue;
+    if (!Number.isFinite(at) || new Date(at).toISOString() !== entry.timestamp) continue;
+    const challengeId = typeof entry.challengeId === "string" ? entry.challengeId : undefined;
+    const outcome = typeof entry.outcome === "string" ? OUTCOMES.get(entry.outcome) : undefined;
+    if (outcome && challengeId) {
+      const result = results.get(challengeId) ?? {};
+      const step = entry.step;
+      if (step === undefined) {
+        result.outcome ??= outcome;
+      } else if (typeof step === "number" && Number.isSafeInteger(step) && step > 0) {
+        const steps = result.steps ??= [];
+        if (!steps.some(item => item.step === step)) steps.push({ step, outcome });
+      }
+      results.set(challengeId, result);
+      continue;
+    }
+    const decision = typeof entry.decision === "string" ? DECISIONS.get(entry.decision) : undefined;
+    if (!decision) continue;
+    const result = decision === "Approved" && challengeId ? results.get(challengeId) : undefined;
     recent.push({
       timestamp: entry.timestamp,
       tool: (typeof entry.toolName === "string" ? TOOLS.get(entry.toolName) : undefined) ?? "Other",
       decision,
+      ...(result?.outcome ? { outcome: result.outcome } : {}),
+      ...(result?.steps ? { steps: result.steps.sort((a, b) => a.step - b.step) } : {}),
     });
+    if (result && challengeId) results.delete(challengeId);
   }
   return recent;
 }

@@ -1,4 +1,5 @@
 import type { Logger } from "./observability.ts";
+import type { ToolActionOutcome } from "./actionLog.ts";
 import {
   digestPermissionInput,
   fingerprintPermissionMessage,
@@ -119,7 +120,7 @@ export class ToolRegistry {
       ...(definition.approvalSummary ? { approvalSummary: definition.approvalSummary(input) } : {}),
     };
 
-    await this.permissions.require(
+    const recordOutcome = await this.permissions.require(
       permission,
       invocation.confirmationId
         ? { id: invocation.confirmationId, remember: invocation.rememberPermission === true }
@@ -134,6 +135,7 @@ export class ToolRegistry {
     });
     const timeoutMs = definition.timeoutMs ?? this.defaultTimeoutMs;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let outcome: ToolActionOutcome = { outcome: "failed", reason: "tool_failed" };
     try {
       // A hung tool must not hold the conversation open forever. Tools that
       // start subprocesses also enforce their own tighter limits and clean up.
@@ -145,6 +147,7 @@ export class ToolRegistry {
       ]);
       const durationMs = Math.round(performance.now() - startedAt);
       const ok = !(output && typeof output === "object" && "succeeded" in output && output.succeeded === false);
+      outcome = ok ? { outcome: "done", reason: "completed" } : { outcome: "failed", reason: "tool_failed" };
       const trace: ToolTraceEntry = { tool: name, ok, durationMs };
       if (name === "dev.project.run" && output && typeof output === "object"
         && "projectId" in output && typeof output.projectId === "string" && /^[a-z][a-z0-9_-]{0,39}$/.test(output.projectId)
@@ -157,6 +160,9 @@ export class ToolRegistry {
       this.logger.log(ok ? "info" : "warn", ok ? "tool.completed" : "tool.failed", { requestId: invocation.requestId, tool: name, durationMs });
       return output;
     } catch (error) {
+      outcome = error instanceof Error && error.name === "AbortError"
+        ? { outcome: "cancelled", reason: "tool_aborted" }
+        : { outcome: "failed", reason: error instanceof ToolTimeoutError ? "tool_timeout" : "tool_failed" };
       const durationMs = Math.round(performance.now() - startedAt);
       this.trace(invocation.requestId, { tool: name, ok: false, durationMs });
       this.logger.log("error", "tool.failed", {
@@ -169,6 +175,11 @@ export class ToolRegistry {
       throw error;
     } finally {
       if (timer) clearTimeout(timer);
+      try {
+        await recordOutcome?.(outcome);
+      } catch {
+        this.logger.log("error", "action_log.append_failed", { tool: name });
+      }
     }
   }
 }

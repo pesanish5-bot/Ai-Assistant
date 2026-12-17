@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { ActionLog, ActionLogMethod } from "./actionLog.ts";
+import type { ActionLog, ActionLogDecision, ActionLogMethod, ToolActionOutcome } from "./actionLog.ts";
 
 export type PermissionRisk = "read" | "reversible_write" | "consequential_write";
 
@@ -139,6 +139,8 @@ interface WriteStamp {
   approved: boolean;
   stampedAt: string;
 }
+
+type RecordToolOutcome = (outcome: ToolActionOutcome) => Promise<void>;
 
 function canonicalizeJson(value: unknown, seen: Set<object>): string {
   if (value === null) return "null";
@@ -335,7 +337,7 @@ export class PermissionService {
 
   private async logAction(
     challenge: PermissionChallenge,
-    decision: "approved" | "denied" | "expired" | "mismatch" | "rejected",
+    decision: ActionLogDecision,
     method: ActionLogMethod,
     speakerVerified?: boolean,
   ): Promise<void> {
@@ -343,7 +345,6 @@ export class PermissionService {
     await this.actionLog.append({
       timestamp: new Date().toISOString(),
       toolName: challenge.toolName,
-      scope: challenge.scope,
       risk: challenge.risk,
       inputDigest: challenge.inputDigest,
       requestFingerprint: challenge.requestFingerprint,
@@ -351,6 +352,18 @@ export class PermissionService {
       decision,
       method,
       ...(speakerVerified !== undefined ? { speakerVerified } : {}),
+    });
+  }
+
+  private async logApprovedAction(
+    challenge: PermissionChallenge, method: ActionLogMethod, speakerVerified?: boolean,
+  ): Promise<RecordToolOutcome | undefined> {
+    const log = this.actionLog;
+    if (!log) return;
+    await this.logAction(challenge, "approved", method, speakerVerified);
+    const challengeId = challenge.id;
+    return ({ outcome, reason }) => log.append({
+      timestamp: new Date().toISOString(), challengeId, outcome, reason,
     });
   }
 
@@ -381,13 +394,13 @@ export class PermissionService {
   private async consumeTrustedWriteConfirmation(
     request: PermissionRequest,
     confirmation: PermissionConfirmation,
-  ): Promise<void> {
+  ): Promise<RecordToolOutcome | undefined> {
     const stamp = this.writeStamps.get(confirmation.id);
     const pending = this.pending.get(confirmation.id);
     const challenge = stamp?.challenge ?? pending;
     if (!challenge) {
       await this.logAction(
-        { ...request, id: confirmation.id, createdAt: new Date().toISOString(), expiresAt: new Date().toISOString() },
+        this.createChallenge(request),
         "mismatch",
         "none",
       );
@@ -413,7 +426,7 @@ export class PermissionService {
         "Write confirmation must come from the trusted confirmation channel.",
       );
     }
-    await this.logAction(challenge, "approved", stamp.method, stamp.speakerVerified);
+    return this.logApprovedAction(challenge, stamp.method, stamp.speakerVerified);
   }
 
   /**
@@ -480,19 +493,19 @@ export class PermissionService {
   async require(
     request: PermissionRequest,
     confirmation?: PermissionConfirmation,
-  ): Promise<void> {
+  ): Promise<RecordToolOutcome | undefined> {
     if (request.risk !== "read") {
       if (this.trustedWriteChannel) {
         if (!(await this.trustedWriteChannel.confirm(Object.freeze({ ...request })))) {
           throw new PermissionConfirmationError("The trusted confirmation channel denied this write.");
         }
+        if (this.actionLog) return this.logApprovedAction(this.createChallenge(request), "none");
         return;
       }
       if (!this.enableTrustedWrites) throw new TrustedWriteConfirmationRequiredError();
 
       if (confirmation) {
-        await this.consumeTrustedWriteConfirmation(request, confirmation);
-        return;
+        return this.consumeTrustedWriteConfirmation(request, confirmation);
       }
 
       const challenge = this.createChallenge(request);

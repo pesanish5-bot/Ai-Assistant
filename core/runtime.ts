@@ -159,11 +159,12 @@ export class BakshiRuntime {
   constructor(dependencies: RuntimeDependencies = {}) {
     this.config = dependencies.config ?? loadConfig();
     this.vault = dependencies.vault ?? new MarkdownVault(this.config.vaultDir, { timezone: this.config.timezone });
+    const actionLog = new AppendOnlyActionLog(this.config.dataDir);
     this.permissions =
       dependencies.permissions ??
-      createDefaultPermissionService(this.config.dataDir);
+      createDefaultPermissionService(this.config.dataDir, actionLog);
     this.logger = dependencies.logger ?? new ConsoleLogger({ debug: this.config.debug === true });
-    this.pcPlans = new PcPlanApproval(this.config, this.logger);
+    this.pcPlans = new PcPlanApproval(this.config, this.logger, actionLog);
     this.conversation = openConversation(this.config.dataDir);
     this.journalEnabled = this.config.memory?.journalEnabled ?? true;
     this.journal = dependencies.journal ?? (this.journalEnabled
@@ -885,10 +886,10 @@ function publishWriteChallenge(challenge: PermissionChallenge): void {
     });
 }
 
-function createDefaultPermissionService(dataDir: string): PermissionService {
+function createDefaultPermissionService(dataDir: string, actionLog: AppendOnlyActionLog): PermissionService {
   return new PermissionService(new JsonFilePermissionGrantStore(dataDir), 5 * 60 * 1000, {
     enableTrustedWrites: true,
-    actionLog: new AppendOnlyActionLog(dataDir),
+    actionLog,
     onWriteChallenge: publishWriteChallenge,
   });
 }

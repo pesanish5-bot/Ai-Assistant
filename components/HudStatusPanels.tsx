@@ -50,11 +50,11 @@ interface DiagnosticsSnapshot {
   warnings: string[];
 }
 
-function Row({ label, value, tone, hint }: { label: string; value: string; tone?: Tone; hint?: string }) {
+function Row({ label, value, tone, hint, wrap }: { label: string; value: string; tone?: Tone; hint?: string; wrap?: boolean }) {
   return (
     <div className={s.row}>
       <dt title={hint}>{label}</dt>
-      <dd data-tone={tone} title={value}>{value}</dd>
+      <dd data-tone={tone} title={value} style={wrap ? { whiteSpace: "normal" } : undefined}>{value}</dd>
     </div>
   );
 }
@@ -482,8 +482,11 @@ export default function HudStatusPanels() {
           <dl>
             {Array.isArray(recentApprovals) && recentApprovals.length
               ? recentApprovals.map((entry, index) => (
-                  <Row key={entry.timestamp + "-" + index} label={entry.tool}
-                    value={entry.decision + " · " + new Date(entry.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                  <Row key={entry.timestamp + "-" + index} label={entry.tool} wrap
+                    value={[entry.decision, entry.outcome,
+                      ...(entry.steps?.map(step => `Step ${step.step} ${step.outcome.toLowerCase()}`) ?? []),
+                      new Date(entry.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                    ].filter(Boolean).join(" · ")}
                     hint={new Date(entry.timestamp).toLocaleString()} />
                 ))
               : <Row label="Decisions" value={recentApprovals === null ? "Checking" : recentApprovals === "unavailable" ? "Unavailable" : "None recorded"} />}

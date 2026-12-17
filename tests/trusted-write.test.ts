@@ -64,7 +64,10 @@ test("loopback confirmationId cannot unlock writes without a trusted stamp", asy
     /trusted confirmation channel/,
   );
   assert.equal(executions, 0);
-  assert.equal(actionLog.entries.at(-1)?.decision, "rejected");
+  const [rejected] = actionLog.entries;
+  assert.ok(rejected && "decision" in rejected);
+  assert.equal(rejected.decision, "rejected");
+  assert.equal(actionLog.entries.length, 1);
 });
 
 test("authenticated UI stamp allows a bound reversible write once", async () => {
@@ -78,7 +81,7 @@ test("authenticated UI stamp allows a bound reversible write once", async () => 
     name: "example.write",
     description: "Write something reversible.",
     risk: "reversible_write",
-    permissionScope: "example:write",
+    permissionScope: input => `example:write:${input.text}`,
     async execute(input) {
       return input.text;
     },
@@ -101,8 +104,15 @@ test("authenticated UI stamp allows a bound reversible write once", async () => 
     ),
     "ok",
   );
-  assert.equal(actionLog.entries.at(-1)?.decision, "approved");
-  assert.equal(actionLog.entries.at(-1)?.method, "authenticated_ui");
+  const [approved, result] = actionLog.entries;
+  assert.ok(approved && "decision" in approved);
+  assert.ok(result && "outcome" in result);
+  assert.equal(approved.decision, "approved");
+  assert.equal(approved.method, "authenticated_ui");
+  assert.deepEqual(result, {
+    timestamp: result.timestamp, challengeId: first.challenge.id, outcome: "done", reason: "completed",
+  });
+  assert.doesNotMatch(JSON.stringify(actionLog.entries), /Write ok|example:write:ok/);
 
   await assert.rejects(
     tools.invoke(
@@ -112,7 +122,62 @@ test("authenticated UI stamp allows a bound reversible write once", async () => 
     ),
     PermissionConfirmationError,
   );
+  assert.equal(actionLog.entries.filter(entry => "outcome" in entry).length, 1);
 });
+
+test("a direct trusted confirmation also links its execution result when auditing is configured", async () => {
+  const actionLog = new MemoryActionLog();
+  const permissions = new PermissionService(new MemoryPermissionGrantStore(), 60_000, {
+    trustedWriteChannel: { confirm: async () => true }, actionLog,
+  });
+  const tools = new ToolRegistry(permissions, new MemoryLogger());
+  tools.register({
+    name: "example.write", description: "Write something reversible.",
+    risk: "reversible_write", permissionScope: "example:write", execute: async () => "completed",
+  });
+  assert.equal(await tools.invoke("example.write", {}, invocation("r1", "Write something")), "completed");
+  const [approval, result] = actionLog.entries;
+  assert.ok(approval && "decision" in approval);
+  assert.ok(result && "outcome" in result);
+  assert.equal(approval.decision, "approved");
+  assert.equal(result.outcome, "done");
+  assert.equal(result.challengeId, approval.challengeId);
+  assert.equal(actionLog.entries.length, 2);
+});
+
+for (const [testCase, reason, execute] of [
+  ["exception", "tool_failed", async () => { throw new Error("private exception"); }],
+  ["unsuccessful result", "tool_failed", async () => ({ succeeded: false, text: "private result" })],
+  ["timeout", "tool_timeout", () => new Promise<never>(() => {})],
+  ["abort", "tool_aborted", async () => { throw new DOMException("private abort", "AbortError"); }],
+] as const) {
+  test(`trusted writes record the outcome of a tool ${testCase} without private text`, async () => {
+    const actionLog = new MemoryActionLog();
+    const permissions = new PermissionService(new MemoryPermissionGrantStore(), 60_000, {
+      enableTrustedWrites: true, actionLog,
+    });
+    const tools = new ToolRegistry(permissions, new MemoryLogger(), { defaultTimeoutMs: 20 });
+    tools.register({
+      name: "example.write", description: "Write something reversible.",
+      risk: "reversible_write", permissionScope: "example:write",
+      execute,
+    });
+    const input = { text: "private input" };
+    const message = "private message";
+    const { challenge } = await captureChallenge(() => tools.invoke("example.write", input, invocation("r1", message)));
+    await permissions.decideWrite({ challengeId: challenge.id, approve: true, method: "authenticated_ui" });
+    const run = tools.invoke("example.write", input, invocation("r2", message, challenge.id));
+    if (testCase === "unsuccessful result") assert.deepEqual(await run, { succeeded: false, text: "private result" });
+    else await assert.rejects(run);
+    const decision = actionLog.entries[0];
+    assert.ok(decision && "decision" in decision && decision.decision === "approved");
+    assert.deepEqual(actionLog.entries.slice(1), [{
+      timestamp: actionLog.entries[1].timestamp, challengeId: challenge.id,
+      outcome: reason === "tool_aborted" ? "cancelled" : "failed", reason,
+    }]);
+    assert.doesNotMatch(JSON.stringify(actionLog.entries), /private/);
+  });
+}
 
 test("voice stamp requires speaker verification and rejects consequential writes", async () => {
   const permissions = new PermissionService(new MemoryPermissionGrantStore(), 60_000, {

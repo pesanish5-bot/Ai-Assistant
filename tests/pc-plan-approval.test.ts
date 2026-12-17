@@ -7,6 +7,7 @@ import { setImmediate } from "node:timers/promises";
 import { test, type TestContext } from "node:test";
 import { POST as planRequest } from "../app/api/pc-plan/route.ts";
 import { POST as voiceEvent } from "../app/api/interaction/route.ts";
+import { MemoryActionLog } from "../core/actionLog.ts";
 import { loadConfig } from "../core/config.ts";
 import { writeFeatures } from "../core/features.ts";
 import { MemoryLogger } from "../core/observability.ts";
@@ -39,10 +40,11 @@ async function fixture(t: TestContext, options: { enabled?: boolean; holdFill?: 
   ] }));
   const config = loadConfig({ BAKSHI_PC_PLANS: options.enabled === false ? undefined : "on", BAKSHI_DATA_DIR: dataDir });
   const logger = new MemoryLogger();
+  const actionLog = new MemoryActionLog();
   const calls: string[] = [];
   const action = Promise.withResolvers<void>();
   let actionSignal: AbortSignal | undefined;
-  const pcPlans = new PcPlanApproval(config, logger, approval => ({
+  const pcPlans = new PcPlanApproval(config, logger, actionLog, approval => ({
     ...approval,
     enabled: true,
     async executeStep(step, signal) {
@@ -77,11 +79,11 @@ async function fixture(t: TestContext, options: { enabled?: boolean; holdFill?: 
     return plan;
   }
 
-  return { stage, view, calls, action, getSignal: () => actionSignal, dataDir };
+  return { stage, view, calls, action, getSignal: () => actionSignal, dataDir, actionLog };
 }
 
 test("whole-plan approval exposes a preview and each verified outcome as it finishes", async t => {
-  const { stage, view, calls, action } = await fixture(t, { holdFill: true });
+  const { stage, view, calls, action, actionLog } = await fixture(t, { holdFill: true });
   const { id, steps: preview } = await stage();
   assert.deepEqual(preview, [
     ["1. Open app (notes)", "Target: Notes", "Expected: Untitled"],
@@ -94,10 +96,20 @@ test("whole-plan approval exposes a preview and each verified outcome as it fini
   assert.equal(running.phase, "running");
   assert.deepEqual(running.outcomes.map(result => result?.status), ["done", undefined]);
   assert.deepEqual(calls, ["open_app", "fill_empty_text"]);
+  assert.equal(actionLog.entries.length, 2);
   action.resolve();
   await setImmediate();
   assert.deepEqual((await view()).outcomes.map(result => result?.status), ["done", "done"]);
   assert.equal((await view()).phase, "finished");
+  const [approval, ...results] = actionLog.entries;
+  assert.ok(approval && "decision" in approval);
+  assert.equal(approval.decision, "approved");
+  assert.equal(approval.challengeId, id);
+  assert.deepEqual(results.map(({ timestamp, ...entry }) => entry), [
+    { challengeId: id, step: 1, outcome: "done", reason: "verified" },
+    { challengeId: id, step: 2, outcome: "done", reason: "verified" },
+  ]);
+  assert.doesNotMatch(JSON.stringify(actionLog.entries), /Notes|Draft|Untitled|Hello|world/i);
 });
 
 test("step-by-step approval requires the current step's separate decision", async t => {
@@ -129,7 +141,7 @@ test("cancel removes approval eligibility before any action", async t => {
 
 for (const source of ["Stop button", "Escape", "voice stop"] as const) {
   test(`${source} aborts the active runner and prevents later actions`, async t => {
-    const { stage, view, calls, getSignal, action } = await fixture(t, { holdOpen: true });
+    const { stage, view, calls, getSignal, action, actionLog } = await fixture(t, { holdOpen: true });
     const { id } = await stage();
     assert.equal((await post({ action: "whole", id })).status, 200);
     const signal = getSignal();
@@ -163,6 +175,10 @@ for (const source of ["Stop button", "Escape", "voice stop"] as const) {
     await setImmediate();
     assert.deepEqual((await view()).outcomes.map(result => result?.reason), ["stopped", "plan_ended"]);
     assert.deepEqual(calls, ["open_app"]);
+    assert.deepEqual(actionLog.entries.slice(1).map(({ timestamp, ...entry }) => entry), [
+      { challengeId: id, step: 1, outcome: "cancelled", reason: "stopped" },
+      { challengeId: id, step: 2, outcome: "cancelled", reason: "plan_ended" },
+    ]);
   });
 }
 
@@ -205,7 +221,7 @@ test("the default launch configuration disables the entire plan route", async t 
 });
 
 test("the HUD feature switches still apply to an approved plan", async t => {
-  const { stage, view, calls, dataDir } = await fixture(t);
+  const { stage, view, calls, dataDir, actionLog } = await fixture(t);
   const { id } = await stage();
   assert.equal((await post({ action: "step", id })).status, 200);
   assert.equal((await post({ action: "do-step", id, index: 0 })).status, 200);
@@ -215,4 +231,8 @@ test("the HUD feature switches still apply to an approved plan", async t => {
   await setImmediate();
   assert.deepEqual((await view()).outcomes.map(result => result?.status), ["done", "failed"]);
   assert.deepEqual(calls, ["open_app"]);
+  assert.deepEqual(actionLog.entries.slice(1).map(({ timestamp, ...entry }) => entry), [
+    { challengeId: id, step: 1, outcome: "done", reason: "verified" },
+    { challengeId: id, step: 2, outcome: "failed", reason: "plan_not_current" },
+  ]);
 });

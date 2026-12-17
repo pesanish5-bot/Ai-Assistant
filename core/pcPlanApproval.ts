@@ -1,3 +1,4 @@
+import type { ActionLog, ActionLogEntry } from "./actionLog.ts";
 import type { BakshiConfig } from "./config.ts";
 import { readFeatures } from "./features.ts";
 import { loadComputerAllowlist } from "./integrations/allowlist.ts";
@@ -40,12 +41,20 @@ export class PcPlanApproval {
   private current?: PlanApproval;
   private readonly config: BakshiConfig;
   private readonly logger: Logger;
+  private readonly actionLog: ActionLog;
   private readonly desktopDeps: typeof createDesktopPcPlanDeps;
 
-  constructor(config: BakshiConfig, logger: Logger, desktopDeps = createDesktopPcPlanDeps) {
+  constructor(config: BakshiConfig, logger: Logger, actionLog: ActionLog, desktopDeps = createDesktopPcPlanDeps) {
     this.config = config;
     this.logger = logger;
+    this.actionLog = actionLog;
     this.desktopDeps = desktopDeps;
+  }
+
+  private appendAction(entry: ActionLogEntry) {
+    void this.actionLog.append(entry).catch(() => {
+      this.logger.log("error", "action_log.append_failed", { tool: "computer.pc_plan" });
+    });
   }
 
   private expirePending() {
@@ -127,18 +136,37 @@ export class PcPlanApproval {
       }),
     });
     entry.phase = "running";
+    this.appendAction({
+      timestamp: new Date().toISOString(), challengeId: plan.id, toolName: "computer.pc_plan",
+      decision: "approved", method: "authenticated_ui", risk: "reversible_write", inputDigest: plan.digest,
+    });
+    const logStep = (index: number, outcome: PcPlanStepOutcome) => this.appendAction({
+      timestamp: new Date().toISOString(), challengeId: plan.id, step: index + 1,
+      outcome: outcome.status === "not_run" ? "cancelled" : outcome.status, reason: outcome.reason,
+    });
     void runPcPlan(plan, mode, {
       ...deps,
       canRunStep: step => {
         const features = readFeatures(this.config);
         return features.windowRead.enabled && (step.kind !== "fill_empty_text" || features.uiAction.enabled);
       },
-      onStepOutcome: (index, outcome) => { entry.outcomes[index] = outcome; },
+      onStepOutcome: (index, outcome) => {
+        entry.outcomes[index] = outcome;
+        logStep(index, outcome);
+      },
     }, entry.stop.signal).then(outcomes => {
       entry.outcomes = outcomes;
+      outcomes.forEach((outcome, index) => {
+        if (outcome.status === "not_run") logStep(index, outcome);
+      });
     }).catch(() => {
       this.logger.log("error", "pc_plan.failed", { requestId: plan.id });
-      entry.outcomes = entry.outcomes.map(outcome => outcome ?? { status: "not_run", reason: "plan_ended" });
+      entry.outcomes = entry.outcomes.map((outcome, index) => {
+        if (outcome) return outcome;
+        const skipped = { status: "not_run", reason: "plan_ended" } as const;
+        logStep(index, skipped);
+        return skipped;
+      });
     }).finally(() => {
       delete entry.question;
       entry.phase = "finished";
