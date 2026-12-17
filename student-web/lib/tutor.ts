@@ -38,10 +38,28 @@ function tokenCount(value: unknown) {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
 
+export type TutorModel = "claude-haiku-5-5" | "claude-sonnet-5-5";
+export type TutorConnection = { provider: "anthropic" | "openrouter"; apiKey: string; model: TutorModel };
+
+// OpenRouter serves the same Claude models under its own names (checked on openrouter.ai/api/v1/models, 2026-12-17).
+const openRouterModels: Record<TutorModel, string> = {
+  "claude-haiku-5-5": "anthropic/claude-haiku-5.5",
+  "claude-sonnet-5-5": "anthropic/claude-sonnet-5.5",
+};
+
+/** Anthropic directly (default), or OpenRouter when STUDENT_PROVIDER=openrouter. Null when not configured. */
+export function tutorConnection(env: NodeJS.ProcessEnv = process.env): TutorConnection | null {
+  const model = env.STUDENT_MODEL ?? "claude-haiku-5-5";
+  if (model !== "claude-haiku-5-5" && model !== "claude-sonnet-5-5") return null;
+  const provider = env.STUDENT_PROVIDER?.trim() || "anthropic";
+  if (provider !== "anthropic" && provider !== "openrouter") return null;
+  const apiKey = (provider === "openrouter" ? env.OPENROUTER_API_KEY : env.ANTHROPIC_API_KEY)?.trim();
+  return apiKey ? { provider, apiKey, model } : null;
+}
+
 export async function askTutor(
   messages: Message[],
-  apiKey: string,
-  model: "claude-haiku-5-5" | "claude-sonnet-5-5",
+  { provider, apiKey, model }: TutorConnection,
   signal: AbortSignal,
 ) {
   const [instructions, pack] = await Promise.all([
@@ -51,18 +69,20 @@ export async function askTutor(
     throw new TutorFailure("prompt_files");
   });
   const providerTimeout = AbortSignal.timeout(110_000);
-  const response = await fetch("https://api.anthropic.com/v1/messages", {
+  const openRouter = provider === "openrouter";
+  // OpenRouter accepts the Anthropic Messages format at /api/v1/messages with a Bearer key.
+  const response = await fetch(openRouter ? "https://openrouter.ai/api/v1/messages" : "https://api.anthropic.com/v1/messages", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "x-api-key": apiKey,
+      ...(openRouter ? { Authorization: `Bearer ${apiKey}` } : { "x-api-key": apiKey }),
       "anthropic-version": "2026-10-21",
     },
     cache: "no-store",
     redirect: "error",
     signal: AbortSignal.any([signal, providerTimeout]),
     body: JSON.stringify({
-      model,
+      model: openRouter ? openRouterModels[model] : model,
       max_tokens: 16_000,
       output_config: { effort: "medium" },
       system: [

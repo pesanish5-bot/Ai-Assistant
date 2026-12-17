@@ -2,7 +2,7 @@ import { readFile, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { askTutor, TutorFailure } from "../lib/tutor.ts";
+import { askTutor, tutorConnection, TutorFailure } from "../lib/tutor.ts";
 
 const defaultInput = "D:\\bakshi\\data\\marking-check\\answers.tsv";
 const checkout = fileURLToPath(new URL("../../", import.meta.url));
@@ -74,10 +74,9 @@ export async function runMarkingCheck(args: string[]) {
   if (path.relative(path.join(repository, "student-web"), await realpath(process.cwd())) !== "") {
     throw new Error("Run the paid marking check from student-web so the tutor can find its prompt files.");
   }
-  const apiKey = process.env.ANTHROPIC_API_KEY?.trim();
-  const model = process.env.STUDENT_MODEL ?? "claude-haiku-5-5";
-  if (!apiKey || (model !== "claude-haiku-5-5" && model !== "claude-sonnet-5-5")) {
-    throw new Error("Configure ANTHROPIC_API_KEY and a supported STUDENT_MODEL before running the paid check.");
+  const connection = tutorConnection();
+  if (!connection) {
+    throw new Error("Configure ANTHROPIC_API_KEY (or STUDENT_PROVIDER=openrouter with OPENROUTER_API_KEY) and a supported STUDENT_MODEL before running the paid check.");
   }
 
   const rows = ["id\tofficial\tBakshi\tdifference\tpass"];
@@ -94,7 +93,7 @@ export async function runMarkingCheck(args: string[]) {
     ].join("\n");
     let bakshi: number | null = null;
     try {
-      const reply = await askTutor([{ role: "user", text }], apiKey, model, signal);
+      const reply = await askTutor([{ role: "user", text }], connection, signal);
       bakshi = readTutorMark(reply, maximum);
     } catch (error) {
       if (!(error instanceof TutorFailure) || error.reason === "prompt_files") throw error;

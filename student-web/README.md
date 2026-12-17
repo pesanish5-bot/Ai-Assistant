@@ -4,6 +4,11 @@ Run this app from `student-web/` on Node 24. In an owner setup with dependencies
 installed, copy `.env.example` to `.env.local` and supply `ANTHROPIC_API_KEY` and
 a long, unique preview password. `STUDENT_MODEL` defaults to
 `claude-haiku-5-5` when unset. The other supported value is `claude-sonnet-5-5`.
+To use the same Claude models through OpenRouter instead, set
+`STUDENT_PROVIDER=openrouter` and `OPENROUTER_API_KEY` (the tutor then calls
+`https://openrouter.ai/api/v1/messages` with `anthropic/claude-haiku-5.5` or
+`anthropic/claude-sonnet-5.5`). Student messages then also pass through
+OpenRouter, so the privacy notes must say so before any real student uses it.
 Keep all preview credentials in local or hosting environment settings.
 
 Run `npm run dev` from `student-web/` and open the URL it prints. Use `owner` as
