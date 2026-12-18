@@ -427,7 +427,8 @@ class InterruptibleTts:
             raise VoicePipelineError(VoicePipelineStage.TTS, "playback stopped")
 
 
-def build(*, stt: ScriptedStt, capture: HandoffCapture | None = None, policy: BargeInPolicy | None = None, core: Core | None = None):
+def build(*, stt: ScriptedStt, capture: HandoffCapture | None = None, policy: BargeInPolicy | None = None, core: Core | None = None,
+          timings: list[tuple[str, int]] | None = None):
     control = TurnControl()
     tts = InterruptibleTts(control)
 
@@ -449,6 +450,7 @@ def build(*, stt: ScriptedStt, capture: HandoffCapture | None = None, policy: Ba
         barge_in_monitor=monitor_factory,
         state_machine=machine,
         idle_state=lambda: VoiceState.LISTENING_FOR_WAKE_WORD,
+        timing_reporter=None if timings is None else (lambda stage, ms: timings.append((stage, ms))),
     )
     return pipeline, tts, machine
 
@@ -474,6 +476,18 @@ class PipelineBargeInTests(unittest.TestCase):
         self.assertEqual(pipeline.barge_in.total_triggers, 1)
         self.assertEqual(pipeline.barge_in.total_false, 0)
         self.assertEqual(machine.invalid_transitions, 0)
+
+    def test_the_time_from_hearing_the_user_to_silence_is_logged(self) -> None:
+        timings: list[tuple[str, int]] = []
+        pipeline, tts, _ = build(stt=ScriptedStt("Bakshi, run the tests"), timings=timings)
+        tts.interrupt_on = {0}
+        pipeline.run_once(ConversationMode.WAKE_WORD)
+        stages = [stage for stage, _ms in timings]
+        self.assertIn("barge_in_detected", stages)
+        stop = [ms for stage, ms in timings if stage == "barge_in_stop"]
+        self.assertEqual(len(stop), 1)
+        self.assertGreaterEqual(stop[0], 0)
+        self.assertLess(stages.index("barge_in_detected"), stages.index("barge_in_stop"))
 
     def test_saying_stop_just_silences_bakshi_without_a_new_model_request(self) -> None:
         core = Core()

@@ -38,6 +38,9 @@ All voice knobs live in `VoiceSettings` (`voice/config.py`) and are documented i
   downloaded by Bakshi) takes any turn where Bengali scores at least 20% of the
   top language, so Bengali taken for English or Hindi is still caught. GPU only;
   missing or failing → Bengali goes to the model above
+- `BAKSHI_VOICE_BENGALI_VOICE_PACK` — `auto` (default: Piper `vits-piper-bn_BD-google-medium`
+  when present, else Mimic 3), `piper` or `mimic3`. English words inside a Bengali
+  sentence are spoken by the English voice; clock times become Bengali words (V5)
 - `BAKSHI_VOICE_BARGE_IN` — `auto` | `on` | `off`
 - `BAKSHI_VOICE_MIC_DEVICE` / `BAKSHI_VOICE_SPEAKER_DEVICE` — indexes from the doctor
 - `BAKSHI_VOICE_EARLY_STT_MS` — default `300`, `0` = off (see below)

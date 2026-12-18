@@ -485,6 +485,7 @@ class LocalConversationalVoicePipeline:
         return monitor
 
     def _on_barge_in(self) -> None:
+        self._barge_in_at = time.perf_counter()
         self.turn_control.request_cancel()
         self._emit_marker("barge_in_detected")
 
@@ -496,6 +497,14 @@ class LocalConversationalVoicePipeline:
         except Exception:
             pass
         if monitor.triggered:
+            # V8: how long Bakshi kept talking after hearing the user (playback has stopped here).
+            detected_at = getattr(self, "_barge_in_at", None)
+            if detected_at is not None and self.timing_reporter is not None:
+                self._barge_in_at = None
+                try:
+                    self.timing_reporter("barge_in_stop", round((time.perf_counter() - detected_at) * 1000))
+                except Exception:
+                    pass
             # Keep the microphone open: the user is mid-sentence.
             self._handoff = monitor
             return

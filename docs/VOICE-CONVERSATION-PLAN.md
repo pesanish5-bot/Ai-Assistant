@@ -405,3 +405,32 @@ SPEAKING ─▶ barge-in ─▶ INTERRUPTED: stop the audio, tell the core
   107% → 32%, 18/20 better), mixed Bengali 80% → 41% (9/12 better), slowest
   6.4 → 1.0 s; English, Hindi, mixed Hindi identical. Three models on the GPU
   (~3.6 GB of 6). Still missed: Bengali that `small` scores as clearly English.
+- **V5 Bengali speech, 2026-12-19 (v0.2.6).** Method: speak test lines with
+  each voice and hear them back with the Bengali Whisper. Mimic 3 (today):
+  4–11% wrong per speaker (owner's bn5: 10%); Piper `bn_BD-google-medium`
+  (owner approved the 77 MB download; MIT repo, CC BY-SA OpenSLR 37 data,
+  converted for sherpa-onnx without new packages): 1–2%, same speed. Numbers
+  were already read right; "4:30" was not → Bengali clock words in code.
+  Latin words in Bengali were garbled, but asking the model for Bengali
+  script made it answer English questions in Bengali (2–5 of 10 vs 0 of 9),
+  so English runs inside a Bengali sentence go to the English voice instead.
+  Hindi: Kokoro reads Latin words right; Devanagari spellings came out worse.
+  Listening samples: `D:\bakshi\data\voice-tests\bengali-voices` (private).
+- **V6 acknowledgements, 2026-12-19.** Only in the V2 hold (0.3 s in, verdict
+  unfinished), language from the script of the last words, ≤ 1 per 8 s and
+  ≤ 3 per turn, its time added back to the hold; an unloaded Hindi/Bengali
+  voice is loaded in the background instead of stalling the mic. Not
+  stopped mid-sound when the user talks (would need echo cancellation);
+  phrases are kept under a second instead.
+- **V7 reply style, 2026-12-19.** Prompt lines in `core/brain.ts`; check
+  `scripts/voice-reply-eval.ts` (30 prompts, one model call each; `low`
+  argument re-checks only those). Final: language 26/26, ≤ 3 sentences
+  26/26, no dependence wording 26/26, tag questions 1/26, low prompts 4/4
+  after making "encourage one real person" explicit (Hindi had promised
+  "always here"). ~100 model calls used in tuning.
+- **V8 barge-in, 2026-12-19.** Stop path already checks every 50 ms and
+  aborts queued audio; now `barge_in_stop` (detection → silent) is logged.
+  Not tuned: only 7 live interrupts in the log (3 false, 3 real), too few.
+  Echo cancellation: Windows' own canceller is not reachable through
+  PortAudio; WebRTC/Speex cancellers need a new Python package (owner's
+  call). Live test C14 on speakers and headphones gives the numbers.

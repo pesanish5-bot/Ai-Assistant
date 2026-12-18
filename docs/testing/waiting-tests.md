@@ -1,6 +1,6 @@
 # Tests waiting for Akshyat
 
-Everything that is built but not yet tried by a person. Updated 2026-12-18.
+Everything that is built but not yet tried by a person. Updated 2026-12-19.
 
 **How to test:** do part C on your own PC, with your own Bakshi. Part A is on a
 video call with Anish, who shares the screen and signs in. Parts B and D are on
@@ -68,6 +68,9 @@ pasting a screenshot or document; Bakshi can't take those yet.
 | C9 | Time five replies | Write the seconds down for each |
 | C10 | **Pausing mid-sentence** (voice V2; only once Anish says it is merged). Say each line, stopping for about 1 second where it shows **…**: "I was thinking about the exam and … what should I revise first?", "मुझे लगता है कि … कल बारिश होगी", "আমি ভাবছিলাম মানে … কালকে কোথায় যাব?". Then say three short finished questions ("What time is it?") | Bakshi waits through each pause and answers the whole sentence, never half of it. The finished questions get an answer as fast as before. Write down any line it cut short (only the language and where you paused) |
 | C11 | **Hindi and Bengali hearing** (voice V4 + Bengali model, v0.2.5 or newer). Ask three questions in Hindi, three in Bengali and two mixing English with each, then three in English | Bakshi understands and answers each one; Bengali answers come within about 2 seconds, never a 10-second wait. Note any question it misheard (only its language) |
+| C12 | **Bengali voice** (voice V5, v0.2.6 or newer). Ask in Bengali for tomorrow's plan with a time in it ("কাল সাড়ে চারটায় কী আছে?") and a question that needs an English word in the answer (WhatsApp, Google) | The Bengali voice sounds clear; times are said as Bengali words ("সাড়ে চারটে"), English words are said in English, not garbled. Note anything that sounds wrong |
+| C13 | **"Mm-hmm" while you think** (voice V6). Talk for 10+ seconds and stop mid-sentence ("and then I was thinking that…") for about 2 seconds, in English, then Bengali, then Hindi. Also finish one sentence normally | Mid-sentence: at most one soft হুম / हाँ / mm-hmm in your language, and Bakshi keeps waiting. Finished sentence: no mm-hmm, he answers. Never more than 3 in one turn |
+| C14 | **Interrupting** (voice V8). Ask a long question so Bakshi gives a long answer; talk over him ("wait, stop") 3 times on speakers and 3 times on headphones | He goes quiet within about half a second each time, and never answers his own voice. Tell Claude when done: Claude reads the stop times from the timing log |
 
 ## D. Public website real phone check
 

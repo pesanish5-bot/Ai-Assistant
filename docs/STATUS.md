@@ -1,6 +1,6 @@
 # Bakshi status — where we are
 
-Updated 2026-12-18. Keep this to one page; replace old lines instead of
+Updated 2026-12-19. Keep this to one page; replace old lines instead of
 adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
@@ -141,6 +141,13 @@ steps V0–V8, built from the owner's ChatGPT English/Bengali reference chat.
   100% → 11% (median, 18/20 clips better), mixed Bengali 80% → 41%, slowest
   6.4 → 1.0 s; no clip in any language worse. Still missed: 2/20 Bengali and
   3/12 mixed clips that don't sound Bengali to the language check.
+- V5–V8 built 2026-12-19 (v0.2.6): Piper Bengali voice (owner approved the
+  77 MB download; heard-back error 1–2% vs 4–11%), Bengali clock words,
+  English words in Bengali said by the English voice; mm-hmm only in the
+  unfinished-sentence hold, language-matched, ≤3 per turn; voice reply style
+  (30-prompt check: language 26/26, low prompts 4/4); interrupt stop time
+  logged. Not tuned: barge-in thresholds (only 7 live interrupts logged) and
+  echo cancellation (needs a new package: owner's call). Live tests C12–C14.
   Details: `docs/VOICE-CONVERSATION-PLAN.md`.
 
 1. Brief Codex batch 7. Since v0.1.22 (2026-12-03, not pushed): Agent Room

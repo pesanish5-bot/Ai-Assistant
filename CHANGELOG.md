@@ -74,6 +74,19 @@ Shipping steps for the owner: "Owner steps" in
   got worse. It must be in the model folder (Bakshi never downloads it) and
   needs the graphics card; without it Bengali works as in v0.2.4
   (`BAKSHI_VOICE_STT_BENGALI_MODEL`, `off` turns it off). (v0.2.5)
+- Clearer Bengali voice: Bakshi uses the Piper Bengali voice (16 voices, pick in
+  the HUD as before) when it is in the model folder; test sentences spoken and
+  heard back came out 1-2% wrong instead of 4-11%. Times like "4:30" are said as
+  Bengali words, and English words in a Bengali answer are said by the English
+  voice instead of being garbled (`BAKSHI_VOICE_BENGALI_VOICE_PACK`). (v0.2.6)
+- "Mm-hmm" only when you stop mid-sentence (never after a finished one), in
+  your language (হুম, हाँ, mm-hmm), at most one every 8 s and 3 per turn. (v0.2.6)
+- Spoken replies: same language and language mix as you, fewer "right?"
+  questions, one next step when you're unsure, calm about feelings, and when
+  you sound low or lonely Bakshi encourages talking to a real person.
+  `scripts/voice-reply-eval.ts` checks this on 30 test prompts. (v0.2.6)
+- Interrupting: the time from hearing you to going quiet is now logged
+  (`barge_in_stop` in the voice timing log). (v0.2.6)
 - Agent Room cards D-56 (Google Search through Gemini, off by default) and
   D-57 (design report for multi-step PC control).
 - Agent Room `/continue` resumes work from the task board and starts ready cards.
