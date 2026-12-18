@@ -133,8 +133,13 @@ steps V0–V8, built from the owner's ChatGPT English/Bengali reference chat.
 - V4 built 2026-12-18, shipped in v0.2.4: conversation turns pick only
   en/hi/bn, and Hindi/Bengali go to `large-v3-turbo` on the GPU. Replay:
   Bengali heard 4.5 → 1.1 s (median), Hindi errors 44% → 23%, mixed speech
-  better, English unchanged. Bengali words still poor (next: owner decides on
-  a Bengali-tuned model or cloud recognition). Live test: C11.
+  better, English unchanged. Live test: C11.
+- Bengali model, shipped in v0.2.5 (2026-12-18, owner approved the 1.5 GB
+  download): `OmiKhan/bangla-asr-whisper-medium-ct2` (Apache-2.0) takes turns
+  where Bengali scores ≥ 20% of the top language. Replay: Bengali errors
+  100% → 11% (median, 18/20 clips better), mixed Bengali 80% → 41%, slowest
+  6.4 → 1.0 s; no clip in any language worse. Still missed: 2/20 Bengali and
+  3/12 mixed clips that don't sound Bengali to the language check.
   Details: `docs/VOICE-CONVERSATION-PLAN.md`.
 
 1. Brief Codex batch 7. Since v0.1.22 (2026-12-03, not pushed): Agent Room

@@ -67,6 +67,13 @@ Shipping steps for the owner: "Owner steps" in
   on the graphics card. Bengali is heard in about 1 s instead of 4.5 s, and
   Hindi has half the mistakes; Bengali words are still often wrong
   (`BAKSHI_VOICE_STT_LANGUAGES`, `BAKSHI_VOICE_STT_INDIC_MODEL`). (v0.2.4)
+- Bengali words: a Bengali-trained Whisper (`OmiKhan/bangla-asr-whisper-medium-ct2`,
+  Apache-2.0, 1.5 GB) hears any turn that sounds Bengali. On the test
+  recordings Bengali went from almost all wrong to about 9 words in 10 right,
+  mixed Bengali-English from 80% to 41% wrong, and no English or Hindi line
+  got worse. It must be in the model folder (Bakshi never downloads it) and
+  needs the graphics card; without it Bengali works as in v0.2.4
+  (`BAKSHI_VOICE_STT_BENGALI_MODEL`, `off` turns it off). (v0.2.5)
 - Agent Room cards D-56 (Google Search through Gemini, off by default) and
   D-57 (design report for multi-step PC control).
 - Agent Room `/continue` resumes work from the task board and starts ready cards.

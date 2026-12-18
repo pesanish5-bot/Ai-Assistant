@@ -33,6 +33,11 @@ All voice knobs live in `VoiceSettings` (`voice/config.py`) and are documented i
   language, conversation turns pick only among these (V4, `LanguageRoutedStt`)
 - `BAKSHI_VOICE_STT_INDIC_MODEL` — default `large-v3-turbo` (`off`): Hindi and
   Bengali turns use this model, on the GPU only; the wake word stays on the main model
+- `BAKSHI_VOICE_STT_BENGALI_MODEL` — default `OmiKhan/bangla-asr-whisper-medium-ct2`
+  (`off`): a Bengali-only Whisper (Apache-2.0, 1.5 GB in `D:\bakshi\models`, never
+  downloaded by Bakshi) takes any turn where Bengali scores at least 20% of the
+  top language, so Bengali taken for English or Hindi is still caught. GPU only;
+  missing or failing → Bengali goes to the model above
 - `BAKSHI_VOICE_BARGE_IN` — `auto` | `on` | `off`
 - `BAKSHI_VOICE_MIC_DEVICE` / `BAKSHI_VOICE_SPEAKER_DEVICE` — indexes from the doctor
 - `BAKSHI_VOICE_EARLY_STT_MS` — default `300`, `0` = off (see below)

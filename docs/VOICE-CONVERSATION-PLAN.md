@@ -395,3 +395,13 @@ SPEAKING ─▶ barge-in ─▶ INTERRUPTED: stop the audio, tell the core
   - Bengali words are still poor: when `small` takes Bengali for Hindi,
     turbo writes Hindi. Next options (owner's call): a Bengali-tuned Whisper
     (download), or cloud recognition for Bengali (audio leaves the PC).
+- **Bengali model, v0.2.5, 2026-12-18.** Owner approved downloading
+  `OmiKhan/bangla-asr-whisper-medium-ct2` (Apache-2.0, 1.5 GB; best published
+  Bengali scores of the free models checked). Alone it scores ~94% wrong on
+  Hindi, so it only takes turns where `small` gives Bengali ≥ 20% of the top
+  language's score (English clips ≤ 4%, Hindi ≤ 2%, Bengali 18/20 above).
+  Author's settings: beam 5, temperature 0, no timestamps, `max_length` 880.
+  Replay `--stt routed` vs v0.2.4: Bengali median error 100% → 11% (mean
+  107% → 32%, 18/20 better), mixed Bengali 80% → 41% (9/12 better), slowest
+  6.4 → 1.0 s; English, Hindi, mixed Hindi identical. Three models on the GPU
+  (~3.6 GB of 6). Still missed: Bengali that `small` scores as clearly English.

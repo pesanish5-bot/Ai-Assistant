@@ -11,16 +11,18 @@ from voice.local_conversation_audio import FasterWhisperSmallAdapter, LanguageRo
 
 class FakeWhisper:
     def __init__(self, name: str, *, language: str = "en", device: str | None = "cuda",
-                 fail: bool = False, detect_fails: bool = False) -> None:
+                 fail: bool = False, detect_fails: bool = False, scores: dict[str, float] | None = None) -> None:
         self.name, self.language, self.active_device = name, language, device
-        self.fail, self.detect_fails = fail, detect_fails
+        self.fail, self.detect_fails, self.scores = fail, detect_fails, scores
         self.model_size, self.calls = name, []
 
-    def detect_language(self, _path: Path, allowed: tuple[str, ...]) -> str:
+    def language_scores(self, _path: Path, allowed: tuple[str, ...]) -> dict[str, float]:
         if self.detect_fails:
             raise RuntimeError("no model")
         self.calls.append(("detect", allowed))
-        return self.language
+        if self.scores is not None:
+            return {code: self.scores.get(code, 0.0) for code in allowed}
+        return {code: 0.9 if code == self.language else 0.0 for code in allowed}
 
     def transcribe(self, _path: Path) -> str:
         self.calls.append(("auto",))
@@ -74,6 +76,35 @@ class LanguageRoutingTests(unittest.TestCase):
         self.assertIsNone(router.indic)
 
 
+class BengaliModelTests(unittest.TestCase):
+    def router(self, scores: dict[str, float], **bengali: object) -> LanguageRoutedStt:
+        return LanguageRoutedStt(FakeWhisper("small", scores=scores), ("en", "hi", "bn"),
+                                 FakeWhisper("turbo"), FakeWhisper("bengali", **bengali))  # type: ignore[arg-type]
+
+    def test_bengali_even_when_taken_for_english_or_hindi_goes_to_the_bengali_model(self) -> None:
+        for scores in ({"bn": 0.9}, {"en": 0.5, "bn": 0.2}, {"hi": 0.6, "bn": 0.15}):
+            with self.subTest(scores=scores):
+                router = self.router(scores)
+                self.assertEqual(router.transcribe(PATH), "bengali:auto")
+                self.assertEqual(router.last_language, "bn")
+
+    def test_english_and_hindi_with_a_little_bengali_score_stay_where_they_were(self) -> None:
+        self.assertEqual(self.router({"en": 0.9, "bn": 0.04}).transcribe(PATH), "small:en")
+        self.assertEqual(self.router({"hi": 0.9, "bn": 0.02}).transcribe(PATH), "turbo:hi")
+
+    def test_a_failing_or_missing_bengali_model_falls_back_and_cpu_never_uses_it(self) -> None:
+        router = self.router({"bn": 0.9}, fail=True)
+        self.assertEqual(router.prewarm(), 600)
+        self.assertIsNone(router.bengali)
+        self.assertEqual(router.transcribe(PATH), "turbo:bn")
+        cpu = LanguageRoutedStt(FakeWhisper("small", device="cpu", scores={"bn": 0.9}), ("en", "bn"),
+                                bengali=FakeWhisper("bengali"))  # type: ignore[arg-type]
+        self.assertEqual(cpu.transcribe(PATH), "small:bn")
+
+    def test_no_bengali_model_when_bengali_is_not_one_of_the_languages(self) -> None:
+        self.assertIsNone(LanguageRoutedStt(FakeWhisper("small"), ("en", "hi"), bengali=FakeWhisper("b")).bengali)  # type: ignore[arg-type]
+
+
 class ConversationSttTests(unittest.TestCase):
     def primary(self, device: str = "auto", model: str = "small") -> FasterWhisperSmallAdapter:
         return FasterWhisperSmallAdapter(model_root=Path("models"), model_size=model, device=device)
@@ -84,6 +115,9 @@ class ConversationSttTests(unittest.TestCase):
         self.assertEqual(stt.languages, ("en", "hi", "bn"))
         assert stt.indic is not None
         self.assertEqual((stt.indic.model_size, stt.indic.device), ("large-v3-turbo", "cuda"))
+        assert stt.bengali is not None
+        self.assertEqual((stt.bengali.model_size, stt.bengali.device, stt.bengali.language),
+                         ("OmiKhan/bangla-asr-whisper-medium-ct2", "cuda", "bn"))
 
     def test_forced_language_auto_or_one_language_keeps_the_plain_model(self) -> None:
         for env in ({"BAKSHI_VOICE_STT_LANGUAGE": "bn"}, {"BAKSHI_VOICE_STT_LANGUAGES": "auto"},
@@ -103,13 +137,18 @@ class ConversationSttTests(unittest.TestCase):
                 stt = conversation_stt(primary, VoiceSettings.from_env(env), Path("models"))
                 assert isinstance(stt, LanguageRoutedStt)
                 self.assertIsNone(stt.indic)
+        self.assertIsNone(conversation_stt(self.primary(device="cpu"), VoiceSettings.from_env({}), Path("models")).bengali)  # type: ignore[union-attr]
+        off = conversation_stt(self.primary(), VoiceSettings.from_env({"BAKSHI_VOICE_STT_BENGALI_MODEL": "off"}), Path("models"))
+        self.assertIsNone(off.bengali)  # type: ignore[union-attr]
 
     def test_settings_are_checked(self) -> None:
         self.assertEqual(VoiceSettings.from_env({"BAKSHI_VOICE_STT_LANGUAGES": " EN, bn ,en"}).stt_languages, ("en", "bn"))
         self.assertEqual(VoiceSettings.from_env({"BAKSHI_VOICE_STT_INDIC_MODEL": "turbo"}).stt_indic_model, "large-v3-turbo")
         description = VoiceSettings.from_env({}).describe()
         self.assertEqual((description["sttLanguages"], description["sttIndicModel"]), ("en,hi,bn", "large-v3-turbo"))
-        for name, value in (("BAKSHI_VOICE_STT_LANGUAGES", "english"), ("BAKSHI_VOICE_STT_INDIC_MODEL", "huge")):
+        self.assertEqual(description["sttBengaliModel"], "OmiKhan/bangla-asr-whisper-medium-ct2")
+        for name, value in (("BAKSHI_VOICE_STT_LANGUAGES", "english"), ("BAKSHI_VOICE_STT_INDIC_MODEL", "huge"),
+                            ("BAKSHI_VOICE_STT_BENGALI_MODEL", "../models"), ("BAKSHI_VOICE_STT_BENGALI_MODEL", "a/b/c")):
             with self.subTest(name=name), self.assertRaises(VoiceConfigError):
                 VoiceSettings.from_env({name: value})
 
