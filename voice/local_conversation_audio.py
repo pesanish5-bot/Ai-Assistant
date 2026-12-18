@@ -560,6 +560,7 @@ class FasterWhisperSmallAdapter:
         self._gpu_unavailable = False
         #: GPU number format; the big Hindi/Bengali models use int8_float16 to fit a 6 GB card.
         self.cuda_compute_type = "float16"
+        self.last_confidence: float | None = None
         self._dll_handles: list[object] = []
         self._model_lock = threading.Lock()
         self._transcribe_lock = threading.Lock()
@@ -663,6 +664,13 @@ class FasterWhisperSmallAdapter:
         if self.hotwords:
             options["hotwords"] = self.hotwords
         segments, _info = model.transcribe(str(audio_path), **options)  # type: ignore[attr-defined]
+        segments = list(segments)
+        weights = [max(0.01, getattr(segment, "end", 1.0) - getattr(segment, "start", 0.0)) for segment in segments]
+        # How sure Whisper was, weighted by time (-9 when it heard nothing); the router reads it.
+        self.last_confidence = (
+            sum(getattr(segment, "avg_logprob", 0.0) * weight for segment, weight in zip(segments, weights)) / sum(weights)
+            if segments else -9.0
+        )
         accepted = []
         for segment in segments:
             # Reject weak short decodes over noise; never rewrite recognized words.
@@ -759,6 +767,13 @@ class BengaliWhisperAdapter(FasterWhisperSmallAdapter):
 #: Use the Bengali model when Bengali scores at least this share of the top
 #: language. Owner's clips: English and Hindi never above 0.05, Bengali 18/20 above.
 BENGALI_SHARE = 0.2
+#: When English scores highest, the turn is decoded in English first and goes to
+#: the Bengali model only with a Bengali share of at least this AND a weak English
+#: decode. Live, short English ("How are you?") was sent to the Bengali model and
+#: came back as Bengali words (2026-12-19). Owner's clips: English decodes at
+#: -0.73 or better; Bengali taken for English at -0.76 or worse, share 0.55-0.83.
+ENGLISH_TOP_BENGALI_SHARE = 0.5
+ENGLISH_CONFIDENT = -0.75
 
 
 class LanguageRoutedStt:
@@ -789,6 +804,8 @@ class LanguageRoutedStt:
         self.indic = indic
         self.bengali = bengali if "bn" in languages else None
         self.last_language: str | None = None
+        #: A short label of the last routing decision for the turn summary (numbers only).
+        self.last_route: str | None = None
 
     @property
     def active_device(self) -> str | None:
@@ -817,13 +834,19 @@ class LanguageRoutedStt:
         except Exception:
             scores, language = {}, None  # the normal decode below reports real failures
         self.last_language = language
+        self.last_route = None
         if language is None:
             return self.primary.transcribe(audio_path)
         top = max(scores.values(), default=0.0)
-        if (
-            self.bengali is not None and self.primary.active_device == "cuda"
-            and top > 0 and scores.get("bn", 0.0) >= BENGALI_SHARE * top
-        ):
+        share = scores.get("bn", 0.0) / top if top > 0 else 0.0
+        self.last_route = f"{language}_bn{share:.2f}"
+        if self.bengali is not None and self.primary.active_device == "cuda" and share >= BENGALI_SHARE:
+            if language == "en":
+                english = self.primary.transcribe_as(audio_path, "en")
+                confidence = getattr(self.primary, "last_confidence", None)
+                self.last_route = f"en_bn{share:.2f}_lp{confidence if confidence is not None else 0:.2f}"
+                if share < ENGLISH_TOP_BENGALI_SHARE or confidence is None or confidence >= ENGLISH_CONFIDENT:
+                    return english
             try:
                 self.last_language = "bn"
                 return self.bengali.transcribe(audio_path)

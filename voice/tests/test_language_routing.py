@@ -11,8 +11,10 @@ from voice.local_conversation_audio import FasterWhisperSmallAdapter, LanguageRo
 
 class FakeWhisper:
     def __init__(self, name: str, *, language: str = "en", device: str | None = "cuda",
-                 fail: bool = False, detect_fails: bool = False, scores: dict[str, float] | None = None) -> None:
+                 fail: bool = False, detect_fails: bool = False, scores: dict[str, float] | None = None,
+                 confidence: float | None = None) -> None:
         self.name, self.language, self.active_device = name, language, device
+        self.confidence, self.last_confidence = confidence, None
         self.fail, self.detect_fails, self.scores = fail, detect_fails, scores
         self.model_size, self.calls = name, []
 
@@ -32,6 +34,7 @@ class FakeWhisper:
         if self.fail:
             raise RuntimeError("gpu gone")
         self.calls.append(("as", language))
+        self.last_confidence = self.confidence
         return f"{self.name}:{language}"
 
     def prewarm(self) -> int:
@@ -77,16 +80,27 @@ class LanguageRoutingTests(unittest.TestCase):
 
 
 class BengaliModelTests(unittest.TestCase):
-    def router(self, scores: dict[str, float], **bengali: object) -> LanguageRoutedStt:
-        return LanguageRoutedStt(FakeWhisper("small", scores=scores), ("en", "hi", "bn"),
+    def router(self, scores: dict[str, float], confidence: float | None = None, **bengali: object) -> LanguageRoutedStt:
+        return LanguageRoutedStt(FakeWhisper("small", scores=scores, confidence=confidence), ("en", "hi", "bn"),
                                  FakeWhisper("turbo"), FakeWhisper("bengali", **bengali))  # type: ignore[arg-type]
 
     def test_bengali_even_when_taken_for_english_or_hindi_goes_to_the_bengali_model(self) -> None:
-        for scores in ({"bn": 0.9}, {"en": 0.5, "bn": 0.2}, {"hi": 0.6, "bn": 0.15}):
+        # Taken for English: only with a big Bengali share and a weak English decode.
+        for scores, confidence in (({"bn": 0.9}, None), ({"en": 0.5, "bn": 0.3}, -1.0), ({"hi": 0.6, "bn": 0.15}, None)):
             with self.subTest(scores=scores):
-                router = self.router(scores)
+                router = self.router(scores, confidence)
                 self.assertEqual(router.transcribe(PATH), "bengali:auto")
                 self.assertEqual(router.last_language, "bn")
+
+    def test_english_is_kept_when_the_english_decode_is_confident_or_bengali_only_a_little_likely(self) -> None:
+        # Live, "How are you?" was sent to the Bengali model and came back in Bengali (2026-12-19).
+        for scores, confidence in (({"en": 0.6, "bn": 0.4}, -0.3), ({"en": 0.6, "bn": 0.2}, -1.2),
+                                   ({"en": 0.5, "bn": 0.45}, -0.7), ({"en": 0.5, "bn": 0.45}, None)):
+            with self.subTest(scores=scores, confidence=confidence):
+                router = self.router(scores, confidence)
+                self.assertEqual(router.transcribe(PATH), "small:en")
+                self.assertEqual(router.last_language, "en")
+                self.assertTrue(router.last_route.startswith("en_bn"))
 
     def test_english_and_hindi_with_a_little_bengali_score_stay_where_they_were(self) -> None:
         self.assertEqual(self.router({"en": 0.9, "bn": 0.04}).transcribe(PATH), "small:en")

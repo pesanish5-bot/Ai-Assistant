@@ -604,6 +604,9 @@ class LocalConversationalVoicePipeline:
         if self._latency is not None:
             self._latency.note("lang", language_label(command))
             self._latency.note("after_barge_in", "yes" if self._after_barge_in else "no")
+            route = getattr(self.stt, "last_route", None)
+            if route:
+                self._latency.note("route", route)
         prepare_language = getattr(self.tts, "prepare_language", None)
         if callable(prepare_language):
             try:

@@ -29,6 +29,11 @@ Shipping steps for the owner: "Owner steps" in
 
 ## Unreleased
 
+- Fix: short English ("How are you?") could be heard as Bengali and answered in
+  Bengali. When English is the likeliest language, Bakshi now writes it in
+  English first and only uses the Bengali model if that English attempt is
+  clearly poor. The turn summary logs the routing (`route=`) as numbers. On the
+  owner's clips English stays 3% wrong and Bengali 11%. (v0.2.9)
 - Fix: voice got very slow on 6 GB graphics cards (5 min to start, 1.5-2.5 min
   per Bengali turn) because the three hearing models filled the card. The two
   big ones now load in 8-bit: 4.2 GB -> 2.65 GB, same Bengali accuracy, about
