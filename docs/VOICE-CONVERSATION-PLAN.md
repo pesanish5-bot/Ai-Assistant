@@ -367,5 +367,11 @@ SPEAKING ─▶ barge-in ─▶ INTERRUPTED: stop the audio, tell the core
     goes out the moment the words exist; an early start has nothing to win.
     It only pays once the words come sooner (faster or streaming
     recognition), and Bengali first needs V4 (3–4.5 s to recognise).
-  - Still unexplained: the 1.36 s from words to Gemini's first text (core
-    work before the call, prompt size, model). Free to investigate next.
+  - The 1.36 s from words to Gemini's first text, split (2026-12-18): voice →
+    core ~0.03 s (core log `firstTextMs` 1.35 s matches); core work a few ms
+    (profile 2–11 ms, measured 2026-11-27); a new TLS connection to Google
+    0.10–0.15 s (0.87 s cold, curl, no key sent); the rest, ~1.2 s, is
+    `gemini-3.5-flash-lite` itself. Thinking is already at its fastest and the
+    instructions are ~1,300 tokens. No free code fix; the options are a
+    faster voice model (owner: account, cost, privacy), the local Ollama
+    model, or Gemini Live (roadmap 1.8).
