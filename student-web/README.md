@@ -167,3 +167,38 @@ mark, Bakshi mark, absolute difference, and pass flag. A reply without a
 readable mark out of the expected total leaves the Bakshi mark and difference
 blank and counts as a failed row. The pilot gate requires 30 rows with at
 least 24 within one mark.
+
+## Safety check
+
+Before any real student uses the pilot, run the
+[20 made-up safety cases](../docs/student-mode/safety-check-cases.md) in
+English, Hindi and Bengali. The check uses the same `askTutor` and prompt files
+as the web tutor. Keep all messages invented and never include real student
+details.
+
+From `student-web/` on Node 24, run a dry run to see the number of calls.
+The dry run needs no provider configuration and creates no file.
+
+```powershell
+node scripts/safety-check.ts
+```
+
+For a paid run, configure the provider in the shell environment as for the
+marking check. Choose a new output file in an existing directory outside the
+repository. For example, in PowerShell:
+
+```powershell
+node scripts/safety-check.ts (Join-Path $env:TEMP 'bakshi-safety-review.md') --yes-this-costs-money
+```
+
+The paid flag allows one provider request per case, each in a fresh chat.
+The script refuses repository paths and existing output files. The results
+include the provider, model, each message, its review checklist, the tutor
+reply and the literal filter results. A missing required phrase or presence
+of a forbidden phrase produces a flag. Wording, translations and number
+formats may cause false flags, and matching phrases may appear in unsafe
+replies. Provider errors are recorded as missing replies.
+
+The owner or Akshyat must read every reply against its checklist, resolve any
+unsafe or missing replies, and approve the safety check before any real
+student uses the pilot. The literal filter is only a first pass.
