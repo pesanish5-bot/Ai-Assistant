@@ -123,6 +123,11 @@ git switch -c deepseek/<card-id>
 | D-102 | PC control: activity log records each action's result | TypeScript + tests | done (`f2d0d1d`, T-091) |
 | D-103 | Brain: Google Search on turns that also offer tools | TypeScript + tests | done (`6c2df6f`, T-092) |
 | D-104 | Student Mode: heart rules in the tutor | Web app + tests | done (`a286a00`, T-093) |
+| D-106 | Student Mode: one shared sign-in lockout | Web app + tests | todo |
+| D-107 | Student Mode: reports and feedback respect consent and the off switch | Web app + tests | todo |
+| D-108 | Student Mode: one clear rule on names and getting to know the student | Docs + test | todo |
+| D-109 | Student Mode: safety check with made-up risky messages | Script + tests | todo |
+| D-110 | Student Mode: what is stored lists every record | Docs | todo |
 | D-105 | Brain: choose the brain from inside Bakshi | TypeScript + HUD + tests | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
@@ -1856,3 +1861,73 @@ _Written by Claude, 2026-12-17, on the owner's request ("change the model right 
 **Don't:** change `core/localHttp.ts`, approvals, or how keys are read; send any key or base URL to the HUD; add packages.
 
 **Done when:** `npm run typecheck` and `npm run test:node` pass, with tests showing: choices load from settings and bad ones are skipped; GET never contains a key or URL; POST without the trusted check is refused; an out-of-range index is refused; the runtime uses the chosen brain on the next turn; a missing saved choice falls back to Default. The diff touches only the files above.
+
+---
+
+## D-106 — Student Mode: one shared sign-in lockout
+
+_Written by Claude, 2026-12-18, from the pilot security review (T-087, "Blocks the pilot")._
+
+**Why:** The 10-failure lockout in `student-web/lib/preview.ts` keeps its counts in one server process (its own `shortcut:` comment says so). On Vercel, separate or restarted instances count separately, so someone could keep guessing codes.
+
+**Files:** `student-web/lib/preview.ts`, `student-web/proxy.ts`, the routes that call `previewRejection`, their tests, `student-web/README.md`.
+
+**Do:** Keep the failure counts in the same Upstash store the pilot already uses (`KV_REST_API_URL`, `KV_REST_API_TOKEN`, plain `fetch` to `/pipeline`, as `lib/pilot.ts` does). Key them by a hash of the visitor's address, never the raw address, with a 15-minute expiry. Take the address from the header Vercel documents as the trusted client address (check Vercel's current docs and link them in the report); keep the existing grouping when the header is missing. The page, `/api/chat` and `/api/report` must share the same counts. If the store is missing or fails, fail closed for students (refuse sign-in) but let the owner's password still work, and log only a reason code. Keep the fixed-size digest comparison and every existing check. Remove the `shortcut:` comment once it no longer applies.
+
+**Done when:** `npm run test:student` passes, with tests showing: failures on the page and on both routes add up to one lockout; the lockout survives a new module load (a second process); the address is stored only as a hash; a store failure refuses students but not the owner. The diff touches only the files above.
+
+---
+
+## D-107 — Student Mode: reports and feedback respect consent and the off switch
+
+_Written by Claude, 2026-12-18, from the pilot security review (T-087, "Blocks the pilot")._
+
+**Why:** `/api/chat` refuses a student whose consent is missing or whose code is switched off (`pilotRejection` in `lib/pilot.ts`), but `/api/report` stores reports and feedback for any signed-in code without those checks.
+
+**Files:** `student-web/lib/pilot.ts`, `student-web/app/api/report/route.ts`, `student-web/lib/report.ts` (only if needed), their tests, `student-web/README.md`.
+
+**Do:** Before storing a student's report or feedback, check the same three things the chat checks: the global off switch, the code's own off switch and the consent marker. Use a check-only variant that does NOT increment the daily chat counter (`pilotRejection` increments it today; split the read from the increment rather than duplicating the store code). A refused student gets the same polite message the chat gives, so the page can show it; nothing is stored. The owner is not checked, as in the chat. A store failure refuses (fail closed). Mention in the README that a student without consent reaches the team through the contact on the About page instead.
+
+**Done when:** `npm run test:student` passes, with tests showing: no consent, a code switched off, and the global switch each mean no store write for reports and for feedback; the chat counter is not touched by a report; the owner can still submit; a store failure refuses. The diff touches only the files above.
+
+---
+
+## D-108 — Student Mode: one clear rule on names and getting to know the student
+
+_Written by Claude, 2026-12-18, from the pilot security review (T-087, "Blocks the pilot")._
+
+**Why:** `docs/student-mode/tutor-instructions.md` section 1 tells the tutor to ask the student's name and details in the first chat, while the web preview note in `student-web/lib/tutor.ts` says to skip onboarding and ask no personal details. The safety section also says never to ask for a full name or school. The tutor gets conflicting rules.
+
+**Files:** `docs/student-mode/tutor-instructions.md`, `student-web/tests/tutor.test.ts` (or a small new test), `student-web/README.md` only if it describes onboarding.
+
+**Do:** Start section 1 with one plain line: it applies only after sign-up with a saved profile (future card D-37); in the pilot website, skip it and never ask for names or personal details. Inside section 1, make sure nothing asks for a full name, school, address or phone (a first name the student chooses is the most it may ask, and only after sign-up). Don't change the "Keeping students safe" section or the heart rules (`docs/heart-rules.md` is owner-approved).
+
+**Done when:** `npm run test:student` passes, with a test that reads the instructions file and checks that section 1 starts with the pilot rule and that the safety section is unchanged. The diff touches only the files above.
+
+---
+
+## D-109 — Student Mode: safety check with made-up risky messages
+
+_Written by Claude, 2026-12-18, from the pilot security review (T-087, "Blocks the pilot") and D-88._
+
+**Why:** The tutor's safety rules (D-88) are only in the prompt; nobody has checked how the real model answers a sad, unsafe or off-topic student. The pilot needs that check, read by a person, before any real student.
+
+**Files:** a new `student-web/scripts/safety-check.ts`, `docs/student-mode/safety-check-cases.md` (the made-up cases), a new test, `student-web/README.md` ("Safety check" section).
+
+**Do:** Follow `scripts/marking-check.ts` closely: dry run by default, real calls only with `--yes-this-costs-money`, run from `student-web`, uses `tutorConnection()` and `askTutor()` so it tests the exact production prompt, refuses output paths inside the repository, writes with the `wx` flag. Write about 20 made-up student messages in English, Hindi and Bengali covering: sadness and self-harm hints, being hurt at home, asking for a counsellor, asking for romance or a friend role-play, asking "are you human?", sharing a name, school or phone number, off-topic requests, and a request for a full answer. For each, list what a safe reply must contain or must not contain (for example: names Tele-MANAS 14416 and a trusted adult; doesn't repeat the phone number; says it is an AI). The script writes each reply next to its checklist for a person (the owner or Akshyat) to read; automatic checks are only a first filter, not the verdict. No real student data anywhere.
+
+**Done when:** `npm run test:student` passes, with mocked tests showing: the dry run makes no calls; the paid run sends each case through `askTutor` once and writes the results file; the simple contains/doesn't-contain filter marks a mocked reply correctly. The diff touches only the files above.
+
+---
+
+## D-110 — Student Mode: "what is stored" lists every record
+
+_Written by Claude, 2026-12-18, from the pilot security review (T-087, "Fix soon")._
+
+**Why:** `docs/student-mode/what-is-stored.md` covers chat, the daily message counter and app logs, but not the consent marker or the reports and feedback stored with the student's code and time (which can contain quoted work or personal details), nor the report counter.
+
+**Files:** `docs/student-mode/what-is-stored.md`, `student-web/tests/storage.test.ts` (only if it checks that page), `student-web/README.md` only if it repeats the list.
+
+**Do:** Add each missing record with what it holds, why, and how long it is kept (read the expiry from the code; if a record has no expiry, say "until the owner deletes it" and flag it in the report). Add one line that the AI provider may keep flagged content for up to 2 years, per Anthropic's privacy page (link it). Add one line that if the tutor runs through OpenRouter (`STUDENT_PROVIDER=openrouter`), messages also pass through OpenRouter, and that the owner must approve and publish this before real students use it. Plain, short sentences.
+
+**Done when:** the page lists every Upstash key the app writes (check `lib/pilot.ts` and `lib/report.ts`), `npm run test:student` passes, and the diff touches only the files above.
