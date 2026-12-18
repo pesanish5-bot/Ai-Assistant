@@ -20,17 +20,43 @@ _BENGALI = re.compile(r"[ঀ-৿]")
 BENGALI_NOTICE = "I've written that in Bengali on screen."
 
 
+_CLOCK = re.compile(r"(?<![\d০-৯:])([\d০-৯]{1,2}):([\d০-৯]{2})(?![\d০-৯:])")
+#: "o'clock" forms of 1-12 as spoken in Kolkata ("চারটে").
+_BENGALI_HOURS = ("বারোটা", "একটা", "দুটো", "তিনটে", "চারটে", "পাঁচটা", "ছটা", "সাতটা", "আটটা", "নটা", "দশটা", "এগারোটা", "বারোটা")
+
+
+def _bengali_clock(match: re.Match[str]) -> str:
+    hour, minute = (int(part.translate(str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789"))) for part in match.groups())
+    if hour > 23 or minute > 59:
+        return match.group(0)
+    hour = hour % 12 or 12
+    if minute == 0:
+        return _BENGALI_HOURS[hour]
+    if minute == 30:
+        return {1: "দেড়টা", 2: "আড়াইটে"}.get(hour, "সাড়ে " + _BENGALI_HOURS[hour])
+    if minute == 15:
+        return "সোয়া " + _BENGALI_HOURS[hour]
+    if minute == 45:
+        return "পৌনে " + _BENGALI_HOURS[hour % 12 + 1]
+    return f"{_BENGALI_HOURS[hour]} বেজে {minute}"
+
+
+def bengali_speech(text: str) -> str:
+    """Clock times as Bengali words in Bengali text: the voice reads "4:30" wrongly, "সাড়ে চারটে" right (V5)."""
+    return _CLOCK.sub(_bengali_clock, text) if _BENGALI.search(text) else text
+
+
 def speakable_language_text(text: str, *, bengali_voice: bool = False) -> str:
     """A whole reply: without a Bengali voice, Bengali becomes the notice (the screen shows the real text)."""
     if bengali_voice:
-        return text
+        return bengali_speech(text)
     return BENGALI_NOTICE if _BENGALI.search(text) else text
 
 
 def speakable_language_units(units: Iterator[str], *, bengali_voice: bool = False) -> Iterator[str]:
     """Stream form: without a Bengali voice, the first Bengali unit becomes the notice, later ones are skipped."""
     if bengali_voice:
-        yield from units
+        yield from (bengali_speech(unit) for unit in units)
         return
     noticed = False
     for unit in units:

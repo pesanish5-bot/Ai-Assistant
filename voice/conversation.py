@@ -1215,7 +1215,7 @@ def build_local_conversation_pipeline(
     """Build the production-local adapters without loading hardware/models yet."""
 
     from .local_conversation_audio import (
-        BENGALI_VOICE_DIRECTORY,
+        bengali_voice_directory,
         FasterWhisperSmallAdapter,
         KokoroMichaelAdapter,
         SileroVadMicrophoneCapture,
@@ -1294,7 +1294,7 @@ def build_local_conversation_pipeline(
             # A voice name; the adapter maps it to the loaded model's speaker id.
             speaker_provider=lambda: tuning.tts_voice("michael"),
             hindi_speaker_provider=tuning.tts_hindi_voice,
-            bengali_model_directory=root / "sherpa-onnx" / BENGALI_VOICE_DIRECTORY,
+            bengali_model_directory=bengali_voice_directory(root / "sherpa-onnx", settings.tts_bengali_pack),
             bengali_speaker_provider=tuning.tts_bengali_speaker,
             playback_allowed=playback_allowed,
             timing_reporter=synthesis_timing,

@@ -12,10 +12,11 @@ import numpy as np
 
 from voice.local_conversation_audio import (
     BENGALI_MODEL_FILE,
+    bengali_voice_directory,
     KokoroMichaelAdapter,
     resample_linear,
 )
-from voice.speech_text import BENGALI_NOTICE, speakable_language_text, speakable_language_units
+from voice.speech_text import BENGALI_NOTICE, bengali_speech, speakable_language_text, speakable_language_units
 from voice.tuning import VoiceTuningFile
 
 
@@ -107,6 +108,44 @@ class BengaliVoiceTests(unittest.TestCase):
         self.assertEqual(speakable_language_text(reply, bengali_voice=True), reply)
         units = ["Here you go.", "আমি বকশী।", "Anything else?"]
         self.assertEqual(list(speakable_language_units(iter(units), bengali_voice=True)), units)
+
+    def test_piper_is_preferred_when_present_and_either_can_be_chosen(self) -> None:
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            mimic = bengali_pack(root)
+            self.assertEqual(bengali_voice_directory(root), mimic)
+            piper = root / "vits-piper-bn_BD-google-medium"
+            (piper / "espeak-ng-data").mkdir(parents=True)
+            (piper / "model.onnx").write_bytes(b"onnx")
+            (piper / "tokens.txt").write_text("a 1\n", encoding="utf-8")
+            self.assertEqual(bengali_voice_directory(root), piper)
+            self.assertEqual(bengali_voice_directory(root, "mimic3"), mimic)
+            self.assertEqual(bengali_voice_directory(root, "piper"), piper)
+            created: list[object] = []
+            adapter = KokoroMichaelAdapter(model_directory=root / "kokoro", bengali_model_directory=piper)
+            self.assertTrue(adapter.bengali_available())
+            engine, _ = adapter._engine_for(fake_sherpa(created), object(), types.SimpleNamespace(sid=0, speed=1.0), "ধন্যবাদ।")
+            self.assertTrue(engine.config.model.vits.model.endswith("model.onnx"))
+        with TemporaryDirectory() as folder:
+            self.assertEqual(bengali_voice_directory(Path(folder)).name, "vits-mimic3-bn-multi_low")
+
+    def test_clock_times_in_bengali_become_words(self) -> None:
+        cases = {
+            "মিটিং 4:30 এ": "মিটিং সাড়ে চারটে এ",
+            "মিটিং ১৬:০০": "মিটিং চারটে",
+            "ট্রেন 1:30": "ট্রেন দেড়টা",
+            "ক্লাস 10:45": "ক্লাস পৌনে এগারোটা",
+            "ক্লাস 9:15": "ক্লাস সোয়া নটা",
+            "অ্যালার্ম 7:05": "অ্যালার্ম সাতটা বেজে 5",
+            "স্কোর 3.25": "স্কোর 3.25",
+            "সময় 25:99": "সময় 25:99",
+            "Meeting at 4:30": "Meeting at 4:30",
+        }
+        for text, spoken in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(bengali_speech(text), spoken)
+        self.assertEqual(speakable_language_text("মিটিং 4:30 এ", bengali_voice=True), "মিটিং সাড়ে চারটে এ")
+        self.assertEqual(list(speakable_language_units(iter(["কাল 9:15 এ।"]), bengali_voice=True)), ["কাল সোয়া নটা এ।"])
 
     def test_resample_keeps_duration(self) -> None:
         one_second = np.sin(np.linspace(0, 440 * 2 * np.pi, 22050)).astype(np.float32)

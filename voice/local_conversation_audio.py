@@ -54,6 +54,27 @@ _BENGALI_LETTER = re.compile(r"[অ-হৎড়-য়ৰৱ]")
 #: The Mimic 3 Bengali voice pack (sherpa-onnx "vits-mimic3-bn-multi_low").
 BENGALI_VOICE_DIRECTORY = "vits-mimic3-bn-multi_low"
 BENGALI_MODEL_FILE = "bn-multi_low.onnx"
+#: Bengali voice packs, best first (V5, 2026-12-19): test lines spoken and heard
+#: back by the Bengali Whisper came back 1-2% wrong with Piper "medium" (16 voices,
+#: CC BY-SA data, converted for sherpa-onnx) against 4-11% with Mimic 3 "low".
+BENGALI_VOICE_PACKS = (
+    ("vits-piper-bn_BD-google-medium", "model.onnx"),
+    (BENGALI_VOICE_DIRECTORY, BENGALI_MODEL_FILE),
+)
+
+
+def bengali_model_file(directory: Path) -> str:
+    """The voice file inside a Bengali pack folder (Piper or Mimic 3 layout)."""
+    return next((name for _folder, name in BENGALI_VOICE_PACKS if (directory / name).exists()), BENGALI_MODEL_FILE)
+
+
+def bengali_voice_directory(sherpa_root: Path, pack: str = "auto") -> Path:
+    """The Bengali voice folder: the best one present, or the chosen one (piper / mimic3)."""
+    folders = [folder for folder, _name in BENGALI_VOICE_PACKS if pack == "auto" or pack in folder]
+    for folder in folders:
+        if (sherpa_root / folder / dict(BENGALI_VOICE_PACKS)[folder]).exists():
+            return sherpa_root / folder
+    return sherpa_root / (folders[-1] if folders else BENGALI_VOICE_DIRECTORY)
 #: Block RMS (after gain) that counts as full level on the HUD speaker meter.
 SPEAKER_METER_FULL_RMS = 0.2
 _LOGGER = logging.getLogger(__name__)
@@ -1005,7 +1026,7 @@ class KokoroMichaelAdapter:
         """True when the Bengali voice pack's files are present."""
         directory = self.bengali_model_directory
         return directory is not None and all(
-            (directory / name).exists() for name in (BENGALI_MODEL_FILE, "tokens.txt", "espeak-ng-data")
+            (directory / name).exists() for name in (bengali_model_file(directory), "tokens.txt", "espeak-ng-data")
         )
 
     def language_for(self, text: str) -> str:
@@ -1434,7 +1455,7 @@ class KokoroMichaelAdapter:
         return self._tts_hindi
 
     def _load_tts_bengali(self, sherpa_onnx: object) -> object:
-        """The Bengali VITS voice (Mimic 3 pack), loaded on first use (~1 s)."""
+        """The Bengali VITS voice (Piper or Mimic 3 pack), loaded on first use (~1 s)."""
         if self._tts_bengali is None:
             directory = self.bengali_model_directory
             if directory is None or not self.bengali_available():
@@ -1442,7 +1463,7 @@ class KokoroMichaelAdapter:
             config = sherpa_onnx.OfflineTtsConfig(  # type: ignore[attr-defined]
                 model=sherpa_onnx.OfflineTtsModelConfig(  # type: ignore[attr-defined]
                     vits=sherpa_onnx.OfflineTtsVitsModelConfig(  # type: ignore[attr-defined]
-                        model=str(directory / BENGALI_MODEL_FILE),
+                        model=str(directory / bengali_model_file(directory)),
                         tokens=str(directory / "tokens.txt"),
                         data_dir=str(directory / "espeak-ng-data"),
                     ),

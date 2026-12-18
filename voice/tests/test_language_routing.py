@@ -147,8 +147,11 @@ class ConversationSttTests(unittest.TestCase):
         description = VoiceSettings.from_env({}).describe()
         self.assertEqual((description["sttLanguages"], description["sttIndicModel"]), ("en,hi,bn", "large-v3-turbo"))
         self.assertEqual(description["sttBengaliModel"], "OmiKhan/bangla-asr-whisper-medium-ct2")
+        self.assertEqual(description["ttsBengaliPack"], "auto")
+        self.assertEqual(VoiceSettings.from_env({"BAKSHI_VOICE_BENGALI_VOICE_PACK": "Mimic3"}).tts_bengali_pack, "mimic3")
         for name, value in (("BAKSHI_VOICE_STT_LANGUAGES", "english"), ("BAKSHI_VOICE_STT_INDIC_MODEL", "huge"),
-                            ("BAKSHI_VOICE_STT_BENGALI_MODEL", "../models"), ("BAKSHI_VOICE_STT_BENGALI_MODEL", "a/b/c")):
+                            ("BAKSHI_VOICE_STT_BENGALI_MODEL", "../models"), ("BAKSHI_VOICE_STT_BENGALI_MODEL", "a/b/c"),
+                            ("BAKSHI_VOICE_BENGALI_VOICE_PACK", "best")):
             with self.subTest(name=name), self.assertRaises(VoiceConfigError):
                 VoiceSettings.from_env({name: value})
 

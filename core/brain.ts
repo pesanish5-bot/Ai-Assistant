@@ -863,6 +863,8 @@ export class ConversationBrain {
     }
     if (source === "voice") {
       parts.push("For spoken conversation, use one or two short, natural sentences unless the user asks for detail. Avoid Markdown and long lists.");
+      // V5: the Bengali voice garbles Latin letters; the Hindi voice reads them well (spoken and heard back, 2026-12-19).
+      parts.push("When you speak Bengali, write English words and names in Bengali script (হোয়াটসঅ্যাপ, মিটিং), because the Bengali voice cannot read English letters. When you speak Hindi, keep English words in English letters.");
     }
     return parts.join("\n");
   }

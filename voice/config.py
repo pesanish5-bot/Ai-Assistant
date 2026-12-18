@@ -118,6 +118,8 @@ class VoiceSettings:
 
     # Speech output
     tts_gain: float = 1.8
+    #: Bengali voice pack: auto (best present), piper or mimic3 (V5).
+    tts_bengali_pack: str = "auto"
     tts_speed: float = 1.0
 
     # Interruption while Bakshi is speaking
@@ -168,6 +170,9 @@ class VoiceSettings:
             bengali_model = ""
         elif not is_model_repo_id(bengali_model):
             raise VoiceConfigError("BAKSHI_VOICE_STT_BENGALI_MODEL must be off or a model id such as owner/name")
+        bengali_pack = _text(env, "BAKSHI_VOICE_BENGALI_VOICE_PACK", "auto").lower()
+        if bengali_pack not in {"auto", "piper", "mimic3"}:
+            raise VoiceConfigError("BAKSHI_VOICE_BENGALI_VOICE_PACK must be auto, piper or mimic3")
         return cls(
             stt_model=model,
             stt_languages=stt_languages,
@@ -189,6 +194,7 @@ class VoiceSettings:
             follow_up_timeout_seconds=_number(env, "BAKSHI_VOICE_FOLLOW_UP_TIMEOUT_S", 10.0, 3.0, 60.0),
             conversation_mode=_text(env, "BAKSHI_VOICE_CONVERSATION_MODE", "1").lower() not in {"0", "false", "off", "no"},
             tts_gain=_number(env, "BAKSHI_VOICE_TTS_GAIN", 1.8, 0.5, 3.0),
+            tts_bengali_pack=bengali_pack,
             tts_speed=_number(env, "BAKSHI_VOICE_TTS_SPEED", 1.0, 0.7, 1.4),
             barge_in=_choice(env, "BAKSHI_VOICE_BARGE_IN", "auto", BARGE_IN_MODES),
             barge_in_margin=_number(env, "BAKSHI_VOICE_BARGE_IN_MARGIN", 2.2, 1.3, 6.0),
@@ -221,6 +227,7 @@ class VoiceSettings:
             "followUpTimeoutSeconds": self.follow_up_timeout_seconds,
             "conversationMode": self.conversation_mode,
             "ttsGain": self.tts_gain,
+            "ttsBengaliPack": self.tts_bengali_pack,
             "ttsSpeed": self.tts_speed,
             "bargeIn": self.barge_in,
             "microphoneDevice": self.microphone_device,
