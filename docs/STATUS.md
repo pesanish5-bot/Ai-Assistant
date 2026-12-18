@@ -141,6 +141,9 @@ steps V0–V8, built from the owner's ChatGPT English/Bengali reference chat.
   100% → 11% (median, 18/20 clips better), mixed Bengali 80% → 41%, slowest
   6.4 → 1.0 s; no clip in any language worse. Still missed: 2/20 Bengali and
   3/12 mixed clips that don't sound Bengali to the language check.
+- v0.2.8 (2026-12-19): voice was 5 min to start and 90-145 s per Bengali turn on
+  the owner's 6 GB GPU (models 4.2 GB + other apps 1.5 GB = card full). Big
+  models now int8_float16: 2.65 GB, Bengali error unchanged, 0.9 s.
 - D-105 brain menu built 2026-12-19 (v0.2.7, Claude, owner asked): HUD Brain
   panel picks Default or any OpenRouter model, next message, no restart.
 - V5–V8 built 2026-12-19 (v0.2.6): Piper Bengali voice (owner approved the

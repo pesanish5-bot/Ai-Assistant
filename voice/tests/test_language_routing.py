@@ -118,6 +118,9 @@ class ConversationSttTests(unittest.TestCase):
         assert stt.bengali is not None
         self.assertEqual((stt.bengali.model_size, stt.bengali.device, stt.bengali.language),
                          ("OmiKhan/bangla-asr-whisper-medium-ct2", "cuda", "bn"))
+        # The two big models are 8-bit on the GPU so all three fit a 6 GB card.
+        self.assertEqual((stt.primary.cuda_compute_type, stt.indic.cuda_compute_type, stt.bengali.cuda_compute_type),
+                         ("float16", "int8_float16", "int8_float16"))
 
     def test_forced_language_auto_or_one_language_keeps_the_plain_model(self) -> None:
         for env in ({"BAKSHI_VOICE_STT_LANGUAGE": "bn"}, {"BAKSHI_VOICE_STT_LANGUAGES": "auto"},

@@ -29,6 +29,10 @@ Shipping steps for the owner: "Owner steps" in
 
 ## Unreleased
 
+- Fix: voice got very slow on 6 GB graphics cards (5 min to start, 1.5-2.5 min
+  per Bengali turn) because the three hearing models filled the card. The two
+  big ones now load in 8-bit: 4.2 GB -> 2.65 GB, same Bengali accuracy, about
+  0.9 s a turn. (v0.2.8)
 - **Brain menu in the HUD** (D-105): pick Default (your `.env.local` brain) or
   any OpenRouter model, free ones first, with a search box. The next message
   uses it, no restart, and the choice is remembered. Needs

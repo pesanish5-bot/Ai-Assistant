@@ -558,6 +558,8 @@ class FasterWhisperSmallAdapter:
         self._model: object | None = None
         self._active_device: str | None = None
         self._gpu_unavailable = False
+        #: GPU number format; the big Hindi/Bengali models use int8_float16 to fit a 6 GB card.
+        self.cuda_compute_type = "float16"
         self._dll_handles: list[object] = []
         self._model_lock = threading.Lock()
         self._transcribe_lock = threading.Lock()
@@ -688,7 +690,7 @@ class FasterWhisperSmallAdapter:
                         if ctranslate2.get_cuda_device_count() < 1:
                             raise RuntimeError("no CUDA device")
                         self._model = WhisperModel(
-                            self.model_size, device="cuda", compute_type="float16",
+                            self.model_size, device="cuda", compute_type=self.cuda_compute_type,
                             download_root=str(self.model_root), local_files_only=True,
                         )
                         selected = "cuda"
@@ -857,6 +859,12 @@ def conversation_stt(primary: FasterWhisperSmallAdapter, settings: object, model
         BengaliWhisperAdapter(model_root=model_root, model_id=bengali_model)
         if bengali_model and primary.device != "cpu" else None
     )
+    # With float16 the three models took 4.2 GB of a 6 GB laptop GPU; with the
+    # browser on top the card filled up and each Bengali turn took 90-145 s
+    # (2026-12-19). int8_float16: 2.65 GB, Bengali error unchanged (11%), 0.9 s.
+    for big in (indic, bengali):
+        if big is not None:
+            big.cuda_compute_type = "int8_float16"
     return LanguageRoutedStt(primary, languages, indic, bengali)
 
 
