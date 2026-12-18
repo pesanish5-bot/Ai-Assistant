@@ -113,19 +113,23 @@ daily counter, log fields and retention details.
    recording consent. Students enter the ID as the username and the code as the
    password in the browser prompt.
 
-The tutor checks consent on each student message. If consent is withdrawn,
-use `DEL student:consent:s1` with the student's ID to stop their tutor access.
+The app checks consent on each student message, report and feedback submission.
+If consent is withdrawn, use `DEL student:consent:s1` with the student's ID to
+block their tutor access, reports and feedback.
 In the Upstash console, use `SET student:off:s1 1` to switch off `s1` and
 `DEL student:off:s1` to clear that switch. Use `SET student:off 1` to switch
 off everyone and `DEL student:off` to clear the global switch. Switches are
-checked on each student message.
+checked on each student message, report and feedback submission.
 
 ## Reports and feedback
 
-Students can report a tutor reply or send feedback from the tutor screen.
-The two forms share an allowance of 20 submissions per signed-in ID per day,
-resetting at midnight in India. The owner account can test both forms with the
-store configured. The public `/about` page explains what is sent and kept.
+Students with consent and active codes can report a tutor reply or send feedback
+from the tutor screen while the pilot is on. A student without consent can reach
+the team using the contact on the public `/about` page. Reports and feedback do
+not use the daily chat allowance. The two forms share an allowance of 20 submissions
+per signed-in ID per day, resetting at midnight in India. The owner account can
+test both forms with the store configured. The public `/about` page explains what
+is sent and kept.
 
 In the Upstash console, run `SCAN 0 MATCH report:* COUNT 100` to find records.
 If the returned cursor is nonzero, use it in place of `0` to continue. Use

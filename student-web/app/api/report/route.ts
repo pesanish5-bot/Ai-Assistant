@@ -1,3 +1,4 @@
+import { pilotRejection } from "../../../lib/pilot.ts";
 import { previewIdentity, previewRejection } from "../../../lib/preview.ts";
 import { parseSubmission, REPORT_SEND_ERROR, storeSubmission } from "../../../lib/report.ts";
 
@@ -56,7 +57,13 @@ export async function POST(request: Request) {
   const submission = parseSubmission(payload);
   if (!submission) return json({ error: REPORT_SEND_ERROR }, 400);
 
-  const result = await storeSubmission(submission, previewIdentity(request.headers), request.signal);
+  const id = previewIdentity(request.headers);
+  if (id !== "owner") {
+    const pilot = await pilotRejection(id, request.signal, "report");
+    if (pilot) return json({ error: pilot.error }, pilot.status);
+  }
+
+  const result = await storeSubmission(submission, id, request.signal);
   if (result === "stored") return json({ ok: true });
   if (result === "daily_limit") return json({ error: REPORT_SEND_ERROR }, 429);
 
