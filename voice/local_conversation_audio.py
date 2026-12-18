@@ -566,19 +566,40 @@ class FasterWhisperSmallAdapter:
     def transcribe(self, audio_path: Path) -> str:
         return self._transcribe(audio_path)[0]
 
-    def _transcribe(self, audio_path: Path) -> tuple[str, int]:
+    def transcribe_as(self, audio_path: Path, language: str) -> str:
+        """Recognise in ``language`` (en, hi, bn …) instead of the configured one."""
+        return self._transcribe(audio_path, language=language)[0]
+
+    def detect_language(self, audio_path: Path, allowed: tuple[str, ...]) -> str:
+        """The most likely of ``allowed`` languages (Whisper scores every language)."""
+        import numpy as np
+        import soundfile as sf
+
+        samples, rate = sf.read(str(audio_path), dtype="float32", always_2d=True)
+        if rate != SAMPLE_RATE:  # Bakshi writes 16 kHz; anything else goes through Whisper's own decoder
+            from faster_whisper import decode_audio
+
+            audio = decode_audio(str(audio_path))
+        else:
+            audio = np.ascontiguousarray(samples.mean(axis=1))
+        with self._transcribe_lock:
+            model = self._load_model()
+            _language, _probability, scores = model.detect_language(audio)  # type: ignore[attr-defined]
+        return max((item for item in scores if item[0] in allowed), key=lambda item: item[1], default=(allowed[0], 0.0))[0]
+
+    def _transcribe(self, audio_path: Path, language: str | None = None) -> tuple[str, int]:
         load_seconds = 0.0
 
         def load_and_decode() -> str:
             nonlocal load_seconds
             if self._model is not None:
-                return self._infer(self._model, audio_path)
+                return self._infer(self._model, audio_path, language)
             started = time.perf_counter()
             try:
                 model = self._load_model()
             finally:
                 load_seconds += time.perf_counter() - started
-            return self._infer(model, audio_path)
+            return self._infer(model, audio_path, language)
 
         # Wake recognition and an accepted clap can briefly overlap. Keep one
         # lazy model in memory and serialize inference instead of loading two
@@ -603,9 +624,9 @@ class FasterWhisperSmallAdapter:
                     ) from fallback_error
             return text, round(load_seconds * 1000)
 
-    def _infer(self, model: object, audio_path: Path) -> str:
+    def _infer(self, model: object, audio_path: Path, language: str | None = None) -> str:
         options: dict[str, object] = {
-            "language": self.language,
+            "language": language or self.language,
             "beam_size": self.beam_size,
             "vad_filter": False,
             "condition_on_previous_text": False,
@@ -677,6 +698,77 @@ class FasterWhisperSmallAdapter:
         for path in bins:
             self._dll_handles.append(os.add_dll_directory(str(path)))
         os.environ["PATH"] = os.pathsep.join(map(str, bins)) + os.pathsep + os.environ.get("PATH", "")
+
+
+class LanguageRoutedStt:
+    """V4: the fast model picks the language among the user's few; Hindi and
+    Bengali go to a stronger model on the GPU.
+
+    Whisper on "auto" chooses from ~100 languages and often takes Bengali for
+    another one. Measured on the owner's 65 clips (2026-12-18): ``small`` spots
+    Bengali well but can't write it; ``large-v3-turbo`` writes it well but
+    almost never spots it. Bengali error 103% → 77% and 4.0 s → 1.1 s; English
+    unchanged (+0.06 s for the language check). Without a GPU, or if the
+    stronger model is missing or fails, everything stays on the fast model.
+    """
+
+    def __init__(
+        self, primary: FasterWhisperSmallAdapter, languages: tuple[str, ...],
+        indic: FasterWhisperSmallAdapter | None = None,
+    ) -> None:
+        if not languages:
+            raise ValueError("at least one language is required")
+        self.primary = primary
+        self.languages = languages
+        self.indic = indic
+        self.last_language: str | None = None
+
+    @property
+    def active_device(self) -> str | None:
+        return self.primary.active_device
+
+    def prewarm(self) -> int:
+        load_ms = self.primary.prewarm()
+        if self.indic is not None:
+            try:
+                load_ms += self.indic.prewarm()
+            except Exception:
+                _LOGGER.warning("Hindi/Bengali speech model unavailable; using %s for every language", self.primary.model_size)
+                self.indic = None
+        return load_ms
+
+    def transcribe(self, audio_path: Path) -> str:
+        try:
+            language = self.primary.detect_language(audio_path, self.languages)
+        except Exception:
+            language = None  # the normal decode below reports real failures
+        self.last_language = language
+        if language is None:
+            return self.primary.transcribe(audio_path)
+        if language != "en" and self.indic is not None and self.primary.active_device == "cuda":
+            try:
+                return self.indic.transcribe_as(audio_path, language)
+            except Exception:
+                _LOGGER.warning("Hindi/Bengali speech model failed; using %s from now on", self.primary.model_size)
+                self.indic = None
+        return self.primary.transcribe_as(audio_path, language)
+
+
+def conversation_stt(primary: FasterWhisperSmallAdapter, settings: object, model_root: Path) -> object:
+    """The recogniser for conversation turns: language-routed unless a language is forced or routing is off."""
+
+    languages = tuple(getattr(settings, "stt_languages", ()) or ())
+    if getattr(settings, "stt_language", None) or len(languages) < 2:
+        return primary
+    indic_model = getattr(settings, "stt_indic_model", None)
+    indic = (
+        FasterWhisperSmallAdapter(
+            model_root=model_root, model_size=indic_model, device="cuda",  # never on the CPU: too slow
+            hotwords=primary.hotwords, beam_size=primary.beam_size,
+        )
+        if indic_model and indic_model != primary.model_size and primary.device != "cpu" else None
+    )
+    return LanguageRoutedStt(primary, languages, indic)
 
 
 class KokoroMichaelAdapter:

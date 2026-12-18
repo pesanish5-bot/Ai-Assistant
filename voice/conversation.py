@@ -1219,6 +1219,7 @@ def build_local_conversation_pipeline(
         FasterWhisperSmallAdapter,
         KokoroMichaelAdapter,
         SileroVadMicrophoneCapture,
+        conversation_stt,
         default_voice_model_root,
     )
     from .audio_level import AudioLevelPublisher
@@ -1275,14 +1276,14 @@ def build_local_conversation_pipeline(
             capture_allowed=conversation_allowed,
             on_audio_level=level_publisher.publish_level,
         ),
-        stt=stt or FasterWhisperSmallAdapter(
+        stt=stt or conversation_stt(FasterWhisperSmallAdapter(
             model_root=root,
             model_size=settings.stt_model,
             device=settings.stt_device,
             language=settings.stt_language,
             hotwords=settings.stt_hotwords,
             beam_size=settings.stt_beam_size,
-        ),
+        ), settings, root),
         core=core or LocalBakshiHttpAdapter(),
         tts=KokoroMichaelAdapter(
             model_directory=kokoro_model_directory(root),

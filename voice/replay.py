@@ -325,12 +325,12 @@ def _transcribe_all(clips: list[Clip], results: list[ClipResult], models: list[s
 
 def main() -> int:
     from .config import VoiceSettings
-    from .local_conversation_audio import FasterWhisperSmallAdapter, default_voice_model_root
+    from .local_conversation_audio import FasterWhisperSmallAdapter, conversation_stt, default_voice_model_root
     from .local_endpoint import load_project_env
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folder", type=Path, help="Folder with WAV files and clips.tsv")
-    parser.add_argument("--stt", nargs="+", default=["small"], help="Whisper models to compare (small, large-v3-turbo …)")
+    parser.add_argument("--stt", nargs="+", default=["small"], help="Whisper models to compare (small, large-v3-turbo …, or routed: what live turns use)")
     parser.add_argument("--end-silence-ms", type=int, help="Silence that ends a turn (default: Bakshi's setting)")
     parser.add_argument("--hold-ms", type=int, help="Also replay the V2 hold for unfinished sentences (default: Bakshi's setting; 0 = off)")
     parser.add_argument("--language", help="Force Whisper's language (en, bn, hi); default: Bakshi's setting (auto)")
@@ -360,10 +360,13 @@ def main() -> int:
         return sherpa_onnx.VoiceActivityDetector(vad_config, buffer_size_in_seconds=float(config.max_utterance_seconds) + 5.0)
 
     def make_stt(model: str) -> object:
-        return FasterWhisperSmallAdapter(
-            model_root=model_root, model_size=model, language=args.language or config.stt_language,
+        # "routed": exactly what live conversation turns use (V4 language routing on the main model).
+        adapter = FasterWhisperSmallAdapter(
+            model_root=model_root, model_size=config.stt_model if model == "routed" else model,
+            language=args.language or config.stt_language,
             beam_size=config.stt_beam_size, hotwords=config.stt_hotwords,
         )
+        return conversation_stt(adapter, config, model_root) if model == "routed" else adapter
 
     hold_ms = config.hold_ms if args.hold_ms is None else args.hold_ms
     results, summary = run(args.folder, models=args.stt, end_silence_ms=end_silence_ms, make_vad=make_vad, make_stt=make_stt,

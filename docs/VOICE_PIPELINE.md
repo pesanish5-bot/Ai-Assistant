@@ -29,6 +29,10 @@ All voice knobs live in `VoiceSettings` (`voice/config.py`) and are documented i
 
 - `BAKSHI_VOICE_STT_MODEL` — default `small` (CUDA when available)
 - `BAKSHI_VOICE_STT_LANGUAGE` — `auto` or a code such as `en`
+- `BAKSHI_VOICE_STT_LANGUAGES` — default `en,hi,bn` (`auto` = any): with no forced
+  language, conversation turns pick only among these (V4, `LanguageRoutedStt`)
+- `BAKSHI_VOICE_STT_INDIC_MODEL` — default `large-v3-turbo` (`off`): Hindi and
+  Bengali turns use this model, on the GPU only; the wake word stays on the main model
 - `BAKSHI_VOICE_BARGE_IN` — `auto` | `on` | `off`
 - `BAKSHI_VOICE_MIC_DEVICE` / `BAKSHI_VOICE_SPEAKER_DEVICE` — indexes from the doctor
 - `BAKSHI_VOICE_EARLY_STT_MS` — default `300`, `0` = off (see below)

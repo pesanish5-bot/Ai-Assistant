@@ -80,6 +80,10 @@ class VoiceSettings:
     stt_beam_size: int = 5
     #: Comma-separated words Whisper should prefer, e.g. project and product names.
     stt_hotwords: str = "Bakshi"
+    #: With no forced language, pick only among these (V4); empty = any language.
+    stt_languages: tuple[str, ...] = ("en", "hi", "bn")
+    #: Stronger model for non-English turns, on the GPU only (V4); None = off.
+    stt_indic_model: str | None = "large-v3-turbo"
 
     # Endpointing
     vad_threshold: float = 0.45
@@ -137,8 +141,23 @@ class VoiceSettings:
             word for word in (part.strip() for part in _text(env, "BAKSHI_VOICE_STT_HOTWORDS", "Bakshi").split(","))
             if word
         )[:400]
+        languages = _text(env, "BAKSHI_VOICE_STT_LANGUAGES", "en,hi,bn").lower()
+        stt_languages = () if languages in {"", "auto", "any"} else tuple(
+            dict.fromkeys(part.strip() for part in languages.split(",") if part.strip())
+        )
+        if any(not (2 <= len(code) <= 3 and code.isalpha()) for code in stt_languages):
+            raise VoiceConfigError("BAKSHI_VOICE_STT_LANGUAGES must be language codes such as en,hi,bn, or auto")
+        indic_model = _text(env, "BAKSHI_VOICE_STT_INDIC_MODEL", "large-v3-turbo").lower()
+        if indic_model == "turbo":
+            indic_model = "large-v3-turbo"
+        if indic_model in {"", "off", "none"}:
+            indic_model = ""
+        elif indic_model not in SUPPORTED_STT_MODELS:
+            raise VoiceConfigError("BAKSHI_VOICE_STT_INDIC_MODEL must be off or one of: " + ", ".join(SUPPORTED_STT_MODELS))
         return cls(
             stt_model=model,
+            stt_languages=stt_languages,
+            stt_indic_model=indic_model or None,
             stt_device=_choice(env, "BAKSHI_VOICE_STT_DEVICE", "auto", ("auto", "cpu", "cuda")),
             stt_language=language,
             stt_beam_size=_integer(env, "BAKSHI_VOICE_STT_BEAM", 5, 1, 10),
@@ -172,6 +191,8 @@ class VoiceSettings:
             "sttDevice": self.stt_device,
             "sttLanguage": self.stt_language or "auto",
             "sttBeamSize": self.stt_beam_size,
+            "sttLanguages": ",".join(self.stt_languages) or "auto",
+            "sttIndicModel": self.stt_indic_model or "off",
             "vadThreshold": self.vad_threshold,
             "endSilenceMs": self.end_silence_ms,
             "wakeSilenceMs": self.wake_silence_ms,

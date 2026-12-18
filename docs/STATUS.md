@@ -129,7 +129,12 @@ steps V0–V8, built from the owner's ChatGPT English/Bengali reference chat.
   speculative Gemini start would save ~0 s (the words are only ready 0.22 s
   after the end of turn), so it was not built. The 1.4 s words → Gemini is
   ~1.2 s Gemini itself plus ~0.1 s connection: only a faster model (owner's
-  choice) would cut it. Next: V4 (Bengali words take 3–4.5 s to recognise).
+  choice) would cut it.
+- V4 built 2026-12-18 (same branch, not merged): conversation turns pick only
+  en/hi/bn, and Hindi/Bengali go to `large-v3-turbo` on the GPU. Replay:
+  Bengali heard 4.5 → 1.1 s (median), Hindi errors 44% → 23%, mixed speech
+  better, English unchanged. Bengali words still poor (next: owner decides on
+  a Bengali-tuned model or cloud recognition). Live test: C11.
   Details: `docs/VOICE-CONVERSATION-PLAN.md`.
 
 1. Brief Codex batch 7. Since v0.1.22 (2026-12-03, not pushed): Agent Room

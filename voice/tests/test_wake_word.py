@@ -500,7 +500,8 @@ class CompositeWakeDetectorTests(unittest.TestCase):
             status.return_value.update.assert_any_call(modelsReady=True, bargeIn=unittest.mock.ANY, startupReadyMs=2000)
             rows = log.read_text(encoding="utf-8").splitlines()
             self.assertEqual([row.split(" stage=")[1] for row in rows], [
-                "startup_process_start duration_ms=0", "startup_stt_load duration_ms=300",
+                # Both hearing models: the fast one and the Hindi/Bengali one (V4).
+                "startup_process_start duration_ms=0", "startup_stt_load duration_ms=600",
                 "startup_tts_load duration_ms=400", "startup_warmup_done duration_ms=1000",
                 "startup_ready duration_ms=2000",
             ])

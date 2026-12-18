@@ -40,6 +40,7 @@ from .interaction import EventName, InteractionEvent, SessionState, TtsPlaybackG
 from .locked_auth_workflow import build_locked_authentication_workflow
 from .local_conversation_audio import (
     FasterWhisperSmallAdapter,
+    conversation_stt,
     default_voice_model_root,
 )
 from .local_endpoint import load_project_env
@@ -267,7 +268,8 @@ def build_activation_host(
         hud_token=hud_token,
         microphone_device=microphone_device,
         output_device=output_device,
-        stt=shared_stt,
+        # Wake words stay on the fast model; conversation turns pick en/hi/bn (V4).
+        stt=conversation_stt(shared_stt, settings, model_root),
         # A conversation started with Alt+Space in Quiet Mode, and its follow-ups,
         # must be allowed; only the Voice switch and a locked session stop it.
         conversation_allowed=lambda: (
@@ -296,7 +298,7 @@ def build_activation_host(
     def warmup_models() -> bool:
         warmup_started = time.perf_counter()
         status_file.update(modelsReady=False, startupReadyMs=None)
-        for stage, adapter in (("stt_warmup", shared_stt), ("tts_warmup", pipeline.tts)):
+        for stage, adapter in (("stt_warmup", pipeline.stt), ("tts_warmup", pipeline.tts)):
             if not warmup_enabled():
                 return False
             started = time.perf_counter()

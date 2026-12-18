@@ -375,3 +375,23 @@ SPEAKING ─▶ barge-in ─▶ INTERRUPTED: stop the audio, tell the core
     instructions are ~1,300 tokens. No free code fix; the options are a
     faster voice model (owner: account, cost, privacy), the local Ollama
     model, or Gemini Live (roadmap 1.8).
+- **V4 Bengali hearing, 2026-12-18** (65 clips, `--stt routed`). Whisper on
+  "auto" picks from ~100 languages. `small` spots Bengali (15/20) but can't
+  write it; `large-v3-turbo` writes it better but spots it 0–2/20. Built:
+  `small` picks among en/hi/bn, English stays on `small`, Hindi and Bengali
+  go to `large-v3-turbo` on the GPU (both models stay loaded, ~2 GB of the
+  6 GB card). Before → after, per clip (median):
+
+  | Language | Error | Clips better / worse | Time | Slowest |
+  | --- | --- | --- | --- | --- |
+  | English | 3% → 3% | 0 / 0 of 20 | 0.39 → 0.32 s | 0.5 → 0.4 s |
+  | Hindi | 44% → 23% | 4 / 0 of 5 | 0.51 → 0.72 s | 6.8 → 0.8 s |
+  | Mixed Hindi-English | 60% → 43% | 6 / 1 of 8 | 0.56 → 0.72 s | 1.1 → 0.8 s |
+  | Mixed Bengali-English | 100% → 80% | 7 / 1 of 12 | 3.3 → 0.96 s | 7.8 → 5.3 s |
+  | Bengali | 100% → 100% | 7 / 7 of 20 | 4.5 → 1.1 s | 10.7 → 6.4 s |
+
+  - Tried and dropped: switching off Whisper's retries (no 10 s stalls, but
+    much worse words) and the language pick on one model alone.
+  - Bengali words are still poor: when `small` takes Bengali for Hindi,
+    turbo writes Hindi. Next options (owner's call): a Bengali-tuned Whisper
+    (download), or cloud recognition for Bengali (audio leaves the PC).
