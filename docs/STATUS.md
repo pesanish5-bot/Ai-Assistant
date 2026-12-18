@@ -116,7 +116,7 @@ steps V0–V8, built from the owner's ChatGPT English/Bengali reference chat.
   results in `D:\bakshi\data\voice-tests\baseline\results-20261210-191009.json`.
   Half of unfinished sentences and a third of finished ones are cut off early;
   Bengali hearing is poor with both `small` and `large-v3-turbo`.
-- V2 built 2026-12-18 (branch `claude/voice-v2-end-of-turn-c7c9e4`, not merged):
+- V2 built 2026-12-18, shipped in v0.2.4:
   when the early text ends like an unfinished thought ("and…", "मतलब…",
   "মানে…", a trailing comma), Bakshi keeps listening up to 2.5 s of silence
   (`BAKSHI_VOICE_HOLD_MS`, 0 = off). Replay on the 65 clips: unfinished lines
@@ -130,7 +130,7 @@ steps V0–V8, built from the owner's ChatGPT English/Bengali reference chat.
   after the end of turn), so it was not built. The 1.4 s words → Gemini is
   ~1.2 s Gemini itself plus ~0.1 s connection: only a faster model (owner's
   choice) would cut it.
-- V4 built 2026-12-18 (same branch, not merged): conversation turns pick only
+- V4 built 2026-12-18, shipped in v0.2.4: conversation turns pick only
   en/hi/bn, and Hindi/Bengali go to `large-v3-turbo` on the GPU. Replay:
   Bengali heard 4.5 → 1.1 s (median), Hindi errors 44% → 23%, mixed speech
   better, English unchanged. Bengali words still poor (next: owner decides on
