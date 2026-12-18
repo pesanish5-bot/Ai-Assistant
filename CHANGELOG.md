@@ -58,6 +58,15 @@ Shipping steps for the owner: "Owner steps" in
   `python -m voice.replay` measures early cut-offs and hearing accuracy per
   language. Each voice turn logs one `turn_summary` timing line, with no
   words or audio (`docs/VOICE-BENCHMARK.md`).
+- Bakshi waits when your sentence sounds unfinished ("and…", "because…",
+  "matlab…", "মানে…") for up to 2.5 s of silence instead of answering
+  half your question (`BAKSHI_VOICE_HOLD_MS`). On the test recordings, cut-off
+  sentences dropped from 9 of 17 to 3 of 17. (v0.2.4)
+- Hindi and Bengali hearing: Bakshi picks only between English, Hindi and
+  Bengali, and Hindi/Bengali turns use the stronger `large-v3-turbo` model
+  on the graphics card. Bengali is heard in about 1 s instead of 4.5 s, and
+  Hindi has half the mistakes; Bengali words are still often wrong
+  (`BAKSHI_VOICE_STT_LANGUAGES`, `BAKSHI_VOICE_STT_INDIC_MODEL`). (v0.2.4)
 - Agent Room cards D-56 (Google Search through Gemini, off by default) and
   D-57 (design report for multi-step PC control).
 - Agent Room `/continue` resumes work from the task board and starts ready cards.
