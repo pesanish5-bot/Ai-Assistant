@@ -70,6 +70,13 @@ def _device(environ: Mapping[str, str], name: str) -> int | None:
     return value
 
 
+def is_model_repo_id(name: str) -> bool:
+    """``owner/name`` as on Hugging Face (read from the local model folder only)."""
+    owner, slash, repo = name.partition("/")
+    return bool(slash and owner and repo and "/" not in repo and all(
+        part.replace("-", "").replace("_", "").replace(".", "").isalnum() for part in (owner, repo)))
+
+
 @dataclass(frozen=True, slots=True)
 class VoiceSettings:
     # Speech recognition
@@ -84,6 +91,8 @@ class VoiceSettings:
     stt_languages: tuple[str, ...] = ("en", "hi", "bn")
     #: Stronger model for non-English turns, on the GPU only (V4); None = off.
     stt_indic_model: str | None = "large-v3-turbo"
+    #: Bengali-only model (local folder, GPU only) for turns that sound Bengali; None = off.
+    stt_bengali_model: str | None = "OmiKhan/bangla-asr-whisper-medium-ct2"
 
     # Endpointing
     vad_threshold: float = 0.45
@@ -154,9 +163,15 @@ class VoiceSettings:
             indic_model = ""
         elif indic_model not in SUPPORTED_STT_MODELS:
             raise VoiceConfigError("BAKSHI_VOICE_STT_INDIC_MODEL must be off or one of: " + ", ".join(SUPPORTED_STT_MODELS))
+        bengali_model = _text(env, "BAKSHI_VOICE_STT_BENGALI_MODEL", "OmiKhan/bangla-asr-whisper-medium-ct2")
+        if bengali_model.lower() in {"", "off", "none"}:
+            bengali_model = ""
+        elif not is_model_repo_id(bengali_model):
+            raise VoiceConfigError("BAKSHI_VOICE_STT_BENGALI_MODEL must be off or a model id such as owner/name")
         return cls(
             stt_model=model,
             stt_languages=stt_languages,
+            stt_bengali_model=bengali_model or None,
             stt_indic_model=indic_model or None,
             stt_device=_choice(env, "BAKSHI_VOICE_STT_DEVICE", "auto", ("auto", "cpu", "cuda")),
             stt_language=language,
@@ -193,6 +208,7 @@ class VoiceSettings:
             "sttBeamSize": self.stt_beam_size,
             "sttLanguages": ",".join(self.stt_languages) or "auto",
             "sttIndicModel": self.stt_indic_model or "off",
+            "sttBengaliModel": self.stt_bengali_model or "off",
             "vadThreshold": self.vad_threshold,
             "endSilenceMs": self.end_silence_ms,
             "wakeSilenceMs": self.wake_silence_ms,

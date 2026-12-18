@@ -23,6 +23,7 @@ from .conversation import (
 )
 from .audio_devices import preferred_input_device, selected_output_device
 from .backchannel import PAUSE_SECONDS
+from .config import is_model_repo_id
 from .early_transcript import snapshot_covers
 from .turn_end import UNFINISHED
 from .tuning import KOKORO_HINDI_VOICES, KOKORO_V1_VOICES, KOKORO_VOICES
@@ -518,7 +519,7 @@ class FasterWhisperSmallAdapter:
         self.beam_size = beam_size
         if model_size == "turbo":
             model_size = "large-v3-turbo"
-        if model_size not in SUPPORTED_STT_MODELS:
+        if model_size not in SUPPORTED_STT_MODELS and not is_model_repo_id(model_size):
             raise ValueError("local Whisper model must be one of: " + ", ".join(SUPPORTED_STT_MODELS))
         if device not in {"auto", "cpu", "cuda"}:
             raise ValueError("local Whisper device must be auto, cpu, or cuda")
@@ -570,8 +571,8 @@ class FasterWhisperSmallAdapter:
         """Recognise in ``language`` (en, hi, bn …) instead of the configured one."""
         return self._transcribe(audio_path, language=language)[0]
 
-    def detect_language(self, audio_path: Path, allowed: tuple[str, ...]) -> str:
-        """The most likely of ``allowed`` languages (Whisper scores every language)."""
+    def language_scores(self, audio_path: Path, allowed: tuple[str, ...]) -> dict[str, float]:
+        """Whisper's probability for each of the ``allowed`` languages."""
         import numpy as np
         import soundfile as sf
 
@@ -585,7 +586,8 @@ class FasterWhisperSmallAdapter:
         with self._transcribe_lock:
             model = self._load_model()
             _language, _probability, scores = model.detect_language(audio)  # type: ignore[attr-defined]
-        return max((item for item in scores if item[0] in allowed), key=lambda item: item[1], default=(allowed[0], 0.0))[0]
+        found = dict(scores)
+        return {code: float(found.get(code, 0.0)) for code in allowed}
 
     def _transcribe(self, audio_path: Path, language: str | None = None) -> tuple[str, int]:
         load_seconds = 0.0
@@ -700,6 +702,38 @@ class FasterWhisperSmallAdapter:
         os.environ["PATH"] = os.pathsep.join(map(str, bins)) + os.pathsep + os.environ.get("PATH", "")
 
 
+class BengaliWhisperAdapter(FasterWhisperSmallAdapter):
+    """A Whisper fine-tuned on Bengali only, with its author's decode settings.
+
+    OmiKhan/bangla-asr-whisper-medium-ct2 (Apache-2.0, 1.5 GB, read from the
+    local model folder only). Bengali error on the owner's clips 100% → 7%
+    (median) where turbo is used today; useless for Hindi or English.
+    """
+
+    def __init__(self, *, model_root: Path, model_id: str, device: str = "cuda") -> None:
+        if not is_model_repo_id(model_id):
+            raise ValueError("Bengali model must be a Hugging Face id such as owner/name")
+        super().__init__(model_root=model_root, model_size=model_id, device=device, language="bn", hotwords=None)
+
+    def _infer(self, model: object, audio_path: Path, language: str | None = None) -> str:
+        segments, _info = model.transcribe(  # type: ignore[attr-defined]
+            str(audio_path), language="bn", task="transcribe", beam_size=self.beam_size, temperature=0.0,
+            without_timestamps=True, condition_on_previous_text=False, vad_filter=False,
+        )
+        return " ".join(segment.text.strip() for segment in segments).strip()
+
+    def _load_model(self) -> object:
+        model = super()._load_model()
+        # Bengali needs ~0.7 tokens a character; Whisper's default 448 cuts long turns (model card).
+        model.max_length = 880  # type: ignore[attr-defined]
+        return model
+
+
+#: Use the Bengali model when Bengali scores at least this share of the top
+#: language. Owner's clips: English and Hindi never above 0.05, Bengali 18/20 above.
+BENGALI_SHARE = 0.2
+
+
 class LanguageRoutedStt:
     """V4: the fast model picks the language among the user's few; Hindi and
     Bengali go to a stronger model on the GPU.
@@ -710,17 +744,23 @@ class LanguageRoutedStt:
     almost never spots it. Bengali error 103% → 77% and 4.0 s → 1.1 s; English
     unchanged (+0.06 s for the language check). Without a GPU, or if the
     stronger model is missing or fails, everything stays on the fast model.
+
+    v0.2.5: a Bengali-only model takes any turn where Bengali scores at least
+    ``BENGALI_SHARE`` of the top language, so Bengali taken for English or
+    Hindi is still caught. Bengali error 103% → 32%, mixed Bengali 78% → 44%.
     """
 
     def __init__(
         self, primary: FasterWhisperSmallAdapter, languages: tuple[str, ...],
         indic: FasterWhisperSmallAdapter | None = None,
+        bengali: FasterWhisperSmallAdapter | None = None,
     ) -> None:
         if not languages:
             raise ValueError("at least one language is required")
         self.primary = primary
         self.languages = languages
         self.indic = indic
+        self.bengali = bengali if "bn" in languages else None
         self.last_language: str | None = None
 
     @property
@@ -735,16 +775,35 @@ class LanguageRoutedStt:
             except Exception:
                 _LOGGER.warning("Hindi/Bengali speech model unavailable; using %s for every language", self.primary.model_size)
                 self.indic = None
+        if self.bengali is not None:
+            try:
+                load_ms += self.bengali.prewarm()
+            except Exception:
+                _LOGGER.warning("Bengali speech model unavailable (not in the model folder?); Bengali uses the other models")
+                self.bengali = None
         return load_ms
 
     def transcribe(self, audio_path: Path) -> str:
         try:
-            language = self.primary.detect_language(audio_path, self.languages)
+            scores = self.primary.language_scores(audio_path, self.languages)
+            language: str | None = max(self.languages, key=lambda code: scores.get(code, 0.0))
         except Exception:
-            language = None  # the normal decode below reports real failures
+            scores, language = {}, None  # the normal decode below reports real failures
         self.last_language = language
         if language is None:
             return self.primary.transcribe(audio_path)
+        top = max(scores.values(), default=0.0)
+        if (
+            self.bengali is not None and self.primary.active_device == "cuda"
+            and top > 0 and scores.get("bn", 0.0) >= BENGALI_SHARE * top
+        ):
+            try:
+                self.last_language = "bn"
+                return self.bengali.transcribe(audio_path)
+            except Exception:
+                _LOGGER.warning("Bengali speech model failed; using the other models from now on")
+                self.bengali = None
+                self.last_language = language
         if language != "en" and self.indic is not None and self.primary.active_device == "cuda":
             try:
                 return self.indic.transcribe_as(audio_path, language)
@@ -768,7 +827,12 @@ def conversation_stt(primary: FasterWhisperSmallAdapter, settings: object, model
         )
         if indic_model and indic_model != primary.model_size and primary.device != "cpu" else None
     )
-    return LanguageRoutedStt(primary, languages, indic)
+    bengali_model = getattr(settings, "stt_bengali_model", None)
+    bengali = (
+        BengaliWhisperAdapter(model_root=model_root, model_id=bengali_model)
+        if bengali_model and primary.device != "cpu" else None
+    )
+    return LanguageRoutedStt(primary, languages, indic, bengali)
 
 
 class KokoroMichaelAdapter:
