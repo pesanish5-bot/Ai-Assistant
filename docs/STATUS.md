@@ -125,9 +125,11 @@ steps V0–V8, built from the owner's ChatGPT English/Bengali reference chat.
   `docs/testing/waiting-tests.md`. Details: `docs/VOICE-CONVERSATION-PLAN.md`.
 - V3 free parts measured 2026-12-18, none worth shipping (0.5 s answer,
   shorter first phrase, Whisper beam 1: each saves ≤ 0.1 s or hears worse).
-  The 3.3 s reply is 0.9 s hearing + 1.4 s Gemini + 0.85 s voice. Next:
-  owner decides on the speculative Gemini start; V4 (Bengali words take
-  3–4.5 s to recognise). Details: `docs/VOICE-CONVERSATION-PLAN.md`.
+  The 3.3 s reply is 0.9 s hearing + 1.4 s Gemini + 0.85 s voice. The
+  speculative Gemini start would save ~0 s (the words are only ready 0.22 s
+  after the end of turn), so it was not built. Next: find where the 1.4 s
+  words → Gemini goes; V4 (Bengali words take 3–4.5 s to recognise).
+  Details: `docs/VOICE-CONVERSATION-PLAN.md`.
 
 1. Brief Codex batch 7. Since v0.1.22 (2026-12-03, not pushed): Agent Room
    `/continue` + ready DeepSeek checkouts (Codex), auto-merge copies

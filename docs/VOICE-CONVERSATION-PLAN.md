@@ -361,5 +361,11 @@ SPEAKING ─▶ barge-in ─▶ INTERRUPTED: stop the audio, tell the core
     and hand-offs 2 → 3 of 6. Whisper, not the wait, is the limit. Dropped.
   - Whisper beam 1 instead of 5: English 0.39 → 0.30 s with the same errors;
     Hindi and Bengali slower and worse (Bengali 4.5 → 7.0 s). Kept at 5.
-  - Left: the speculative Gemini start (owner decides; costs a little extra
-    Gemini use) and V4, because Bengali words take 3–4.5 s to recognise.
+  - Speculative Gemini start: approved by the owner, then **not built**. In
+    49 live turns the early words were ready 0.22 s (median) *after* the
+    end of turn was decided, never before, so the normal request already
+    goes out the moment the words exist; an early start has nothing to win.
+    It only pays once the words come sooner (faster or streaming
+    recognition), and Bengali first needs V4 (3–4.5 s to recognise).
+  - Still unexplained: the 1.36 s from words to Gemini's first text (core
+    work before the call, prompt size, model). Free to investigate next.
