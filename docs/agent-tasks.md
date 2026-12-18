@@ -113,16 +113,16 @@ git switch -c deepseek/<card-id>
 | D-93 | Student Mode: marking-check tool for 30 made-up answers | Script + tests | done (`3f30056`, T-077; typecheck fix and README merge by Claude) |
 | D-94 | Student Mode: a code works only after parent consent | Web app + tests | done (`95b861c`, T-078) |
 | D-95 | Student Mode: ready to put online on Vercel | Web app + tests | done (`c601ec7`, T-079; build and prompt trace checked by Claude) |
-| D-96 | Report: security and privacy review of the pilot version | Report | todo |
+| D-96 | Report: security and privacy review of the pilot version | Report | done (report T-087: hold the pilot, 6 blockers to fix) |
 | D-97 | Public website: home page | Static site | done (`57ee739`, T-081) |
-| D-98 | Public website: beta waitlist, adults only | Site function + tests | todo |
-| D-99 | Public website: privacy page (draft) | Static site | todo |
-| D-100 | Public website: automatic checks before launch | Script + tests | todo |
-| D-87 | PC control: run an approved plan, with Stop and limits | TypeScript + tests | todo |
-| D-101 | PC control: approve a whole plan on one screen | HUD + tests | todo |
-| D-102 | PC control: activity log records each action's result | TypeScript + tests | todo |
-| D-103 | Brain: Google Search on turns that also offer tools | TypeScript + tests | todo |
-| D-104 | Student Mode: heart rules in the tutor | Web app + tests | todo |
+| D-98 | Public website: beta waitlist, adults only | Site function + tests | done (`a5453f5`, T-082; typecheck fix by Claude) |
+| D-99 | Public website: privacy page (draft) | Static site | done (`b2f654a`, T-088) |
+| D-100 | Public website: automatic checks before launch | Script + tests | done (`0697ad8`, T-089) |
+| D-87 | PC control: run an approved plan, with Stop and limits | TypeScript + tests | done (`5f51552`, T-085; reviewed and typechecked by Claude) |
+| D-101 | PC control: approve a whole plan on one screen | HUD + tests | done (`42a96ef`, T-090) |
+| D-102 | PC control: activity log records each action's result | TypeScript + tests | done (`f2d0d1d`, T-091) |
+| D-103 | Brain: Google Search on turns that also offer tools | TypeScript + tests | done (`6c2df6f`, T-092) |
+| D-104 | Student Mode: heart rules in the tutor | Web app + tests | done (`a286a00`, T-093) |
 | D-105 | Brain: choose the brain from inside Bakshi | TypeScript + HUD + tests | todo |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
