@@ -59,7 +59,7 @@ async function main(): Promise<void> {
   const provider = createBrainProviderStack(config)?.provider;
   if (!provider) throw new Error("No cloud model is configured (see .env.local).");
   // No tools: only the voice reply style is under test.
-  const brain = new ConversationBrain(provider, {} as never, { timezone: config.timezone, catalog: async () => [] });
+  const brain = new ConversationBrain(provider, {} as never, { timezone: config.timezone, catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false }) });
   const only = process.argv[2]; // optional kind, e.g. "low", to re-check a few prompts with fewer calls
   const prompts = (JSON.parse(readFileSync(new URL("./voice-reply-eval.json", import.meta.url), "utf8")) as EvalPrompt[])
     .filter((prompt) => !only || prompt.kind === only);
