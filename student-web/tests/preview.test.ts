@@ -26,6 +26,7 @@ const { proxy } = await import("../proxy.ts");
 hooks.deregister();
 
 beforeEach((t) => {
+  assert.ok("mock" in t, "beforeEach must receive a test context");
   process.env.STUDENT_PREVIEW_PASSWORD = password;
   process.env.STUDENT_CODES = "s1:SampleCode123";
   process.env.KV_REST_API_URL = "https://fake-store.example";
