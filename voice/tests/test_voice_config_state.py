@@ -66,6 +66,7 @@ class VoiceSettingsTests(unittest.TestCase):
             ("BAKSHI_VOICE_END_SILENCE_MS", "100"),
             ("BAKSHI_VOICE_WAKE_SILENCE_MS", "abc"),
             ("BAKSHI_VOICE_EARLY_STT_MS", "900"),
+            ("BAKSHI_VOICE_HOLD_MS", "9000"),
             ("BAKSHI_VOICE_FOLLOW_UP_TURNS", "9"),
             ("BAKSHI_VOICE_TTS_GAIN", "10"),
             ("BAKSHI_VOICE_TTS_SPEED", "3"),
@@ -85,6 +86,8 @@ class VoiceSettingsTests(unittest.TestCase):
         self.assertEqual(description["sttLanguage"], "auto")
         self.assertEqual(description["earlySttMs"], 300)
         self.assertEqual(VoiceSettings.from_env({"BAKSHI_VOICE_EARLY_STT_MS": "0"}).early_stt_ms, 0)
+        self.assertEqual(description["holdMs"], 2500)
+        self.assertEqual(VoiceSettings.from_env({"BAKSHI_VOICE_HOLD_MS": "0"}).hold_ms, 0)
 
 
 class VoiceStateMachineTests(unittest.TestCase):

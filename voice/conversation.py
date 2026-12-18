@@ -29,6 +29,7 @@ from .adapters import (
 from .barge_in import BargeInDetector, BargeInMonitor, BargeInPolicy, is_stop_phrase, looks_like_echo
 from .config import VoiceSettings
 from .early_transcript import EarlyTranscriber
+from .turn_end import classify as classify_turn_end
 from .interaction import EventName, InteractionEvent, TtsPlaybackGate
 from .approval_follower import ApprovalFollower
 from .speech_text import (
@@ -1008,6 +1009,7 @@ class LocalConversationalVoicePipeline:
                 if self._early is not None:
                     self._early.reset()
                     options["on_early"] = self._early.submit
+                    options["turn_end"] = self._turn_end
                 try:
                     self.capture.capture(audio_path, **options)
                 except UtteranceTimeoutError:
@@ -1073,6 +1075,13 @@ class LocalConversationalVoicePipeline:
                 "local faster-whisper returned an invalid transcript",
             )
         return transcript.strip()
+
+    def _turn_end(self, snapshot: Path) -> str | None:
+        """Does the snapshot's text sound finished? ``None`` while it is still being recognised."""
+
+        if self._early is None or not self._early.done(snapshot):
+            return None
+        return classify_turn_end(self._early.result_for(snapshot, timeout=0.0) or "")
 
     def _early_transcript(self) -> str | None:
         """The early snapshot's text when it covers the whole utterance, else ``None``."""
@@ -1261,6 +1270,7 @@ def build_local_conversation_pipeline(
             silence_seconds=settings.end_silence_ms / 1000,
             silence_seconds_provider=lambda: tuning.end_silence_seconds(settings.end_silence_ms / 1000),
             early_seconds=settings.early_stt_ms / 1000,
+            hold_seconds=settings.hold_ms / 1000,
             max_utterance_seconds=settings.max_utterance_seconds,
             capture_allowed=conversation_allowed,
             on_audio_level=level_publisher.publish_level,

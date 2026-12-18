@@ -38,7 +38,11 @@ D:\bakshi\python-env\python.exe -m voice.record_clips D:\bakshi\data\voice-tests
 D:\bakshi\python-env\python.exe -m voice.replay D:\bakshi\data\voice-tests\baseline --stt small large-v3-turbo
 ```
 
-Results are saved next to the clips (`results-<time>.json`).
+Results are saved next to the clips (`results-<time>.json`). The V2 hold is
+replayed too (`--hold-ms 2500`; `0` = off): every clip is also recognised up
+to each pause, and the `hold_*` numbers show the result with the hold. The
+JSON keeps that text, so other hold limits can be compared without
+recognising again.
 
 | Number | Meaning | Plan target |
 | --- | --- | --- |

@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from voice.replay import char_error_rate, endpoint_report, load_manifest, run, vad_segments
+from voice.replay import char_error_rate, endpoint_report, hold_endpoint, load_manifest, run, vad_segments
 
 
 class FakeVad:
@@ -80,6 +80,23 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(pauses, [])
         self.assertEqual(endpoint_report([], 0.8), (None, [], False))
 
+    def test_the_hold_keeps_unfinished_pauses_in_one_turn_up_to_its_limit(self) -> None:
+        def verdicts(*items):
+            return lambda index: items[index]
+
+        # Unfinished, 1.2 s pause, then finished: one turn, answered at the normal wait.
+        self.assertEqual(hold_endpoint([1.2], verdicts(("unfinished", 0.6), ("finished", 0.6)), base_s=0.8, hold_s=2.0),
+                         (False, 0.8, ["unfinished", "finished"]))
+        # A pause past the hold limit is still cut.
+        self.assertTrue(hold_endpoint([1.9], verdicts(("unfinished", 0.6), ("finished", 0.6)), base_s=0.8, hold_s=2.0)[0])
+        # A finished verdict commits at the normal wait, as before.
+        self.assertTrue(hold_endpoint([1.2], verdicts(("finished", 0.6), ("finished", 0.6)), base_s=0.8, hold_s=2.0)[0])
+        # Text that is late but finished answers when it arrives; unfinished text waits the full hold.
+        self.assertEqual(hold_endpoint([], verdicts(("finished", 1.1)), base_s=0.8, hold_s=2.0)[1], 1.1)
+        self.assertEqual(hold_endpoint([], verdicts(("unfinished", 0.5)), base_s=0.8, hold_s=2.0)[1], 2.0)
+        # Hold off: exactly the old rule.
+        self.assertEqual(hold_endpoint([1.2], verdicts(("unfinished", 0.6)), base_s=0.8, hold_s=0.0), (True, None, ["unfinished"]))
+
     def test_character_error_rate_works_for_bengali_and_ignores_punctuation(self) -> None:
         self.assertEqual(char_error_rate("তোমার দিন কেমন গেলো?", "তোমার দিন কেমন গেলো"), 0.0)
         self.assertGreater(char_error_rate("তোমার দিন কেমন গেলো", "তোমার দিন কেমন"), 0.1)
@@ -105,12 +122,17 @@ class ReplayTests(unittest.TestCase):
 
             class FakeStt:
                 def transcribe(self, path: Path) -> str:
-                    return "আমি ভাবছিলাম মানে" if path.name == "a.wav" else "what time is it"
+                    return "আমি ভাবছিলাম মানে" if path.name.startswith("a.") else "what time is it"
 
             results, summary = run(
                 folder, models=["small"], end_silence_ms=800,
                 make_vad=lambda seconds: FakeVad(int(seconds * 16_000)), make_stt=lambda _model: FakeStt(),
+                hold_ms=2000,
             )
+            # The first part of a.wav is heard as "...মানে": unfinished, so the 1.2 s pause is held.
+            self.assertEqual([result.hold_premature for result in results], [False, False])
+            self.assertEqual(results[0].hold_decisions[0], "unfinished")
+            self.assertEqual(summary["hold_unfinished_premature_rate"], 0.0)
             self.assertEqual([result.premature for result in results], [True, False])
             self.assertEqual(summary["unfinished_premature_rate"], 1.0)
             self.assertEqual(summary["complete_premature_rate"], 0.0)

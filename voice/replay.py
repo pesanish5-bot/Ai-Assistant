@@ -40,6 +40,10 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 from .turn_control import language_label
+from .turn_end import UNFINISHED, classify
+
+#: The VAD's min_speech_duration: during a hold, resumed speech is noticed this late.
+RESUME_DETECT_S = 0.25
 
 SAMPLE_RATE = 16_000
 WINDOW = 512
@@ -67,6 +71,11 @@ class ClipResult:
     # Speech end to commit, for clips Bakshi did not cut short (fixed in V0; V2 makes it vary).
     endpoint_wait_s: float | None = None
     heard: dict[str, dict[str, object]] = field(default_factory=dict)
+    # V2 hold (--hold-ms): the same clip with the unfinished-sentence hold.
+    hold_premature: bool | None = None
+    hold_wait_s: float | None = None
+    hold_decisions: list[str] = field(default_factory=list)
+    hold_prefixes: list[dict[str, object]] = field(default_factory=list)  # text heard at each pause (private)
 
 
 def load_manifest(folder: Path) -> list[Clip]:
@@ -128,6 +137,36 @@ def endpoint_report(segments: list[tuple[int, int]], end_silence_s: float, rate:
     return round(first_commit, 3), pauses, len(segments) > 1
 
 
+def hold_endpoint(
+    pauses: list[float], decide: Callable[[int], tuple[str, float]], *, base_s: float, hold_s: float,
+) -> tuple[bool, float | None, list[str]]:
+    """The live V2 rule replayed: (premature, silence waited before the commit, verdicts).
+
+    ``pauses`` are the gaps between the base VAD's segments (each about the base
+    silence or longer). ``decide(i)`` gives the ``turn_end`` verdict on the
+    speech up to segment ``i`` and how many seconds after that segment ended its
+    early transcript was ready. Like ``SileroVadMicrophoneCapture``: a verdict
+    other than unfinished commits at the base silence (or when it arrives, if
+    later); unfinished, or no verdict yet, keeps listening up to ``hold_s``.
+    """
+
+    decisions: list[str] = []
+    for index in range(len(pauses) + 1):
+        kind, ready_s = decide(index)
+        decisions.append(kind)
+        if hold_s <= base_s or (kind != UNFINISHED and ready_s <= base_s):
+            commit = base_s
+        elif kind != UNFINISHED and ready_s < hold_s:
+            commit = ready_s
+        else:
+            commit = hold_s
+        if index == len(pauses):
+            return False, round(commit, 3), decisions
+        if hold_s <= base_s or pauses[index] + RESUME_DETECT_S >= commit:
+            return True, None, decisions
+    raise AssertionError("unreachable")
+
+
 def _normal_chars(text: str) -> str:
     text = unicodedata.normalize("NFC", text.casefold())
     text = re.sub(r"[^\w\s\u0900-\u0963\u0966-\u09FF]", " ", text)
@@ -162,6 +201,16 @@ def summarise(results: Iterable[ClipResult], models: list[str]) -> dict[str, obj
              if result.kind in {"complete", "handoff"} and result.endpoint_wait_s is not None]
     if waits:
         summary["endpoint_wait_s_median"] = round(statistics.median(waits), 3)
+    held = [result for result in results if result.hold_premature is not None]
+    for kind in KINDS:
+        chosen = [result for result in held if result.kind == kind]
+        if chosen:
+            summary[f"hold_{kind}_premature_rate"] = round(sum(bool(result.hold_premature) for result in chosen) / len(chosen), 3)
+    hold_waits = [result.hold_wait_s for result in held
+                  if result.kind in {"complete", "handoff"} and result.hold_wait_s is not None]
+    if hold_waits:
+        summary["hold_endpoint_wait_s_median"] = round(statistics.median(hold_waits), 3)
+        summary["hold_endpoint_wait_s_mean"] = round(statistics.mean(hold_waits), 3)
     for model in models:
         for lang in sorted({result.lang or "?" for result in results}):
             rates = [result.heard[model]["cer"] for result in results
@@ -191,13 +240,16 @@ def read_clip(path: Path) -> object:
 def run(
     folder: Path, *, models: list[str], end_silence_ms: int,
     make_vad: Callable[[float], object], make_stt: Callable[[str], object], only: str = "",
+    hold_ms: int | None = None, early_ms: int = 300,
 ) -> tuple[list[ClipResult], dict[str, object]]:
     clips = [clip for clip in load_manifest(folder) if clip.file.startswith(only)]
     results: list[ClipResult] = []
+    all_segments: list[list[tuple[int, int]]] = []
     end_silence = end_silence_ms / 1000
     for clip in clips:
         samples = read_clip(folder / clip.file)
         segments = vad_segments(samples, make_vad(end_silence))
+        all_segments.append(segments)
         commit, pauses, premature = endpoint_report(segments, end_silence)
         results.append(ClipResult(
             clip.file, clip.kind, clip.lang, round(len(samples) / SAMPLE_RATE, 2),  # type: ignore[arg-type]
@@ -219,7 +271,39 @@ def run(
             sf.write(str(path), SileroVadMicrophoneCapture._normalize_level(np, read_clip(folder / clip.file)), SAMPLE_RATE, subtype="PCM_16")
             levelled[clip.file] = path
         _transcribe_all(clips, results, models, make_stt, levelled)
+        if hold_ms is not None and models:
+            _replay_hold(clips, results, all_segments, make_stt(models[0]), levelled, Path(temporary),
+                         base_s=end_silence, hold_s=hold_ms / 1000, early_s=early_ms / 1000)
     return results, summarise(results, models)
+
+
+def _replay_hold(clips: list[Clip], results: list[ClipResult], all_segments: list[list[tuple[int, int]]],
+                 stt: object, levelled: dict[str, Path], temporary: Path, *,
+                 base_s: float, hold_s: float, early_s: float) -> None:
+    """Transcribe each clip up to every pause, like the live early snapshots, and replay the hold."""
+
+    import soundfile as sf
+
+    getattr(stt, "prewarm", lambda: None)()
+    for clip, result, segments in zip(clips, results, all_segments):
+        if not segments:
+            continue
+        samples, _rate = sf.read(str(levelled[clip.file]), dtype="float32")
+
+        # Every pause, not only up to the commit, so other hold limits can be replayed from the JSON.
+        for index, (start, length) in enumerate(segments):
+            path = temporary / f"{Path(clip.file).stem}.prefix{index}.wav"
+            sf.write(str(path), samples[segments[0][0]:start + length], SAMPLE_RATE, subtype="PCM_16")
+            started = time.perf_counter()
+            text = stt.transcribe(path)  # type: ignore[attr-defined]
+            result.hold_prefixes.append({"text": text, "ready_s": round(early_s + time.perf_counter() - started, 3)})
+
+        def decide(index: int) -> tuple[str, float]:
+            prefix = result.hold_prefixes[index]
+            return classify(str(prefix["text"])), float(prefix["ready_s"])  # type: ignore[arg-type]
+
+        premature, wait, decisions = hold_endpoint(result.pauses_s, decide, base_s=base_s, hold_s=hold_s)
+        result.hold_premature, result.hold_wait_s, result.hold_decisions = premature, wait, decisions
 
 
 def _transcribe_all(clips: list[Clip], results: list[ClipResult], models: list[str],
@@ -248,6 +332,7 @@ def main() -> int:
     parser.add_argument("folder", type=Path, help="Folder with WAV files and clips.tsv")
     parser.add_argument("--stt", nargs="+", default=["small"], help="Whisper models to compare (small, large-v3-turbo …)")
     parser.add_argument("--end-silence-ms", type=int, help="Silence that ends a turn (default: Bakshi's setting)")
+    parser.add_argument("--hold-ms", type=int, help="Also replay the V2 hold for unfinished sentences (default: Bakshi's setting; 0 = off)")
     parser.add_argument("--language", help="Force Whisper's language (en, bn, hi); default: Bakshi's setting (auto)")
     parser.add_argument("--only", default="", help="Only clips whose file name starts with this (bn-, mx- …)")
     parser.add_argument("--show-text", action="store_true", help="Also print what was heard (private)")
@@ -280,11 +365,15 @@ def main() -> int:
             beam_size=config.stt_beam_size, hotwords=config.stt_hotwords,
         )
 
-    results, summary = run(args.folder, models=args.stt, end_silence_ms=end_silence_ms, make_vad=make_vad, make_stt=make_stt, only=args.only)
+    hold_ms = config.hold_ms if args.hold_ms is None else args.hold_ms
+    results, summary = run(args.folder, models=args.stt, end_silence_ms=end_silence_ms, make_vad=make_vad, make_stt=make_stt,
+                           only=args.only, hold_ms=hold_ms or None, early_ms=config.early_stt_ms)
     print(f"Replayed {len(results)} clips  end-silence={end_silence_ms} ms  models={', '.join(args.stt)}")
     for result in results:
         line = (f"{result.file:<22} {result.kind:<10} {result.lang:<8} segments={result.segments} "
                 f"premature={'YES' if result.premature else 'no '} pauses={result.pauses_s}")
+        if result.hold_premature is not None:
+            line += f" hold: premature={'YES' if result.hold_premature else 'no '} wait={result.hold_wait_s} {result.hold_decisions}"
         for model, heard in result.heard.items():
             cer = heard["cer"]
             line += f"  {model}: {heard['ms']} ms cer={'-' if cer is None else f'{cer:.0%}'} heard={heard['heard_lang']}"
@@ -296,6 +385,7 @@ def main() -> int:
     document = {
         "measuredAt": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
         "endSilenceMs": end_silence_ms,
+        "holdMs": hold_ms,
         "models": args.stt,
         "language": args.language or config.stt_language or "auto",
         "summary": summary,

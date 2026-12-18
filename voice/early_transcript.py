@@ -81,6 +81,12 @@ class EarlyTranscriber:
                 self._condition.wait(remaining)
             return self._results[path]
 
+    def done(self, path: Path) -> bool:
+        """True once ``path`` has a result, or will never get one (unknown or skipped)."""
+
+        with self._condition:
+            return path in self._results or (self._pending != path and not self._running(path))
+
     def _running(self, path: Path) -> bool:
         return self._current == path
 

@@ -87,6 +87,9 @@ class VoiceSettings:
     wake_silence_ms: int = 600
     #: Start recognising after this much silence, while the end wait runs (0 = off).
     early_stt_ms: int = 300
+    #: When the early text sounds unfinished ("and…", "मतलब…"), keep listening
+    #: until this much silence (ms) before answering (0 = off, V2).
+    hold_ms: int = 2500  # 2.0 s: 5/17 unfinished clips cut, 2.5 s: 3/17, no extra wait on finished ones (2026-12-18)
     #: Say a short filler when no answer text is ready after this many ms (0 = off).
     filler_ms: int = 2000
     #: While the user talks this long (ms), answer short pauses with "mm-hmm" (0 = off).
@@ -144,6 +147,7 @@ class VoiceSettings:
             end_silence_ms=_integer(env, "BAKSHI_VOICE_END_SILENCE_MS", 800, 500, 2000),
             wake_silence_ms=_integer(env, "BAKSHI_VOICE_WAKE_SILENCE_MS", 600, 500, 2000),
             early_stt_ms=_integer(env, "BAKSHI_VOICE_EARLY_STT_MS", 300, 0, 600),
+            hold_ms=_integer(env, "BAKSHI_VOICE_HOLD_MS", 2500, 0, 3000),
             filler_ms=_integer(env, "BAKSHI_VOICE_FILLER_MS", 2000, 0, 5000),
             backchannel_after_ms=_integer(env, "BAKSHI_VOICE_BACKCHANNEL_MS", 6000, 0, 30000),
             max_utterance_seconds=_number(env, "BAKSHI_VOICE_MAX_UTTERANCE_S", 45.0, 10.0, 60.0),
@@ -172,6 +176,7 @@ class VoiceSettings:
             "endSilenceMs": self.end_silence_ms,
             "wakeSilenceMs": self.wake_silence_ms,
             "earlySttMs": self.early_stt_ms,
+            "holdMs": self.hold_ms,
             "fillerMs": self.filler_ms,
             "backchannelMs": self.backchannel_after_ms,
             "maxUtteranceSeconds": self.max_utterance_seconds,

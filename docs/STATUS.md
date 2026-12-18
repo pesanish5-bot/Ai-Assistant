@@ -1,6 +1,6 @@
 # Bakshi status — where we are
 
-Updated 2026-12-14. Keep this to one page; replace old lines instead of
+Updated 2026-12-18. Keep this to one page; replace old lines instead of
 adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
@@ -116,7 +116,14 @@ steps V0–V8, built from the owner's ChatGPT English/Bengali reference chat.
   results in `D:\bakshi\data\voice-tests\baseline\results-20261210-191009.json`.
   Half of unfinished sentences and a third of finished ones are cut off early;
   Bengali hearing is poor with both `small` and `large-v3-turbo`.
-- Next: V2, smarter end of turn.
+- V2 built 2026-12-18 (branch `claude/voice-v2-end-of-turn-c7c9e4`, not merged):
+  when the early text ends like an unfinished thought ("and…", "मतलब…",
+  "মানে…", a trailing comma), Bakshi keeps listening up to 2.5 s of silence
+  (`BAKSHI_VOICE_HOLD_MS`, 0 = off). Replay on the 65 clips: unfinished lines
+  cut early 9/17 → 3/17, finished 10/29 → 9/29, no extra wait on finished
+  lines. Bengali gains little until V4 fixes hearing. Live test: C10 in
+  `docs/testing/waiting-tests.md`. Details: `docs/VOICE-CONVERSATION-PLAN.md`.
+- Next: V3, faster first word; V4, Bengali hearing.
 
 1. Brief Codex batch 7. Since v0.1.22 (2026-12-03, not pushed): Agent Room
    `/continue` + ready DeepSeek checkouts (Codex), auto-merge copies
@@ -145,8 +152,8 @@ steps V0–V8, built from the owner's ChatGPT English/Bengali reference chat.
   (up to 8 s for "hi") in the last live logs, all from the USB F: drive; on
   D: a full "hi" turn through the running HUD takes 0.8–1.8 s and Gemini
   alone 0.4–1.2 s (thinking level makes no clear difference). Re-measure in
-  the next live test. Still open: smarter end-of-turn (0.8 s silence can cut
-  a sentence), a paid live speech-to-speech mode (owner's call: costs money,
+  the next live test. Smarter end-of-turn is V2 (above). Still open:
+  a paid live speech-to-speech mode (owner's call: costs money,
   audio leaves the PC). Tongue-click sound would need a recorded sample.
 - `F:\ultron` still not renamed and the PATH still has `F:\ultron\ollama`:
   Ollama runs from `F:\ultron\ollama` (started by a `cmd /C set PATH=…`

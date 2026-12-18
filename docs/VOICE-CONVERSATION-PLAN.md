@@ -332,3 +332,21 @@ SPEAKING ─▶ barge-in ─▶ INTERRUPTED: stop the audio, tell the core
   - V4 is now the top priority for Bengali: language hint, a better model,
     or a cloud transcription. The cloud option needs the owner's OK, because
     the audio would leave the PC.
+- **V2 hold for unfinished sentences, 2026-12-18** (same 65 clips, `small`,
+  800 ms normal wait; replay with `--hold-ms`; 2 clips had no speech found
+  and are left out). Built: the completeness check (`voice/turn_end.py`) and
+  HOLD with merging of resumed speech. Not built yet: the fast 0.5 s commit
+  and the speculative Gemini start (V3).
+
+  | Cut off too early | Before (0.8 s) | Hold 2.0 s | **Hold 2.5 s (default)** |
+  | --- | --- | --- | --- |
+  | Lines with a "…" pause | 9/17 | 5/17 | **3/17** |
+  | Plain finished lines | 10/29 | 10/29 | **9/29** |
+
+  - Extra wait on finished lines: none in 23 clips. A finished line waits
+    longer only while its text is still being recognised, and the old code
+    waited for that text before answering too.
+  - Still cut: English pauses of 3.5–3.9 s (longer than any hold), and
+    Bengali, which `small` hears as other languages or nothing, so the
+    check has no words to judge (V4).
+  - `BAKSHI_VOICE_HOLD_MS` (0 turns it off).

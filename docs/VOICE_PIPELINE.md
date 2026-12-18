@@ -32,6 +32,7 @@ All voice knobs live in `VoiceSettings` (`voice/config.py`) and are documented i
 - `BAKSHI_VOICE_BARGE_IN` — `auto` | `on` | `off`
 - `BAKSHI_VOICE_MIC_DEVICE` / `BAKSHI_VOICE_SPEAKER_DEVICE` — indexes from the doctor
 - `BAKSHI_VOICE_EARLY_STT_MS` — default `300`, `0` = off (see below)
+- `BAKSHI_VOICE_HOLD_MS` — default `2500`, `0` = off: hold for unfinished sentences (see below)
 
 ## Early recognition (v0.1.7)
 
@@ -44,6 +45,14 @@ background. When the normal wait ends, the snapshot's text is used only if its
 span covers the final utterance (`snapshot_covers`, 0.12 s tolerance); if you
 kept talking, the final audio is recognised as before. Timing lines show
 `stt_early_hit` / `stt_early_miss`.
+
+**Hold for unfinished sentences (V2).** When the normal wait ends, the capture
+asks `voice/turn_end.py` about the early text. If it ends like an unfinished
+thought ("and", "because", "मतलब", "মানে", a trailing comma or "…"), or the text
+is not ready yet, Bakshi keeps listening, for at most `BAKSHI_VOICE_HOLD_MS` of
+silence (hard limit). Late text that sounds finished answers at once. Speech
+that resumes in the hold joins the same turn. Finished or unsure text that is
+ready in time answers at the normal wait, as before.
 
 Measured 2026-11-27 (Kokoro speech fed in real time, real VAD + `small:cuda`):
 12/12 hits including a 0.4–0.7 s mid-sentence pause and a trailing "No." after

@@ -24,6 +24,7 @@ from .conversation import (
 from .audio_devices import preferred_input_device, selected_output_device
 from .backchannel import PAUSE_SECONDS
 from .early_transcript import snapshot_covers
+from .turn_end import UNFINISHED
 from .tuning import KOKORO_HINDI_VOICES, KOKORO_V1_VOICES, KOKORO_VOICES
 
 
@@ -103,6 +104,7 @@ class SileroVadMicrophoneCapture:
         on_audio_level: Callable[[float], None] | None = None,
         silence_seconds_provider: Callable[[], float] | None = None,
         early_seconds: float = 0.3,
+        hold_seconds: float = 0.0,
     ) -> None:
         if timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
@@ -129,6 +131,9 @@ class SileroVadMicrophoneCapture:
         #: 0 disables early snapshots (one VAD, as before).
         self.early_seconds = early_seconds
         self.last_early_snapshot: Path | None = None
+        #: V2: total silence to wait while the early text sounds unfinished
+        #: (needs early snapshots and ``turn_end``; at or below the normal wait = off).
+        self.hold_seconds = hold_seconds
         #: Called on a short pause inside speech with the seconds spoken so far;
         #: returns how long to ignore the microphone (a "mm-hmm" is playing).
         self.on_pause: Callable[[float], float] | None = None
@@ -145,8 +150,12 @@ class SileroVadMicrophoneCapture:
     def capture(
         self, destination: Path, *, timeout_seconds: float | None = None,
         on_early: Callable[[Path], None] | None = None,
+        turn_end: Callable[[Path], str | None] | None = None,
     ) -> None:
-        self._capture(destination, timeout_seconds=timeout_seconds, source=None, on_early=on_early)
+        """``turn_end(snapshot)`` gives the ``voice.turn_end`` verdict on a snapshot's
+        text, or ``None`` while it is still being recognised."""
+
+        self._capture(destination, timeout_seconds=timeout_seconds, source=None, on_early=on_early, turn_end=turn_end)
 
     def capture_from(
         self, source: object, destination: Path, *, timeout_seconds: float | None = None,
@@ -163,6 +172,7 @@ class SileroVadMicrophoneCapture:
     def _capture(
         self, destination: Path, *, timeout_seconds: float | None, source: object | None,
         on_early: Callable[[Path], None] | None = None,
+        turn_end: Callable[[Path], str | None] | None = None,
     ) -> None:
         start_deadline_seconds = self.timeout_seconds if timeout_seconds is None else timeout_seconds
         if start_deadline_seconds <= 0:
@@ -197,6 +207,10 @@ class SileroVadMicrophoneCapture:
         snapshot: tuple[Path, tuple[int, int]] | None = None
         snapshots_taken = 0
         self.last_early_snapshot = None
+        hold_extra = self.hold_seconds - silence_seconds
+        holding = early_vad is not None and turn_end is not None and hold_extra > 0
+        held: tuple[int, object] | None = None  # a finished segment that sounded unfinished
+        hold_deadline: float | None = None  # None while the user is talking again
 
         def take_snapshot(span: tuple[int, int]) -> None:
             nonlocal snapshot, snapshots_taken
@@ -216,6 +230,18 @@ class SileroVadMicrophoneCapture:
                 on_early(path)  # type: ignore[misc]
             except Exception:
                 pass
+
+        def verdict(segment: tuple[int, object]) -> str | None:
+            """turn_end's verdict on the snapshot covering ``segment``; "" when there is none."""
+            start, samples = segment
+            if snapshot is None or not snapshot_covers(
+                snapshot[1], (start, start + len(samples)), EARLY_SNAPSHOT_TOLERANCE_SAMPLES,  # type: ignore[arg-type]
+            ):
+                return ""  # no text is coming: answer as before
+            try:
+                return turn_end(snapshot[0])  # type: ignore[misc]
+            except Exception:
+                return ""
 
         def final_segment(segment: tuple[int, object]) -> object:
             start, samples = segment
@@ -238,9 +264,16 @@ class SileroVadMicrophoneCapture:
             except Exception:
                 pass
 
+        def finish(segment: tuple[int, object]) -> bool:
+            completed = final_segment(segment)
+            self._record_end_silence(last_speech_at)
+            self._validate_speech(np, completed)
+            self._write_wave(sf, destination, completed)
+            return True
+
         def consume(read_block: Callable[[], object | None]) -> bool:
             """Feed blocks to the VAD until an utterance completes. True when one was written."""
-            nonlocal last_speech_at, speech_started_at, early_span, pause_answered
+            nonlocal last_speech_at, speech_started_at, early_span, pause_answered, held, hold_deadline
             while True:
                 now = self.clock()
                 if speech_started_at is None:
@@ -279,11 +312,21 @@ class SileroVadMicrophoneCapture:
                         take_snapshot(early_span)
                 segment = self._pop_segment(vad, np)
                 if segment is not None:
-                    completed = final_segment(segment)
-                    self._record_end_silence(last_speech_at)
-                    self._validate_speech(np, completed)
-                    self._write_wave(sf, destination, completed)
-                    return True
+                    if held is not None:  # speech came back during the hold: one turn
+                        end = segment[0] + len(segment[1])  # type: ignore[arg-type]
+                        segment = (held[0], np.concatenate(recorded)[held[0]:end])
+                        held = None
+                    if not holding or verdict(segment) not in (None, UNFINISHED):
+                        return finish(segment)
+                    # Sounds unfinished, or not recognised yet: keep listening, up to the hold limit.
+                    held, hold_deadline = segment, self.clock() + hold_extra
+                elif held is not None:
+                    if self._speech_active(vad):
+                        hold_deadline = None  # the user carries on; the next segment joins this one
+                    elif hold_deadline is not None and (
+                        self.clock() >= hold_deadline or verdict(held) not in (None, UNFINISHED)
+                    ):
+                        return finish(held)
                 if (
                     self.on_pause is not None and not pause_answered
                     and speech_started_at is not None and last_speech_at is not None
@@ -329,6 +372,15 @@ class SileroVadMicrophoneCapture:
 
         vad.flush()
         self._require_capture_allowed()
+        if held is not None:  # time or the source ran out during a hold: answer what was said
+            extra = self._pop_segment(vad, np)
+            if extra is not None:
+                held = (held[0], np.concatenate(recorded)[held[0]:extra[0] + len(extra[1])])  # type: ignore[arg-type]
+            self._record_end_silence(last_speech_at)
+            completed = final_segment(held)
+            self._validate_speech(np, completed)
+            self._write_wave(sf, destination, completed)
+            return
         completed = self._pop_completed(vad, np)
         if completed is not None:
             self._record_end_silence(last_speech_at)

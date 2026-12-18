@@ -58,7 +58,7 @@ class EarlyCapture:
         self.last_early_snapshot: Path | None = None
         self.calls = 0
 
-    def capture(self, destination: Path, *, timeout_seconds=None, on_early=None) -> None:
+    def capture(self, destination: Path, *, timeout_seconds=None, on_early=None, turn_end=None) -> None:
         self.calls += 1
         self.last_early_snapshot = None
         for name in self.snapshots:
@@ -192,6 +192,8 @@ class ScriptedVad:
 
     scripts: dict[float, dict[int, tuple[int, int]]] = {}
     created: list[float] = []
+    #: Block counts at which a VAD with that silence reports speech in progress.
+    active: dict[float, set[int]] = {}
 
     def __init__(self, config, buffer_size_in_seconds: float) -> None:
         self.silence = config.silero_vad.min_silence_duration
@@ -210,7 +212,7 @@ class ScriptedVad:
             self.queue.append(types.SimpleNamespace(start=start, samples=audio))
 
     def is_speech_detected(self) -> bool:
-        return False
+        return self.blocks in ScriptedVad.active.get(self.silence, set())
 
     def empty(self) -> bool:
         return not self.queue
@@ -268,9 +270,11 @@ class Speech:
 
 
 class CaptureSnapshotTests(unittest.TestCase):
-    def run_capture(self, scripts, *, blocks=60, early_seconds=0.3):
+    def run_capture(self, scripts, *, blocks=60, early_seconds=0.3, hold_seconds=0.0, turn_end=None,
+                    active=None, consumed=None):
         ScriptedVad.scripts = scripts
         ScriptedVad.created = []
+        ScriptedVad.active = active or {}
         sound = FakeSoundfile()
         early: list[str] = []
         with TemporaryDirectory() as folder, patch.dict(sys.modules, {
@@ -280,13 +284,18 @@ class CaptureSnapshotTests(unittest.TestCase):
             model.write_bytes(b"m")
             capture = SileroVadMicrophoneCapture(
                 model_path=model, silence_seconds=0.8, early_seconds=early_seconds, clock=StepClock(),
+                hold_seconds=hold_seconds,
             )
             capture.timeout_seconds = 1000.0
             destination = Path(folder) / "utterance.wav"
+            source = Speech(blocks)
             capture._capture(
-                destination, timeout_seconds=None, source=Speech(blocks),
+                destination, timeout_seconds=None, source=source,
                 on_early=lambda path: early.append(path.name),
+                turn_end=None if turn_end is None else (lambda path: turn_end(path.name)),
             )
+            if consumed is not None:
+                consumed.append(source.index)
             snapshot = capture.last_early_snapshot.name if capture.last_early_snapshot else None
         return early, snapshot, sound.written, ScriptedVad.created
 
@@ -334,6 +343,96 @@ class CaptureSnapshotTests(unittest.TestCase):
         })
         self.assertEqual(early, [])
         self.assertIsNone(snapshot)
+
+
+class CaptureHoldTests(unittest.TestCase):
+    """V2: an unfinished-sounding pause keeps the microphone open, up to the hold limit."""
+
+    run_capture = CaptureSnapshotTests.run_capture
+
+    ONE_PAUSE = {
+        0.3: {20: (2 * BLOCK, 14 * BLOCK)},
+        0.8: {30: (2 * BLOCK, 14 * BLOCK)},
+    }
+
+    def test_a_finished_sentence_is_answered_at_the_normal_wait(self) -> None:
+        consumed: list[int] = []
+        asked: list[str] = []
+        _early, snapshot, written, _ = self.run_capture(
+            self.ONE_PAUSE, hold_seconds=2.0, consumed=consumed,
+            turn_end=lambda name: asked.append(name) or "finished",
+        )
+        self.assertEqual(consumed, [30])
+        self.assertEqual(asked, ["utterance.early1.wav"])
+        self.assertEqual(snapshot, "utterance.early1.wav")
+        self.assertEqual(len(written["utterance.wav"]), 12 * BLOCK)
+
+    def test_an_unfinished_sentence_waits_until_the_hold_limit_then_answers(self) -> None:
+        consumed: list[int] = []
+        _early, snapshot, written, _ = self.run_capture(
+            self.ONE_PAUSE, hold_seconds=2.0, consumed=consumed, turn_end=lambda _name: "unfinished",
+        )
+        self.assertGreater(consumed[0], 31)  # kept listening after the normal wait
+        self.assertLess(consumed[0], 60)  # but not until the audio ran out: a hard limit
+        self.assertEqual(snapshot, "utterance.early1.wav")
+        self.assertEqual(len(written["utterance.wav"]), 12 * BLOCK)
+
+    def test_text_not_ready_holds_and_a_finished_verdict_then_answers_at_once(self) -> None:
+        verdicts = iter([None, None, "finished"])
+        consumed: list[int] = []
+        self.run_capture(
+            self.ONE_PAUSE, hold_seconds=3.0, consumed=consumed, turn_end=lambda _name: next(verdicts, "finished"),
+        )
+        self.assertEqual(consumed, [32])
+
+    def test_speech_after_an_unfinished_pause_joins_the_same_turn(self) -> None:
+        verdicts = {"utterance.early1.wav": "unfinished", "utterance.early2.wav": "finished"}
+        _early, snapshot, written, _ = self.run_capture({
+            0.3: {20: (2 * BLOCK, 14 * BLOCK), 45: (36 * BLOCK, 40 * BLOCK)},
+            0.8: {30: (2 * BLOCK, 14 * BLOCK), 50: (36 * BLOCK, 40 * BLOCK)},
+        }, hold_seconds=3.0, turn_end=verdicts.get, active={0.8: set(range(31, 50))})
+        # One utterance from the first word to the last, pause included.
+        self.assertEqual(len(written["utterance.wav"]), 38 * BLOCK)
+        self.assertEqual(snapshot, "utterance.early2.wav")
+
+    def test_audio_that_ends_during_a_hold_still_answers_what_was_said(self) -> None:
+        _early, _snapshot, written, _ = self.run_capture(
+            self.ONE_PAUSE, blocks=33, hold_seconds=3.0, turn_end=lambda _name: "unfinished",
+        )
+        self.assertEqual(len(written["utterance.wav"]), 12 * BLOCK)
+
+    def test_hold_off_never_asks_about_the_text(self) -> None:
+        asked: list[str] = []
+        consumed: list[int] = []
+        self.run_capture(self.ONE_PAUSE, hold_seconds=0.0, consumed=consumed,
+                         turn_end=lambda name: asked.append(name) or "unfinished")
+        self.assertEqual(asked, [])
+        self.assertEqual(consumed, [30])
+
+
+class TurnEndHookTests(unittest.TestCase):
+    def test_the_pipeline_classifies_the_early_text_once_it_is_ready(self) -> None:
+        with TemporaryDirectory() as folder:
+            ready, waiting = Path(folder) / "u.early1.wav", Path(folder) / "u.early2.wav"
+            ready.write_bytes(b"x")
+            release = threading.Event()
+
+            def transcribe(path: Path) -> str:
+                if path == waiting:
+                    release.wait(5.0)
+                return "I was thinking and" if path == ready else "What time is it?"
+
+            pipeline, _core = pipeline_for(EarlyCapture([], covering=None), NamedStt({}))
+            pipeline._early = EarlyTranscriber(transcribe)
+            pipeline._early.submit(ready)
+            pipeline._early.result_for(ready, timeout=5.0)
+            self.assertEqual(pipeline._turn_end(ready), "unfinished")
+            pipeline._early.submit(waiting)
+            self.assertIsNone(pipeline._turn_end(waiting))
+            release.set()
+            pipeline._early.result_for(waiting, timeout=5.0)
+            self.assertEqual(pipeline._turn_end(waiting), "finished")
+            self.assertEqual(pipeline._turn_end(Path(folder) / "never.wav"), "unsure")
 
 
 if __name__ == "__main__":

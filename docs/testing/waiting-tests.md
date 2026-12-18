@@ -1,6 +1,6 @@
 # Tests waiting for Akshyat
 
-Everything that is built but not yet tried by a person. Updated 2026-12-15.
+Everything that is built but not yet tried by a person. Updated 2026-12-18.
 
 **How to test:** do part C on your own PC, with your own Bakshi. Part A is on a
 video call with Anish, who shares the screen and signs in. Parts B and D are on
@@ -66,6 +66,7 @@ pasting a screenshot or document; Bakshi can't take those yet.
 | C7 | Ask two questions in Bengali and two in Hindi | It understands and replies in the same language |
 | C8 | Say "remind me in 5 minutes to drink water" | The reminder arrives on time |
 | C9 | Time five replies | Write the seconds down for each |
+| C10 | **Pausing mid-sentence** (voice V2; only once Anish says it is merged). Say each line, stopping for about 1 second where it shows **…**: "I was thinking about the exam and … what should I revise first?", "मुझे लगता है कि … कल बारिश होगी", "আমি ভাবছিলাম মানে … কালকে কোথায় যাব?". Then say three short finished questions ("What time is it?") | Bakshi waits through each pause and answers the whole sentence, never half of it. The finished questions get an answer as fast as before. Write down any line it cut short (only the language and where you paused) |
 
 ## D. Public website real phone check
 
