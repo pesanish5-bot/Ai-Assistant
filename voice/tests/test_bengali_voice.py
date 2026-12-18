@@ -16,7 +16,7 @@ from voice.local_conversation_audio import (
     KokoroMichaelAdapter,
     resample_linear,
 )
-from voice.speech_text import BENGALI_NOTICE, bengali_speech, speakable_language_text, speakable_language_units
+from voice.speech_text import BENGALI_NOTICE, bengali_speech, speakable_language_text, speakable_language_units, split_english_in_bengali
 from voice.tuning import VoiceTuningFile
 
 
@@ -140,6 +140,14 @@ class BengaliVoiceTests(unittest.TestCase):
             adapter.prepare_language = prepared.append  # type: ignore[method-assign]
             self.assertEqual(adapter.play_backchannel("হুম।"), 0.0)
             self.assertEqual(prepared, ["হুম।"], "loaded in the background for next time")
+
+    def test_english_words_in_a_bengali_sentence_go_to_the_english_voice(self) -> None:
+        self.assertEqual(split_english_in_bengali("আমি তোমাকে WhatsApp এ মেসেজ পাঠাবো।"), ["আমি তোমাকে", "WhatsApp", "এ মেসেজ পাঠাবো।"])
+        self.assertEqual(split_english_in_bengali("Google Drive, Gmail দুটোই দেখো।"), ["Google Drive, Gmail", "দুটোই দেখো।"])
+        self.assertEqual(split_english_in_bengali("শুধু বাংলা।"), ["শুধু বাংলা।"])
+        self.assertEqual(split_english_in_bengali("Only English, no change."), ["Only English, no change."])
+        units = list(speakable_language_units(iter(["তোমার meeting টা কখন?", "Sure."]), bengali_voice=True))
+        self.assertEqual(units, ["তোমার", "meeting", "টা কখন?", "Sure."])
 
     def test_clock_times_in_bengali_become_words(self) -> None:
         cases = {

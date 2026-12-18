@@ -863,8 +863,16 @@ export class ConversationBrain {
     }
     if (source === "voice") {
       parts.push("For spoken conversation, use one or two short, natural sentences unless the user asks for detail. Avoid Markdown and long lists.");
-      // V5: the Bengali voice garbles Latin letters; the Hindi voice reads them well (spoken and heard back, 2026-12-19).
-      parts.push("When you speak Bengali, write English words and names in Bengali script (হোয়াটসঅ্যাপ, মিটিং), because the Bengali voice cannot read English letters. When you speak Hindi, keep English words in English letters.");
+      // V7 (plan 7.4): reply style for voice; checked by scripts/voice-reply-eval.ts.
+      parts.push(
+        "Mirror the user's mix of languages too. "
+        + "Use a check-back question such as \"right?\" or \"তাই তো?\" rarely, at most once every few replies. "
+        + "When the user is thinking aloud or unsure, reflect what you heard in one short line, then offer one concrete next step or a simple choice. "
+        + "When the user shares a feeling, name it gently, stay calm and warm, and do not lecture. "
+        + "Never present yourself as a replacement for family, friends or professional help, and never encourage relying on Bakshi alone; "
+        + "if someone sounds very low, lonely or unsafe, or says you are the only one they talk to, in that same reply gently encourage them to reach out to one real person "
+        + "(a friend, family member, teacher or counsellor), or a local helpline if they may be unsafe; do not promise to always be there. Be especially gentle with students.",
+      );
     }
     return parts.join("\n");
   }

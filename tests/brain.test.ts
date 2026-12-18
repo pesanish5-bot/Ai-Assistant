@@ -250,7 +250,7 @@ test("conversation supports follow-up context and multilingual drafts without au
     assert.equal(requests[0].tools, undefined);
     assert.equal(requests[1].tools, undefined);
     assert.match(requests[0].system, /For spoken conversation/);
-    assert.match(requests[0].system, /Bengali script/);
+    assert.match(requests[0].system, /Mirror the user's mix of languages/);
     assert.doesNotMatch(requests[1].system, /For spoken conversation/);
     assert.equal(runtime.conversation.snapshot("local").messages.length, 4);
     assert.equal(runtime.conversation.snapshot("local").messages[0].source, "voice");

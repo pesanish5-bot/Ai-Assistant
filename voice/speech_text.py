@@ -46,6 +46,34 @@ def bengali_speech(text: str) -> str:
     return _CLOCK.sub(_bengali_clock, text) if _BENGALI.search(text) else text
 
 
+_LATIN_RUN = re.compile(r"[A-Za-z][A-Za-z0-9'’-]*(?:[ ,]+[A-Za-z][A-Za-z0-9'’-]*)*")
+
+
+def split_english_in_bengali(unit: str) -> list[str]:
+    """A Bengali unit with English words, cut so the English voice says them (V5).
+
+    The Bengali voice garbles Latin letters ("WhatsApp"), while asking the model
+    to write them in Bengali script made it answer English questions in Bengali.
+    """
+    if not _BENGALI.search(unit) or not _LATIN_RUN.search(unit):
+        return [unit]
+    pieces: list[str] = []
+    at = 0
+    for match in _LATIN_RUN.finditer(unit):
+        pieces += [unit[at:match.start()], match.group(0)]
+        at = match.end()
+    pieces.append(unit[at:])
+    out: list[str] = []
+    for piece in (part.strip() for part in pieces):
+        if not piece:
+            continue
+        if out and not any(char.isalnum() for char in piece):
+            out[-1] += piece  # punctuation stays with the words before it
+        else:
+            out.append(piece)
+    return out
+
+
 def speakable_language_text(text: str, *, bengali_voice: bool = False) -> str:
     """A whole reply: without a Bengali voice, Bengali becomes the notice (the screen shows the real text)."""
     if bengali_voice:
@@ -56,7 +84,8 @@ def speakable_language_text(text: str, *, bengali_voice: bool = False) -> str:
 def speakable_language_units(units: Iterator[str], *, bengali_voice: bool = False) -> Iterator[str]:
     """Stream form: without a Bengali voice, the first Bengali unit becomes the notice, later ones are skipped."""
     if bengali_voice:
-        yield from (bengali_speech(unit) for unit in units)
+        for unit in units:
+            yield from split_english_in_bengali(bengali_speech(unit))
         return
     noticed = False
     for unit in units:
