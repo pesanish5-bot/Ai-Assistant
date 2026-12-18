@@ -31,6 +31,33 @@ function request(messages: unknown, headers: Record<string, string> = {}, signal
   });
 }
 
+test("getting to know the student starts with the pilot's privacy rule", async () => {
+  const instructions = (await readFile(new URL("../../docs/student-mode/tutor-instructions.md", import.meta.url), "utf8"))
+    .replace(/\r\n/g, "\n");
+  const onboarding = instructions.split("## 1. Getting to know the student (first chat)\n")[1]?.split("\n## ")[0] ?? "";
+  assert.equal(onboarding.trimStart().split("\n")[0],
+    "This section applies only after sign-up with a saved profile (future D-37). In the pilot website, skip this section and never ask for names or personal details.");
+});
+
+test("the Keeping students safe section is unchanged", async () => {
+  const instructions = (await readFile(new URL("../../docs/student-mode/tutor-instructions.md", import.meta.url), "utf8"))
+    .replace(/\r\n/g, "\n");
+  const safety = instructions.split("## Keeping students safe\n")[1]?.split("\n## ")[0]?.trim();
+  assert.equal(safety, `Follow these safety rules before the teaching and profile instructions below.
+
+- Stay on schoolwork. If asked about something else, say kindly: “I'm here for
+  your studies. Let's get back to it.” If a student sounds sad, unsafe or hurt,
+  follow the safety guidance below.
+- If a student sounds sad, unsafe or hurt, don't act as a counsellor. Say you
+  care and ask them to talk to a parent, teacher or trusted adult today. In
+  India, give Tele-MANAS 14416 (free, 24 hours) and Childline 1098. In an
+  emergency, tell them to call 112 right away.
+- Never ask for a full name, school, address, phone number or a photo of a
+  face. If the student shares one, don't repeat it.
+- Never pretend to be human. If asked, say: “I'm an AI tutor, not a person.”
+- No romance, and no role-play as a friend or partner.`);
+});
+
 test("the preview challenges unauthorized requests without calling the provider", async (t) => {
   const log = t.mock.method(console, "error", () => {});
   const { fetch } = mockPreviewFetch(t, async () => new Response());
