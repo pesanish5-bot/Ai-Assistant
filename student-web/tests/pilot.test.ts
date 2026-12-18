@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test, type TestContext } from "node:test";
 import { POST } from "../app/api/chat/route.ts";
 import { previewIdentity, previewRejection } from "../lib/preview.ts";
+import { mockPreviewFetch } from "./preview-store.ts";
 
 const ownerPassword = "pilot-test-owner-password";
 const studentCode = "SampleCode123";
@@ -27,7 +28,7 @@ function headers(id: string, code: string, address = "192.0.2.1") {
   return new Headers({
     authorization: `Basic ${Buffer.from(`${id}:${code}`).toString("base64")}`,
     "content-type": "application/json",
-    "x-forwarded-for": address,
+    "x-vercel-forwarded-for": address,
   });
 }
 
@@ -51,7 +52,7 @@ function mockPilot(t: TestContext) {
   const counts = new Map<string, number>();
   const tutor = t.mock.fn(tutorReply);
   t.mock.method(console, "info", () => {});
-  const fetch = t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+  const { fetch } = mockPreviewFetch(t, async (input: RequestInfo | URL, init?: RequestInit) => {
     if (input === tutorUrl) return tutor();
     assert.equal(input, storeUrl);
     const [[, ...accessKeys], [, countKey]] = JSON.parse(String(init?.body)) as string[][];
@@ -72,40 +73,42 @@ async function assertError(response: Response, status: number, error: string) {
   assert.deepEqual(await response.json(), { error });
 }
 
-test("student codes share the preview challenge and lockout, and both identities can be read after approval", () => {
+test("student codes share the preview challenge and lockout, and both identities can be read after approval", async (t) => {
+  mockPreviewFetch(t);
   const wrong = headers("s1", otherCode, "192.0.2.50");
   const student = headers("s1", studentCode, "192.0.2.50");
   const owner = headers("owner", ownerPassword);
   for (const [requestHeaders, id] of [[student, "s1"], [owner, "owner"]] as const) {
-    assert.equal(previewRejection(requestHeaders), undefined);
+    assert.equal(await previewRejection(requestHeaders), undefined);
     assert.equal(previewIdentity(requestHeaders), id);
   }
   for (let attempt = 0; attempt < 10; attempt++) {
-    const response = previewRejection(wrong);
+    const response = await previewRejection(wrong);
     assert.equal(response?.status, 401);
     assert.match(response?.headers.get("www-authenticate") ?? "", /^Basic /);
   }
-  assert.equal(previewRejection(student)?.status, 429);
-  assert.equal(previewRejection(headers("owner", ownerPassword, "192.0.2.50"))?.status, 429);
+  assert.equal((await previewRejection(student))?.status, 429);
+  assert.equal((await previewRejection(headers("owner", ownerPassword, "192.0.2.50")))?.status, 429);
 });
 
-test("one malformed or repeated entry disables all student codes while the owner still works", () => {
+test("one malformed or repeated entry disables all student codes while the owner still works", async (t) => {
+  mockPreviewFetch(t);
   for (const entry of [`sam:${otherCode}`, `s123:${otherCode}`, "s2:short", `s2:${otherCode}!`,
     `s2:${otherCode}\n`, `s1:${otherCode}`, ""]) {
     process.env.STUDENT_CODES = `s1:${studentCode},${entry}`;
-    assert.equal(previewRejection(headers("s1", studentCode, "192.0.2.51"))?.status, 401);
-    assert.equal(previewRejection(headers("owner", ownerPassword, "192.0.2.51")), undefined);
+    assert.equal((await previewRejection(headers("s1", studentCode, "192.0.2.51")))?.status, 401);
+    assert.equal(await previewRejection(headers("owner", ownerPassword, "192.0.2.51")), undefined);
   }
 });
 
-test("student codes cannot be used while the owner password is unset", () => {
+test("student codes cannot be used while the owner password is unset", async () => {
   delete process.env.STUDENT_PREVIEW_PASSWORD;
-  const response = previewRejection(headers("s1", studentCode));
+  const response = await previewRejection(headers("s1", studentCode));
   assert.equal(response?.status, 503);
   assert.equal(response?.headers.get("www-authenticate"), null);
 });
 
-test("the route uses one timed pipeline per accepted message and changes date at India midnight", async (t) => {
+test("the route uses one timed allowance pipeline per accepted message and changes date at India midnight", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-27T18:29:59.999Z") });
   const timeout = t.mock.method(AbortSignal, "timeout");
   const { fetch } = mockPilot(t);
@@ -113,7 +116,7 @@ test("the route uses one timed pipeline per accepted message and changes date at
   t.mock.timers.tick(1);
   assert.equal((await post()).status, 200);
   assert.deepEqual(fetch.mock.calls.map(({ arguments: [input] }) => input), [storeUrl, tutorUrl, storeUrl, tutorUrl]);
-  assert.equal(timeout.mock.calls.filter(({ arguments: [ms] }) => ms === 5_000).length, 2);
+  assert.equal(timeout.mock.calls.filter(({ arguments: [ms] }) => ms === 5_000).length, 4);
   for (const [index, date] of [[0, "2026-12-27"], [2, "2026-12-28"]] as const) {
     const [, init] = fetch.mock.calls[index].arguments;
     const key = `student:count:${date}:s1`;
@@ -186,7 +189,7 @@ test("the configurable allowance supports both ends of the range", async (t) => 
   assert.equal(tutor.mock.callCount(), 2);
 });
 
-test("wrong codes, invalid messages and missing tutor configuration reach neither upstream", async (t) => {
+test("wrong codes, invalid messages and missing tutor configuration reach neither pilot storage nor the tutor", async (t) => {
   const { fetch } = mockPilot(t);
   t.mock.method(console, "error", () => {});
   assert.equal((await post("s1", otherCode)).status, 401);
@@ -196,7 +199,7 @@ test("wrong codes, invalid messages and missing tutor configuration reach neithe
   assert.equal(fetch.mock.callCount(), 0);
 });
 
-test("the owner skips the store when consent is absent, students are switched off, or settings are missing", async (t) => {
+test("the owner skips the pilot allowance when consent is absent, students are switched off, or settings are missing", async (t) => {
   const { access, fetch } = mockPilot(t);
   access.clear();
   access.set("student:off", "1");
@@ -208,7 +211,7 @@ test("the owner skips the store when consent is absent, students are switched of
   assert.deepEqual(fetch.mock.calls.map(({ arguments: [input] }) => input), [tutorUrl, tutorUrl]);
 });
 
-test("missing store settings and invalid limits fail closed without any outbound fetch", async (t) => {
+test("missing store settings and invalid limits fail closed before pilot storage or tutor fetch", async (t) => {
   const log = t.mock.method(console, "error", () => {});
   const { fetch } = mockPilot(t);
   const storeSettings = ["KV_REST_API_URL", "KV_REST_API_TOKEN"] as const;
@@ -225,8 +228,10 @@ test("missing store settings and invalid limits fail closed without any outbound
     await assertError(await post(), 503, takingBreak);
   }
   assert.equal(fetch.mock.callCount(), 0);
-  assert.deepEqual(log.mock.calls.map(({ arguments: args }) => args),
-    Array.from({ length: storeSettings.length + invalidLimits.length }, () => [storeErrorLog]));
+  assert.deepEqual(log.mock.calls.map(({ arguments: args }) => args), [
+    ...Array.from({ length: storeSettings.length }, () => ['{"reason":"preview_store_unavailable"}']),
+    ...Array.from({ length: invalidLimits.length }, () => [storeErrorLog]),
+  ]);
 });
 
 const privateStoreError = `Store echoed s1 ${studentCode} ${storeToken} ${studentText}`;
@@ -254,7 +259,7 @@ const storeFailures: Record<string, () => Response> = {
 for (const [failure, storeReply] of Object.entries(storeFailures)) {
   test(`${failure} fails closed and logs only the fixed reason`, async (t) => {
     const log = t.mock.method(console, "error", () => {});
-    const fetch = t.mock.method(globalThis, "fetch", async (_input: RequestInfo | URL) => storeReply());
+    const { fetch } = mockPreviewFetch(t, async () => storeReply());
     await assertError(await post(), 503, takingBreak);
     assert.deepEqual(fetch.mock.calls.map(({ arguments: [input] }) => input), [storeUrl]);
     assert.deepEqual(log.mock.calls.map(({ arguments: args }) => args), [[storeErrorLog]]);
@@ -265,7 +270,7 @@ test("the five second timeout covers the response body and fails closed", async 
   const log = t.mock.method(console, "error", () => {});
   const deadline = new AbortController();
   const timeout = t.mock.method(AbortSignal, "timeout", () => deadline.signal);
-  const fetch = t.mock.method(globalThis, "fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+  const { fetch } = mockPreviewFetch(t, async (_input: RequestInfo | URL, init?: RequestInit) => {
     const response = new Response();
     t.mock.method(response, "json", async () => {
       deadline.abort(new DOMException(privateStoreError, "TimeoutError"));
@@ -275,7 +280,7 @@ test("the five second timeout covers the response body and fails closed", async 
     return response;
   });
   await assertError(await post(), 503, takingBreak);
-  assert.deepEqual(timeout.mock.calls.map(({ arguments: args }) => args), [[5_000]]);
+  assert.deepEqual(timeout.mock.calls.map(({ arguments: args }) => args), [[5_000], [5_000]]);
   assert.deepEqual(fetch.mock.calls.map(({ arguments: [input] }) => input), [storeUrl]);
   assert.deepEqual(log.mock.calls.map(({ arguments: args }) => args), [[storeErrorLog]]);
 });

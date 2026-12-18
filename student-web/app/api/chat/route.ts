@@ -92,7 +92,7 @@ function parseMessages(value: unknown): Message[] | undefined {
 }
 
 export async function POST(request: Request) {
-  const rejection = previewRejection(request.headers);
+  const rejection = await previewRejection(request.headers, request.signal);
   if (rejection) return rejection;
   const fetchSite = request.headers.get("sec-fetch-site");
   if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test, type TestContext } from "node:test";
 import { POST } from "../app/api/report/route.ts";
 import { MAX_REPLY_LENGTH } from "../lib/chat.ts";
+import { mockPreviewFetch } from "./preview-store.ts";
 
 const storeUrl = "https://example.invalid/";
 const storeToken = "sample-store-credential";
@@ -33,7 +34,7 @@ function post(body: unknown, id = "s1", code = studentCode, headers?: Record<str
 function mockStore(t: TestContext) {
   const counters = new Map<string, number>();
   const records = new Map<string, unknown>();
-  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+  mockPreviewFetch(t, async (input: RequestInfo | URL, init?: RequestInit) => {
     assert.equal(input, storeUrl);
     assert.equal(init?.method, "POST");
     assert.equal(init?.cache, "no-store");
@@ -56,7 +57,7 @@ function mockStore(t: TestContext) {
 }
 
 test("the report route challenges unauthenticated requests and blocks cross-origin requests", async (t) => {
-  const fetch = t.mock.method(globalThis, "fetch", async () => new Response());
+  const { fetch } = mockPreviewFetch(t, async () => new Response());
   for (const headers of [new Headers(), new Headers({ authorization: "Basic czE6d3Jvbmc=" })]) {
     const response = await POST(new Request("http://localhost/api/report", { method: "POST", headers }));
     assert.equal(response.status, 401);
@@ -86,7 +87,7 @@ test("reports and feedback store only the allowed fields for 30 days", async (t)
 });
 
 test("student messages, photos, supplied identities and invalid choices never reach storage", async (t) => {
-  const fetch = t.mock.method(globalThis, "fetch", async () => new Response());
+  const { fetch } = mockPreviewFetch(t, async () => new Response());
   for (const payload of [
     { ...report, message: "Sample private student message" },
     { ...report, photo: "Sample private photo" },
@@ -135,7 +136,7 @@ test("store failures fail closed and log only a fixed reason", async (t) => {
     () => Response.json({ result: "OK", error: privateText }),
     () => Response.json({ result: privateText }),
   ];
-  const fetch = t.mock.method(globalThis, "fetch", async () => failures.shift()!());
+  const { fetch } = mockPreviewFetch(t, async () => failures.shift()!());
   const count = failures.length;
   for (let i = 0; i < count; i++) {
     const response = await post(i % 2 ? feedback : report);
@@ -146,17 +147,19 @@ test("store failures fail closed and log only a fixed reason", async (t) => {
   delete process.env.KV_REST_API_URL;
   const response = await post(report);
   assert.equal(response.status, 503);
-  assert.deepEqual(await response.json(), sendError);
+  assert.deepEqual(await response.json(), { error: "Bakshi is taking a break. Please try again later." });
   assert.equal(fetch.mock.callCount(), count);
-  assert.deepEqual(log.mock.calls.map(({ arguments: args }) => args),
-    Array.from({ length: count + 1 }, () => ['{"route":"/api/report","reason":"store_unavailable"}']));
+  assert.deepEqual(log.mock.calls.map(({ arguments: args }) => args), [
+    ...Array.from({ length: count }, () => ['{"route":"/api/report","reason":"store_unavailable"}']),
+    ['{"reason":"preview_store_unavailable"}'],
+  ]);
   assert.equal(info.mock.callCount() + warn.mock.callCount() + otherLog.mock.callCount(), 0);
 });
 
 test("cancellation during the store reply fails closed", async (t) => {
   const controller = new AbortController();
   t.mock.method(console, "error", () => {});
-  t.mock.method(globalThis, "fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+  mockPreviewFetch(t, async (_input: RequestInfo | URL, init?: RequestInit) => {
     const response = Response.json({ result: "OK" });
     t.mock.method(response, "json", async () => {
       controller.abort();

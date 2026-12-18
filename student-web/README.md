@@ -98,7 +98,13 @@ daily counter, log fields and retention details.
    from 1 to 200 and defaults to 30. The daily allowance resets at midnight in
    India. Attempts that reach the store count even when missing consent, a
    switch or a tutor error prevents a reply. The owner can use the tutor without
-   the store.
+   the store. The page, chat, reports and feedback share a sign-in lockout in
+   Upstash. After ten failed attempts from a visitor's address, sign-in is
+   blocked for the rest of the 15-minute window that began at the first failure.
+   The counter key contains a SHA-256 hash of the Vercel client address, with
+   one shared counter for requests without that header. Each counter expires
+   after 15 minutes. If Upstash is unavailable, student sign-in is refused and
+   the correct owner password still works.
 4. Have the [parent consent note](../docs/student-mode/consent-note-draft.md)
    approved before sending it to parents or guardians. After you receive a
    signed note, record its receipt date for that student's ID in the Upstash

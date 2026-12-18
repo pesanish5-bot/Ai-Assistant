@@ -4,6 +4,7 @@ import path from "node:path";
 import { beforeEach, test } from "node:test";
 import { maxDuration, POST } from "../app/api/chat/route.ts";
 import { MAX_REPLY_LENGTH } from "../lib/chat.ts";
+import { mockPreviewFetch } from "./preview-store.ts";
 
 const previewPassword = "sample-preview-password";
 const fixtureKey = "sample-anthropic-credential";
@@ -13,6 +14,8 @@ const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwM
 
 beforeEach(() => {
   process.env.STUDENT_PREVIEW_PASSWORD = previewPassword;
+  process.env.KV_REST_API_URL = "https://fake-store.example";
+  process.env.KV_REST_API_TOKEN = "sample-store-credential";
   process.env.ANTHROPIC_API_KEY = fixtureKey;
   delete process.env.STUDENT_MODEL;
   delete process.env.STUDENT_PROVIDER;
@@ -30,7 +33,7 @@ function request(messages: unknown, headers: Record<string, string> = {}, signal
 
 test("the preview challenges unauthorized requests without calling the provider", async (t) => {
   const log = t.mock.method(console, "error", () => {});
-  const fetch = t.mock.method(globalThis, "fetch", async () => new Response());
+  const { fetch } = mockPreviewFetch(t, async () => new Response());
   for (const auth of ["", "Basic bm90LXRoZS1vd25lcg==", "Bearer foo"]) {
     const response = await POST(request([lesson], { authorization: auth }));
     assert.equal(response.status, 401);
@@ -48,7 +51,7 @@ test("TEACH Probability sends the tutor instructions, heart rules, Maths pack an
   const usageLog = t.mock.method(console, "info", () => {});
   const reply = "Use $P(E)=\\frac{1}{2}$.";
   const heartRules = await readFile(new URL("../../docs/heart-rules.md", import.meta.url), "utf8");
-  const fetch = t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+  const { fetch } = mockPreviewFetch(t, async (input: RequestInfo | URL, init?: RequestInit) => {
     assert.equal(input, "https://api.anthropic.com/v1/messages");
     assert.equal(init?.method, "POST");
     assert.equal(init?.cache, "no-store");
@@ -122,7 +125,7 @@ test("CHECK ANSWER forwards a valid photo in the user's turn", async (t) => {
   const text = "CHECK ANSWER\nSample private student work";
   const photo = { mimeType: "image/png", data: png };
   const reply = "Sample private feedback.";
-  const fetch = t.mock.method(globalThis, "fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+  const { fetch } = mockPreviewFetch(t, async (_input: RequestInfo | URL, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body));
     assert.equal(body.model, "claude-sonnet-5-5");
     assert.deepEqual(body.messages, [
@@ -149,7 +152,7 @@ test("CHECK ANSWER forwards a valid photo in the user's turn", async (t) => {
 
 test("invalid turns, photo types, request types and cross-origin requests stop before the provider", async (t) => {
   const log = t.mock.method(console, "error", () => {});
-  const fetch = t.mock.method(globalThis, "fetch", async () => new Response());
+  const { fetch } = mockPreviewFetch(t, async () => new Response());
   const photo = { mimeType: "image/png", data: png };
   for (const messages of [
     [],
@@ -168,7 +171,7 @@ test("invalid turns, photo types, request types and cross-origin requests stop b
 });
 
 test("the route bounds the body even without a content-length header", async (t) => {
-  const fetch = t.mock.method(globalThis, "fetch", async () => new Response());
+  const { fetch } = mockPreviewFetch(t, async () => new Response());
   const oversized = request([{ ...lesson, text: "x".repeat(4 * 1024 * 1024) }]);
   assert.equal(oversized.headers.get("content-length"), null);
   assert.equal((await POST(oversized)).status, 413);
@@ -180,7 +183,7 @@ const configError = { error: "The tutor is unavailable until the owner configure
 
 test("missing provider configuration logs not_configured", async (t) => {
   const log = t.mock.method(console, "error", () => {});
-  const fetch = t.mock.method(globalThis, "fetch", async () => new Response());
+  const { fetch } = mockPreviewFetch(t, async () => new Response());
   delete process.env.ANTHROPIC_API_KEY;
   const response = await POST(request([lesson]));
   assert.equal(response.status, 503);
@@ -193,7 +196,7 @@ test("missing provider configuration logs not_configured", async (t) => {
 
 test("an unsupported or blank model logs not_configured and skips the provider", async (t) => {
   const log = t.mock.method(console, "error", () => {});
-  const fetch = t.mock.method(globalThis, "fetch", async () => new Response());
+  const { fetch } = mockPreviewFetch(t, async () => new Response());
   for (const model of ["claude-opus-5-5", ""]) {
     process.env.STUDENT_MODEL = model;
     const response = await POST(request([lesson]));
@@ -209,7 +212,7 @@ test("an unsupported or blank model logs not_configured and skips the provider",
 
 test("unreadable prompt files log prompt_files", async (t) => {
   const log = t.mock.method(console, "error", () => {});
-  const fetch = t.mock.method(globalThis, "fetch", async () => new Response());
+  const { fetch } = mockPreviewFetch(t, async () => new Response());
   const invalidCwd = path.join(process.cwd(), "tests", "tutor.test.ts", "fixtures");
   t.mock.method(process, "cwd", () => invalidCwd);
   const response = await POST(request([lesson]));
@@ -230,7 +233,7 @@ test("a missing heart rules file logs prompt_files and skips the provider", asyn
   await writeFile(path.join(promptDir, "class10-maths-knowledge.md"), "Maths pack fixture");
   t.mock.method(process, "cwd", () => path.join(fixtureRoot, "student-web"));
   const log = t.mock.method(console, "error", () => {});
-  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({
+  const { fetch } = mockPreviewFetch(t, async () => Response.json({
     stop_reason: "end_turn",
     content: [{ type: "text", text: "Sample tutor reply" }],
   }));
@@ -248,7 +251,7 @@ test("a missing heart rules file logs prompt_files and skips the provider", asyn
 
 test("an unsuccessful provider response logs provider_http and its status", async (t) => {
   const log = t.mock.method(console, "error", () => {});
-  const fetch = t.mock.method(globalThis, "fetch", async () => new Response(fixtureKey, { status: 403 }));
+  const { fetch } = mockPreviewFetch(t, async () => new Response(fixtureKey, { status: 403 }));
   const response = await POST(request([lesson]));
   assert.equal(response.status, 502);
   assert.deepEqual(await response.json(), genericTutorError);
@@ -260,7 +263,7 @@ test("an unsuccessful provider response logs provider_http and its status", asyn
 
 test("a provider connection failure logs provider_http without a status", async (t) => {
   const log = t.mock.method(console, "error", () => {});
-  t.mock.method(globalThis, "fetch", async () => {
+  mockPreviewFetch(t, async () => {
     throw new TypeError("Sample private transport error");
   });
   const response = await POST(request([lesson]));
@@ -275,7 +278,7 @@ test("an expired provider deadline logs timeout", async (t) => {
   const log = t.mock.method(console, "error", () => {});
   const deadline = new AbortController();
   const timeout = t.mock.method(AbortSignal, "timeout", () => deadline.signal);
-  t.mock.method(globalThis, "fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+  mockPreviewFetch(t, async (_input: RequestInfo | URL, init?: RequestInit) => {
     deadline.abort(new DOMException("Sample provider timeout", "TimeoutError"));
     init?.signal?.throwIfAborted();
     return new Response();
@@ -283,7 +286,7 @@ test("an expired provider deadline logs timeout", async (t) => {
   const response = await POST(request([lesson]));
   assert.equal(response.status, 502);
   assert.deepEqual(await response.json(), genericTutorError);
-  assert.deepEqual(timeout.mock.calls.map((call) => call.arguments), [[110_000]]);
+  assert.deepEqual(timeout.mock.calls.map((call) => call.arguments), [[5_000], [110_000]]);
   assert.equal(maxDuration, 120);
   assert.deepEqual(log.mock.calls.map((call) => call.arguments), [
     ['{"route":"/api/chat","reason":"timeout"}'],
@@ -294,7 +297,7 @@ test("a deadline during the response body logs timeout with the known status", a
   const log = t.mock.method(console, "error", () => {});
   const deadline = new AbortController();
   t.mock.method(AbortSignal, "timeout", () => deadline.signal);
-  t.mock.method(globalThis, "fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+  mockPreviewFetch(t, async (_input: RequestInfo | URL, init?: RequestInit) => {
     const response = new Response();
     t.mock.method(response, "json", async () => {
       deadline.abort(new DOMException("Sample provider timeout", "TimeoutError"));
@@ -312,7 +315,7 @@ test("a deadline during the response body logs timeout with the known status", a
 
 test("invalid provider JSON logs bad_reply and its status", async (t) => {
   const log = t.mock.method(console, "error", () => {});
-  t.mock.method(globalThis, "fetch", async () => new Response("Sample provider reply that is not JSON"));
+  mockPreviewFetch(t, async () => new Response("Sample provider reply that is not JSON"));
   const response = await POST(request([lesson]));
   assert.equal(response.status, 502);
   assert.deepEqual(await response.json(), genericTutorError);
@@ -323,7 +326,7 @@ test("invalid provider JSON logs bad_reply and its status", async (t) => {
 
 test("a reply without visible text logs empty_reply and its status", async (t) => {
   const log = t.mock.method(console, "error", () => {});
-  t.mock.method(globalThis, "fetch", async () => Response.json({
+  mockPreviewFetch(t, async () => Response.json({
     stop_reason: "end_turn",
     content: [{ type: "thinking", thinking: "Sample hidden text" }, { type: "text", text: "  " }],
   }));
@@ -338,7 +341,7 @@ test("a reply without visible text logs empty_reply and its status", async (t) =
 test("a refusal shows a kind reply and logs the fixed refusal reason", async (t) => {
   const log = t.mock.method(console, "error", () => {});
   const usageLog = t.mock.method(console, "info", () => {});
-  const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({
+  const { fetch } = mockPreviewFetch(t, async () => Response.json({
     stop_reason: "refusal",
     stop_details: { category: "Sample private refusal detail" },
     content: [{ type: "text", text: "Sample private refusal text" }],
@@ -359,7 +362,7 @@ for (const reason of ["max_tokens", "model_context_window_exceeded"]) {
   test(`a reply cut off by ${reason} logs its reason and withholds the partial marking`, async (t) => {
     const log = t.mock.method(console, "error", () => {});
     const usageLog = t.mock.method(console, "info", () => {});
-    const fetch = t.mock.method(globalThis, "fetch", async () => Response.json({
+    const { fetch } = mockPreviewFetch(t, async () => Response.json({
       stop_reason: reason,
       content: [{ type: "text", text: "Sample partial marking" }],
     }));
@@ -377,7 +380,7 @@ for (const reason of ["max_tokens", "model_context_window_exceeded"]) {
 test("a reply longer than the chat limit is rejected before it can be cut off", async (t) => {
   const log = t.mock.method(console, "error", () => {});
   const usageLog = t.mock.method(console, "info", () => {});
-  t.mock.method(globalThis, "fetch", async () => Response.json({
+  mockPreviewFetch(t, async () => Response.json({
     stop_reason: "end_turn",
     content: [{ type: "text", text: "x".repeat(MAX_REPLY_LENGTH + 1) }],
   }));
@@ -393,7 +396,7 @@ test("a reply longer than the chat limit is rejected before it can be cut off", 
 test("closing the page aborts the provider request without an error log", async (t) => {
   const log = t.mock.method(console, "error", () => {});
   const client = new AbortController();
-  const fetch = t.mock.method(globalThis, "fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+  const { fetch } = mockPreviewFetch(t, async (_input: RequestInfo | URL, init?: RequestInit) => {
     client.abort();
     init?.signal?.throwIfAborted();
     return new Response();
@@ -410,7 +413,7 @@ test("the log omits student text, photo, key, headers and the provider reply", a
   const text = "CHECK ANSWER sample private student work";
   const photo = { mimeType: "image/png", data: png };
   const providerReply = `Sample provider response echo: ${text} ${png} ${fixtureKey} ${authorization}`;
-  const fetch = t.mock.method(globalThis, "fetch", async () => new Response(providerReply));
+  const { fetch } = mockPreviewFetch(t, async () => new Response(providerReply));
   const response = await POST(request([{ role: "user", text, photo }]));
   assert.equal(response.status, 502);
   assert.deepEqual(await response.json(), genericTutorError);
@@ -432,7 +435,7 @@ test("STUDENT_PROVIDER=openrouter sends the same request to OpenRouter with a Be
   t.mock.method(console, "info", () => {});
   process.env.STUDENT_PROVIDER = "openrouter";
   process.env.OPENROUTER_API_KEY = "sample-openrouter-credential";
-  const fetch = t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+  const { fetch } = mockPreviewFetch(t, async (input: RequestInfo | URL, init?: RequestInit) => {
     assert.equal(input, "https://openrouter.ai/api/v1/messages");
     const headers = Object.fromEntries(new Headers(init?.headers));
     assert.equal(headers.authorization, "Bearer sample-openrouter-credential");
@@ -449,7 +452,7 @@ test("STUDENT_PROVIDER=openrouter sends the same request to OpenRouter with a Be
 
 test("an unknown provider or a missing OpenRouter key stops before any provider call", async (t) => {
   t.mock.method(console, "error", () => {});
-  const fetch = t.mock.method(globalThis, "fetch", async () => new Response());
+  const { fetch } = mockPreviewFetch(t, async () => new Response());
   process.env.STUDENT_PROVIDER = "openrouter";
   assert.equal((await POST(request([lesson]))).status, 503, "no OpenRouter key");
   process.env.STUDENT_PROVIDER = "someone-else";

@@ -17,11 +17,11 @@ test("the public About route sits outside the tutor's sign-in gate", async () =>
   assert.doesNotMatch(layout, /previewRejection|next\/headers/);
   assert.match(tutor, /href="\/about"/);
   assert.match(proxy, /matcher:\s*\["\/"\]/);
-  assert.match(proxy, /previewRejection\(request\.headers\)/);
-  assert.match(page, /if \(previewRejection\(await headers\(\)\)\) return/);
+  assert.match(proxy, /await previewRejection\(request\.headers, request\.signal\)/);
+  assert.match(page, /if \(await previewRejection\(await headers\(\)\)\) return/);
 
   process.env.STUDENT_PREVIEW_PASSWORD = "sample-preview-password";
-  const response = previewRejection(new Headers());
+  const response = await previewRejection(new Headers());
   assert.equal(response?.status, 401);
   assert.match(response?.headers.get("www-authenticate") ?? "", /^Basic /);
 });

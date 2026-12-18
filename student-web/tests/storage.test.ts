@@ -4,6 +4,7 @@ import fsPromises from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { test } from "node:test";
 import { POST } from "../app/api/chat/route.ts";
+import { mockPreviewFetch } from "./preview-store.ts";
 
 const studentText = "CHECK ANSWER\nMy sample answer is 17.";
 const photo = {
@@ -15,7 +16,7 @@ const echoedContent = `${studentText}\n${photo.data}\n${tutorText}`;
 const storeEndpoint = "https://fake-store.example/pipeline";
 const providerEndpoint = "https://api.anthropic.com/v1/messages";
 
-test("a student photo chat writes only the counter, logs metadata, and returns no-store", async (t) => {
+test("a student photo chat checks sign-in, writes only the daily counter, logs metadata, and returns no-store", async (t) => {
   process.env.STUDENT_PREVIEW_PASSWORD = "fixture-owner-password";
   process.env.STUDENT_CODES = "s1:ExampleCode123";
   process.env.KV_REST_API_URL = "https://fake-store.example";
@@ -55,7 +56,7 @@ test("a student photo chat writes only the counter, logs metadata, and returns n
     content: [{ type: "text", text: tutorText }],
     usage: { input_tokens: 12, cache_creation_input_tokens: 4, cache_read_input_tokens: 2, output_tokens: 7 },
   }));
-  const fetch = t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, _init?: RequestInit) => {
+  const { fetch, previews, attempts } = mockPreviewFetch(t, async (input: RequestInfo | URL, _init?: RequestInit) => {
     if (input === storeEndpoint) return storeReply();
     if (input === providerEndpoint) return providerReply();
     throw new Error(`Unexpected fetch destination: ${input}`);
@@ -91,6 +92,12 @@ test("a student photo chat writes only the counter, logs metadata, and returns n
   }
 
   const calls = fetch.mock.calls.map(({ arguments: args }) => args);
+  assert.equal(previews.mock.callCount(), 3);
+  assert.equal(attempts.size, 0);
+  for (const { arguments: [, init] } of previews.mock.calls) {
+    assert.doesNotMatch(String(init?.body), /Sample answer|ExampleCode123|iVBOR/);
+    assert.match(String(init?.body), /student:preview-failures:shared/);
+  }
   assert.deepEqual(calls.map(([url]) => url), [
     storeEndpoint, providerEndpoint, storeEndpoint, providerEndpoint, storeEndpoint,
   ]);

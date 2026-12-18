@@ -33,7 +33,7 @@ async function readJson(request: Request): Promise<unknown> {
 }
 
 export async function POST(request: Request) {
-  const rejection = previewRejection(request.headers);
+  const rejection = await previewRejection(request.headers, request.signal);
   if (rejection) return rejection;
 
   const fetchSite = request.headers.get("sec-fetch-site");
