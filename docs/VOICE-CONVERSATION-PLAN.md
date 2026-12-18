@@ -350,3 +350,16 @@ SPEAKING ─▶ barge-in ─▶ INTERRUPTED: stop the audio, tell the core
     Bengali, which `small` hears as other languages or nothing, so the
     check has no words to judge (V4).
   - `BAKSHI_VOICE_HOLD_MS` (0 turns it off).
+- **V3 free parts measured, 2026-12-18 (nothing shipped).** Live reply time
+  (46 turns, 9–12 Dec): 3.29 s median = 0.89 s you stop → words, 1.36 s
+  words → Gemini's first text, 0.85 s text → first sound.
+  - The first phrase is already capped at 32 characters and the voices are
+    warmed. Kokoro needs ~0.65 s for any phrase (11 chars 0.78 s, 20 chars
+    0.97 s, 31 chars 1.05 s), so a shorter first phrase saves under 0.1 s.
+  - Answering finished text at 0.5 s instead of 0.8 s (replayed on the 65
+    clips): words ready 0.83 → 0.81 s median, but unfinished lines cut 3 → 4
+    and hand-offs 2 → 3 of 6. Whisper, not the wait, is the limit. Dropped.
+  - Whisper beam 1 instead of 5: English 0.39 → 0.30 s with the same errors;
+    Hindi and Bengali slower and worse (Bengali 4.5 → 7.0 s). Kept at 5.
+  - Left: the speculative Gemini start (owner decides; costs a little extra
+    Gemini use) and V4, because Bengali words take 3–4.5 s to recognise.

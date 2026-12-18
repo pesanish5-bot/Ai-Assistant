@@ -123,7 +123,11 @@ steps V0–V8, built from the owner's ChatGPT English/Bengali reference chat.
   cut early 9/17 → 3/17, finished 10/29 → 9/29, no extra wait on finished
   lines. Bengali gains little until V4 fixes hearing. Live test: C10 in
   `docs/testing/waiting-tests.md`. Details: `docs/VOICE-CONVERSATION-PLAN.md`.
-- Next: V3, faster first word; V4, Bengali hearing.
+- V3 free parts measured 2026-12-18, none worth shipping (0.5 s answer,
+  shorter first phrase, Whisper beam 1: each saves ≤ 0.1 s or hears worse).
+  The 3.3 s reply is 0.9 s hearing + 1.4 s Gemini + 0.85 s voice. Next:
+  owner decides on the speculative Gemini start; V4 (Bengali words take
+  3–4.5 s to recognise). Details: `docs/VOICE-CONVERSATION-PLAN.md`.
 
 1. Brief Codex batch 7. Since v0.1.22 (2026-12-03, not pushed): Agent Room
    `/continue` + ready DeepSeek checkouts (Codex), auto-merge copies
