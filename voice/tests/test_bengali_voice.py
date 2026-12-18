@@ -129,6 +129,18 @@ class BengaliVoiceTests(unittest.TestCase):
         with TemporaryDirectory() as folder:
             self.assertEqual(bengali_voice_directory(Path(folder)).name, "vits-mimic3-bn-multi_low")
 
+    def test_a_bengali_mm_hmm_never_waits_for_the_voice_to_load(self) -> None:
+        import sys
+        from unittest.mock import patch
+        with TemporaryDirectory() as folder, patch.dict(sys.modules, {
+            "sherpa_onnx": fake_sherpa([]), "sounddevice": types.ModuleType("sounddevice"),
+        }):
+            adapter = self.adapter(Path(folder), with_pack=True)
+            prepared: list[str] = []
+            adapter.prepare_language = prepared.append  # type: ignore[method-assign]
+            self.assertEqual(adapter.play_backchannel("হুম।"), 0.0)
+            self.assertEqual(prepared, ["হুম।"], "loaded in the background for next time")
+
     def test_clock_times_in_bengali_become_words(self) -> None:
         cases = {
             "মিটিং 4:30 এ": "মিটিং সাড়ে চারটে এ",

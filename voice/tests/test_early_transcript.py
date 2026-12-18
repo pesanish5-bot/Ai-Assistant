@@ -287,6 +287,7 @@ class CaptureSnapshotTests(unittest.TestCase):
                 hold_seconds=hold_seconds,
             )
             capture.timeout_seconds = 1000.0
+            capture.on_pause = getattr(CaptureSnapshotTests, "on_pause", None)
             destination = Path(folder) / "utterance.wav"
             source = Speech(blocks)
             capture._capture(
@@ -349,6 +350,33 @@ class CaptureHoldTests(unittest.TestCase):
     """V2: an unfinished-sounding pause keeps the microphone open, up to the hold limit."""
 
     run_capture = CaptureSnapshotTests.run_capture
+
+    def test_mm_hmm_once_while_holding_an_unfinished_sentence_and_its_time_is_not_heard(self) -> None:
+        calls: list[float] = []
+        plain: list[int] = []
+        acked: list[int] = []
+        self.run_capture(self.ONE_PAUSE, hold_seconds=2.0, consumed=plain, turn_end=lambda _name: "unfinished")
+        on_pause = lambda spoken: calls.append(spoken) or 0.5
+        CaptureSnapshotTests.on_pause = on_pause
+        try:
+            _early, _snapshot, written, created = self.run_capture(
+                self.ONE_PAUSE, hold_seconds=2.0, consumed=acked, turn_end=lambda _name: "unfinished",
+            )
+        finally:
+            del CaptureSnapshotTests.on_pause
+        self.assertEqual(len(calls), 1, "one sound for one hold")
+        self.assertGreater(acked[0], plain[0], "the sound's time does not use up the hold")
+        self.assertEqual(len(written["utterance.wav"]), 12 * BLOCK)
+
+    def test_no_mm_hmm_for_a_finished_sentence_or_text_not_ready(self) -> None:
+        calls: list[float] = []
+        CaptureSnapshotTests.on_pause = lambda spoken: calls.append(spoken) or 0.5
+        try:
+            self.run_capture(self.ONE_PAUSE, hold_seconds=2.0, turn_end=lambda _name: "finished")
+            self.run_capture(self.ONE_PAUSE, hold_seconds=2.0, turn_end=lambda _name: None)
+        finally:
+            del CaptureSnapshotTests.on_pause
+        self.assertEqual(calls, [])
 
     ONE_PAUSE = {
         0.3: {20: (2 * BLOCK, 14 * BLOCK)},

@@ -78,6 +78,10 @@ LISTENING_PHRASES: tuple[str, ...] = (
     "Go on.",
 )
 
+#: V6: the same, for a user speaking Bengali or Hindi (short: under a second).
+BENGALI_LISTENING_PHRASES: tuple[str, ...] = ("হুম।", "হ্যাঁ।", "আচ্ছা।", "বলো।")
+HINDI_LISTENING_PHRASES: tuple[str, ...] = ("हम्म।", "हाँ।", "अच्छा।", "बोलिए।")
+
 
 class PhrasePicker:
     """Thread-safe shuffled-deck picker; never repeats the previous phrase."""

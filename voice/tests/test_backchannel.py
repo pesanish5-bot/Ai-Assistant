@@ -1,4 +1,4 @@
-"""'Mm-hmm' while the user talks for a long time (owner request 2026-12-09)."""
+"""'Mm-hmm' while the user is mid-thought (owner request 2026-12-09; V6 2026-12-19)."""
 
 from __future__ import annotations
 
@@ -12,10 +12,10 @@ from unittest.mock import patch
 
 import numpy as np
 
-from voice.backchannel import ECHO_TAIL_SECONDS, Backchannel
+from voice.backchannel import ECHO_TAIL_SECONDS, Backchannel, language_of
 from voice.config import VoiceSettings
 from voice.local_conversation_audio import SileroVadMicrophoneCapture
-from voice.phrases import LISTENING_PHRASES, THINKING_PHRASES, PhrasePicker
+from voice.phrases import BENGALI_LISTENING_PHRASES, HINDI_LISTENING_PHRASES, LISTENING_PHRASES, THINKING_PHRASES, PhrasePicker
 
 BLOCK = 512
 BLOCK_SECONDS = BLOCK / 16_000
@@ -54,6 +54,30 @@ class PolicyTests(unittest.TestCase):
         listener.reset()
         self.assertEqual(listener(3.0), 0.0)
         self.assertGreater(listener(6.2), 0.0)
+
+    def test_at_most_three_per_turn(self) -> None:
+        listener, played = self.make(first_after=1.0, min_gap=1.0)
+        for spoken in (2, 4, 6, 8, 10):
+            listener(float(spoken))
+        self.assertEqual(len(played), 3)
+
+    def test_the_sound_matches_the_language_of_the_last_words(self) -> None:
+        heard = {"text": "আমি ভাবছিলাম যে"}
+        listener, played = self.make(first_after=1.0, min_gap=1.0, language=lambda: language_of(heard["text"]))
+        listener(2.0)
+        heard["text"] = "मैं सोच रहा था कि"
+        listener(4.0)
+        heard["text"] = "I was thinking that"
+        listener(6.0)
+        self.assertIn(played[0], BENGALI_LISTENING_PHRASES)
+        self.assertIn(played[1], HINDI_LISTENING_PHRASES)
+        self.assertIn(played[2], LISTENING_PHRASES)
+        self.assertEqual((language_of(""), language_of("matlab ki")), ("en", "en"))
+
+    def test_a_broken_language_check_falls_back_to_english(self) -> None:
+        listener, played = self.make(first_after=1.0, language=lambda: 1 / 0)
+        listener(2.0)
+        self.assertIn(played[0], LISTENING_PHRASES)
 
     def test_off_switch_and_failures_never_break_the_turn(self) -> None:
         listener, played = self.make(first_after=0.0)
@@ -181,23 +205,13 @@ class CaptureTests(unittest.TestCase):
             capture._capture(Path(folder) / "utterance.wav", timeout_seconds=None, source=source)
         return written["audio"], CountingVad.created[0]
 
-    def test_mm_hmm_in_a_pause_never_reaches_the_recording(self) -> None:
+    def test_an_ordinary_breath_gets_no_mm_hmm(self) -> None:
         calls: list[float] = []
-
-        def on_pause(spoken: float) -> float:
-            calls.append(spoken)
-            return 0.5
-
         talk, pause, more = 220, 15, 60  # ~7 s of talk, a ~0.5 s breath, more talk
         source = TalkWithPause(talk, pause, more)
-        audio, vad = self.capture(source, on_pause, end_after=talk + pause + 30)
-        self.assertEqual(len(calls), 1, "one sound for one pause")
-        self.assertGreater(calls[0], 6.5)
-        skipped = round(0.5 / BLOCK_SECONDS)
-        # Blocks read while the sound played were never given to the VAD or the recording.
-        self.assertLess(len(vad.fed), source.index)
-        self.assertGreaterEqual(source.index - len(vad.fed), skipped - 1)
-        self.assertEqual(len(audio), len(vad.fed) * BLOCK)
+        audio, vad = self.capture(source, lambda spoken: calls.append(spoken) or 0.5, end_after=talk + pause + 30)
+        self.assertEqual(calls, [], "V6: only while waiting out an unfinished sentence")
+        self.assertEqual(len(vad.fed), source.index)
 
     def test_no_pause_handler_keeps_the_old_capture(self) -> None:
         source = TalkWithPause(220, 15, 60)

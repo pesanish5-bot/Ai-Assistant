@@ -22,7 +22,7 @@ from .conversation import (
     VoicePipelineStage,
 )
 from .audio_devices import preferred_input_device, selected_output_device
-from .backchannel import PAUSE_SECONDS
+from .backchannel import HOLD_ACK_SECONDS
 from .config import is_model_repo_id
 from .early_transcript import snapshot_covers
 from .turn_end import UNFINISHED
@@ -233,6 +233,8 @@ class SileroVadMicrophoneCapture:
         holding = early_vad is not None and turn_end is not None and hold_extra > 0
         held: tuple[int, object] | None = None  # a finished segment that sounded unfinished
         hold_deadline: float | None = None  # None while the user is talking again
+        held_at = 0.0  # when the current hold began
+        hold_acked = False  # one "mm-hmm" at most per hold (V6)
 
         def take_snapshot(span: tuple[int, int]) -> None:
             nonlocal snapshot, snapshots_taken
@@ -278,7 +280,6 @@ class SileroVadMicrophoneCapture:
         speech_started_at: float | None = None
         self.last_end_silence_ms = None
         speech_floor = 0.008
-        pause_answered = False
         reset_pause = getattr(self.on_pause, "reset", None)
         if callable(reset_pause):
             try:
@@ -295,7 +296,7 @@ class SileroVadMicrophoneCapture:
 
         def consume(read_block: Callable[[], object | None]) -> bool:
             """Feed blocks to the VAD until an utterance completes. True when one was written."""
-            nonlocal last_speech_at, speech_started_at, early_span, pause_answered, held, hold_deadline
+            nonlocal last_speech_at, speech_started_at, early_span, held, hold_deadline, held_at, hold_acked
             while True:
                 now = self.clock()
                 if speech_started_at is None:
@@ -312,7 +313,6 @@ class SileroVadMicrophoneCapture:
                 rms = float(np.sqrt(np.mean(samples * samples))) if len(samples) else 0.0
                 if rms >= speech_floor:
                     last_speech_at = self.clock()
-                    pause_answered = False
                 if self.on_audio_level is not None:
                     try:
                         self.on_audio_level(min(1.0, max(0.0, (rms - 0.004) / 0.05)))
@@ -342,6 +342,7 @@ class SileroVadMicrophoneCapture:
                         return finish(segment)
                     # Sounds unfinished, or not recognised yet: keep listening, up to the hold limit.
                     held, hold_deadline = segment, self.clock() + hold_extra
+                    held_at, hold_acked = self.clock(), False
                 elif held is not None:
                     if self._speech_active(vad):
                         hold_deadline = None  # the user carries on; the next segment joins this one
@@ -349,28 +350,31 @@ class SileroVadMicrophoneCapture:
                         self.clock() >= hold_deadline or verdict(held) not in (None, UNFINISHED)
                     ):
                         return finish(held)
-                if (
-                    self.on_pause is not None and not pause_answered
-                    and speech_started_at is not None and last_speech_at is not None
-                ):
-                    paused_at = self.clock()
-                    if paused_at - last_speech_at >= PAUSE_SECONDS and self._speech_active(vad):
-                        pause_answered = True
+                    elif (
+                        hold_deadline is not None and not hold_acked and self.on_pause is not None
+                        and self.clock() - held_at >= HOLD_ACK_SECONDS
+                        and verdict(held) == UNFINISHED
+                    ):
+                        # V6: a short "mm-hmm" only while waiting out an unfinished sentence.
+                        hold_acked = True
+                        paused_at = self.clock()
                         try:
-                            ignore = float(self.on_pause(paused_at - speech_started_at))
+                            ignore = float(self.on_pause(len(held[1]) / SAMPLE_RATE))  # type: ignore[arg-type]
                         except Exception:
                             ignore = 0.0
                         if ignore > 0:
-                            # Bakshi's own "mm-hmm" must not reach the VAD or the
-                            # transcript, and must not count as end-of-turn silence.
-                            resume_at = paused_at + ignore
-                            while self.clock() < resume_at:
+                            # Bakshi's own sound must not reach the VAD or the transcript,
+                            # and its time must not use up the hold.
+                            while self.clock() < paused_at + ignore:
                                 self._require_capture_allowed()
                                 if read_block() is None:
                                     return False
                             skipped = self.clock() - paused_at
-                            speech_started_at += skipped
-                            last_speech_at += skipped
+                            hold_deadline += skipped
+                            if speech_started_at is not None:
+                                speech_started_at += skipped
+                            if last_speech_at is not None:
+                                last_speech_at += skipped
 
         try:
             if source is not None:
@@ -1243,6 +1247,11 @@ class KokoroMichaelAdapter:
         import sounddevice as sd
 
         self._require_playback_allowed()
+        language = self.language_for(text)
+        if (language == "hi" and self._tts_hindi is None) or (language == "bn" and self._tts_bengali is None):
+            # Loading a voice takes 1-6 s; never mid-sentence. Load it for next time, skip this sound.
+            self.prepare_language(text)
+            return 0.0
         with self._load_lock:
             tts = self._load_tts(sherpa_onnx)
         engine, generation = self._engine_for(sherpa_onnx, tts, self._generation_config(sherpa_onnx), text)

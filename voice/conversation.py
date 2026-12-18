@@ -344,6 +344,8 @@ class LocalConversationalVoicePipeline:
             EarlyTranscriber(self.stt.transcribe)
             if getattr(capture, "supports_early_transcript", False) else None
         )
+        #: Latest early text checked for an unfinished sentence (only its script is used).
+        self.last_heard_text = ""
 
     def request_cancel(self) -> None:
         """Stop in-flight model consumption, synthesis, and queued playback."""
@@ -1081,7 +1083,9 @@ class LocalConversationalVoicePipeline:
 
         if self._early is None or not self._early.done(snapshot):
             return None
-        return classify_turn_end(self._early.result_for(snapshot, timeout=0.0) or "")
+        text = self._early.result_for(snapshot, timeout=0.0) or ""
+        self.last_heard_text = text  # V6: the "mm-hmm" matches this language
+        return classify_turn_end(text)
 
     def _early_transcript(self) -> str | None:
         """The early snapshot's text when it covers the whole utterance, else ``None``."""
@@ -1313,12 +1317,13 @@ def build_local_conversation_pipeline(
     if hasattr(pipeline.tts, "on_speaker_meter"):
         pipeline.tts.on_speaker_meter = level_publisher.publish_level  # type: ignore[attr-defined]
     pipeline.filler_after_seconds = settings.filler_ms / 1000
-    # "Mm-hmm", "I'm listening" in short pauses while the user talks for long.
+    # "Mm-hmm" / "হুম" / "हाँ" while waiting out an unfinished sentence (V6).
     play_backchannel = getattr(pipeline.tts, "play_backchannel", None)
     if settings.backchannel_after_ms > 0 and callable(play_backchannel):
-        from .backchannel import Backchannel
+        from .backchannel import Backchannel, language_of
         pipeline.capture.on_pause = Backchannel(  # type: ignore[attr-defined]
             play_backchannel, first_after=settings.backchannel_after_ms / 1000,
+            language=lambda: language_of(getattr(pipeline, "last_heard_text", "")),
         )
     return pipeline
 

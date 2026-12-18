@@ -19,9 +19,10 @@ adding history (history lives in CHANGELOG.md and git).
 - **Voice + screen batch** (2026-12-09): "what's on my screen" fixed — Windows Defender flagged the PowerShell
   screenshot code as a hacking tool (false positive), so capture is now a tiny
   C# helper built with the .NET compiler that comes with Windows. The thinking
-  line varies (12 phrases, never the same twice in a row). During long talk
-  Bakshi says a soft "mm-hmm" / "go on" in pauses (after 6 s, at most every
-  7 s; `BAKSHI_VOICE_BACKCHANNEL_MS=0` turns it off). Max turn length 20 s →
+  line varies (12 phrases, never the same twice in a row). Since V6
+  (2026-12-19) Bakshi says a soft "mm-hmm" / "হুম" / "हाँ" only while waiting
+  out a sentence that sounds unfinished, after 6 s of talk, at most every 8 s
+  and 3 per turn (`BAKSHI_VOICE_BACKCHANNEL_MS=0` turns it off). Max turn length 20 s →
   45 s. Bengali voice: Mimic 3 `vits-mimic3-bn-multi_low` (16 speakers, HUD
   "Bengali voice" picker) in `D:\bakshi\models\sherpa-onnx`; licence and
   credit notes in `docs/BENGALI_TTS.md`. Shipped as **v0.2.2** to the daily
