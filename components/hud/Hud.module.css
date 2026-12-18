@@ -1333,3 +1333,30 @@
     display: none;
   }
 }
+
+.brainField {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.brainField input,
+.brainField select {
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid rgba(var(--accent-rgb), 0.25);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.35);
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.brainField input:focus-visible,
+.brainField select:focus-visible {
+  outline: 2px solid rgba(var(--accent-rgb), 0.7);
+  outline-offset: 1px;
+}

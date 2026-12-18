@@ -1,0 +1,195 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile, mkdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import {
+  brainChoicePath, configWithBrainChoice, listOpenRouterModels, parseOpenRouterModels,
+  readBrainChoice, resetOpenRouterModelCache, writeBrainChoice,
+} from "../core/brainChoice.ts";
+import { loadConfig } from "../core/config.ts";
+import { MemoryLogger } from "../core/observability.ts";
+import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
+import { BakshiRuntime } from "../core/runtime.ts";
+import { MarkdownVault } from "../core/vault.ts";
+
+const LIST = [
+  { id: "z-lab/paid-model", name: "Zeta Paid", pricing: { prompt: "0.000001", completion: "0.000002" } },
+  { id: "a-lab/free-model:free", name: "Alpha Free", pricing: { prompt: "0", completion: "0" } },
+  { id: "img/maker", name: "Image only", pricing: { prompt: "0", completion: "0" }, architecture: { output_modalities: ["image"] } },
+  { id: "bad id with spaces", name: "Bad" },
+  "not an object",
+];
+
+test("OpenRouter's list: free models first, bad ids and image-only models skipped", () => {
+  assert.deepEqual(parseOpenRouterModels(LIST), [
+    { id: "a-lab/free-model:free", name: "Alpha Free", free: true },
+    { id: "z-lab/paid-model", name: "Zeta Paid", free: false },
+  ]);
+  assert.deepEqual(parseOpenRouterModels({ data: [] }), []);
+});
+
+test("the list is fetched without a key, cached, and an old list is kept when OpenRouter is down", async () => {
+  resetOpenRouterModelCache();
+  const calls: Array<{ url: string; init?: RequestInit }> = [];
+  let up = true;
+  const fetcher = (async (url: string, init?: RequestInit) => {
+    calls.push({ url, init });
+    if (!up) throw new Error("offline");
+    return new Response(JSON.stringify({ data: LIST }), { status: 200 });
+  }) as unknown as typeof fetch;
+  assert.equal((await listOpenRouterModels(fetcher, 0)).length, 2);
+  assert.equal((await listOpenRouterModels(fetcher, 60_000)).length, 2);
+  assert.equal(calls.length, 1, "cached for 10 minutes");
+  assert.equal(calls[0].url, "https://openrouter.ai/api/v1/models");
+  assert.equal(new Headers(calls[0].init?.headers).get("authorization"), null, "no key is sent");
+  up = false;
+  assert.equal((await listOpenRouterModels(fetcher, 11 * 60_000)).length, 2, "old list kept");
+  resetOpenRouterModelCache();
+  await assert.rejects(listOpenRouterModels(fetcher, 0));
+});
+
+test("the saved choice survives a restart; a missing or broken file means Default", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "bakshi-brain-choice-"));
+  try {
+    const file = brainChoicePath(directory);
+    assert.equal(readBrainChoice(file), null);
+    writeBrainChoice(file, "a-lab/free-model:free");
+    assert.equal(readBrainChoice(file), "a-lab/free-model:free");
+    writeBrainChoice(file, null);
+    assert.equal(readBrainChoice(file), null);
+    await writeFile(file, "{not json", "utf8");
+    assert.equal(readBrainChoice(file), null);
+    await writeFile(file, JSON.stringify({ model: "../../etc passwd" }), "utf8");
+    assert.equal(readBrainChoice(file), null);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("a choice makes OpenRouter the main brain and keeps the limits; without a key nothing changes", () => {
+  const base = loadConfig({ BAKSHI_LLM_PROVIDER: "gemini", GEMINI_API_KEY: "g-test", BAKSHI_LLM_TIMEOUT_MS: "9000" });
+  assert.equal(configWithBrainChoice(base, "a-lab/free-model:free"), base, "no OpenRouter key");
+  const withKey = loadConfig({ BAKSHI_LLM_PROVIDER: "gemini", GEMINI_API_KEY: "g-test", OPENROUTER_API_KEY: "or-test", BAKSHI_LLM_TIMEOUT_MS: "9000" });
+  assert.equal(configWithBrainChoice(withKey, null), withKey);
+  const chosen = configWithBrainChoice(withKey, "a-lab/free-model:free");
+  assert.equal(chosen.brain?.provider, "openrouter");
+  assert.equal(chosen.brain?.model, "a-lab/free-model:free");
+  assert.equal(chosen.brain?.apiKey, "or-test");
+  assert.equal(chosen.brain?.timeoutMs, 9000);
+  assert.equal(chosen.brain?.baseUrl, undefined);
+});
+
+async function runtimeFixture(directory: string, requests: Array<{ url: string; body: unknown }>) {
+  const config = loadConfig({
+    BAKSHI_DATA_DIR: directory, BAKSHI_LLM_PROVIDER: "gemini", GEMINI_API_KEY: "g-test", OPENROUTER_API_KEY: "or-test",
+  });
+  const vault = new MarkdownVault(config.vaultDir);
+  await vault.initialize();
+  const fetcher = (async (url: string, init?: RequestInit) => {
+    requests.push({ url: String(url), body: init?.body ? JSON.parse(String(init.body)) : null });
+    return new Response(JSON.stringify({ error: "test stops here" }), { status: 500 });
+  }) as unknown as typeof fetch;
+  return new BakshiRuntime({
+    config, vault, logger: new MemoryLogger(), fetcher,
+    permissions: new PermissionService(new MemoryPermissionGrantStore()),
+  });
+}
+
+test("switching the brain is used from the next message, remembered, and Default switches back", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "bakshi-brain-switch-"));
+  try {
+    await mkdir(path.join(directory, "state"), { recursive: true });
+    const requests: Array<{ url: string; body: unknown }> = [];
+    const runtime = await runtimeFixture(directory, requests);
+    assert.equal(runtime.brainStatus().provider, "gemini");
+    assert.equal(runtime.brainChoice(), null);
+
+    runtime.setBrainChoice("a-lab/free-model:free");
+    assert.equal(runtime.brainStatus().provider, "openrouter");
+    assert.equal(runtime.brainStatus().model, "a-lab/free-model:free");
+    await runtime.execute({ message: "Tell me a short fact about the moon." });
+    const openRouterCall = requests.find(request => request.url.startsWith("https://openrouter.ai/"));
+    assert.ok(openRouterCall, "the next message went to OpenRouter");
+    assert.equal((openRouterCall.body as { model?: string }).model, "a-lab/free-model:free");
+
+    const restarted = await runtimeFixture(directory, []);
+    assert.equal(restarted.brainChoice(), "a-lab/free-model:free", "remembered after a restart");
+
+    runtime.setBrainChoice(null);
+    assert.equal(runtime.brainStatus().provider, "gemini");
+    assert.equal((await runtimeFixture(directory, [])).brainChoice(), null);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("without an OpenRouter key the saved choice is ignored and switching is refused", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "bakshi-brain-nokey-"));
+  try {
+    writeBrainChoice(brainChoicePath(directory), "a-lab/free-model:free");
+    const config = loadConfig({ BAKSHI_DATA_DIR: directory, BAKSHI_LLM_PROVIDER: "gemini", GEMINI_API_KEY: "g-test" });
+    const vault = new MarkdownVault(config.vaultDir);
+    await vault.initialize();
+    const runtime = new BakshiRuntime({ config, vault, logger: new MemoryLogger(), permissions: new PermissionService(new MemoryPermissionGrantStore()) });
+    assert.equal(runtime.brainChoice(), null);
+    assert.equal(runtime.brainStatus().provider, "gemini");
+    assert.throws(() => runtime.setBrainChoice("a-lab/free-model:free"));
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("brain API: never shows a key or URL, needs the HUD to change, and only takes listed models", async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), "bakshi-brain-api-"));
+  const env: Record<string, string> = {
+    BAKSHI_DATA_DIR: dir, BAKSHI_LLM_PROVIDER: "gemini", GEMINI_API_KEY: "gemini-secret-fixture",
+    OPENROUTER_API_KEY: "openrouter-secret-fixture", BAKSHI_MEMORY_JOURNAL: "0",
+  };
+  const previous = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
+  Object.assign(process.env, env);
+  const shared = globalThis as { __bakshiRuntime?: unknown };
+  const previousRuntime = shared.__bakshiRuntime;
+  delete shared.__bakshiRuntime;
+  resetOpenRouterModelCache();
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    if (String(url) === "https://openrouter.ai/api/v1/models") return new Response(JSON.stringify({ data: LIST }), { status: 200 });
+    throw new Error("no other request in this test");
+  });
+  const { GET, POST } = await import("../app/api/brain/route.ts");
+  const url = "http://localhost:3000/api/brain";
+  const hud = { Origin: "http://localhost:3000", "Sec-Fetch-Site": "same-origin" };
+  const post = (body: unknown, headers: Record<string, string> = hud) =>
+    POST(new Request(url, { method: "POST", headers, body: JSON.stringify(body) }));
+  try {
+    const listed = await GET(new Request(`${url}?models=1`));
+    assert.equal(listed.headers.get("Cache-Control"), "no-store");
+    const text = await listed.text();
+    assert.doesNotMatch(text, /secret-fixture|https?:\/\//, "no key or URL reaches the HUD");
+    const state = JSON.parse(text);
+    assert.equal(state.openRouter, true);
+    assert.equal(state.models.length, 2);
+    assert.deepEqual(state.active, { provider: "gemini", model: state.default.model });
+
+    assert.equal((await post({ model: "a-lab/free-model:free" }, {})).status, 401, "not from the HUD");
+    assert.equal((await post({ model: "someone/not-listed" })).status, 400);
+    for (const bad of [{}, { model: 3 }, { model: "a-lab/free-model:free", provider: "local" }, []]) {
+      assert.equal((await post(bad)).status, 400);
+    }
+    const changed = await post({ model: "a-lab/free-model:free" });
+    assert.equal(changed.status, 200);
+    const after = await changed.json();
+    assert.equal(after.chosen, "a-lab/free-model:free");
+    assert.deepEqual(after.active, { provider: "openrouter", model: "a-lab/free-model:free" });
+    assert.equal((await post({ model: null })).status, 200);
+    assert.equal((await (await GET(new Request(url))).json()).chosen, null);
+  } finally {
+    delete shared.__bakshiRuntime;
+    if (previousRuntime) shared.__bakshiRuntime = previousRuntime;
+    resetOpenRouterModelCache();
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+    await rm(dir, { recursive: true, force: true });
+  }
+});

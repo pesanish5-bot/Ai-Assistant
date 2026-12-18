@@ -128,7 +128,7 @@ git switch -c deepseek/<card-id>
 | D-108 | Student Mode: one clear rule on names and getting to know the student | Docs + test | todo |
 | D-109 | Student Mode: safety check with made-up risky messages | Script + tests | todo |
 | D-110 | Student Mode: what is stored lists every record | Docs | todo |
-| D-105 | Brain: choose the brain from inside Bakshi | TypeScript + HUD + tests | todo |
+| D-105 | Brain: choose the brain from inside Bakshi | TypeScript + HUD + tests | done (Claude, v0.2.7; any OpenRouter model, owner's request) |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
 Fixed in the merge: D-01 had dropped `$ErrorActionPreference = 'Stop'`;

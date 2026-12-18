@@ -32,6 +32,8 @@ export interface BakshiConfig {
    * set and BAKSHI_ENABLE_SCREEN_SHARE is not "0"; every use needs trusted approval.
    */
   screenShare?: { apiKey: string; model: string };
+  /** OPENROUTER_API_KEY, when set: lets the HUD brain menu pick any OpenRouter model (D-105). */
+  openRouterApiKey?: string;
   /** Computer use step 2: read allowlisted app windows, approved each time. BAKSHI_ENABLE_WINDOW_READ=0 turns it off. */
   windowReadEnabled?: boolean;
   /** Computer use step 3: one approved click/type in an allowlisted app. BAKSHI_ENABLE_UI_ACTIONS=0 turns it off. */
@@ -84,7 +86,7 @@ export interface BakshiConfig {
 }
 
 const REPOSITORY_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const MODEL_PATTERN = /^[a-zA-Z0-9_.:\/-]{1,120}$/;
+export const MODEL_PATTERN = /^[a-zA-Z0-9_.:\/-]{1,120}$/;
 const PROVIDER_IDS: readonly BrainProviderId[] = [
   "gemini", "openai", "anthropic", "openrouter", "openai-compatible", "local",
 ];
@@ -256,6 +258,7 @@ export function loadConfig(
   const token = environment.GITHUB_TOKEN?.trim();
   const geminiKey = environment.GEMINI_API_KEY?.trim();
   const openaiKey = environment.OPENAI_API_KEY?.trim();
+  const openRouterKey = environment.OPENROUTER_API_KEY?.trim();
   const warnings: string[] = [];
 
   const requestedProvider = (environment.BAKSHI_LLM_PROVIDER?.trim().toLowerCase()
@@ -315,6 +318,7 @@ export function loadConfig(
     ...(geminiKey && environment.BAKSHI_ENABLE_SCREEN_SHARE?.trim() !== "0"
       ? { screenShare: { apiKey: geminiKey, model: requestedProvider === "gemini" && model ? model : DEFAULT_MODELS.gemini! } }
       : {}),
+    ...(openRouterKey ? { openRouterApiKey: openRouterKey } : {}),
     vaultDir: configuredVaultDir
       ? path.resolve(workingDirectory, configuredVaultDir)
       : path.join(dataDir, "vault"),

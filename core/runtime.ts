@@ -4,8 +4,9 @@ import { ConversationBrain, type BrainToolCatalog } from "./brain.ts";
 import { ConversationMemory } from "./conversationMemory.ts";
 import { openConversation } from "./conversationStore.ts";
 import { createBrainVaultTool } from "./integrations/brainVault.ts";
-import { ModelProviderError, type LanguageModelProvider, type ProviderHealth } from "./llm.ts";
+import { ModelProviderError, type LanguageModelProvider, type LanguageModelRequest, type ProviderHealth } from "./llm.ts";
 import { createBrainProviderStack, type BrainProviderStack } from "./providers.ts";
+import { brainChoicePath, configWithBrainChoice, readBrainChoice, writeBrainChoice } from "./brainChoice.ts";
 import { selectModelTier } from "./modelRouter.ts";
 import { FileJournal, MemoryJournal, type Journal } from "./journal.ts";
 import { createActivityRecallTool } from "./integrations/memory.ts";
@@ -111,6 +112,25 @@ interface RuntimeDependencies {
   provider?: LanguageModelProvider;
   journal?: Journal;
   readClipboard?: () => Promise<string | null>;
+  /** Model calls of the configured brain (tests). */
+  fetcher?: typeof fetch;
+}
+
+/** The brain the HUD menu switches (D-105): the next turn uses the new one, no restart. */
+class SwitchableProvider implements LanguageModelProvider {
+  current: LanguageModelProvider;
+  constructor(current: LanguageModelProvider) { this.current = current; }
+  get id() { return this.current.id; }
+  get model() { return this.current.model; }
+  generate(request: LanguageModelRequest) { return this.current.generate(request); }
+  async *streamText(request: LanguageModelRequest): AsyncIterable<string> {
+    const current = this.current;
+    if (current.streamText) yield* current.streamText(request);
+    else yield (await current.generate(request)).text;
+  }
+  healthCheck(): Promise<ProviderHealth> {
+    return this.current.healthCheck?.() ?? Promise.resolve({ ok: true, provider: this.current.id, model: this.current.model ?? "", latencyMs: 0 });
+  }
 }
 
 // Conservative exclusions even for users who enable journal excerpts.
@@ -153,7 +173,10 @@ export class BakshiRuntime {
   readonly metrics = new TurnMetrics();
   readonly pcPlans: PcPlanApproval;
   private readonly brain?: ConversationBrain;
-  private readonly providerStack?: BrainProviderStack;
+  private providerStack?: BrainProviderStack;
+  private readonly switchable?: SwitchableProvider;
+  private readonly fetcher?: typeof fetch;
+  private chosenModel: string | null = null;
   private readonly journalEnabled: boolean;
 
   constructor(dependencies: RuntimeDependencies = {}) {
@@ -230,10 +253,16 @@ export class BakshiRuntime {
       if (screenShare || windowText || uiAction) void prewarmScreenCapture();
     }
     // An injected provider (tests) bypasses the configured stack entirely.
+    this.fetcher = dependencies.fetcher;
+    if (!dependencies.provider && this.config.openRouterApiKey) {
+      this.chosenModel = readBrainChoice(brainChoicePath(this.config.dataDir));
+    }
     this.providerStack = dependencies.provider
       ? undefined
-      : createBrainProviderStack(this.config, { logger: this.logger });
-    const provider = dependencies.provider ?? this.providerStack?.provider;
+      : this.buildProviderStack(this.chosenModel)
+        ?? (this.chosenModel ? this.buildProviderStack(this.chosenModel = null) : undefined);
+    if (this.providerStack) this.switchable = new SwitchableProvider(this.providerStack.provider);
+    const provider = dependencies.provider ?? this.switchable;
     const tiers = {
       reasoning: Boolean(this.config.brainTiers?.reasoning),
       coding: Boolean(this.config.brainTiers?.coding),
@@ -515,12 +544,40 @@ export class BakshiRuntime {
     }).catch(() => undefined);
   }
 
+  private buildProviderStack(model: string | null): BrainProviderStack | undefined {
+    return createBrainProviderStack(configWithBrainChoice(this.config, model), {
+      logger: this.logger,
+      ...(this.fetcher ? { fetcher: this.fetcher } : {}),
+    });
+  }
+
+  /** The OpenRouter model picked in the HUD, or null for the .env.local brain. */
+  brainChoice(): string | null {
+    return this.chosenModel;
+  }
+
+  /**
+   * Switch the main brain from the next turn on, and remember it. The caller has
+   * already checked that `model` is on OpenRouter's list; null is the default.
+   */
+  setBrainChoice(model: string | null): void {
+    if (!this.switchable) throw new Error("This brain cannot be switched.");
+    if (model !== null && !this.config.openRouterApiKey) throw new Error("OPENROUTER_API_KEY is not set.");
+    const stack = this.buildProviderStack(model);
+    if (!stack) throw new Error("That brain is not available.");
+    writeBrainChoice(brainChoicePath(this.config.dataDir), model);
+    this.providerStack = stack;
+    this.switchable.current = stack.provider;
+    this.chosenModel = model;
+    this.logger.log("info", "brain.choice_changed", { provider: model ? "openrouter" : this.config.brain?.provider ?? "disabled", model: model ?? this.config.brain?.model ?? null });
+  }
+
   brainStatus() {
     const stack = this.providerStack?.describe();
     return {
       configured: Boolean(this.brain),
-      provider: this.config.brain?.provider ?? "disabled",
-      model: this.config.brain?.model ?? null,
+      provider: stack?.primary.provider ?? this.config.brain?.provider ?? "disabled",
+      model: stack?.primary.model ?? this.config.brain?.model ?? null,
       fallback: stack?.fallback ?? null,
       tiers: stack?.tiers ?? [],
       capabilities: [
@@ -774,7 +831,7 @@ export class BakshiRuntime {
   }
 
   private brainKeyName(): string {
-    return apiKeyVariable(this.config.brain?.provider ?? "gemini") ?? "the model endpoint settings";
+    return apiKeyVariable(this.chosenModel ? "openrouter" : this.config.brain?.provider ?? "gemini") ?? "the model endpoint settings";
   }
 
   /** User-facing wording for a model failure after the whole fallback chain was tried. */

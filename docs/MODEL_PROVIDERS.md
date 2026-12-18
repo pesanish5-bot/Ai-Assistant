@@ -31,6 +31,23 @@ Stream fallback only happens **before** the first text delta (no mid-sentence mo
 - Recommended fallback when you want offline degraded mode: local Ollama/OpenAI-compatible model via `BAKSHI_LLM_FALLBACK_PROVIDER=local`
 - Do not replace Gemini solely for brand preference; switch when latency, rate limits, or tool quality force it
 
+## Choosing the brain in the HUD (D-105)
+
+The **Brain** panel in the HUD lists **Default** (the `BAKSHI_LLM_PROVIDER` /
+`BAKSHI_LLM_MODEL` brain from `.env.local`) and, when `OPENROUTER_API_KEY` is
+set, every text model on OpenRouter's public list (free ones first, with a
+search box). The next message uses the chosen model, with no restart; the
+choice is kept in `<data>/state/brain-choice.json`. Fallback and tiers stay as
+configured.
+
+- The HUD only sends a model id, which must be on OpenRouter's list
+  (`https://openrouter.ai/api/v1/models`, fetched without a key, cached 10 min);
+  it never sees a key or URL. Changing it needs the HUD or a device token.
+- **Paid models spend OpenRouter credit on every message**; free ones are
+  rate-limited by OpenRouter. Google Search is only on with Gemini.
+- Without `OPENROUTER_API_KEY` the menu shows Default only and a saved choice
+  is ignored.
+
 ## Router
 
 `selectModelTier` is deterministic. Voice turns stay on the primary unless you ask to "think hard" or hit a coding-tier pattern and that tier is configured.

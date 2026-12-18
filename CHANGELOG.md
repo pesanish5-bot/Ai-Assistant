@@ -29,6 +29,10 @@ Shipping steps for the owner: "Owner steps" in
 
 ## Unreleased
 
+- **Brain menu in the HUD** (D-105): pick Default (your `.env.local` brain) or
+  any OpenRouter model, free ones first, with a search box. The next message
+  uses it, no restart, and the choice is remembered. Needs
+  `OPENROUTER_API_KEY`; paid models spend OpenRouter credit. (v0.2.7)
 - Moved from `F:\ultron` (USB drive) to `D:\bakshi` (internal drive). The daily
   copy is now `Bakshi-Release` and the DeepSeek clone is `Bakshi-DeepSeek`;
   scripts and the Agent Room use the new names (`docs/MOVE-TO-D-DRIVE.md`).
