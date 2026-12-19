@@ -29,6 +29,9 @@ Shipping steps for the owner: "Owner steps" in
 
 ## Unreleased
 
+- Fix: emojis were read out by name ("nerd face with glasses") with OpenRouter
+  brains. They are removed before speaking, and voice replies are asked not
+  to use them. (v0.2.10)
 - Fix: short English ("How are you?") could be heard as Bengali and answered in
   Bengali. When English is the likeliest language, Bakshi now writes it in
   English first and only uses the Bengali model if that English attempt is

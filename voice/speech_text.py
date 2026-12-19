@@ -311,6 +311,14 @@ def iter_speakable_units(
     if buffer.strip():
         yield buffer.strip()
 
+# Emoji, pictographs, flags and their joiners. OpenRouter models write them (Gemini
+# didn't) and the voices read them out by name ("nerd face with glasses", 2026-12-19).
+_EMOJI = re.compile(
+    "[\U0001F000-\U0001FAFF\U00002600-\U000027BF\U00002B00-\U00002BFF"
+    "\U0001F1E6-\U0001F1FF\U0000FE0F\U0000200D\U000020E3]+"
+)
+
+
 def for_speech(text: str, *, max_characters: int = 900) -> str:
     if max_characters < 80:
         raise ValueError("speech limit is too small")
@@ -321,6 +329,7 @@ def for_speech(text: str, *, max_characters: int = 900) -> str:
     spoken = re.sub(r"https?://\S+", " a link shown on screen ", spoken)
     spoken = re.sub(r"(?m)^\s{0,3}(?:#{1,6}\s*|[-*+]\s+|\d+[.)]\s+|>\s*)", "", spoken)
     spoken = re.sub(r"[*_~]+", "", spoken)
+    spoken = _EMOJI.sub(" ", spoken)
     spoken = re.sub(r"\s+", " ", spoken).strip()
     if not spoken:
         return "I put the details on screen."

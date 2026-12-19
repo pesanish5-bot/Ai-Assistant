@@ -862,7 +862,7 @@ export class ConversationBrain {
       );
     }
     if (source === "voice") {
-      parts.push("For spoken conversation, use one or two short, natural sentences unless the user asks for detail. Avoid Markdown and long lists.");
+      parts.push("For spoken conversation, use one or two short, natural sentences unless the user asks for detail. Avoid Markdown, emojis and long lists.");
       // V7 (plan 7.4): reply style for voice; checked by scripts/voice-reply-eval.ts.
       parts.push(
         "Mirror the user's mix of languages too. "

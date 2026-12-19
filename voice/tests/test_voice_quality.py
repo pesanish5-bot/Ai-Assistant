@@ -192,6 +192,13 @@ class VoiceQualityTests(unittest.TestCase):
         self.assertEqual(for_speech('## Result\n```js\nsecret()\n```\nSee https://example.com'),
                          'Result Code is shown on screen. See a link shown on screen')
 
+    def test_emojis_are_never_spoken_but_bengali_and_hindi_text_stays(self) -> None:
+        self.assertEqual(for_speech("Great question! \U0001F913 Let's go \U0001F680\u2728"), "Great question! Let's go")
+        self.assertEqual(for_speech("\u2764\ufe0f \U0001F468\u200d\U0001F4BB Done \U0001F1EE\U0001F1F3"), "Done")
+        self.assertEqual(for_speech("আমি ভালো আছি \U0001F60A"), "আমি ভালো আছি")
+        self.assertEqual(for_speech("मैं ठीक हूँ \u2B50"), "मैं ठीक हूँ")
+        self.assertEqual(for_speech("\U0001F44D"), "I put the details on screen.")
+
     def test_word_error_metric_handles_substitutions_and_insertions(self) -> None:
         self.assertEqual(word_error_count('How are you?', 'How are you?'), (0, 3))
         self.assertEqual(word_error_count('How are you?', 'Yeah I am John'), (4, 3))
