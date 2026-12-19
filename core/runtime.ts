@@ -33,6 +33,7 @@ import {
 } from "./integrations/computerActions.ts";
 import { createWebSearchTool } from "./integrations/web.ts";
 import { createBrowserReadTool, loadBrowserAllowlist } from "./integrations/browser.ts";
+import { OwnBrowser } from "./integrations/ownBrowser.ts";
 import { captureScreenJpeg, createScreenShare, geminiScreenDescriber, prewarmScreenCapture } from "./integrations/vision.ts";
 import { bakshiVersion } from "./version.ts";
 import { createWindowTextShare } from "./integrations/windowText.ts";
@@ -42,7 +43,7 @@ import { warmWindowsHelper } from "./integrations/windowsHelper.ts";
 import { createReminderSkill } from "./skills/reminderSkill.ts";
 import { createVoiceSettingsSkill } from "./skills/voiceSettingsSkill.ts";
 import { ConsoleLogger, type Logger } from "./observability.ts";
-import { AppendOnlyActionLog } from "./actionLog.ts";
+import { AppendOnlyActionLog, type ActionLog } from "./actionLog.ts";
 import { getInteractionStateProjector } from "./interactionState.ts";
 import { promptNativeWriteApproval } from "./nativeWritePrompt.ts";
 import {
@@ -114,6 +115,21 @@ interface RuntimeDependencies {
   readClipboard?: () => Promise<string | null>;
   /** Model calls of the configured brain (tests). */
   fetcher?: typeof fetch;
+  ownBrowser?: OwnBrowser;
+}
+
+/** Preserve the existing trusted PC-plan Stop entry point for the browser too. */
+class BrowserPcPlanApproval extends PcPlanApproval {
+  private readonly browser: OwnBrowser;
+  constructor(config: BakshiConfig, logger: Logger, actionLog: ActionLog, browser: OwnBrowser) {
+    super(config, logger, actionLog);
+    this.browser = browser;
+  }
+
+  override stop(id?: string, spokenAt?: number): boolean {
+    const stoppedPlan = super.stop(id, spokenAt);
+    return this.browser.stop(spokenAt) || stoppedPlan;
+  }
 }
 
 /** The brain the HUD menu switches (D-105): the next turn uses the new one, no restart. */
@@ -172,6 +188,7 @@ export class BakshiRuntime {
   readonly journal: Journal;
   readonly metrics = new TurnMetrics();
   readonly pcPlans: PcPlanApproval;
+  readonly ownBrowser: OwnBrowser;
   private readonly brain?: ConversationBrain;
   private providerStack?: BrainProviderStack;
   private readonly switchable?: SwitchableProvider;
@@ -187,7 +204,8 @@ export class BakshiRuntime {
       dependencies.permissions ??
       createDefaultPermissionService(this.config.dataDir, actionLog);
     this.logger = dependencies.logger ?? new ConsoleLogger({ debug: this.config.debug === true });
-    this.pcPlans = new PcPlanApproval(this.config, this.logger, actionLog);
+    this.ownBrowser = dependencies.ownBrowser ?? new OwnBrowser({ dataDir: this.config.dataDir, actionLog, logger: this.logger });
+    this.pcPlans = new BrowserPcPlanApproval(this.config, this.logger, actionLog, this.ownBrowser);
     this.conversation = openConversation(this.config.dataDir);
     this.journalEnabled = this.config.memory?.journalEnabled ?? true;
     this.journal = dependencies.journal ?? (this.journalEnabled
@@ -224,6 +242,7 @@ export class BakshiRuntime {
     this.tools.register(createWindowFocusTool(this.config.dataDir));
     this.tools.register(createWebSearchTool(this.config.web?.braveSearchApiKey));
     this.tools.register(createBrowserReadTool(this.config.dataDir));
+    this.ownBrowser.registerTools(this.tools);
     // Computer use step 1: one screenshot per request, trusted approval every
     // time (see core/integrations/vision.ts).
     const screenShare = this.config.screenShare
@@ -430,6 +449,7 @@ export class BakshiRuntime {
     const features = readFeatures(this.config);
     return {
       browserSites: browserSites.map((site) => site.id),
+      ownBrowserEnabled: this.ownBrowser.enabled,
       apps: allowlist.apps.map((app) => app.id),
       projectApps: allowlist.apps.filter((app) => app.acceptsProjectPath).map((app) => app.id),
       projects: allowlist.projects.map((project) => ({ id: project.id, commands: Object.keys(project.commands).sort() })),
