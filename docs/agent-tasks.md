@@ -133,6 +133,11 @@ git switch -c deepseek/<card-id>
 | D-113 | PC control: Bakshi's own browser window (open, sign in once, Stop) | TypeScript + tests | done (`dc90b05`, T-101) |
 | D-114 | PC control: Bakshi clicks and types in his own browser, safely | TypeScript + tests | done (`a2dca6d`, T-102) |
 | D-115 | HUD: Bakshi's browser panel (sites, sign in, Stop) | HUD + tests | done (`430bf1f`, T-103) |
+| D-116 | PC control: three browser safety fixes | TypeScript + tests | todo |
+| D-117 | Brain menu: unknown prices are never shown as free | TypeScript + tests | todo |
+| D-118 | Brain: an approval stays with the brain it was shown for | TypeScript + tests | todo |
+| D-119 | Student Mode: maths shows correctly in more answers | Web app + tests | todo |
+| D-120 | HUD: the mini panel says when Stop didn't work | HUD | todo |
 | D-105 | Brain: choose the brain from inside Bakshi | TypeScript + HUD + tests | done (Claude, v0.2.7; any OpenRouter model, owner's request) |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
@@ -2029,3 +2034,73 @@ _Written by Claude, 2026-12-19, from `docs/COMPUTER-USE-PLAN.md` step 4. Starts 
 - When `BAKSHI_OWN_BROWSER` is off, the panel says how to turn it on and does nothing else.
 
 **Done when:** `npm run typecheck` and `npm run test:node` pass, with tests showing: an untrusted request can't change anything; bad hosts are refused; the file write is atomic and keeps other sites; Stop works; the panel's text never shows a page's content. The diff touches only the files above.
+
+---
+
+## D-116 — PC control: three browser safety fixes
+
+_Written by Claude, 2026-12-19, from the Astra 6.3 audit of `0e0b46c` (findings 20, 23, 24), checked by Claude. Owner approved the reliability sprint._
+
+**Why:** (1) A risky click is judged by the element's `type` and wording (`core/integrations/ownBrowser.ts`, around the attribute checks near line 367). A form button with no `type` still submits its form, so it can slip past the extra "ask again" in whole-plan mode. (2) The HUD browser Stop (`app/api/own-browser/route.ts`, action `stop`) also calls `bakshi.pcPlans.stop()`, so closing a manual sign-in window cancels an unrelated desktop plan. (3) Page reading checks the site before and after reading the text (around line 448), but not that the address stayed the same, so text from one page can be reported under another.
+
+**Files:** `core/integrations/ownBrowser.ts`, `app/api/own-browser/route.ts`, `tests/own-browser.test.ts`, `tests/own-browser-panel.test.ts`.
+
+**Do:** (1) Treat a click as risky when the element is a `button` inside a form whose `type` is missing or `submit`, or an `input` of type submit/image, in addition to today's wording rules. If agent-browser can't tell whether it's inside a form, treat it as risky. (2) The panel's Stop closes only the browser and the plan steps that use it; the general PC plan Stop (button, voice, Esc) keeps stopping everything. (3) Compare the full address before and after reading; if it changed, throw the text away and say the page changed. Keep every existing check.
+
+**Done when:** `npm run typecheck` and `npm run test:node` pass, with fake-runner tests for: a form button with no type and an `input type=image` both ask again under whole-plan approval; a plain non-form button doesn't; panel Stop leaves an unrelated pending desktop plan in place while voice/HUD Stop still ends both; a navigation during a read discards the text. The diff touches only the files above.
+
+---
+
+## D-117 — Brain menu: unknown prices are never shown as free
+
+_Written by Claude, 2026-12-19, from the Astra 6.3 audit (finding 27), checked by Claude._
+
+**Why:** `parseOpenRouterModels` in `core/brainChoice.ts` marks a model free when `Number(pricing.prompt) === 0 && Number(pricing.completion) === 0`. `Number(null)` and `Number("")` are 0, so a model with missing prices shows as free. Missing `output_modalities` also passes as text-only. This can cost the owner money.
+
+**Files:** `core/brainChoice.ts`, the HUD Brain menu component only for the new label, the brain-choice tests.
+
+**Do:** Free only when both prices are present and parse as exactly zero (numbers or numeric strings like "0"). Missing, null, empty or malformed prices: show "price unknown", sorted after free models, never labelled free. Require `output_modalities` to be present and text-only; drop models without it.
+
+**Done when:** `npm run typecheck` and `npm run test:node` pass, with tests for zero, "0", paid, missing, null, empty and malformed prices, and missing modalities. The diff touches only the files above.
+
+---
+
+## D-118 — Brain: an approval stays with the brain it was shown for
+
+_Written by Claude, 2026-12-19, from the Astra 6.3 audit (finding 22, suspected from code; Claude agrees it needs a test)._
+
+**Why:** The HUD Brain menu can switch brains while a tool request waits for approval (`core/runtime.ts` around line 583, `core/brain.ts` around line 981). The pending request keeps the message and tool call but not which provider/model will see the result, so the owner could approve sharing (for example the clipboard or screen) with one company while another receives it.
+
+**Files:** `core/brain.ts`, `core/runtime.ts`, the brain/approval tests.
+
+**Do:** Record the provider and model on every pending approval that will send data to the brain. When the approval is answered and the active brain is different, cancel it and say so ("You switched brains, so I didn't share it. Ask again."). Never continue on the new brain without a fresh approval. Don't change the approval UI or weaken any check.
+
+**Done when:** `npm run typecheck` and `npm run test:node` pass, with tests showing: approve on the same brain continues; switch brain then approve sends nothing to either provider (mocked) and returns the cancel message. The diff touches only the files above.
+
+---
+
+## D-119 — Student Mode: maths shows correctly in more answers
+
+_Written by Claude, 2026-12-19, from the Astra 6.3 audit (finding 25), checked by Claude._
+
+**Why:** `student-web/lib/math-parts.ts` only accepts `$x$` with no spaces inside and no letters touching it, so `$ x + 1 $` and `Area=$x$cm` stay as raw symbols, and `**$x$**` shows bold text with a raw `$x$` inside. The rule exists so money like "$5 and $10" isn't read as maths.
+
+**Files:** `student-web/lib/math-parts.ts`, `student-web/app/math-text.tsx` (only for maths inside bold), `student-web/tests/` for math parts.
+
+**Do:** Accept inline maths with spaces inside and letters or units right outside, while still treating money as text: a `$` followed by a digit and then a word or another `$amount` (e.g. "$5 and $10", "costs $20 today") stays text. Render maths inside bold. Keep `$$…$$`, `\[…\]` and `\(…\)` working.
+
+**Done when:** `npm run test:student` passes, with tests for `$ x + 1 $`, `Area=$x$cm`, `**$x$**`, `**Answer: $x=2$**`, fractions, units, "$5 and $10", "it costs $20, and $30 with tax" and a mix of all of these. The diff touches only the files above.
+
+---
+
+## D-120 — HUD: the mini panel says when Stop didn't work
+
+_Written by Claude, 2026-12-19, from the Astra 6.3 audit (finding 26), checked by Claude._
+
+**Why:** `stop()` in `components/MiniPanel.tsx` posts to `/api/voice/interrupt` but never checks the response, so a refused or failed stop looks like it worked. The full HUD already handles this.
+
+**Files:** `components/MiniPanel.tsx`, a small test for its pure logic if one is added.
+
+**Do:** Check `response.ok`. On failure show a short notice ("Couldn't stop. Press Esc.") the way the full HUD does, and clear it on the next success. Keep the device auth headers.
+
+**Done when:** `npm run typecheck` and `npm run test:node` pass. The diff touches only the files above.
