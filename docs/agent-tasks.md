@@ -133,13 +133,16 @@ git switch -c deepseek/<card-id>
 | D-113 | PC control: Bakshi's own browser window (open, sign in once, Stop) | TypeScript + tests | done (`dc90b05`, T-101) |
 | D-114 | PC control: Bakshi clicks and types in his own browser, safely | TypeScript + tests | done (`a2dca6d`, T-102) |
 | D-115 | HUD: Bakshi's browser panel (sites, sign in, Stop) | HUD + tests | done (`430bf1f`, T-103) |
-| D-116 | PC control: three browser safety fixes | TypeScript + tests | todo |
+| D-116 | PC control: three browser safety fixes | TypeScript + tests | done (T-104 `ad367e2`) |
 | D-117 | Brain menu: unknown prices are never shown as free | TypeScript + tests | todo |
 | D-118 | Brain: an approval stays with the brain it was shown for | TypeScript + tests | todo |
 | D-119 | Student Mode: maths shows correctly in more answers | Web app + tests | todo |
 | D-120 | HUD: the mini panel says when Stop didn't work | HUD | todo |
 | D-121 | Voice: a brain race that times and scores each model | Voice | todo |
 | D-122 | Brain menu: only a short, tested list of brains | HUD | todo |
+| D-123 | PC control: files — find, read, create and edit with a preview, undo | TypeScript + tests | todo |
+| D-124 | PC control: files — move, rename, copy, delete to the Recycle Bin | TypeScript + tests | todo |
+| D-125 | PC control: media basics — pause, next, volume, what's playing | TypeScript + PowerShell + tests | todo |
 | D-105 | Brain: choose the brain from inside Bakshi | TypeScript + HUD + tests | done (Claude, v0.2.7; any OpenRouter model, owner's request) |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
@@ -2130,3 +2133,40 @@ _Written by Claude, 2026-12-20, from the owner's voice-feel talk, checked by Cla
 **Do:** Read an owner list from `<dataDir>/config/brain-shortlist.json` (falls back to the example file): model ids with a short note each, e.g. "fastest", "best Bengali". The menu shows only Gemini (default) plus the listed models that OpenRouter still offers, in the list's order, with the note. Picking a model not on the list is refused by the API, not only hidden. If the list is missing or empty, keep today's behaviour. Keep D-117's price rules. The example file holds two or three placeholders and says to fill it from D-121's results.
 
 **Done when:** `npm run typecheck` and `npm run test:node` pass, with tests for: list order, a listed model OpenRouter dropped, a refused unlisted pick, and the missing-list fallback. The diff touches only the files above.
+
+## D-123 — PC control: files — find, read, create and edit with a preview, undo
+
+_Written by Claude, 2026-12-21, from `docs/COMPUTER-USE-PLAN.md` step 2, checked by Claude._
+
+**Why:** Bakshi can't work with the owner's own files yet. Plan step 2, first half.
+
+**Files:** a new `core/integrations/files.ts`, its registration in `core/brain.ts`, `config/file-folders.example.json`, `tests/files.test.ts`.
+
+**Do:** Allowed folders come from `<dataDir>/config/file-folders.json` (example file lists `%USERPROFILE%\\Documents\\Bakshi`, `%USERPROFILE%\\Downloads`, `%USERPROFILE%\\Desktop`, the owner's choice of 2026-12-21). Missing file means the tools aren't offered. Tools: `find_file` (name search, at most 20 results), `read_file` (text files up to 256 KB, returned as untrusted data like `read_web_page`), `create_file` and `edit_file`. Create and edit always go through the existing approval flow with a diff preview (reuse what `patches.ts` does for diffs), never overwrite without it, and keep the old version in `<dataDir>/runtime/file-undo/` so `undo_file_change` restores the last change. Every path is resolved with `realpath` and must stay inside an allowed folder (no `..`, no links or junctions out). Never touch `.env*`, key or credential files, or anything in the Bakshi data folder. The action log keeps the path digest only, like other tools.
+
+**Done when:** `npm run typecheck` and `npm run test:node` pass, with tests for: outside-folder paths refused (including `..` and a junction), `.env` refused, edit needs approval, undo restores, missing config means no tools. The diff touches only the files above.
+
+## D-124 — PC control: files — move, rename, copy, delete to the Recycle Bin
+
+_Written by Claude, 2026-12-21, from `docs/COMPUTER-USE-PLAN.md` step 2, checked by Claude._
+
+**Why:** The second half of plan step 2. Needs D-123 merged first.
+
+**Files:** `core/integrations/files.ts`, `core/brain.ts`, `tests/files.test.ts`, a small PowerShell helper under `scripts/` only if needed for the Recycle Bin.
+
+**Do:** Add `move_file`, `rename_file`, `copy_file` and `delete_file`, each with approval showing the exact source and target. Both ends must be inside allowed folders (D-123 rules). Never overwrite an existing target. Delete only sends to the Recycle Bin (e.g. `Microsoft.VisualBasic.FileIO.FileSystem.DeleteFile` with `SendToRecycleBin`); there is no permanent delete. Folders: move and rename yes, delete only if empty. `undo_file_change` also reverses the last move, rename or copy.
+
+**Done when:** `npm run typecheck` and `npm run test:node` pass, with tests for: no overwrite, target outside folders refused, delete goes to the Recycle Bin (mocked), undo of a move. The diff touches only the files above.
+
+## D-125 — PC control: media basics — pause, next, volume, what's playing
+
+_Written by Claude, 2026-12-21, from `docs/COMPUTER-USE-PLAN.md` step 3, checked by Claude._
+
+**Why:** "Pause", "next song", "volume down" should work for any player in under 2 seconds. Today only the Android phone has media keys (`android_media_key`).
+
+**Files:** a new `core/integrations/pcMedia.ts`, `core/brain.ts`, a PowerShell or C# helper next to the existing screen-capture helper if needed, `tests/pc-media.test.ts`.
+
+**Do:** A `pc_media` tool with actions play_pause, next, previous, volume_up, volume_down, mute, and now_playing. Keys go through Windows media keys (keybd_event / SendInput with VK_MEDIA_*, VK_VOLUME_*); "what's playing" reads the Windows media session (GlobalSystemMediaTransportControlsSessionManager) for title and artist only. No approval needed (harmless, like volume), but log each action. Build any helper the way the screen-capture helper is built (Windows' own compiler, no download).
+
+**Done when:** `npm run typecheck` and `npm run test:node` pass, with tests for the action mapping and the now-playing parsing (helper mocked). The diff touches only the files above.
+
