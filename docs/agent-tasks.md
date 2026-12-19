@@ -128,11 +128,11 @@ git switch -c deepseek/<card-id>
 | D-108 | Student Mode: one clear rule on names and getting to know the student | Docs + test | done (`79defed`, T-096) |
 | D-109 | Student Mode: safety check with made-up risky messages | Script + tests | done (`4dee52f`, T-097) |
 | D-110 | Student Mode: what is stored lists every record | Docs | done (`e9354db`, T-098) |
-| D-111 | Student Mode: a tighter Content-Security-Policy | Web app + tests | todo |
-| D-112 | Student Mode: the server removes hidden photo details | Web app + tests | todo |
-| D-113 | PC control: Bakshi's own browser window (open, sign in once, Stop) | TypeScript + tests | todo |
-| D-114 | PC control: Bakshi clicks and types in his own browser, safely | TypeScript + tests | todo |
-| D-115 | HUD: Bakshi's browser panel (sites, sign in, Stop) | HUD + tests | todo |
+| D-111 | Student Mode: a tighter Content-Security-Policy | Web app + tests | done (`b20faa4`, T-099; build and one-CSP-header check by Claude) |
+| D-112 | Student Mode: the server removes hidden photo details | Web app + tests | done (`1f07d3b`, T-100) |
+| D-113 | PC control: Bakshi's own browser window (open, sign in once, Stop) | TypeScript + tests | done (`dc90b05`, T-101) |
+| D-114 | PC control: Bakshi clicks and types in his own browser, safely | TypeScript + tests | done (`a2dca6d`, T-102) |
+| D-115 | HUD: Bakshi's browser panel (sites, sign in, Stop) | HUD + tests | done (`430bf1f`, T-103) |
 | D-105 | Brain: choose the brain from inside Bakshi | TypeScript + HUD + tests | done (Claude, v0.2.7; any OpenRouter model, owner's request) |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
