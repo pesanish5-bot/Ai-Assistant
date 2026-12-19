@@ -297,6 +297,7 @@ def build_activation_host(
             follow_up_timeout_seconds=settings.follow_up_timeout_seconds,
             keep_listening=settings.conversation_mode,
             pending_wake_transcript=take_pending_wake_transcript,
+            between_turns=lambda: in_session_reminders.poll_once(),
         )
 
     def warmup_enabled() -> bool:
@@ -399,6 +400,15 @@ def build_activation_host(
             # Do Not Disturb); only the Voice switch, a lock or ongoing speech holds them.
             voice_enabled() and not clap_agent.activation_pending
             and not tts_gate.is_suppressed(time.time())
+            and session_observer.current_state() is SessionState.UNLOCKED
+        ),
+    )
+    # Inside a talk, between turns: the activation that started the talk is still
+    # "pending", which holds the idle poller above until the talk ends.
+    in_session_reminders = ReminderPoller(
+        client=reminders.client, speak=pipeline.speak_notification,
+        enabled=lambda: (
+            voice_enabled() and not tts_gate.is_suppressed(time.time())
             and session_observer.current_state() is SessionState.UNLOCKED
         ),
     )

@@ -81,6 +81,19 @@ class ConversationModeTests(unittest.TestCase):
         self.assertEqual(core.messages, ["bye"], "the wake word is stripped first")
         self.assertEqual(len(capture.paths), 1)
 
+    def test_due_reminders_get_a_chance_between_turns_of_a_long_talk(self) -> None:
+        # Reliability sprint P1-14: reminders waited until the whole conversation ended.
+        calls: list[int] = []
+
+        def between_turns() -> None:
+            calls.append(len(core.messages))
+            raise RuntimeError("reminder server restarting")  # never ends the talk
+
+        session, core, _capture = session_for(["Hello", "Tell me more", "And then?"], keep_listening=True, between_turns=between_turns)
+        session.start(1.0)
+        self.assertEqual(core.messages, ["Hello", "Tell me more", "And then?"])
+        self.assertEqual(calls, [1, 2, 3], "before every follow-up window")
+
     def test_silence_ends_the_conversation(self) -> None:
         session, core, capture = session_for(["Hello", "Thanks"], keep_listening=True)
         session.start(1.0)

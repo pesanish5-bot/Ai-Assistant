@@ -196,7 +196,7 @@ const secondUnit = "seconds?|secs?|s";
 const durationUnit = String.raw`(?:${hourUnit}|${minuteUnit}|${secondUnit})(?=[\s\d:]|$)`;
 const commandPrefix = String.raw`(?:set\s+)?(?:an?\s+)?(?:timer|remind(?:er)?(?:\s+me)?|alarm)\s+(?:(?:for|in|to)\s+)?`;
 const leadingDuration = new RegExp(String.raw`^(${commandPrefix})((?:(?:\d{1,3}\s*|${numberWord}\s+)${durationUnit}\s*)+)`, "i");
-const trailingSpokenDuration = new RegExp(String.raw`^remind me to (.+) in (${numberWord}\s+${durationUnit}.*)$`, "i");
+const trailingSpokenDuration = new RegExp(String.raw`^remind me to (.+) (?:in|after) (${numberWord}\s+${durationUnit}.*)$`, "i");
 const spokenAmount = new RegExp(String.raw`\b(${numberWord})(?=\s+${durationUnit})`, "gi");
 const relativeDelay = new RegExp(
   String.raw`^${commandPrefix}(?:(\d{1,3})\s*(?:${hourUnit})\s*)?(?:(\d{1,3})\s*(?:${minuteUnit})\s*)?(?:(\d{1,3})\s*(?:${secondUnit})\s*)?(?:(?:to|about|for|:)\s+(.+))?$`,
@@ -218,8 +218,9 @@ function normalizeDurationWords(message: string): string {
 export function parseRelativeDelay(message: string, now: Date): { kind: ReminderKind; text: string; fireAt: Date } | null {
   message = message.trim().replace(/[.!?]+$/, "")
     // "remind me after 5 minutes" means "in 5 minutes"; speech-to-text often hears "in" as "of".
-    .replace(/\b(?:after|of)\s+(\S+\s+(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\b)/i, "in $1");
-  const trailing = /^remind me to (.+) in (\d.*)$/i.exec(message);
+    // Only right after the command: "...take a break after two hours" is the reminder's own text.
+    .replace(/^((?:set\s+)?(?:an?\s+)?(?:timer|remind(?:er)?(?:\s+me)?|alarm)\s+)(?:after|of)\s+/i, "$1in ");
+  const trailing = /^remind me to (.+) (?:in|after) (\d.*)$/i.exec(message);
   if (trailing) message = `remind me in ${trailing[2]} to ${trailing[1]}`;
   let timer = relativeDelay.exec(message);
   // The digit pattern can match reminder text alone, with no duration captures.

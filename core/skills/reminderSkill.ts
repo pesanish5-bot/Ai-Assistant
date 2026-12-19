@@ -135,7 +135,7 @@ export function createReminderSkill(storeFactory?: (dataDir: string) => Reminder
       return {
         skill: "reminders",
         timestamp: context.now.toISOString(),
-        summary: `Okay — ${summarize(created, timeZone)}. I'll announce it while Bakshi is running, Voice is On, Quiet Mode is Off and the PC is unlocked. Otherwise it stays pending.`,
+        summary: `Okay — ${summarize(created, timeZone)}. I'll announce it while Bakshi is running, Voice is On and the PC is unlocked, even in Quiet Mode. Otherwise it stays pending.`,
         sections: [],
         data: {
           action: "created",

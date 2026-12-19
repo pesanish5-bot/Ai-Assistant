@@ -1438,6 +1438,9 @@ class DoubleClapListeningSession:
     max_conversation_turns: int = 40
     max_conversation_seconds: float = 15 * 60
     clock: Callable[[], float] = time.monotonic
+    #: Runs before each follow-up window (due reminders are spoken there), so a long
+    #: talk does not hold reminders until it ends (reliability sprint P1-14).
+    between_turns: Callable[[], None] | None = None
 
     def __post_init__(self) -> None:
         if self.max_follow_ups < 0 or self.follow_up_timeout_seconds <= 0:
@@ -1489,6 +1492,11 @@ class DoubleClapListeningSession:
                 # Bluetooth speakers can trail after playback has returned. Wait for
                 # the same suppression interval used by wake/clap detection.
                 self.sleeper(self.pipeline.tts_gate.post_playback_ms / 1000.0)
+                if self.between_turns is not None:
+                    try:
+                        self.between_turns()
+                    except Exception:
+                        pass  # a reminder problem must never end the talk
             try:
                 follow_up = self.pipeline.run_once(
                     ConversationMode.DIRECT,
