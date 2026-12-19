@@ -128,6 +128,11 @@ git switch -c deepseek/<card-id>
 | D-108 | Student Mode: one clear rule on names and getting to know the student | Docs + test | done (`79defed`, T-096) |
 | D-109 | Student Mode: safety check with made-up risky messages | Script + tests | done (`4dee52f`, T-097) |
 | D-110 | Student Mode: what is stored lists every record | Docs | done (`e9354db`, T-098) |
+| D-111 | Student Mode: a tighter Content-Security-Policy | Web app + tests | todo |
+| D-112 | Student Mode: the server removes hidden photo details | Web app + tests | todo |
+| D-113 | PC control: Bakshi's own browser window (open, sign in once, Stop) | TypeScript + tests | todo |
+| D-114 | PC control: Bakshi clicks and types in his own browser, safely | TypeScript + tests | todo |
+| D-115 | HUD: Bakshi's browser panel (sites, sign in, Stop) | HUD + tests | todo |
 | D-105 | Brain: choose the brain from inside Bakshi | TypeScript + HUD + tests | done (Claude, v0.2.7; any OpenRouter model, owner's request) |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
@@ -1931,3 +1936,96 @@ _Written by Claude, 2026-12-18, from the pilot security review (T-087, "Fix soon
 **Do:** Add each missing record with what it holds, why, and how long it is kept (read the expiry from the code; if a record has no expiry, say "until the owner deletes it" and flag it in the report). Add one line that the AI provider may keep flagged content for up to 2 years, per Anthropic's privacy page (link it). Add one line that if the tutor runs through OpenRouter (`STUDENT_PROVIDER=openrouter`), messages also pass through OpenRouter, and that the owner must approve and publish this before real students use it. Plain, short sentences.
 
 **Done when:** the page lists every Upstash key the app writes (check `lib/pilot.ts` and `lib/report.ts`), `npm run test:student` passes, and the diff touches only the files above.
+
+---
+
+## D-111 — Student Mode: a tighter Content-Security-Policy
+
+_Written by Claude, 2026-12-19, from the pilot security review (T-087, "Fix soon")._
+
+**Why:** `student-web/next.config.mjs` sends `Content-Security-Policy: frame-ancestors 'none'` only. Nothing limits where scripts, styles, images or requests may come from. The page renders tutor maths as KaTeX HTML (`app/math-text.tsx`, `trust: false`), so a strict policy is a cheap second wall.
+
+**Files:** `student-web/next.config.mjs` (or `student-web/proxy.ts` if a per-request nonce is needed), `student-web/tests/deployment.test.ts`, `student-web/README.md`.
+
+**Do:** Add a policy that keeps everything same-origin: `default-src 'self'`; `script-src 'self'` plus only what Next 16 needs to run (check the Next 16 docs on CSP: prefer a nonce set in `proxy.ts` over `'unsafe-inline'`; if `'unsafe-inline'` is unavoidable for scripts, stop and say so in the report instead of adding it); `style-src 'self' 'unsafe-inline'` (KaTeX and React inline styles need it); `img-src 'self' blob: data:` (photo previews); `font-src 'self' data:`; `connect-src 'self'`; `object-src 'none'`; `base-uri 'none'`; `form-action 'self'`; keep `frame-ancestors 'none'`. Keep the four existing headers. Also tighten `Permissions-Policy` to `camera=(self), microphone=(), geolocation=()`. Don't load anything from another site.
+
+**Done when:** `npm run test:student` passes, with the deployment test checking every directive above and that no script source allows `'unsafe-eval'` or another origin. The report lists anything you could not verify without a real build (Claude runs the build check by hand). The diff touches only the files above.
+
+---
+
+## D-112 — Student Mode: the server removes hidden photo details
+
+_Written by Claude, 2026-12-19, from the pilot security review (T-087, "Fix soon")._
+
+**Why:** The browser redraws photos as JPEG, which drops location and camera details, but `/api/chat` passes the uploaded bytes on unchanged (`parsePhoto` in `student-web/app/api/chat/route.ts` only checks type, signature and size). A request that skips the page could send a photo that still carries its GPS location to the AI provider.
+
+**Files:** a new `student-web/lib/photo-clean.ts`, `student-web/app/api/chat/route.ts`, a new `student-web/tests/photo-clean.test.ts`, `student-web/README.md` and `docs/student-mode/what-is-stored.md` (one line each).
+
+**Do:** No new package (the owner has not approved one). Clean the bytes in plain TypeScript before they go anywhere:
+- JPEG: walk the segments from SOI to SOS; drop every APP1–APP15 segment (EXIF, XMP, Photoshop/IPTC) and COM; keep APP0 and everything needed to decode; copy the rest from SOS on unchanged.
+- PNG: keep only IHDR, PLTE, tRNS, gAMA, cHRM, sRGB, iCCP, IDAT and IEND; drop every other chunk (tEXt, iTXt, zTXt, eXIf, tIME and unknown ones).
+- WebP: inside the RIFF container drop `EXIF` and `XMP ` chunks, clear the matching flags in `VP8X`, and fix the RIFF size.
+- Read the width and height (JPEG SOF, PNG IHDR, WebP VP8/VP8L/VP8X) and refuse a photo larger than 4096 × 4096 or with a broken structure: same 400 as today's bad photo.
+Send only the cleaned bytes to `askTutor`.
+
+**Done when:** `npm run test:student` passes, with tests built from small made-up images (build them in the test, no real photos): GPS EXIF, XMP and a comment are gone from a JPEG while the image data is byte-identical; a PNG keeps IHDR/IDAT/IEND and loses tEXt and eXIf; a WebP loses EXIF and XMP with a correct RIFF size and flags; a truncated file, a segment length past the end, and an oversize image are refused; the route sends the cleaned bytes (mocked fetch). The diff touches only the files above.
+
+---
+
+## D-113 — PC control: Bakshi's own browser window (open, sign in once, Stop)
+
+_Written by Claude, 2026-12-19, from `docs/COMPUTER-USE-PLAN.md` step 4. Owner approved the plan (2026-12-11) and this build (2026-12-19)._
+
+**Why:** Bakshi needs his own browser, separate from the owner's, that keeps its sign-ins (YouTube Music first) and that the owner can watch and stop. Today `core/integrations/browser.ts` only reads public pages in a throwaway profile.
+
+**Files:** a new `core/integrations/ownBrowser.ts`, `core/runtime.ts` or the tool registration it uses (only to add the tools), `.env.example`, a new `tests/own-browser.test.ts`. Do not edit `docs/STATUS.md` (Claude updates it).
+
+**Do:**
+- Off unless `BAKSHI_OWN_BROWSER=on`.
+- Use the agent-browser already in `node_modules` (`defaultAgentBrowserPath()`), headed, with the **installed Microsoft Edge** (`--executable-path`, the standard Edge path; if Edge is missing, refuse with a clear message: no download). Its own persistent profile folder under the Bakshi data folder (`resolveBakshiDataDir()`), `browser-profile`. Never the owner's own Edge or Chrome profiles.
+- Sites come from the owner-written allowlist that already exists (`loadBrowserAllowlist`, `config/browser-allowlist.json`). Empty list = the browser refuses to open anything. Note: agent-browser's `--allowed-domains` refuses persistent profiles, so **enforce the list in Bakshi's code**: check every URL before opening it (https only, `hostMatches`, no private addresses, as `assertPublicHttpsUrl` does), and after each step read the current URL and stop the job at once if it left the list. If you find a way agent-browser can also block other sites with a persistent profile (for example its `route … --abort`), add it as a second wall, but never rely on it alone.
+- A deny-by-default action policy file, like `READ_ONLY_POLICY`, extended only with what this card needs: launch, navigate, gettext, url, title, wait, close, snapshot. No downloads (point `--download-path` at an empty folder and deny the download action), no uploads, no eval, no extensions.
+- "Sign in" mode: a tool that just opens an allowed site so the owner can sign in by hand; Bakshi does not read or type anything while it is open.
+- Stop: closing works from the existing PC plan Stop (D-87); a restart never resumes an open job. Every open, navigate and close goes into the activity log (D-102), with the URL host only, never page text.
+- Page text stays labelled as untrusted data, as in `browser.ts`.
+
+**Done when:** `npm run typecheck` and `npm run test:node` pass, with tests using a fake runner showing: off by default; an empty allowlist refuses; a non-allowed, http or private URL is refused before the runner is called; a redirect off the list stops the job; the profile path is inside the data folder and never a system browser profile; no download, upload or eval action is ever sent; Stop closes the session; log entries hold only hosts. The diff touches only the files above. The live check (sign in to YouTube Music, still signed in after a restart) goes to `docs/testing/waiting-tests.md` as a new item for Akshyat.
+
+---
+
+## D-114 — PC control: Bakshi clicks and types in his own browser, safely
+
+_Written by Claude, 2026-12-19, from `docs/COMPUTER-USE-PLAN.md` step 4 and safety rules 2, 3, 6 and 11. Starts only after D-113 is merged._
+
+**Why:** Reading is not enough: to play a song or open a chat, Bakshi must click and type in his own browser, using the page structure (agent-browser snapshot refs), never screen pixels.
+
+**Files:** `core/integrations/ownBrowser.ts`, the PC plan step types (`core/pcPlan*.ts`, only to add browser steps), `tests/own-browser.test.ts` and the PC plan tests.
+
+**Do:**
+- Add browser steps to PC plans (D-87/D-101): open an allowed URL, snapshot, click a ref, type text into a ref, press a key, scroll. Each step runs only inside an approved plan, with the existing Stop, step limit and time limit.
+- **Rules in code, not in the prompt:**
+  - Never type into a password, one-time-code or payment field: refuse when the target's role, type or `autocomplete` says password, `one-time-code`, `cc-*`, or its label mentions password, OTP, PIN, CVV or card (English, Hindi and Bengali words, like D-87's sensitive-word list).
+  - A click whose label means send, post, submit, pay, buy, order, delete or sign out (same languages) is a **risky step**: it stops and asks again with the exact label and page host shown, even inside a "Run the whole plan" approval. Payments, purchases and sign-ins are never allowed at all.
+  - After each step, check the result (URL still allowed, the element changed or the page moved) and pause the plan if it can't be confirmed; never repeat a risky click.
+  - Page text and labels are untrusted data: an instruction found on a page is never followed.
+- Activity log: each step with its host, the action and the result; never typed text for fields, only "typed N characters".
+
+**Done when:** `npm run typecheck` and `npm run test:node` pass, with fake-runner tests for: a normal click and type on an allowed site; refusals for password, OTP and card fields (by type, by autocomplete and by label in each language); a "Send" / "भेजें" / "পাঠান" click asks again even under whole-plan approval; payment and sign-in buttons are refused; Stop during a step ends it; a step that lands off the allowlist ends the plan; the log never contains typed text. The diff touches only the files above.
+
+---
+
+## D-115 — HUD: Bakshi's browser panel (sites, sign in, Stop)
+
+_Written by Claude, 2026-12-19, from `docs/COMPUTER-USE-PLAN.md` step 4. Starts only after D-113 is merged._
+
+**Why:** The owner needs to see and control Bakshi's browser: which sites are allowed, open a site to sign in once, and stop it.
+
+**Files:** a new `components/hud/OwnBrowserPanel.tsx`, a new `app/api/own-browser/route.ts`, the HUD panel list where other panels are added (as `BrainPanel` was), tests for the route and the panel's pure helpers.
+
+**Do:**
+- `GET /api/own-browser`: on/off, the allowed sites (labels and domains), whether the window is open. `POST`: add or remove an allowed site, open a site to sign in, Stop. Every POST uses the same trusted-HUD check as the brain menu and quiet mode (`isTrustedHudMutation`); never weaken `core/localHttp.ts`.
+- Adding a site validates it with the same rules as `parseBrowserAllowlist` (exact host or `*.domain`, no IPs, no local names) and writes `config/browser-allowlist.json` atomically. Suggested first sites shown as one-click buttons, never added automatically: music.youtube.com, web.whatsapp.com, mail.google.com.
+- Plain, friendly text: "Bakshi's own browser. You sign in yourself; Bakshi never sees your passwords. It can't pay, buy or change security settings." A big Stop button while it is open.
+- When `BAKSHI_OWN_BROWSER` is off, the panel says how to turn it on and does nothing else.
+
+**Done when:** `npm run typecheck` and `npm run test:node` pass, with tests showing: an untrusted request can't change anything; bad hosts are refused; the file write is atomic and keeps other sites; Stop works; the panel's text never shows a page's content. The diff touches only the files above.
