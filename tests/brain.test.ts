@@ -275,6 +275,27 @@ test("a tool call written as reply text is never shown or spoken", async () => {
   }
 });
 
+test("a tool call streamed as text is held back and never spoken; ordinary streams are not delayed", async () => {
+  // Reliability sprint P1-12: the streamed voice path lacked the check the blocking path has.
+  const streams: string[][] = [['```js', 'on\n{"tool": "look_', 'at_screen", "args": {}}\n```'], ["Hello", " there!"], ["{curly}", " braces are fine."]];
+  let index = 0;
+  const data = await fixture({
+    id: "mock",
+    async generate() { return { text: "unused", model: "mock" }; },
+    async *streamText() { yield* streams[index++]; },
+  });
+  try {
+    const deltas = async () => (await Array.fromAsync(data.runtime.executeStream({ message: "What's up?", source: "voice" })))
+      .flatMap((frame) => frame.type === "delta" ? [frame.text] : []);
+    const misuse = await deltas();
+    assert.equal(misuse.length, 1);
+    assert.doesNotMatch(misuse[0], /[{}"`]/);
+    assert.match(misuse[0], /couldn't use the look at screen tool/);
+    assert.deepEqual(await deltas(), ["Hello", " there!"], "no hold-back for ordinary text");
+    assert.deepEqual(await deltas(), ["{curly} braces are fine."], "JSON-looking text that is no tool call is shown whole");
+  } finally { await data.cleanup(); }
+});
+
 test("dictation and local skill results are not silently included in later cloud requests", async () => {
   const requests: LanguageModelRequest[] = [];
   const data = await fixture({ id: "mock", async generate(request) { requests.push(request); return { text: "Hello", model: "mock" }; } });

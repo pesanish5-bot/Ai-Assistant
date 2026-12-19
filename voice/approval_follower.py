@@ -55,7 +55,10 @@ def parse_conversation_snapshot(body: object) -> dict:
         at = _epoch_ms(item.get("timestamp"))
         if (isinstance(item.get("id"), str) and item.get("role") in {"user", "assistant"}
                 and isinstance(item.get("text"), str) and at is not None):
-            messages.append({"id": item["id"], "role": item["role"], "text": item["text"], "at": at})
+            entry = {"id": item["id"], "role": item["role"], "text": item["text"], "at": at}
+            if isinstance(item.get("confirmationId"), str):
+                entry["confirmation_id"] = item["confirmationId"]
+            messages.append(entry)
     return {"pending_id": pending_id, "busy": body.get("busy") is True, "messages": messages}
 
 
@@ -156,9 +159,11 @@ class ApprovalFollower:
             elif snap.get("pending_id") is not None:
                 return  # another approval superseded this one
             else:
+                # Only the answer to this approval: a newer reply to another request is never spoken here.
                 answers = [
                     message for message in snap.get("messages", [])
-                    if message.get("role") == "assistant" and message.get("at", 0) >= since_ms
+                    if message.get("role") == "assistant" and message.get("confirmation_id") == challenge_id
+                    and message.get("at", 0) >= since_ms
                 ]
                 if answers:
                     text = str(answers[-1].get("text", "")).strip()

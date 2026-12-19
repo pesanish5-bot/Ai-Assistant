@@ -40,7 +40,7 @@ from .speech_text import (
     speakable_language_units,
 )
 
-from .phrases import THINKING_PHRASES, PhrasePicker, is_goodbye, is_small_talk
+from .phrases import THINKING_PHRASES, PhrasePicker, is_goodbye, is_small_talk, is_stop_listening
 
 #: Said when the answer is slow (tool turns); never part of the answer. Varied
 #: every time (``PhrasePicker``) so it sounds like a person, not a recording.
@@ -52,6 +52,8 @@ SMALL_TALK_FILLER_SECONDS = 4.5
 STREAM_IDLE_SECONDS = 0.25
 #: About 20 seconds of speech (~29 characters a second). Longer replies stay on screen:
 #: a 1,356-character list was read out for 47 s until the owner stopped it (2026-12-19).
+#: How often a wait for the brain or speech checks for Cancel (target: free within 250 ms).
+CANCEL_POLL_SECONDS = 0.05
 SPOKEN_REPLY_CHARACTERS = 600
 REST_ON_SCREEN = "You can read the rest on screen."
 
@@ -60,13 +62,23 @@ def capped_units(units: Iterator[str], limit: int = SPOKEN_REPLY_CHARACTERS) -> 
     """Pass phrases through until ``limit`` characters, then let the reply finish unspoken."""
     said = 0
     for unit in units:
-        if said >= limit:
+        # Stop before a phrase that would cross the cap (one long phrase let 800 through).
+        if said and said + len(unit) > limit:
             for _ in units:
                 pass  # drain, so the core's reply completes and is shown in full
             yield REST_ON_SCREEN
             return
         said += len(unit)
         yield unit
+
+
+def capped_text(text: str, limit: int = SPOKEN_REPLY_CHARACTERS) -> str:
+    """The same cap for a reply spoken in one piece: cut at the last sentence that fits."""
+    if len(text) <= limit:
+        return text
+    cut = max(text.rfind(mark, 0, limit) for mark in (". ", "! ", "? ", "। ", "\n"))
+    head = text[: cut + 1] if cut > limit // 3 else text[:limit].rsplit(" ", 1)[0]
+    return f"{head.strip()} {REST_ON_SCREEN}"
 from .tuning import VoiceTuningFile
 from .state import VoiceState, VoiceStateMachine
 from .turn_control import TurnControl, TurnLatencySession, language_label, voice_interrupt_path
@@ -158,6 +170,8 @@ class VoiceTurnResult:
     #: The reply asked for a Windows-dialog approval; its answer is spoken after Yes,
     #: so no follow-up listening (which would hold the voice and talk over it).
     awaiting_approval: bool = False
+    #: "Stop listening": the session ends here; the words never reached the brain.
+    ends_session: bool = False
 
 
 def _edit_distance(left: str, right: str) -> int:
@@ -406,7 +420,9 @@ class LocalConversationalVoicePipeline:
                 with self._tts_state():
                     self.tts.speak("I had trouble hearing that. Please try again.")
                 return VoiceTurnResult(mode, "", None, None, False)
-            if echo_of and looks_like_echo(transcript, echo_of):
+            # A one-word answer counts as echo again while a voice approval waits: an
+            # echoed "yes" must never reach the approval path.
+            if echo_of and looks_like_echo(transcript, echo_of, allow_short_answers=self._pending_write is None):
                 return VoiceTurnResult(mode, transcript, None, None, False)
             return self._execute_transcript(mode, transcript)
         except UtteranceTimeoutError:
@@ -420,8 +436,12 @@ class LocalConversationalVoicePipeline:
             self._latency = None
             self._turn_lock.release()
 
-    def run_preheard(self, transcript: str) -> VoiceTurnResult:
-        """Use speech already recognized with the wake word, without recording it twice."""
+    def run_preheard(self, transcript: str, *, speech_ended_at: float | None = None) -> VoiceTurnResult:
+        """Use speech already recognized with the wake word, without recording it twice.
+
+        ``speech_ended_at`` (wall clock) is when the user stopped speaking, so this
+        turn's answer time is measured like every other turn's.
+        """
 
         if not self._turn_lock.acquire(blocking=False):
             raise VoicePipelineError(VoicePipelineStage.CAPTURE, "a voice turn is already active")
@@ -429,7 +449,12 @@ class LocalConversationalVoicePipeline:
             self._begin_turn_observability()
             self._require_conversation_allowed()
             if self._latency is not None:
-                self._latency.mark("end_of_turn")
+                if speech_ended_at is not None:
+                    ago = (time.time() - speech_ended_at) * 1000
+                    self._latency.mark_ago("last_user_speech", ago)
+                    self._latency.mark_ago("end_of_turn", ago)
+                else:
+                    self._latency.mark("end_of_turn")
                 self._latency.mark("final_transcript")
             self._after_barge_in = False
             self._discard_handoff()
@@ -442,6 +467,10 @@ class LocalConversationalVoicePipeline:
         finally:
             self._latency = None
             self._turn_lock.release()
+
+    def turn_active(self) -> bool:
+        """A voice turn (or a spoken notification) holds the pipeline right now."""
+        return self._turn_lock.locked()
 
     def _begin_turn_observability(self) -> None:
         self.turn_control.begin_turn()
@@ -456,7 +485,7 @@ class LocalConversationalVoicePipeline:
             self._require_conversation_allowed()
             # No recording for unsolicited alerts; STOP/Esc still works.
             with self._tts_state(monitor_barge_in=False):
-                self.tts.speak(for_speech(speakable_language_text(text, bengali_voice=self._bengali_voice())))
+                self.tts.speak(for_speech(speakable_language_text(capped_text(text), bengali_voice=self._bengali_voice())))
             return not self.turn_control.is_cancelled()
         finally:
             self.settle()
@@ -599,6 +628,13 @@ class LocalConversationalVoicePipeline:
                     self.tts.speak("I couldn't hear that clearly. Please try again.")
             return VoiceTurnResult(mode, transcript, None, None, False)
 
+        if is_stop_listening(command):
+            self._emit_marker("stop_listening")
+            self._require_conversation_allowed()
+            with self._tts_state():
+                self.tts.speak("Okay, I've stopped listening.")
+            return VoiceTurnResult(mode, transcript, command, None, False, ends_session=True)
+
         if is_stop_phrase(command):
             try:
                 self._publish(InteractionEvent(
@@ -720,7 +756,7 @@ class LocalConversationalVoicePipeline:
                 self._raise_if_cancelled()
                 detailed = getattr(self.core, "execute_detailed", None)
                 if callable(detailed):
-                    result = detailed(command, confirmation_id=confirmation_id)
+                    result = self._call_cancellable(lambda: detailed(command, confirmation_id=confirmation_id))
                     response = result.spoken
                     self._pending_write = result.pending_write
                 elif confirmation_id:
@@ -729,7 +765,7 @@ class LocalConversationalVoicePipeline:
                         "core adapter cannot submit write confirmations",
                     )
                 else:
-                    response = self.core.execute(command)
+                    response = self._call_cancellable(lambda: self.core.execute(command))
                     self._pending_write = None
             except VoiceCancelledError:
                 raise
@@ -756,7 +792,7 @@ class LocalConversationalVoicePipeline:
         self._speaking_text = response
         with self._tts_state():
             try:
-                self.tts.speak(for_speech(speakable_language_text(response, bengali_voice=self._bengali_voice())))
+                self.tts.speak(for_speech(speakable_language_text(capped_text(response), bengali_voice=self._bengali_voice())))
             except VoiceCancelledError:
                 raise VoiceCancelledError(spoken=response) from None
             except VoicePipelineError as error:
@@ -788,11 +824,7 @@ class LocalConversationalVoicePipeline:
         after = self.filler_after_seconds
         if after and after > 0 and command and is_small_talk(command):
             after = max(after, SMALL_TALK_FILLER_SECONDS)
-        if not after or after <= 0 or not callable(getattr(self.tts, "speak", None)):
-            try:
-                return next(units)
-            except StopIteration:
-                return None
+        filler = bool(after and after > 0 and callable(getattr(self.tts, "speak", None)))
         box: dict[str, object] = {}
         ready = threading.Event()
 
@@ -808,10 +840,12 @@ class LocalConversationalVoicePipeline:
                 wake.set()
 
         threading.Thread(target=pull, name="BakshiFirstUnit", daemon=True).start()
-        wake.wait(after)
-        if not ready.is_set() and not self.turn_control.is_cancelled():
-            self._speak_filler()
-        ready.wait()
+        if filler:
+            self._wait_or_cancel(wake, after)
+            if not ready.is_set() and not self.turn_control.is_cancelled():
+                self._speak_filler()
+        # Cancel-aware: the turn is free again within ~50 ms; a late unit is dropped.
+        self._wait_or_cancel(ready)
         error = box.get("error")
         if isinstance(error, BaseException):
             raise error
@@ -930,7 +964,7 @@ class LocalConversationalVoicePipeline:
                     if self._latency is not None:
                         self._latency.mark("first_speakable_phrase")
                     self._speaking_text = response
-                    self.tts.speak(for_speech(speakable_language_text(response, bengali_voice=self._bengali_voice())))
+                    self.tts.speak(for_speech(speakable_language_text(capped_text(response), bengali_voice=self._bengali_voice())))
                     return response
                 if self._latency is not None:
                     self._latency.mark("first_speakable_phrase")
@@ -1008,6 +1042,37 @@ class LocalConversationalVoicePipeline:
     def _raise_if_cancelled(self, *, spoken: str = "") -> None:
         if self.turn_control.is_cancelled():
             raise VoiceCancelledError(spoken=spoken)
+
+    def _wait_or_cancel(self, event: threading.Event, seconds: float | None = None) -> bool:
+        """Wait for ``event`` (up to ``seconds``) but raise within ~50 ms of a cancel."""
+        deadline = None if seconds is None else time.monotonic() + seconds
+        while True:
+            self._raise_if_cancelled()
+            slice_seconds = CANCEL_POLL_SECONDS if deadline is None else min(CANCEL_POLL_SECONDS, deadline - time.monotonic())
+            if slice_seconds <= 0:
+                return event.is_set()
+            if event.wait(slice_seconds):
+                return True
+
+    def _call_cancellable(self, call: Callable[[], object]) -> object:
+        """Run a blocking core call on a worker; a cancel frees the turn at once and the late result is dropped."""
+        box: dict[str, object] = {}
+        done = threading.Event()
+
+        def run() -> None:
+            try:
+                box["value"] = call()
+            except BaseException as error:
+                box["error"] = error
+            finally:
+                done.set()
+
+        threading.Thread(target=run, name="BakshiCoreCall", daemon=True).start()
+        self._wait_or_cancel(done)
+        error = box.get("error")
+        if isinstance(error, BaseException):
+            raise error
+        return box.get("value")
 
     def _publish_cancelled(self) -> None:
         self._set_state(VoiceState.INTERRUPTED, "barge_in" if self._handoff is not None else "user_stop")
@@ -1382,6 +1447,11 @@ class DoubleClapListeningSession:
     max_conversation_turns: int = 40
     max_conversation_seconds: float = 15 * 60
     clock: Callable[[], float] = time.monotonic
+    #: The wake word's end-of-speech wait: the activation comes this long after the user stopped.
+    wake_end_silence_seconds: float = 0.0
+    #: Runs before each follow-up window (due reminders are spoken there), so a long
+    #: talk does not hold reminders until it ends (reliability sprint P1-14).
+    between_turns: Callable[[], None] | None = None
 
     def __post_init__(self) -> None:
         if self.max_follow_ups < 0 or self.follow_up_timeout_seconds <= 0:
@@ -1409,10 +1479,10 @@ class DoubleClapListeningSession:
     def _run(self, timestamp: float) -> InteractionEvent | None:
         preheard = self.pending_wake_transcript(timestamp) if self.pending_wake_transcript else None
         first = (
-            self.pipeline.run_preheard(preheard)
+            self.pipeline.run_preheard(preheard, speech_ended_at=timestamp - self.wake_end_silence_seconds)
             if preheard else self.pipeline.run_once(ConversationMode.DOUBLE_CLAP)
         )
-        if not first.accepted or first.awaiting_approval:
+        if not first.accepted or first.awaiting_approval or is_goodbye(first.command or ""):
             return None  # an approval prompt ends the session; its answer is spoken after Yes
         previous = first
         keep_listening = self.keep_listening and self.max_follow_ups > 0
@@ -1433,6 +1503,11 @@ class DoubleClapListeningSession:
                 # Bluetooth speakers can trail after playback has returned. Wait for
                 # the same suppression interval used by wake/clap detection.
                 self.sleeper(self.pipeline.tts_gate.post_playback_ms / 1000.0)
+                if self.between_turns is not None:
+                    try:
+                        self.between_turns()
+                    except Exception:
+                        pass  # a reminder problem must never end the talk
             try:
                 follow_up = self.pipeline.run_once(
                     ConversationMode.DIRECT,
@@ -1441,7 +1516,7 @@ class DoubleClapListeningSession:
                 )
             except UtteranceTimeoutError:
                 break
-            if is_goodbye(follow_up.command or ""):
+            if follow_up.ends_session or is_goodbye(follow_up.command or ""):
                 break
             if not follow_up.accepted:
                 if keep_listening:

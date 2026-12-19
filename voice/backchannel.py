@@ -23,8 +23,10 @@ from typing import Callable
 from .phrases import BENGALI_LISTENING_PHRASES, HINDI_LISTENING_PHRASES, LISTENING_PHRASES, PhrasePicker
 
 #: How long into an unfinished-sentence hold before "mm-hmm" (seconds; the user
-#: has then been quiet for about the end-of-turn wait plus this).
-HOLD_ACK_SECONDS = 0.3
+#: has then been quiet for about the end-of-turn wait plus this). 0.3 s caught users
+#: who were only drawing breath, and the sound's mic mute swallowed their next words
+#: (reliability sprint P1-13).
+HOLD_ACK_SECONDS = 0.7
 #: Extra microphone time ignored after the sound ends (room echo, speaker tail).
 ECHO_TAIL_SECONDS = 0.25
 
@@ -48,8 +50,8 @@ class Backchannel:
         *,
         first_after: float = 6.0,
         min_gap: float = 8.0,
-        max_per_turn: int = 3,
-        chance: float = 0.75,
+        max_per_turn: int = 2,
+        chance: float = 0.5,
         rng: random.Random | None = None,
         phrases: PhrasePicker | None = None,
         language: Callable[[], str] | None = None,

@@ -654,7 +654,20 @@ class ConversationalVoiceTests(unittest.TestCase):
         self.assertEqual(started_units, [0, 1, 2])
         self.assertFalse(stream.closed)  # the speaker stays open for the next reply
         self.assertEqual(stream.aborted, 0)
-        self.assertEqual(timings, ["tts_first_audio", "tts_stream_total"])
+        self.assertEqual(timings, ["tts_first_audio", "tts_stream_total", "tts_synthesis_ms", "tts_audio_ms", "tts_underflows"])
+
+    def test_kokoro_units_log_synthesis_against_audio_time_and_underflows(self) -> None:
+        # Reliability sprint P2-17: "voice breaking" = synthesis slower than playback, or a dry speaker.
+        events: list[str] = []
+        sound, tts, stream = self._lookahead_fakes(events)
+        writes = iter([True, False, True, False])
+        stream.write = lambda _block: next(writes, False)  # type: ignore[method-assign]
+        reported: dict[str, int] = {}
+        adapter = KokoroMichaelAdapter(model_directory=Path("."), timing_reporter=lambda stage, value: reported.__setitem__(stage, value))
+        adapter._play_units_with_lookahead(sound, tts, iter(["One.", "Two."]), object(), 0.0, None)
+        self.assertEqual(reported["tts_underflows"], 2)
+        self.assertEqual(reported["tts_audio_ms"], 200, "two units of 100 samples at 1 kHz")
+        self.assertIn("tts_synthesis_ms", reported)
 
     def test_kokoro_units_stop_at_a_unit_boundary_and_drop_queued_audio(self) -> None:
         events: list[str] = []
@@ -695,6 +708,27 @@ class ConversationalVoiceTests(unittest.TestCase):
             adapter._play_units_with_lookahead(sound, tts, iter(["One.", "Two."]), object(), 0.0, None)
         self.assertEqual(events.count("write"), 1)
         self.assertEqual(stream.aborted, 1)
+
+    def test_kokoro_units_stop_quickly_while_waiting_for_a_stuck_model(self) -> None:
+        # Reliability sprint P0-2: the speech loop waited on the model's next sentence.
+        events: list[str] = []
+        sound, tts, stream = self._lookahead_fakes(events)
+        cancelled = threading.Event()
+        release = threading.Event()
+        self.addCleanup(release.set)
+        adapter = KokoroMichaelAdapter(model_directory=Path("."), playback_allowed=lambda: not cancelled.is_set())
+
+        def texts():
+            yield "One."
+            release.wait(10)
+            yield "A late sentence."
+
+        threading.Timer(0.2, cancelled.set).start()
+        started = time.monotonic()
+        with self.assertRaises(VoicePipelineError):
+            adapter._play_units_with_lookahead(sound, tts, texts(), object(), 0.0, None)
+        self.assertLess(time.monotonic() - started - 0.2, 0.25)
+        self.assertNotIn("gen:A late sentence.", events)
 
     def test_streamed_reply_uses_gapless_units_when_the_voice_supports_them(self) -> None:
         class StreamingCore:

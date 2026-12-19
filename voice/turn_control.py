@@ -143,10 +143,20 @@ class TurnLatencySession:
         ):
             if start in self.marks and end in self.marks and self.marks[end] >= self.marks[start]:
                 fields[key] = str(self.marks[end] - self.marks[start])
+        if "last_user_speech" not in self.marks:
+            fields["speech_end"] = "missing"  # never a made-up number (reliability sprint P2-15)
         fields.update(self.notes)
         self.notes["summarised"] = "1"
         # Commas, never spaces: a stage name stays one token, like every other timing line.
         self._emit("turn_summary," + ",".join(f"{key}={value}" for key, value in fields.items()), self.marks.get(outcome, 0))
+
+    def mark_ago(self, name: str, milliseconds_ago: float) -> int:
+        """A mark for something that happened before this turn began (the wake clip's
+        end, for "Bakshi, <question>" in one breath); may be negative."""
+        elapsed = round((self.clock() - self.started) * 1000 - max(0.0, milliseconds_ago))
+        self.marks[name] = elapsed
+        self._emit(f"mark_{name}", elapsed)
+        return elapsed
 
     def stage(self, name: str, started: float) -> int:
         duration = round((self.clock() - started) * 1000)

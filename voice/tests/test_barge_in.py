@@ -210,6 +210,22 @@ class TextGuardTests(unittest.TestCase):
         self.assertFalse(looks_like_echo("stop", "Press stop to end the timer."))
         self.assertFalse(looks_like_echo("anything", ""))
 
+    def test_a_run_of_stop_words_is_still_a_stop(self) -> None:
+        # Reliability sprint P1-4: people say "wait, stop" or "stop stop", not one word.
+        for phrase in ["wait, stop", "stop stop", "Stop. Stop!", "bas, ruk jao", "okay okay stop", "চুপ, থামো", "रुको रुको"]:
+            self.assertTrue(is_stop_phrase(phrase), phrase)
+        for phrase in ["stop the timer", "wait, what time is it", "stop stop the music app"]:
+            self.assertFalse(is_stop_phrase(phrase), phrase)
+
+    def test_a_one_word_answer_to_the_reply_is_not_echo_after_playback(self) -> None:
+        # Reliability sprint P1-6: "Say yes." / "Hindi or Bengali?" then "Yes" / "Bengali".
+        self.assertFalse(looks_like_echo("Yes", "Shall I open it? Say yes.", allow_short_answers=True))
+        self.assertFalse(looks_like_echo("Bengali", "Hindi or Bengali?", allow_short_answers=True))
+        self.assertFalse(looks_like_echo("হ্যাঁ", "খুলব? হ্যাঁ বলো।", allow_short_answers=True))
+        # Still echo: a statement's word, or any one word while Bakshi is speaking (strict default).
+        self.assertTrue(looks_like_echo("sunny", "The weather is sunny.", allow_short_answers=True))
+        self.assertTrue(looks_like_echo("Yes", "Shall I open it? Say yes."))
+
     def test_bengali_and_hindi_stop_phrases(self) -> None:
         for phrase in ["থামো", "চুপ করো।", "বকশী, থামো", "আর না", "रुको", "बस करो", "बख्शी, चुप हो जाओ", "ruko", "chup koro please"]:
             self.assertTrue(is_stop_phrase(phrase), phrase)

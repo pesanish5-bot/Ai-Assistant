@@ -44,7 +44,8 @@ class TurnSummaryTests(unittest.TestCase):
         lines: list[str] = []
         session = TurnLatencySession(lambda stage, _ms: lines.append(stage), clock=StepClock())
         session.mark("cancellation")
-        self.assertIn("turn_summary,outcome=cancelled", lines)
+        # No end-of-speech mark in this turn: the summary says so instead of inventing a number.
+        self.assertIn("turn_summary,outcome=cancelled,speech_end=missing", lines)
 
     def test_language_labels(self) -> None:
         self.assertEqual(language_label("what's the weather"), "en")

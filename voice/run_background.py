@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import queue
 from logging.handlers import RotatingFileHandler
 import os
 import threading
@@ -36,6 +37,7 @@ from .background_agent import (
 from .clap import ClapConfig, DoubleClapDetector
 from .config import VoiceSettings
 from .conversation import FILLER_PHRASES, DoubleClapListeningSession, build_local_conversation_pipeline
+from .phrases import LISTENING_PHRASES
 from .interaction import EventName, InteractionEvent, SessionState, TtsPlaybackGate
 from .locked_auth_workflow import build_locked_authentication_workflow
 from .local_conversation_audio import (
@@ -48,6 +50,7 @@ from .paths import bakshi_runtime_dir
 from .state import StateChange, VoiceState, VoiceStateMachine, VoiceStatusFile
 from .wake_word import (
     BoundedWakeTranscriber,
+    refine_preheard,
     CompositeActivationDetector,
     SherpaSileroFrameVad,
 )
@@ -84,6 +87,52 @@ class BestEffortHudSink:
             if self.last_error is None:
                 print(f"bakshi.hud.event_delivery failure={type(error).__name__}", flush=True)
             self.last_error = error
+
+
+class QueuedHudSink:
+    """Plain visual updates go to the HUD from a worker thread, so a slow HUD never
+    delays speech (7 updates x 50 ms was ~355 ms before the first word, reliability
+    sprint P2-16). Any other event (a cancel) waits until it, and every update before
+    it, has been delivered, so the HUD never shows an older state after it."""
+
+    VISUAL = frozenset({
+        EventName.VOICE_WAKE_DETECTED, EventName.VOICE_LISTENING, EventName.VOICE_AUDIO_LEVEL,
+        EventName.VOICE_TRANSCRIBING, EventName.VOICE_THINKING, EventName.VOICE_SPEAKING,
+    })
+
+    def __init__(self, sink: EventSink, *, max_pending: int = 32, wait_seconds: float = 2.0) -> None:
+        self.sink = sink
+        self.wait_seconds = wait_seconds
+        #: Visual updates dropped because the HUD fell behind (the next one replaces them).
+        self.dropped = 0
+        self._queue: queue.Queue[tuple[InteractionEvent, threading.Event | None]] = queue.Queue(maxsize=max_pending)
+        threading.Thread(target=self._deliver, name="BakshiHudEvents", daemon=True).start()
+
+    def publish(self, event: InteractionEvent) -> None:
+        if event.name in self.VISUAL:
+            try:
+                self._queue.put_nowait((event, None))
+            except queue.Full:
+                self.dropped += 1
+            return
+        delivered = threading.Event()
+        try:
+            self._queue.put((event, delivered), timeout=self.wait_seconds)
+        except queue.Full:
+            self.sink.publish(event)  # the HUD is stuck: send it directly rather than lose it
+            return
+        delivered.wait(self.wait_seconds)
+
+    def _deliver(self) -> None:
+        while True:
+            event, delivered = self._queue.get()
+            try:
+                self.sink.publish(event)
+            except Exception:
+                pass  # the wrapped sink is best effort and reports its own failures
+            finally:
+                if delivered is not None:
+                    delivered.set()
 
 
 @dataclass(frozen=True, slots=True)
@@ -262,14 +311,20 @@ def build_activation_host(
         print(f"bakshi.voice.handoff preheard={bool(transcript)}", flush=True)
         return transcript
 
+    # Wake words stay on the fast model; conversation turns pick en/hi/bn (V4).
+    conversation_recognizer = conversation_stt(shared_stt, settings, model_root)
+    if conversation_recognizer is not shared_stt:
+        wake_worker.refine = lambda text, samples, rate, confidence: refine_preheard(
+            text, samples, rate, confidence, conversation_recognizer,
+        )
+
     pipeline = build_local_conversation_pipeline(
-        event_sink=hud,
+        event_sink=QueuedHudSink(hud),
         tts_gate=tts_gate,
         hud_token=hud_token,
         microphone_device=microphone_device,
         output_device=output_device,
-        # Wake words stay on the fast model; conversation turns pick en/hi/bn (V4).
-        stt=conversation_stt(shared_stt, settings, model_root),
+        stt=conversation_recognizer,
         # A conversation started with Alt+Space in Quiet Mode, and its follow-ups,
         # must be allowed; only the Voice switch and a locked session stop it.
         conversation_allowed=lambda: (
@@ -289,6 +344,8 @@ def build_activation_host(
             follow_up_timeout_seconds=settings.follow_up_timeout_seconds,
             keep_listening=settings.conversation_mode,
             pending_wake_transcript=take_pending_wake_transcript,
+            between_turns=lambda: in_session_reminders.poll_once(),
+            wake_end_silence_seconds=wake_silence_ms / 1000,
         )
 
     def warmup_enabled() -> bool:
@@ -317,7 +374,10 @@ def build_activation_host(
             def cache_fillers() -> None:
                 started = time.monotonic()  # not perf_counter: the startup timings use that one
                 try:
-                    cache_phrases(FILLER_PHRASES)
+                    cache_phrases(FILLER_PHRASES, wait_while=pipeline.turn_active)
+                    cache_backchannels = getattr(pipeline.tts, "cache_backchannels", None)
+                    if callable(cache_backchannels) and settings.backchannel_after_ms > 0:
+                        cache_backchannels(LISTENING_PHRASES, wait_while=pipeline.turn_active)
                     timings.info("stage=filler_cache duration_ms=%d", round((time.monotonic() - started) * 1000))
                 except Exception as error:
                     print(f"bakshi.voice.stage stage=filler_cache failure={type(error).__name__}", flush=True)
@@ -388,6 +448,15 @@ def build_activation_host(
             # Do Not Disturb); only the Voice switch, a lock or ongoing speech holds them.
             voice_enabled() and not clap_agent.activation_pending
             and not tts_gate.is_suppressed(time.time())
+            and session_observer.current_state() is SessionState.UNLOCKED
+        ),
+    )
+    # Inside a talk, between turns: the activation that started the talk is still
+    # "pending", which holds the idle poller above until the talk ends.
+    in_session_reminders = ReminderPoller(
+        client=reminders.client, speak=pipeline.speak_notification,
+        enabled=lambda: (
+            voice_enabled() and not tts_gate.is_suppressed(time.time())
             and session_observer.current_state() is SessionState.UNLOCKED
         ),
     )

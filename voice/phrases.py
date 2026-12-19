@@ -25,9 +25,12 @@ _SMALL_TALK = re.compile(
 )
 
 
+#: "Bakshi," before a closing phrase ("Bakshi, stop listening").
+_WAKE_LEAD = r"(?:(?:hey|ok(?:ay)?|hi) )?(?:bakshi|bakhshi|bukshi|বকশী|বকশি|बख्शी) "
+
 #: Ends a conversation-mode session (the reply to it is still spoken).
 _GOODBYE = re.compile(
-    r"^(?:(?:ok(?:ay)?|thanks?|thank you|alright|cool) )?"
+    rf"^(?:{_WAKE_LEAD})?(?:(?:ok(?:ay)?|thanks?|thank you|alright|cool) )?"
     r"(?:goodbye|good bye|bye(?: bye)?|bye for now|see you(?: later)?|talk (?:to you )?later"
     r"|stop listening|that's all|that is all|that's it|that is it|go to sleep|you can go"
     r"|alvida|chalo bye|accha bye|tata|আসি|টাটা|अलविदा)"
@@ -39,6 +42,20 @@ def _plain(command: str) -> str:
     # Strip punctuation only: \w would also drop Devanagari/Bengali vowel signs.
     text = re.sub(r"[.,!?;:\"()\[\]{}।॥…–—-]+", " ", command.casefold())
     return " ".join(text.split())
+
+
+#: Ends the session at once, on the PC, without asking the brain (privacy).
+_STOP_LISTENING = re.compile(
+    rf"^(?:{_WAKE_LEAD})?(?:(?:ok(?:ay)?|please|just) )?"
+    r"(?:stop listening|go to sleep|stop the conversation|end the conversation|mic off|turn off the mic"
+    r"|শোনা বন্ধ করো|চুপ করে থাকো|सुनना बंद करो|सो जाओ|sunna band karo|so jao)"
+    r"(?: (?:now|please|bakshi|bakhshi))*$",
+)
+
+
+def is_stop_listening(command: str) -> bool:
+    """True for "stop listening" and the like: the session ends before the brain hears it."""
+    return bool(_STOP_LISTENING.match(_plain(command)))
 
 
 def is_goodbye(command: str) -> bool:

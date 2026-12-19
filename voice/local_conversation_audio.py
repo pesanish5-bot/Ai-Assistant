@@ -774,6 +774,10 @@ BENGALI_SHARE = 0.2
 #: -0.73 or better; Bengali taken for English at -0.76 or worse, share 0.55-0.83.
 ENGLISH_TOP_BENGALI_SHARE = 0.5
 ENGLISH_CONFIDENT = -0.75
+# Hindi gets the same confidence-first check (reliability sprint P1-7: hi 0.80 /
+# bn 0.17 went to the Bengali-only model). shortcut: the English bar is reused,
+# not calibrated on Hindi clips; tune it from voice-timings routes (_lp) once
+# a batch of Hindi turns is logged.
 
 
 class LanguageRoutedStt:
@@ -841,25 +845,44 @@ class LanguageRoutedStt:
         share = scores.get("bn", 0.0) / top if top > 0 else 0.0
         self.last_route = f"{language}_bn{share:.2f}"
         if self.bengali is not None and self.primary.active_device == "cuda" and share >= BENGALI_SHARE:
-            if language == "en":
-                english = self.primary.transcribe_as(audio_path, "en")
-                confidence = getattr(self.primary, "last_confidence", None)
-                self.last_route = f"en_bn{share:.2f}_lp{confidence if confidence is not None else 0:.2f}"
-                if share < ENGLISH_TOP_BENGALI_SHARE or confidence is None or confidence >= ENGLISH_CONFIDENT:
-                    return english
+            if language == "en" or (language == "hi" and share < ENGLISH_TOP_BENGALI_SHARE):
+                # English or Hindi first; the Bengali-only model only for a weak decode. A big
+                # Bengali share under Hindi goes straight to Bengali (no extra decode, no delay).
+                first_model, label = (self.primary, "fast") if language == "en" or self.indic is None else (self.indic, "indic")
+                try:
+                    first = first_model.transcribe_as(audio_path, language)
+                except Exception:
+                    if first_model is self.primary:
+                        raise
+                    _LOGGER.warning("Hindi/Bengali speech model failed; using %s from now on", self.primary.model_size)
+                    self.indic, first_model, label = None, self.primary, "fast"
+                    first = first_model.transcribe_as(audio_path, language)
+                confidence = getattr(first_model, "last_confidence", None)
+                self.last_route = f"{language}_bn{share:.2f}_lp{confidence if confidence is not None else 0:.2f}"
+                confident = confidence is not None and confidence >= ENGLISH_CONFIDENT
+                # Bengali is often taken for Hindi: Hindi is kept only when its decode is confident.
+                keep = confident if language == "hi" else (share < ENGLISH_TOP_BENGALI_SHARE or confidence is None or confident)
+                if keep:
+                    self.last_route += f"_d{label}"
+                    return first
             try:
                 self.last_language = "bn"
-                return self.bengali.transcribe(audio_path)
+                text = self.bengali.transcribe(audio_path)
+                self.last_route += "_dbengali"
+                return text
             except Exception:
                 _LOGGER.warning("Bengali speech model failed; using the other models from now on")
                 self.bengali = None
                 self.last_language = language
         if language != "en" and self.indic is not None and self.primary.active_device == "cuda":
             try:
-                return self.indic.transcribe_as(audio_path, language)
+                text = self.indic.transcribe_as(audio_path, language)
+                self.last_route += "_dindic"
+                return text
             except Exception:
                 _LOGGER.warning("Hindi/Bengali speech model failed; using %s from now on", self.primary.model_size)
                 self.indic = None
+        self.last_route += "_dfast"
         return self.primary.transcribe_as(audio_path, language)
 
 
@@ -1172,6 +1195,9 @@ class KokoroMichaelAdapter:
         block_size = max(1, round(sample_rate * 0.05))
         items: queue.Queue[tuple[str, object]] = queue.Queue()
         stop = threading.Event()
+        # Synthesis time vs the audio it made, and speaker underflows: when synthesis is
+        # slower than playback the voice "breaks"; these show it (reliability sprint P2-17).
+        work = {"synthesis": 0.0, "audio": 0.0}
 
         def synthesise() -> None:
             try:
@@ -1197,7 +1223,10 @@ class KokoroMichaelAdapter:
                         items.put(("audio", converted(samples)))
                         return 1
 
+                    generating = time.perf_counter()
                     audio = engine.generate(text, unit_generation, callback)  # type: ignore[attr-defined]
+                    work["synthesis"] += time.perf_counter() - generating
+                    work["audio"] += len(getattr(audio, "samples", ())) / max(1, unit_rate)
                     if not produced and not stop.is_set():
                         # Keep playback working if a sherpa version omits callbacks.
                         items.put(("audio", converted(audio.samples)))
@@ -1209,6 +1238,7 @@ class KokoroMichaelAdapter:
         worker = threading.Thread(target=synthesise, name="bakshi-tts-lookahead", daemon=True)
         first_write = True
         played_any = False
+        underflows = 0
         stopped = False
         interrupted = False  # a stop requested by on_unit_start (cancel, voice off)
         deferred: BaseException | None = None
@@ -1216,7 +1246,16 @@ class KokoroMichaelAdapter:
             worker.start()
             try:
                 while True:
-                    kind, value = items.get()
+                    try:
+                        kind, value = items.get(timeout=0.05)
+                    except queue.Empty:
+                        # Waiting on the model or synthesis: a cancel or voice-off still stops at once.
+                        try:
+                            self._require_playback_allowed()
+                        except VoicePipelineError:
+                            stopped = True
+                            break
+                        continue
                     if kind == "done":
                         break
                     if kind == "error":
@@ -1245,7 +1284,9 @@ class KokoroMichaelAdapter:
                             break
                         block = data[offset : offset + block_size]  # type: ignore[index]
                         self._report_playback_level(np, block)
-                        stream.write(block.reshape(-1, 1))  # type: ignore[attr-defined]
+                        # sounddevice returns True when the speaker ran dry before this block.
+                        if stream.write(block.reshape(-1, 1)) is True:  # type: ignore[attr-defined]
+                            underflows += 1
                         played_any = True
                         if first_write:
                             first_write = False
@@ -1256,9 +1297,13 @@ class KokoroMichaelAdapter:
                 stop.set()
             if stopped or interrupted:
                 self._drop_buffered_audio(stream)
-        # The worker stops at its next callback; it never touches the speaker.
-        worker.join(timeout=0.5)
+        # The worker stops at its next callback; it never touches the speaker. After a
+        # cancel it may still be waiting on the model: do not hold the turn for it.
+        worker.join(timeout=0.15 if (stopped or interrupted) else 0.5)
         self._report_timing("tts_stream_total", started)
+        self._report_value("tts_synthesis_ms", work["synthesis"] * 1000)
+        self._report_value("tts_audio_ms", work["audio"] * 1000)
+        self._report_value("tts_underflows", underflows)
         if deferred is not None:
             raise deferred
         if stopped:
@@ -1310,13 +1355,42 @@ class KokoroMichaelAdapter:
         threading.Thread(target=play, name="BakshiBackchannel", daemon=True).start()
         return len(samples) / rate  # type: ignore[arg-type]
 
-    def cache_phrases(self, texts: Iterable[str]) -> None:
-        """Synthesise fixed phrases (thinking fillers) ahead of time; see speak_cached."""
+    def cache_phrases(self, texts: Iterable[str], *, wait_while: Callable[[], bool] | None = None) -> None:
+        """Synthesise fixed phrases (thinking fillers) ahead of time; see speak_cached.
+
+        ``wait_while`` (a voice turn is running) pauses the work between phrases, so
+        caching never takes CPU from a reply being prepared (reliability sprint P2-17).
+        """
         import numpy as np
         import sherpa_onnx
 
         for text in texts:
+            while wait_while is not None and wait_while():
+                time.sleep(0.2)
             self._cached_phrase(sherpa_onnx, np, text)
+
+    def cache_backchannels(self, texts: Iterable[str], *, wait_while: Callable[[], bool] | None = None) -> None:
+        """Make the English "mm-hmm" sounds ahead of time: synthesising one mid-sentence
+        stalled the microphone loop (reliability sprint P1-13). Same key and level as
+        play_backchannel; built on the phrase engine, never the reply's."""
+        import numpy as np
+        import sherpa_onnx
+
+        generation = self._generation_config(sherpa_onnx)
+        for text in texts:
+            while wait_while is not None and wait_while():
+                time.sleep(0.2)
+            key = (text, str(getattr(generation, "sid", "")), str(getattr(generation, "speed", "")))
+            if key in self._backchannel_cache or self.language_for(text) != "en":
+                continue
+            with self._phrase_lock:
+                if self._phrase_tts is None:
+                    self._phrase_tts = self._build_tts(sherpa_onnx, "en")
+                audio = self._phrase_tts.generate(text, generation)  # type: ignore[attr-defined]
+            samples = np.asarray(audio.samples, dtype=np.float32)  # type: ignore[attr-defined]
+            peak = float(np.max(np.abs(samples))) if len(samples) else 0.0  # type: ignore[attr-defined]
+            if peak > 0:
+                self._backchannel_cache.setdefault(key, (samples * min(self.gain * 0.6, 0.55 / peak), int(audio.sample_rate)))
 
     def speak_cached(self, text: str) -> None:
         """Speak a fixed phrase from the cache: no synthesis wait, and no CPU taken
@@ -1510,6 +1584,15 @@ class KokoroMichaelAdapter:
             return
         try:
             self.timing_reporter(stage, round((time.perf_counter() - started) * 1000))
+        except Exception:
+            pass
+
+    def _report_value(self, stage: str, value: float) -> None:
+        """A number for the timing log that is not a duration since ``started``."""
+        if self.timing_reporter is None:
+            return
+        try:
+            self.timing_reporter(stage, round(value))
         except Exception:
             pass
 

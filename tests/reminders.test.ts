@@ -155,6 +155,8 @@ test('polite or wake-word reminders route locally too (tester test C8)', async (
     for (const [index, message] of said.entries()) {
       const result = await runtime.execute({ message, sessionId: 'test' });
       assert.equal(result.status, 'ok', message);
+      // Reminders ring in Quiet Mode too; the confirmation must not say otherwise (sprint P1-14).
+      if (index === 0) assert.match('human' in result ? result.human : '', /even in Quiet Mode/);
       assert.equal((await createFileReminderStore(dir).list()).length, index + 1, message);
     }
     const texts = (await createFileReminderStore(dir).list()).map(reminder => reminder.text);
@@ -185,4 +187,17 @@ test('HUD reminder list is same-origin only, sorted, and hides delivery leases',
     if (oldDir === undefined) delete process.env.BAKSHI_DATA_DIR; else process.env.BAKSHI_DATA_DIR = oldDir;
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('"after"/"of" only right after the command, and spoken numbers after "after" (reliability sprint P1-14)', () => {
+  const now = new Date('2026-12-19T10:00:00Z');
+  const minutes = (message: string) => {
+    const parsed = parseRelativeDelay(message, now);
+    return parsed ? [(parsed.fireAt.getTime() - now.getTime()) / 60_000, parsed.text] : null;
+  };
+  assert.deepEqual(minutes('remind me in 5 minutes to take a break after two hours'), [5, 'take a break after two hours']);
+  assert.deepEqual(minutes('remind me after twenty five minutes to stretch'), [25, 'stretch']);
+  assert.deepEqual(minutes('remind me of twenty-five minutes to stretch'), [25, 'stretch']);
+  assert.deepEqual(minutes('remind me to drink water after 5 minutes'), [5, 'drink water']);
+  assert.deepEqual(minutes('remind me to drink water after twenty minutes'), [20, 'drink water']);
 });

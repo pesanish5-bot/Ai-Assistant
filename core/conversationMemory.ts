@@ -9,6 +9,8 @@ export interface ConversationMessage {
   source: "text" | "voice";
   timestamp: string;
   cloudEligible: boolean;
+  /** Set on the answer to an approved request, so the voice speaks that answer and no other. */
+  confirmationId?: string;
 }
 
 interface Session {
@@ -92,9 +94,12 @@ export class ConversationMemory {
 
   finish(id: string): void { const session = this.session(id); session.busy = false; session.updatedAt = this.clock(); this.save(); }
 
-  add(id: string, role: ConversationMessage["role"], text: string, source: ConversationMessage["source"], cloudEligible = false): void {
+  add(id: string, role: ConversationMessage["role"], text: string, source: ConversationMessage["source"], cloudEligible = false, confirmationId?: string): void {
     const session = this.session(id);
-    session.messages.push({ id: randomUUID(), role, text: text.slice(0, 12_000), source, cloudEligible, timestamp: new Date(this.clock()).toISOString() });
+    session.messages.push({
+      id: randomUUID(), role, text: text.slice(0, 12_000), source, cloudEligible, timestamp: new Date(this.clock()).toISOString(),
+      ...(confirmationId ? { confirmationId } : {}),
+    });
     while (session.messages.length > 24 || session.messages.reduce((total, item) => total + item.text.length, 0) > 32_000) session.messages.shift();
     session.updatedAt = this.clock();
     this.save();
@@ -138,10 +143,13 @@ export class ConversationMemory {
   }
 
   /** Visible to the HUD only, never added to the history that is saved or sent. */
-  showTemporaryReply(id: string, text: string, source: ConversationMessage["source"]): void {
+  showTemporaryReply(id: string, text: string, source: ConversationMessage["source"], confirmationId?: string): void {
     const now = this.clock();
     this.session(id).temporaryReply = {
-      message: { id: randomUUID(), role: "assistant", text: text.slice(0, 12_000), source, timestamp: new Date(now).toISOString(), temporary: true },
+      message: {
+        id: randomUUID(), role: "assistant", text: text.slice(0, 12_000), source, timestamp: new Date(now).toISOString(), temporary: true,
+        ...(confirmationId ? { confirmationId } : {}),
+      },
       expiresAt: now + 60_000,
     };
   }

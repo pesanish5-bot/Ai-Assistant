@@ -29,6 +29,18 @@ Shipping steps for the owner: "Owner steps" in
 
 ## Unreleased
 
+- Voice reliability sprint (outside review of 0e0b46c, 16 of 17 items; not
+  released yet): "stop listening" ends a talk on the PC before the brain;
+  Cancel frees the turn within 250 ms while the brain or speech is stuck; an
+  approved answer is spoken only for its own request; "wait, stop" and
+  one-word answers work; confident Hindi stays off the Bengali model, and
+  "Bakshi, <question>" is re-heard in its language; Next.js stays whole in
+  Bengali; a long answer that times out keeps its text and every reply has
+  one spoken cap; clock emojis and streamed tool JSON are never spoken;
+  "mm-hmm" is rarer and ready ahead; reminders parse "after twenty five
+  minutes", say they ring in Quiet Mode, and ring during long talks; honest
+  timings for wake-word questions, HUD updates off the speech path, and
+  dropout logs.
 - Voice (v0.2.16): saying "stop" over Bakshi works again when you start softly;
   the interrupt detector no longer learns your rising voice as its own echo.
   "Remind me of 2 minutes" (speech-to-text for "in") sets the reminder.

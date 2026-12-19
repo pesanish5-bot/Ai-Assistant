@@ -700,9 +700,9 @@ export class BakshiRuntime {
       }
       const requestId = randomUUID();
       const conversationRoute: RouteDecision = { target: { type: "workflow", id: "conversation" }, score: 0, matchedPhrase: "conversation" };
+      const pieces: string[] = [];
       try {
         await this.applyCompanionGuidance();
-        const pieces: string[] = [];
         for await (const part of this.brain!.replyStream(
           sessionId,
           [...this.conversation.history(sessionId), { role: "user", content: request.message }],
@@ -733,6 +733,19 @@ export class BakshiRuntime {
           return;
         }
         const code = error instanceof ModelProviderError ? error.code : error instanceof PermissionConfirmationError ? "approval_missing" : "conversation_failed";
+        const delivered = pieces.join("").trim();
+        if (delivered) {
+          // The stream broke after text was shown and spoken (a long answer hit the provider
+          // timeout): keep what was delivered instead of replacing it with a failure.
+          this.logger.log("warn", "brain.partial", { requestId, code, chars: delivered.length });
+          const response: RuntimeResponse = {
+            status: "ok", requestId, route: conversationRoute, human: delivered,
+            output: { skill: "conversation", timestamp: new Date().toISOString(), summary: delivered, sections: [], data: { draftOnly: true, streamed: true, partial: true }, warnings: [] },
+          };
+          await this.finalizeSession(sessionId, request, response, source, { startedAt, firstTextAt, streamed: true });
+          yield { type: "done", response };
+          return;
+        }
         this.logger.log("error", "brain.failed", { requestId, code });
         const response: RuntimeResponse = { status: "error", requestId, human: this.brainFailureMessage(code) };
         await this.finalizeSession(sessionId, request, response, source, { startedAt, firstTextAt, streamed: true });
@@ -766,7 +779,7 @@ export class BakshiRuntime {
     this.conversation.pending(sessionId);
     if (clipboardReply) {
       // Even a model that repeats the clipboard verbatim cannot save or reshare it.
-      this.conversation.showTemporaryReply(sessionId, response.human, source);
+      this.conversation.showTemporaryReply(sessionId, response.human, source, request.confirmationId);
       return;
     }
     const cloud = response.status === "ok" && (
@@ -774,7 +787,7 @@ export class BakshiRuntime {
       (response.output.skill === "teacher" && typeof response.output.data === "object" && response.output.data !== null && "cloudUsed" in response.output.data && response.output.data.cloudUsed === true)
     );
     if (cloud) this.conversation.approveForCloud(sessionId);
-    this.conversation.add(sessionId, "assistant", response.human, source, cloud);
+    this.conversation.add(sessionId, "assistant", response.human, source, cloud, request.confirmationId);
   }
 
   private async executeRequest(request: RuntimeRequest): Promise<RuntimeResponse> {
