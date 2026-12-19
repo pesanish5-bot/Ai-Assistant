@@ -45,28 +45,34 @@ function testsFor(files) {
 // Checks the changed files. Returns { files, lines, holds: [reasons] }.
 function inspectChanges({ nameStatus, numstat }) {
   const changes = nameStatus.split(/\r?\n/).filter(Boolean).map(line => {
-    const [status, ...paths] = line.split('\t');
-    return { status: status[0], path: paths.at(-1).replaceAll('\\', '/') };
+    const [status, ...paths] = line.split('\t').map(part => part.replaceAll('\\', '/'));
+    // A rename lists "from" then "to": both are checked, so moving a file can't hide it.
+    return { status: status[0], path: paths.at(-1), from: paths.length > 1 ? paths[0] : undefined };
   });
   const lines = numstat.split(/\r?\n/).filter(Boolean)
     .reduce((sum, line) => sum + line.split('\t').slice(0, 2).reduce((n, v) => n + (Number(v) || 0), 0), 0);
   const holds = [];
   const hits = new Map();
-  for (const { path } of changes) {
-    const rule = protectedPaths.find(([pattern]) => pattern.test(path));
-    if (rule) hits.set(rule[1], [...(hits.get(rule[1]) ?? []), path]);
+  for (const { path, from } of changes) {
+    for (const p of from ? [from, path] : [path]) {
+      const rule = protectedPaths.find(([pattern]) => pattern.test(p));
+      if (rule) hits.set(rule[1], [...(hits.get(rule[1]) ?? []), p]);
+    }
   }
   for (const [why, paths] of hits) holds.push(`touches ${why} (${paths.slice(0, 3).join(', ')}${paths.length > 3 ? ', …' : ''})`);
-  const deletedTests = changes.filter(c => c.status === 'D' && isTest(c.path)).map(c => c.path);
+  const deletedTests = changes.filter(c => (c.status === 'D' && isTest(c.path)) || (c.from && isTest(c.from) && !isTest(c.path)))
+    .map(c => c.from ?? c.path);
   if (deletedTests.length) holds.push(`deletes tests (${deletedTests.slice(0, 3).join(', ')})`);
   if (changes.length > sizeLimits.files) holds.push(`big change: ${changes.length} files (auto-merge limit ${sizeLimits.files})`);
   if (lines > sizeLimits.lines) holds.push(`big change: ${lines} changed lines (auto-merge limit ${sizeLimits.lines})`);
   return { files: changes.map(c => c.path), lines, holds };
 }
 
+// The review must agree with itself: a quoted "VERDICT: MERGE" next to a final
+// "VERDICT: FIX FIRST" is CONFLICTING, which holds the task for the owner.
 function verdictOf(review) {
-  const match = /VERDICT:\s*\**\s*(MERGE|FIX FIRST|REJECT)/i.exec(String(review ?? ''));
-  return match ? match[1].toUpperCase() : undefined;
+  const found = new Set([...String(review ?? '').matchAll(/VERDICT:\s*\**\s*(MERGE|FIX FIRST|REJECT)/gi)].map(m => m[1].toUpperCase()));
+  return found.size > 1 ? 'CONFLICTING' : [...found][0];
 }
 
 // Runs one npm script in the task folder, output to a log. Resolves { code }.

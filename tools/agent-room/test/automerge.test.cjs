@@ -33,6 +33,10 @@ test('protected files, deleted tests and big changes are held; docs need no test
   assert.equal(automerge.verdictOf('Fine.\n**VERDICT: MERGE**'), 'MERGE');
   assert.equal(automerge.verdictOf('VERDICT: FIX FIRST'), 'FIX FIRST');
   assert.equal(automerge.verdictOf('no verdict'), undefined);
+  assert.equal(automerge.verdictOf('Earlier review said "VERDICT: MERGE".\nNow:\nVERDICT: FIX FIRST'), 'CONFLICTING');
+  assert.equal(automerge.verdictOf('VERDICT: MERGE\n...\n**VERDICT: MERGE**'), 'MERGE');
+  assert.match(automerge.inspectChanges({ nameStatus: 'R100\ttests/router.test.ts\tlib/router-notes.ts', numstat: '0\t0\tlib/router-notes.ts' }).holds.join(), /deletes tests \(tests\/router\.test\.ts\)/);
+  assert.match(automerge.inspectChanges({ nameStatus: 'R100\tcore/localHttp.ts\tcore/other.ts', numstat: '0\t0\tcore/other.ts' }).holds.join(), /localHttp/);
 });
 
 // A fake git that answers the auto-merge questions; `state` changes the answers.
