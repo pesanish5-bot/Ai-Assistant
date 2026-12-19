@@ -174,3 +174,35 @@ test("previews the entire accepted text with original whitespace and newlines", 
     "Exact text:", text,
   ]);
 });
+
+test("accepts only the six bounded browser step shapes and binds their host, label and text to the preview", () => {
+  const host = "music.example.com";
+  const steps = [
+    { kind: "browser_open", url: `https://${host}/` },
+    { kind: "browser_snapshot", host },
+    { kind: "browser_click", host, ref: "@e1", label: "Play" },
+    { kind: "browser_type", host, ref: "@e2", label: "Search", text: "A song" },
+    { kind: "browser_press", host, key: "Escape" },
+    { kind: "browser_scroll", host, direction: "down", pixels: 300 },
+  ];
+  const plan = validatePcPlan({ steps }, session, allowlist);
+  assert.deepEqual(plan.steps, steps);
+  assert.deepEqual(pcPlanPreviewLines(plan).slice(3), [
+    "1. Open in Bakshi's browser", `https://${host}/`, `2. Snapshot browser (${host})`,
+    `3. Click browser (${host})`, "Label: Play", "Ref: @e1", `4. Type in browser (${host})`,
+    "Label: Search", "Ref: @e2", "Exact text:", "A song", `5. Press Escape (${host})`, `6. Scroll down 300 pixels (${host})`,
+  ]);
+  for (const step of [
+    { ...steps[0], url: "http://music.example.com" },
+    { ...steps[1], host: "https://music.example.com/secret" },
+    { ...steps[2], ref: "button.submit" },
+    { ...steps[2], label: "" },
+    { ...steps[2], command: "eval" },
+    { ...steps[3], text: "--session" },
+    { ...steps[3], text: "hello\n" },
+    { ...steps[4], key: "Enter" },
+    { ...steps[4], key: "Control+v" },
+    { ...steps[5], pixels: 2_001 },
+    { ...steps[5], direction: "left" },
+  ]) assert.throws(() => validatePcPlan({ steps: [step] }, session, allowlist));
+});

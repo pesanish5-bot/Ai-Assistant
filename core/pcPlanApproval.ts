@@ -2,7 +2,8 @@ import type { ActionLog, ActionLogEntry } from "./actionLog.ts";
 import type { BakshiConfig } from "./config.ts";
 import { readFeatures } from "./features.ts";
 import { loadComputerAllowlist } from "./integrations/allowlist.ts";
-import { assertPcPlanCurrent, pcPlanPreviewLines, validatePcPlan, type PcPlan } from "./pcPlan.ts";
+import type { OwnBrowser } from "./integrations/ownBrowser.ts";
+import { assertPcPlanCurrent, isBrowserStep, pcPlanStepPreviewLines, validatePcPlan, type PcPlan, type PcPlanStep } from "./pcPlan.ts";
 import { createDesktopPcPlanDeps, runPcPlan, type PcPlanRunnerDeps, type PcPlanStepOutcome } from "./pcPlanRunner.ts";
 import type { Logger } from "./observability.ts";
 
@@ -16,6 +17,7 @@ export interface PcPlanView {
   steps: string[][];
   nextStep: number | null;
   outcomes: (PcPlanStepOutcome | null)[];
+  snapshots: Map<number, string[]>;
 }
 
 interface PlanApproval {
@@ -43,12 +45,14 @@ export class PcPlanApproval {
   private readonly logger: Logger;
   private readonly actionLog: ActionLog;
   private readonly desktopDeps: typeof createDesktopPcPlanDeps;
+  private readonly ownBrowser?: OwnBrowser;
 
-  constructor(config: BakshiConfig, logger: Logger, actionLog: ActionLog, desktopDeps = createDesktopPcPlanDeps) {
+  constructor(config: BakshiConfig, logger: Logger, actionLog: ActionLog, desktopDeps = createDesktopPcPlanDeps, ownBrowser?: OwnBrowser) {
     this.config = config;
     this.logger = logger;
     this.actionLog = actionLog;
     this.desktopDeps = desktopDeps;
+    this.ownBrowser = ownBrowser;
   }
 
   private appendAction(entry: ActionLogEntry) {
@@ -70,14 +74,7 @@ export class PcPlanApproval {
     this.expirePending();
     const entry = this.current;
     if (!entry) return null;
-    // The preview starts with three plan metadata lines, then the full text of each step.
-    const [, , , ...lines] = pcPlanPreviewLines(entry.plan);
-    let offset = 0;
-    const steps = entry.plan.steps.map((step) => {
-      const start = offset;
-      offset += step.kind === "fill_empty_text" ? 5 : 3;
-      return lines.slice(start, offset);
-    });
+    const steps = entry.plan.steps.map((step, index) => [...pcPlanStepPreviewLines(step, index), ...(entry.snapshots.get(index) ?? [])]);
     return { id: entry.plan.id, phase: entry.phase, steps, nextStep: entry.question?.index ?? null, outcomes: [...entry.outcomes] };
   }
 
@@ -92,15 +89,20 @@ export class PcPlanApproval {
     try { plan = validatePcPlan(input, OWNER_SESSION, allowlist); }
     catch (error) { throw new PcPlanApprovalError((error as Error).message, 400); }
     this.requireAvailable(plan);
-    this.current = { plan, phase: "pending", stop: new AbortController(), outcomes: plan.steps.map(() => null) };
+    this.current = { plan, phase: "pending", stop: new AbortController(), outcomes: plan.steps.map(() => null), snapshots: new Map() };
   }
 
   private requireAvailable(plan?: PcPlan) {
     if (this.config.pcPlansEnabled !== true) throw new PcPlanApprovalError("PC plans are off.", 404);
-    const features = readFeatures(this.config);
-    if (!features.windowRead.enabled || (plan?.steps.some(step => step.kind === "fill_empty_text") && !features.uiAction.enabled)) {
-      throw new PcPlanApprovalError("This PC plan needs a desktop feature that is off.", 409);
+    if (plan?.steps.some(step => !this.canRunStep(step)) || (!plan && !this.ownBrowser?.enabled && !readFeatures(this.config).windowRead.enabled)) {
+      throw new PcPlanApprovalError("This PC plan needs a feature that is off.", 409);
     }
+  }
+
+  private canRunStep(step: PcPlanStep): boolean {
+    if (isBrowserStep(step)) return this.ownBrowser?.enabled === true;
+    const features = readFeatures(this.config);
+    return features.windowRead.enabled && (step.kind !== "fill_empty_text" || features.uiAction.enabled);
   }
 
   private find(id: string): PlanApproval {
@@ -123,6 +125,7 @@ export class PcPlanApproval {
       approval: { digest: plan.digest, mode },
       getOwnerSession: () => OWNER_SESSION,
       context: { requestId: plan.id, logger: this.logger },
+      ownBrowser: this.ownBrowser,
       askApproval: (_step, index, signal) => new Promise(resolve => {
         if (signal.aborted) { resolve("no"); return; }
         const finish = (answer: "yes" | "no") => {
@@ -146,10 +149,8 @@ export class PcPlanApproval {
     });
     void runPcPlan(plan, mode, {
       ...deps,
-      canRunStep: step => {
-        const features = readFeatures(this.config);
-        return features.windowRead.enabled && (step.kind !== "fill_empty_text" || features.uiAction.enabled);
-      },
+      canRunStep: step => this.canRunStep(step),
+      onBrowserSnapshot: (index, lines) => entry.snapshots.set(index, lines),
       onStepOutcome: (index, outcome) => {
         entry.outcomes[index] = outcome;
         logStep(index, outcome);

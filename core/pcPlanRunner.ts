@@ -4,10 +4,11 @@ import { createAppOpenTool, createWindowFocusTool } from "./integrations/compute
 import { createDesktopAppsTool, listVisibleApplications } from "./integrations/desktop.ts";
 import { findUiTarget, oneShotRunner, performUiAction } from "./integrations/uiAction.ts";
 import { readWindowText } from "./integrations/windowText.ts";
-import { assertPcPlanCurrent, type PcPlan, type PcPlanStep } from "./pcPlan.ts";
+import type { OwnBrowser } from "./integrations/ownBrowser.ts";
+import { assertPcPlanCurrent, isBrowserStep, type BrowserPcPlanStep, type DesktopPcPlanStep, type PcPlan, type PcPlanStep } from "./pcPlan.ts";
 import type { ToolExecutionContext } from "./tools.ts";
 
-type FillStep = Extract<PcPlanStep, { kind: "fill_empty_text" }>;
+type FillStep = Extract<DesktopPcPlanStep, { kind: "fill_empty_text" }>;
 type Mode = "whole" | "step";
 type Approval = "yes" | "no" | "timeout";
 
@@ -17,10 +18,12 @@ export interface PcPlanRunnerDeps {
   approval: { digest: string; mode: Mode };
   getOwnerSession: () => string;
   /** Implementations must honor Stop before dispatching an operating system action. */
-  executeStep: (step: Exclude<PcPlanStep, FillStep>, signal: AbortSignal, assertCurrent: () => void) => Promise<void>;
+  executeStep: (step: Exclude<DesktopPcPlanStep, FillStep>, signal: AbortSignal, assertCurrent: () => void) => Promise<void>;
   /** Check the foreground window and empty field, then return a write bound to that exact field. */
   prepareFill: (step: FillStep, signal: AbortSignal, assertCurrent: () => void) => Promise<(() => Promise<void>) | null>;
-  verifyVisible: (step: PcPlanStep, signal: AbortSignal, assertCurrent: () => void) => Promise<boolean>;
+  verifyVisible: (step: DesktopPcPlanStep, signal: AbortSignal, assertCurrent: () => void) => Promise<boolean>;
+  executeBrowserStep?: (step: BrowserPcPlanStep, signal: AbortSignal, assertCurrent: () => void, approveClick: () => Promise<void>) => Promise<string[] | undefined>;
+  onBrowserSnapshot?: (index: number, lines: string[]) => void;
   canRunStep?: (step: PcPlanStep) => boolean;
   onStepOutcome?: (index: number, outcome: PcPlanStepOutcome) => void;
   /** Trusted question for the given zero-based step index. Abort must close the question. */
@@ -37,8 +40,12 @@ export type PcPlanStepOutcome =
 
 const usedPlans = new WeakSet<PcPlan>();
 const planNotCurrent = Symbol("plan_not_current");
+const approvalDenied = Symbol("approval_denied");
+const approvalTimeout = Symbol("approval_timeout");
 
 export function stepNeedsApproval(step: PcPlanStep): boolean {
+  // Browser clicks are classified from live element metadata by OwnBrowser.
+  if (isBrowserStep(step)) return false;
   return step.kind !== "open_app" && step.kind !== "focus_app" && step.kind !== "fill_empty_text";
 }
 
@@ -121,6 +128,25 @@ export async function runPcPlan(
         assertCurrent();
       }
 
+      if (isBrowserStep(step)) {
+        failure = "action_failed";
+        const execute = deps.executeBrowserStep;
+        if (!execute) throw new Error("Browser plans are unavailable.");
+        const lines = await untilStopped(signal, () => execute(step, signal, assertCurrent, async () => {
+          if (mode === "step") return; // This exact host and label already received its step approval.
+          failure = "approval_failed";
+          const ask = deps.askApproval;
+          if (!ask) throw new Error("Step approval is unavailable.");
+          const answer = await askBeforeStep(ask, plan, index, signal);
+          if (answer !== "yes") throw answer === "timeout" ? approvalTimeout : approvalDenied;
+          assertCurrent();
+          failure = "action_failed";
+        }));
+        assertCurrent();
+        if (lines) deps.onBrowserSnapshot?.(index, lines);
+        outcomes[index] = { status: "done", reason: "verified" };
+        continue;
+      }
       if (step.kind === "fill_empty_text") {
         failure = "unsafe_fill_target";
         const write = await untilStopped(signal, () => deps.prepareFill(step, signal, assertCurrent));
@@ -150,6 +176,8 @@ export async function runPcPlan(
     } catch (error) {
       outcomes[index] = signal.aborted
         ? { status: "cancelled", reason: "stopped" }
+        : error === approvalDenied || error === approvalTimeout
+          ? { status: "cancelled", reason: error === approvalTimeout ? "approval_timeout" : "approval_denied" }
         : { status: "failed", reason: error === planNotCurrent ? "plan_not_current" : failure };
       break;
     } finally {
@@ -168,6 +196,7 @@ export function createDesktopPcPlanDeps(options: Pick<PcPlanRunnerDeps, "approva
   loadAllowlist?: () => Promise<ComputerAllowlist>;
   inspectDesktop?: typeof listVisibleApplications;
   run?: WindowsRunner;
+  ownBrowser?: OwnBrowser;
 }): PcPlanRunnerDeps {
   const { config, context, approval, getOwnerSession, askApproval } = options;
   const load = options.loadAllowlist ?? (() => loadComputerAllowlist(config.dataDir));
@@ -187,7 +216,10 @@ export function createDesktopPcPlanDeps(options: Pick<PcPlanRunnerDeps, "approva
     approval,
     getOwnerSession,
     askApproval,
-    enabled: config.pcPlansEnabled === true && config.windowReadEnabled !== false,
+    enabled: config.pcPlansEnabled === true && (config.windowReadEnabled !== false || options.ownBrowser?.enabled === true),
+    executeBrowserStep: options.ownBrowser?.runPlanStep.bind(options.ownBrowser),
+    canRunStep: step => isBrowserStep(step) ? options.ownBrowser?.enabled === true
+      : config.windowReadEnabled !== false && (step.kind !== "fill_empty_text" || config.uiActionEnabled !== false),
     async executeStep(step, signal, assertCurrent) {
       const toolDeps = { loadAllowlist: load, run: runner(signal, assertCurrent) };
       if (step.kind === "open_app") {

@@ -14,11 +14,25 @@ interface PcPlanStepDetails {
   readonly expectedVisible: string;
 }
 
-export type PcPlanStep = PcPlanStepDetails & (
+export type DesktopPcPlanStep = PcPlanStepDetails & (
   | { readonly kind: "open_app" }
   | { readonly kind: "focus_app" }
   | { readonly kind: "fill_empty_text"; readonly text: string }
 );
+
+export type BrowserPcPlanStep =
+  | { readonly kind: "browser_open"; readonly url: string }
+  | { readonly kind: "browser_snapshot"; readonly host: string }
+  | { readonly kind: "browser_click"; readonly host: string; readonly ref: string; readonly label: string }
+  | { readonly kind: "browser_type"; readonly host: string; readonly ref: string; readonly label: string; readonly text: string }
+  | { readonly kind: "browser_press"; readonly host: string; readonly key: string }
+  | { readonly kind: "browser_scroll"; readonly host: string; readonly direction: "up" | "down"; readonly pixels: number };
+
+export type PcPlanStep = DesktopPcPlanStep | BrowserPcPlanStep;
+
+export function isBrowserStep(step: PcPlanStep): step is BrowserPcPlanStep {
+  return step.kind.startsWith("browser_");
+}
 
 export interface PcPlan {
   readonly id: string;
@@ -66,7 +80,7 @@ function readLabel(value: unknown, description: string, maxLength: number): stri
   return value;
 }
 
-function isSensitiveTarget(target: string): boolean {
+export function isSensitiveTarget(target: string): boolean {
   const words = target.normalize("NFKC").replace(/\p{Cf}/gu, "")
     .replace(/([A-Z])([A-Z][a-z])/g, "$1 $2")
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
@@ -81,11 +95,67 @@ function isSensitiveTarget(target: string): boolean {
     /(?:^|[^\p{L}\p{M}])(?:पिन|পিন)(?![\p{L}\p{M}])/u.test(words);
 }
 
+function readText(text: unknown, description: string): string {
+  if (typeof text !== "string" || text.length === 0 || text.length > MAX_TEXT_LENGTH) {
+    throw new Error(`${description} text must contain 1 to ${MAX_TEXT_LENGTH} characters.`);
+  }
+  if (/(?![\u200C\u200D])\p{Cf}/u.test(text)) {
+    throw new Error(`${description} text contains unsupported format characters.`);
+  }
+  return text;
+}
+
+// A browser proposal binds the exact host and accessible label to the approval.
+// The runner must independently confirm both against the live page.
+function readBrowserStep(record: Record<string, unknown>, description: string): BrowserPcPlanStep {
+  const { kind } = record;
+  if (kind === "browser_open") {
+    requireFields(record, ["kind", "url"], description);
+    const url = readLabel(record.url, `${description} URL`, 2_000);
+    if (!url.startsWith("https://")) throw new Error("Browser steps require HTTPS.");
+    return Object.freeze({ kind, url });
+  }
+  const host = readLabel(record.host, `${description} host`, 253);
+  if (!/^[a-z0-9.-]+\.[a-z]{2,63}$/.test(host)) throw new Error("Browser steps require an exact host.");
+  switch (kind) {
+    case "browser_snapshot":
+      requireFields(record, ["kind", "host"], description);
+      return Object.freeze({ kind, host });
+    case "browser_click":
+    case "browser_type": {
+      requireFields(record, ["kind", "host", "ref", "label", ...(kind === "browser_type" ? ["text"] : [])], description);
+      const ref = readLabel(record.ref, `${description} ref`, 24);
+      if (!/^@e[1-9][0-9]*$/.test(ref)) throw new Error("Browser steps require a snapshot ref.");
+      const label = readLabel(record.label, `${description} label`, 160);
+      if (kind === "browser_click") return Object.freeze({ kind, host, ref, label });
+      const text = readText(record.text, description);
+      if (/\p{Cc}/u.test(text) || text.startsWith("-")) throw new Error("Browser text must be literal single-line text.");
+      return Object.freeze({ kind, host, ref, label, text });
+    }
+    case "browser_press": {
+      requireFields(record, ["kind", "host", "key"], description);
+      const key = readLabel(record.key, `${description} key`, 20);
+      if (!["Tab", "Escape", "PageUp", "PageDown"].includes(key)) throw new Error("Only navigation keys are allowed in browser plans.");
+      return Object.freeze({ kind, host, key });
+    }
+    case "browser_scroll": {
+      requireFields(record, ["kind", "host", "direction", "pixels"], description);
+      const { direction, pixels } = record;
+      if ((direction !== "up" && direction !== "down") || typeof pixels !== "number" || !Number.isInteger(pixels) || pixels < 1 || pixels > 2_000) {
+        throw new Error("Browser scroll requires up or down and 1 to 2000 pixels.");
+      }
+      return Object.freeze({ kind, host, direction, pixels });
+    }
+    default: throw new Error(`${description} has an unknown kind.`);
+  }
+}
+
 function readStep(value: unknown, index: number, allowlist: ComputerAllowlist): PcPlanStep {
   const description = `Step ${index + 1}`;
   const record = readRecord(value, description);
   const { kind } = record;
   if (!Object.hasOwn(record, "kind")) throw new Error(`${description} is missing kind.`);
+  if (typeof kind === "string" && kind.startsWith("browser_")) return readBrowserStep(record, description);
   if (kind !== "open_app" && kind !== "focus_app" && kind !== "fill_empty_text") {
     throw new Error(`${description} has an unknown kind.`);
   }
@@ -102,13 +172,7 @@ function readStep(value: unknown, index: number, allowlist: ComputerAllowlist): 
   const expectedVisible = readLabel(record.expectedVisible, `${description} expected result`, 300);
   if (kind !== "fill_empty_text") return Object.freeze({ kind, app, target, expectedVisible });
 
-  const { text } = record;
-  if (typeof text !== "string" || text.length === 0 || text.length > MAX_TEXT_LENGTH) {
-    throw new Error(`${description} text must contain 1 to ${MAX_TEXT_LENGTH} characters.`);
-  }
-  if (/(?![\u200C\u200D])\p{Cf}/u.test(text)) {
-    throw new Error(`${description} text contains unsupported format characters.`);
-  }
+  const text = readText(record.text, description);
   return Object.freeze({ kind, app, target, expectedVisible, text });
 }
 
@@ -159,16 +223,28 @@ export function assertPcPlanCurrent(plan: PcPlan, ownerSession: string, now = Da
 }
 
 /** Display as plain text with whitespace preserved. Each text entry may contain newlines. */
-export function pcPlanPreviewLines(plan: PcPlan): string[] {
-  const lines = [`Plan ${plan.id}`, `Created ${plan.createdAt}`, `Expires ${plan.expiresAt}`];
-  for (const [index, step] of plan.steps.entries()) {
+export function pcPlanStepPreviewLines(step: PcPlanStep, index: number): string[] {
+  if (isBrowserStep(step)) {
+    const prefix = `${index + 1}.`;
+    switch (step.kind) {
+      case "browser_open": return [`${prefix} Open in Bakshi's browser`, step.url];
+      case "browser_snapshot": return [`${prefix} Snapshot browser (${step.host})`];
+      case "browser_click": return [`${prefix} Click browser (${step.host})`, `Label: ${step.label}`, `Ref: ${step.ref}`];
+      case "browser_type": return [`${prefix} Type in browser (${step.host})`, `Label: ${step.label}`, `Ref: ${step.ref}`, "Exact text:", step.text];
+      case "browser_press": return [`${prefix} Press ${step.key} (${step.host})`];
+      case "browser_scroll": return [`${prefix} Scroll ${step.direction} ${step.pixels} pixels (${step.host})`];
+    }
+  }
     const action = {
       open_app: "Open app",
       focus_app: "Bring app to the front",
       fill_empty_text: "Fill one empty text field",
     }[step.kind];
-    lines.push(`${index + 1}. ${action} (${step.app})`, `Target: ${step.target}`, `Expected: ${step.expectedVisible}`);
+    const lines = [`${index + 1}. ${action} (${step.app})`, `Target: ${step.target}`, `Expected: ${step.expectedVisible}`];
     if (step.kind === "fill_empty_text") lines.push("Exact text:", step.text);
-  }
   return lines;
+}
+
+export function pcPlanPreviewLines(plan: PcPlan): string[] {
+  return [`Plan ${plan.id}`, `Created ${plan.createdAt}`, `Expires ${plan.expiresAt}`, ...plan.steps.flatMap(pcPlanStepPreviewLines)];
 }
