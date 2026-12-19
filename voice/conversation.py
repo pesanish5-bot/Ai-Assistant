@@ -62,13 +62,23 @@ def capped_units(units: Iterator[str], limit: int = SPOKEN_REPLY_CHARACTERS) -> 
     """Pass phrases through until ``limit`` characters, then let the reply finish unspoken."""
     said = 0
     for unit in units:
-        if said >= limit:
+        # Stop before a phrase that would cross the cap (one long phrase let 800 through).
+        if said and said + len(unit) > limit:
             for _ in units:
                 pass  # drain, so the core's reply completes and is shown in full
             yield REST_ON_SCREEN
             return
         said += len(unit)
         yield unit
+
+
+def capped_text(text: str, limit: int = SPOKEN_REPLY_CHARACTERS) -> str:
+    """The same cap for a reply spoken in one piece: cut at the last sentence that fits."""
+    if len(text) <= limit:
+        return text
+    cut = max(text.rfind(mark, 0, limit) for mark in (". ", "! ", "? ", "। ", "\n"))
+    head = text[: cut + 1] if cut > limit // 3 else text[:limit].rsplit(" ", 1)[0]
+    return f"{head.strip()} {REST_ON_SCREEN}"
 from .tuning import VoiceTuningFile
 from .state import VoiceState, VoiceStateMachine
 from .turn_control import TurnControl, TurnLatencySession, language_label, voice_interrupt_path
@@ -462,7 +472,7 @@ class LocalConversationalVoicePipeline:
             self._require_conversation_allowed()
             # No recording for unsolicited alerts; STOP/Esc still works.
             with self._tts_state(monitor_barge_in=False):
-                self.tts.speak(for_speech(speakable_language_text(text, bengali_voice=self._bengali_voice())))
+                self.tts.speak(for_speech(speakable_language_text(capped_text(text), bengali_voice=self._bengali_voice())))
             return not self.turn_control.is_cancelled()
         finally:
             self.settle()
@@ -769,7 +779,7 @@ class LocalConversationalVoicePipeline:
         self._speaking_text = response
         with self._tts_state():
             try:
-                self.tts.speak(for_speech(speakable_language_text(response, bengali_voice=self._bengali_voice())))
+                self.tts.speak(for_speech(speakable_language_text(capped_text(response), bengali_voice=self._bengali_voice())))
             except VoiceCancelledError:
                 raise VoiceCancelledError(spoken=response) from None
             except VoicePipelineError as error:
@@ -941,7 +951,7 @@ class LocalConversationalVoicePipeline:
                     if self._latency is not None:
                         self._latency.mark("first_speakable_phrase")
                     self._speaking_text = response
-                    self.tts.speak(for_speech(speakable_language_text(response, bengali_voice=self._bengali_voice())))
+                    self.tts.speak(for_speech(speakable_language_text(capped_text(response), bengali_voice=self._bengali_voice())))
                     return response
                 if self._latency is not None:
                     self._latency.mark("first_speakable_phrase")

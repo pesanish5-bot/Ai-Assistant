@@ -700,9 +700,9 @@ export class BakshiRuntime {
       }
       const requestId = randomUUID();
       const conversationRoute: RouteDecision = { target: { type: "workflow", id: "conversation" }, score: 0, matchedPhrase: "conversation" };
+      const pieces: string[] = [];
       try {
         await this.applyCompanionGuidance();
-        const pieces: string[] = [];
         for await (const part of this.brain!.replyStream(
           sessionId,
           [...this.conversation.history(sessionId), { role: "user", content: request.message }],
@@ -733,6 +733,19 @@ export class BakshiRuntime {
           return;
         }
         const code = error instanceof ModelProviderError ? error.code : error instanceof PermissionConfirmationError ? "approval_missing" : "conversation_failed";
+        const delivered = pieces.join("").trim();
+        if (delivered) {
+          // The stream broke after text was shown and spoken (a long answer hit the provider
+          // timeout): keep what was delivered instead of replacing it with a failure.
+          this.logger.log("warn", "brain.partial", { requestId, code, chars: delivered.length });
+          const response: RuntimeResponse = {
+            status: "ok", requestId, route: conversationRoute, human: delivered,
+            output: { skill: "conversation", timestamp: new Date().toISOString(), summary: delivered, sections: [], data: { draftOnly: true, streamed: true, partial: true }, warnings: [] },
+          };
+          await this.finalizeSession(sessionId, request, response, source, { startedAt, firstTextAt, streamed: true });
+          yield { type: "done", response };
+          return;
+        }
         this.logger.log("error", "brain.failed", { requestId, code });
         const response: RuntimeResponse = { status: "error", requestId, human: this.brainFailureMessage(code) };
         await this.finalizeSession(sessionId, request, response, source, { startedAt, firstTextAt, streamed: true });

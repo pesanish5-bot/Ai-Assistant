@@ -197,3 +197,27 @@ class SpokenLengthTests(unittest.TestCase):
         self.assertEqual(len(drained), 40, "the rest of the reply is still read, just not spoken")
         short = ["Hi!", "I'm good, thanks."]
         self.assertEqual(list(capped_units(iter(short))), short)
+
+    def test_one_cap_for_every_reply_path_and_no_long_phrase_slips_through(self) -> None:
+        # Reliability sprint P1-10: a 200-character phrase crossing the cap let ~800 through.
+        from voice.conversation import REST_ON_SCREEN, SPOKEN_REPLY_CHARACTERS, capped_text, capped_units
+
+        phrases = ["A" * 150 + "." for _ in range(3)] + ["B" * 300 + "."]
+        spoken = list(capped_units(iter(phrases)))
+        self.assertLessEqual(sum(map(len, spoken[:-1])), SPOKEN_REPLY_CHARACTERS)
+        self.assertEqual(spoken[-1], REST_ON_SCREEN)
+        long = " ".join(f"Sentence {n} is part of a very long single answer." for n in range(40))
+        capped = capped_text(long)
+        self.assertLessEqual(len(capped), SPOKEN_REPLY_CHARACTERS + len(REST_ON_SCREEN) + 1)
+        self.assertTrue(capped.endswith("answer. " + REST_ON_SCREEN), "cut at a sentence end")
+        self.assertEqual(capped_text("Short answer."), "Short answer.")
+
+    def test_a_blocking_reply_is_capped_too(self) -> None:
+        from voice.conversation import REST_ON_SCREEN
+
+        long = " ".join(f"Point {n} of a long blocking answer." for n in range(60))
+        capture = TalkThenSilence(1)
+        pipeline, _sink, tts, _gate = make_pipeline(capture=capture, stt=QueueStt("List everything"), core=FakeCore(long))
+        result = pipeline.run_once()
+        self.assertEqual(result.response, long, "the full reply is still shown and recorded")
+        self.assertTrue(tts.messages[-1].endswith(REST_ON_SCREEN))
