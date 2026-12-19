@@ -52,6 +52,8 @@ SMALL_TALK_FILLER_SECONDS = 4.5
 STREAM_IDLE_SECONDS = 0.25
 #: About 20 seconds of speech (~29 characters a second). Longer replies stay on screen:
 #: a 1,356-character list was read out for 47 s until the owner stopped it (2026-12-19).
+#: How often a wait for the brain or speech checks for Cancel (target: free within 250 ms).
+CANCEL_POLL_SECONDS = 0.05
 SPOKEN_REPLY_CHARACTERS = 600
 REST_ON_SCREEN = "You can read the rest on screen."
 
@@ -729,7 +731,7 @@ class LocalConversationalVoicePipeline:
                 self._raise_if_cancelled()
                 detailed = getattr(self.core, "execute_detailed", None)
                 if callable(detailed):
-                    result = detailed(command, confirmation_id=confirmation_id)
+                    result = self._call_cancellable(lambda: detailed(command, confirmation_id=confirmation_id))
                     response = result.spoken
                     self._pending_write = result.pending_write
                 elif confirmation_id:
@@ -738,7 +740,7 @@ class LocalConversationalVoicePipeline:
                         "core adapter cannot submit write confirmations",
                     )
                 else:
-                    response = self.core.execute(command)
+                    response = self._call_cancellable(lambda: self.core.execute(command))
                     self._pending_write = None
             except VoiceCancelledError:
                 raise
@@ -797,11 +799,7 @@ class LocalConversationalVoicePipeline:
         after = self.filler_after_seconds
         if after and after > 0 and command and is_small_talk(command):
             after = max(after, SMALL_TALK_FILLER_SECONDS)
-        if not after or after <= 0 or not callable(getattr(self.tts, "speak", None)):
-            try:
-                return next(units)
-            except StopIteration:
-                return None
+        filler = bool(after and after > 0 and callable(getattr(self.tts, "speak", None)))
         box: dict[str, object] = {}
         ready = threading.Event()
 
@@ -817,10 +815,12 @@ class LocalConversationalVoicePipeline:
                 wake.set()
 
         threading.Thread(target=pull, name="BakshiFirstUnit", daemon=True).start()
-        wake.wait(after)
-        if not ready.is_set() and not self.turn_control.is_cancelled():
-            self._speak_filler()
-        ready.wait()
+        if filler:
+            self._wait_or_cancel(wake, after)
+            if not ready.is_set() and not self.turn_control.is_cancelled():
+                self._speak_filler()
+        # Cancel-aware: the turn is free again within ~50 ms; a late unit is dropped.
+        self._wait_or_cancel(ready)
         error = box.get("error")
         if isinstance(error, BaseException):
             raise error
@@ -1017,6 +1017,37 @@ class LocalConversationalVoicePipeline:
     def _raise_if_cancelled(self, *, spoken: str = "") -> None:
         if self.turn_control.is_cancelled():
             raise VoiceCancelledError(spoken=spoken)
+
+    def _wait_or_cancel(self, event: threading.Event, seconds: float | None = None) -> bool:
+        """Wait for ``event`` (up to ``seconds``) but raise within ~50 ms of a cancel."""
+        deadline = None if seconds is None else time.monotonic() + seconds
+        while True:
+            self._raise_if_cancelled()
+            slice_seconds = CANCEL_POLL_SECONDS if deadline is None else min(CANCEL_POLL_SECONDS, deadline - time.monotonic())
+            if slice_seconds <= 0:
+                return event.is_set()
+            if event.wait(slice_seconds):
+                return True
+
+    def _call_cancellable(self, call: Callable[[], object]) -> object:
+        """Run a blocking core call on a worker; a cancel frees the turn at once and the late result is dropped."""
+        box: dict[str, object] = {}
+        done = threading.Event()
+
+        def run() -> None:
+            try:
+                box["value"] = call()
+            except BaseException as error:
+                box["error"] = error
+            finally:
+                done.set()
+
+        threading.Thread(target=run, name="BakshiCoreCall", daemon=True).start()
+        self._wait_or_cancel(done)
+        error = box.get("error")
+        if isinstance(error, BaseException):
+            raise error
+        return box.get("value")
 
     def _publish_cancelled(self) -> None:
         self._set_state(VoiceState.INTERRUPTED, "barge_in" if self._handoff is not None else "user_stop")

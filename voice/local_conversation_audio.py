@@ -1216,7 +1216,16 @@ class KokoroMichaelAdapter:
             worker.start()
             try:
                 while True:
-                    kind, value = items.get()
+                    try:
+                        kind, value = items.get(timeout=0.05)
+                    except queue.Empty:
+                        # Waiting on the model or synthesis: a cancel or voice-off still stops at once.
+                        try:
+                            self._require_playback_allowed()
+                        except VoicePipelineError:
+                            stopped = True
+                            break
+                        continue
                     if kind == "done":
                         break
                     if kind == "error":
@@ -1256,8 +1265,9 @@ class KokoroMichaelAdapter:
                 stop.set()
             if stopped or interrupted:
                 self._drop_buffered_audio(stream)
-        # The worker stops at its next callback; it never touches the speaker.
-        worker.join(timeout=0.5)
+        # The worker stops at its next callback; it never touches the speaker. After a
+        # cancel it may still be waiting on the model: do not hold the turn for it.
+        worker.join(timeout=0.15 if (stopped or interrupted) else 0.5)
         self._report_timing("tts_stream_total", started)
         if deferred is not None:
             raise deferred

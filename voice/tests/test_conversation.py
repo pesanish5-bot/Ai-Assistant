@@ -696,6 +696,27 @@ class ConversationalVoiceTests(unittest.TestCase):
         self.assertEqual(events.count("write"), 1)
         self.assertEqual(stream.aborted, 1)
 
+    def test_kokoro_units_stop_quickly_while_waiting_for_a_stuck_model(self) -> None:
+        # Reliability sprint P0-2: the speech loop waited on the model's next sentence.
+        events: list[str] = []
+        sound, tts, stream = self._lookahead_fakes(events)
+        cancelled = threading.Event()
+        release = threading.Event()
+        self.addCleanup(release.set)
+        adapter = KokoroMichaelAdapter(model_directory=Path("."), playback_allowed=lambda: not cancelled.is_set())
+
+        def texts():
+            yield "One."
+            release.wait(10)
+            yield "A late sentence."
+
+        threading.Timer(0.2, cancelled.set).start()
+        started = time.monotonic()
+        with self.assertRaises(VoicePipelineError):
+            adapter._play_units_with_lookahead(sound, tts, texts(), object(), 0.0, None)
+        self.assertLess(time.monotonic() - started - 0.2, 0.25)
+        self.assertNotIn("gen:A late sentence.", events)
+
     def test_streamed_reply_uses_gapless_units_when_the_voice_supports_them(self) -> None:
         class StreamingCore:
             def execute_stream(self, message: str):

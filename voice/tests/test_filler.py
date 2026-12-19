@@ -148,6 +148,33 @@ class FillerTests(unittest.TestCase):
         self.assertTrue(result.cancelled)
         self.assertFalse(set(tts.messages) & set(FILLER_PHRASES))
 
+    def test_cancel_while_the_brain_is_stuck_frees_the_turn_within_250_ms(self) -> None:
+        # Reliability sprint P0-2: the turn used to wait until the provider answered.
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        class StreamingCore:
+            def execute_stream(self, message: str):
+                release.wait(10)
+                yield "A late answer from an older turn."
+
+        class BlockingCore:
+            def execute(self, message: str) -> str:
+                release.wait(10)
+                return "A late answer from an older turn."
+
+        for core in (StreamingCore(), BlockingCore()):
+            with self.subTest(core=type(core).__name__):
+                control = TurnControl()
+                pipeline, tts = pipeline_with(core, filler_after=0.0, control=control)
+                threading.Timer(0.2, control.request_cancel).start()
+                started = time.monotonic()
+                result = pipeline.run_once()
+                freed = time.monotonic() - started - 0.2
+                self.assertTrue(result.cancelled)
+                self.assertLess(freed, 0.25)
+                self.assertEqual(tts.messages, [], "the late answer is never spoken")
+
     def test_filler_has_its_own_timing_and_never_counts_as_the_answer(self) -> None:
         reported: list[tuple[str, int]] = []
         clock = iter(x / 1000 for x in range(0, 100_000, 100))
