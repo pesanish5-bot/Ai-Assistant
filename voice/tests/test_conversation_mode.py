@@ -62,6 +62,25 @@ class ConversationModeTests(unittest.TestCase):
         self.assertEqual(core.messages, ["Hello", "How are you", "Okay bye Bakshi."])
         self.assertEqual(len(capture.paths), 3)
 
+    def test_stop_listening_ends_the_session_without_the_brain_on_any_turn(self) -> None:
+        # Privacy (reliability sprint P0-1): the first turn too, with the wake word in front.
+        for said, heard in (
+            (["Bakshi, stop listening", "never heard"], []),
+            (["Hello", "stop listening please", "never heard"], ["Hello"]),
+            (["Hello", "Bakshi go to sleep", "never heard"], ["Hello"]),
+        ):
+            with self.subTest(said=said):
+                session, core, capture = session_for(said, keep_listening=True)
+                session.start(1.0)
+                self.assertEqual(core.messages, heard)
+                self.assertEqual(len(capture.paths), len(said) - 1, "nothing is recorded after it")
+
+    def test_bye_as_the_first_turn_is_answered_then_ends(self) -> None:
+        session, core, capture = session_for(["Bakshi, bye", "never heard"], keep_listening=True)
+        session.start(1.0)
+        self.assertEqual(core.messages, ["bye"], "the wake word is stripped first")
+        self.assertEqual(len(capture.paths), 1)
+
     def test_silence_ends_the_conversation(self) -> None:
         session, core, capture = session_for(["Hello", "Thanks"], keep_listening=True)
         session.start(1.0)

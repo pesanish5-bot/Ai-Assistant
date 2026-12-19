@@ -40,7 +40,7 @@ from .speech_text import (
     speakable_language_units,
 )
 
-from .phrases import THINKING_PHRASES, PhrasePicker, is_goodbye, is_small_talk
+from .phrases import THINKING_PHRASES, PhrasePicker, is_goodbye, is_small_talk, is_stop_listening
 
 #: Said when the answer is slow (tool turns); never part of the answer. Varied
 #: every time (``PhrasePicker``) so it sounds like a person, not a recording.
@@ -158,6 +158,8 @@ class VoiceTurnResult:
     #: The reply asked for a Windows-dialog approval; its answer is spoken after Yes,
     #: so no follow-up listening (which would hold the voice and talk over it).
     awaiting_approval: bool = False
+    #: "Stop listening": the session ends here; the words never reached the brain.
+    ends_session: bool = False
 
 
 def _edit_distance(left: str, right: str) -> int:
@@ -598,6 +600,13 @@ class LocalConversationalVoicePipeline:
                 with self._tts_state():
                     self.tts.speak("I couldn't hear that clearly. Please try again.")
             return VoiceTurnResult(mode, transcript, None, None, False)
+
+        if is_stop_listening(command):
+            self._emit_marker("stop_listening")
+            self._require_conversation_allowed()
+            with self._tts_state():
+                self.tts.speak("Okay, I've stopped listening.")
+            return VoiceTurnResult(mode, transcript, command, None, False, ends_session=True)
 
         if is_stop_phrase(command):
             try:
@@ -1412,7 +1421,7 @@ class DoubleClapListeningSession:
             self.pipeline.run_preheard(preheard)
             if preheard else self.pipeline.run_once(ConversationMode.DOUBLE_CLAP)
         )
-        if not first.accepted or first.awaiting_approval:
+        if not first.accepted or first.awaiting_approval or is_goodbye(first.command or ""):
             return None  # an approval prompt ends the session; its answer is spoken after Yes
         previous = first
         keep_listening = self.keep_listening and self.max_follow_ups > 0
@@ -1441,7 +1450,7 @@ class DoubleClapListeningSession:
                 )
             except UtteranceTimeoutError:
                 break
-            if is_goodbye(follow_up.command or ""):
+            if follow_up.ends_session or is_goodbye(follow_up.command or ""):
                 break
             if not follow_up.accepted:
                 if keep_listening:
