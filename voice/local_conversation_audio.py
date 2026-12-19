@@ -1343,13 +1343,42 @@ class KokoroMichaelAdapter:
         threading.Thread(target=play, name="BakshiBackchannel", daemon=True).start()
         return len(samples) / rate  # type: ignore[arg-type]
 
-    def cache_phrases(self, texts: Iterable[str]) -> None:
-        """Synthesise fixed phrases (thinking fillers) ahead of time; see speak_cached."""
+    def cache_phrases(self, texts: Iterable[str], *, wait_while: Callable[[], bool] | None = None) -> None:
+        """Synthesise fixed phrases (thinking fillers) ahead of time; see speak_cached.
+
+        ``wait_while`` (a voice turn is running) pauses the work between phrases, so
+        caching never takes CPU from a reply being prepared (reliability sprint P2-17).
+        """
         import numpy as np
         import sherpa_onnx
 
         for text in texts:
+            while wait_while is not None and wait_while():
+                time.sleep(0.2)
             self._cached_phrase(sherpa_onnx, np, text)
+
+    def cache_backchannels(self, texts: Iterable[str], *, wait_while: Callable[[], bool] | None = None) -> None:
+        """Make the English "mm-hmm" sounds ahead of time: synthesising one mid-sentence
+        stalled the microphone loop (reliability sprint P1-13). Same key and level as
+        play_backchannel; built on the phrase engine, never the reply's."""
+        import numpy as np
+        import sherpa_onnx
+
+        generation = self._generation_config(sherpa_onnx)
+        for text in texts:
+            while wait_while is not None and wait_while():
+                time.sleep(0.2)
+            key = (text, str(getattr(generation, "sid", "")), str(getattr(generation, "speed", "")))
+            if key in self._backchannel_cache or self.language_for(text) != "en":
+                continue
+            with self._phrase_lock:
+                if self._phrase_tts is None:
+                    self._phrase_tts = self._build_tts(sherpa_onnx, "en")
+                audio = self._phrase_tts.generate(text, generation)  # type: ignore[attr-defined]
+            samples = np.asarray(audio.samples, dtype=np.float32)  # type: ignore[attr-defined]
+            peak = float(np.max(np.abs(samples))) if len(samples) else 0.0  # type: ignore[attr-defined]
+            if peak > 0:
+                self._backchannel_cache.setdefault(key, (samples * min(self.gain * 0.6, 0.55 / peak), int(audio.sample_rate)))
 
     def speak_cached(self, text: str) -> None:
         """Speak a fixed phrase from the cache: no synthesis wait, and no CPU taken

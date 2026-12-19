@@ -36,6 +36,7 @@ from .background_agent import (
 from .clap import ClapConfig, DoubleClapDetector
 from .config import VoiceSettings
 from .conversation import FILLER_PHRASES, DoubleClapListeningSession, build_local_conversation_pipeline
+from .phrases import LISTENING_PHRASES
 from .interaction import EventName, InteractionEvent, SessionState, TtsPlaybackGate
 from .locked_auth_workflow import build_locked_authentication_workflow
 from .local_conversation_audio import (
@@ -324,7 +325,10 @@ def build_activation_host(
             def cache_fillers() -> None:
                 started = time.monotonic()  # not perf_counter: the startup timings use that one
                 try:
-                    cache_phrases(FILLER_PHRASES)
+                    cache_phrases(FILLER_PHRASES, wait_while=pipeline.turn_active)
+                    cache_backchannels = getattr(pipeline.tts, "cache_backchannels", None)
+                    if callable(cache_backchannels) and settings.backchannel_after_ms > 0:
+                        cache_backchannels(LISTENING_PHRASES, wait_while=pipeline.turn_active)
                     timings.info("stage=filler_cache duration_ms=%d", round((time.monotonic() - started) * 1000))
                 except Exception as error:
                     print(f"bakshi.voice.stage stage=filler_cache failure={type(error).__name__}", flush=True)

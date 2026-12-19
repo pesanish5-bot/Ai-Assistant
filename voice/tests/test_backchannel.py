@@ -55,15 +55,20 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(listener(3.0), 0.0)
         self.assertGreater(listener(6.2), 0.0)
 
-    def test_at_most_three_per_turn(self) -> None:
+    def test_at_most_two_per_turn_and_only_after_a_real_pause(self) -> None:
+        # Reliability sprint P1-13: more conservative, so a breath is not answered with "mm-hmm".
+        from voice.backchannel import HOLD_ACK_SECONDS
+
         listener, played = self.make(first_after=1.0, min_gap=1.0)
         for spoken in (2, 4, 6, 8, 10):
             listener(float(spoken))
-        self.assertEqual(len(played), 3)
+        self.assertEqual(len(played), 2)
+        self.assertGreaterEqual(HOLD_ACK_SECONDS, 0.7)
+        self.assertLessEqual(Backchannel(lambda _t: 0.5).chance, 0.5)
 
     def test_the_sound_matches_the_language_of_the_last_words(self) -> None:
         heard = {"text": "আমি ভাবছিলাম যে"}
-        listener, played = self.make(first_after=1.0, min_gap=1.0, language=lambda: language_of(heard["text"]))
+        listener, played = self.make(first_after=1.0, min_gap=1.0, max_per_turn=3, language=lambda: language_of(heard["text"]))
         listener(2.0)
         heard["text"] = "मैं सोच रहा था कि"
         listener(4.0)
@@ -227,3 +232,33 @@ class CaptureTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PrecomputeTests(unittest.TestCase):
+    def test_english_sounds_are_made_ahead_on_the_phrase_engine_and_wait_for_a_turn(self) -> None:
+        # Reliability sprint P1-13 and P2-17: no synthesis mid-sentence; no caching during a turn.
+        import types
+        from pathlib import Path
+
+        import numpy as np
+
+        from voice.local_conversation_audio import KokoroMichaelAdapter
+
+        generated: list[str] = []
+
+        class Engine:
+            def generate(self, text, _generation):
+                generated.append(text)
+                return types.SimpleNamespace(samples=np.full(240, 0.5, dtype=np.float32), sample_rate=24_000)
+
+        adapter = KokoroMichaelAdapter(model_directory=Path("."))
+        adapter._build_tts = lambda *_args: Engine()  # type: ignore[method-assign]
+        adapter._generation_config = lambda *_args: types.SimpleNamespace(sid=3, speed=1.0)  # type: ignore[method-assign]
+        busy = iter([True, True, False, False, False])
+        adapter.cache_backchannels(["Mm-hmm.", "Okay."], wait_while=lambda: next(busy, False))
+        self.assertEqual(generated, ["Mm-hmm.", "Okay."])
+        samples, rate = adapter._backchannel_cache[("Mm-hmm.", "3", "1.0")]
+        self.assertEqual(rate, 24_000)
+        self.assertLessEqual(float(np.max(np.abs(samples))), 0.55 + 1e-6, "same soft level as play_backchannel")
+        adapter.cache_backchannels(["Mm-hmm."])
+        self.assertEqual(len(generated), 2, "already cached")

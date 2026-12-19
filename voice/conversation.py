@@ -459,6 +459,10 @@ class LocalConversationalVoicePipeline:
             self._latency = None
             self._turn_lock.release()
 
+    def turn_active(self) -> bool:
+        """A voice turn (or a spoken notification) holds the pipeline right now."""
+        return self._turn_lock.locked()
+
     def _begin_turn_observability(self) -> None:
         self.turn_control.begin_turn()
         self._latency = TurnLatencySession(self.timing_reporter)
