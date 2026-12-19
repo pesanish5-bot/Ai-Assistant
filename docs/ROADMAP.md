@@ -127,7 +127,7 @@ sentences, fast and natural replies.
 | 1.5 | **Less robotic**: try the other English voices and speeds, better pauses between sentences, shorter spoken answers (details on screen) | Claude + owner picks | Owner picks a voice they like |
 | 1.6 | D-24: natural backchannel ("mm-hmm" at the right moments) | Claude | After 1.2 and 1.4 pass |
 | 1.7 | Tongue-click sound | Owner records a sample, Claude plays it | Owner likes it |
-| 1.8 | Optional **paid live voice** (Gemini Live speech-to-speech) as a setting | Owner decides (costs money; audio leaves the PC) | Only if the owner says yes |
+| 1.8 | Optional **premium live voice** (Grok Voice, OpenAI Realtime or Gemini Live; local stays default), "ask a stronger brain" tool, Student Pack. Plan: `docs/PREMIUM-VOICE-PLAN.md` (2026-12-20) | Owner decides (costs money; audio leaves the PC) | Owner plans to buy Grok voice credit 2026-12-21; step 0 checks first |
 | 1.9 | Hindi / Bengali / English / mixed speech check on the owner's mic | Owner records, Claude measures | Each language understood well, or a fix planned |
 
 ## Phase 2 — Student Mode website, the first launch (Room)

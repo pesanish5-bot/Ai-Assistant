@@ -5,6 +5,8 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
 
+- **v0.2.17** (2026-12-20, `75b77ad`): voice reliability sprint merged (16 of 17 Astra voice fixes) and shipped to the daily copy. Tests: typecheck clean, test:node 507/507, test:voice 449/449. Live checks: C17 for Akshyat. Next for voice: D-121 brain race, D-122 short Brain menu, and the premium voice plan (`docs/PREMIUM-VOICE-PLAN.md`, not built; money notes in `founder/`).
+
 - **Founder pack** (2026-12-11, third run): results and numbers are private, in `founder/` (never committed). Student Mode moved off Gemini to Anthropic on 2026-12-14 (D-85, `c98f746`).
 - **Moved to `D:\bakshi`** (2026-12-09, from `F:\ultron`): release copy is
   `Bakshi-Release`, DeepSeek clone `Bakshi-DeepSeek`, and the desktop
