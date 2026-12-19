@@ -402,7 +402,39 @@ def build_activation_host(
     )
 
 
+def keep_voice_responsive() -> bool:
+    """Ask Windows not to run the voice host in efficiency mode, at above-normal priority.
+
+    Windows 11 may give a window-less background process EcoQoS (slow cores, low
+    clock). Speech must be made faster than it plays or it breaks up: first audio
+    took 2.7-5 s live vs 0.6-0.8 s when measured alone (owner, 2026-12-19).
+    Best effort; True when Windows accepted both requests.
+    """
+    if os.name != "nt":
+        return False
+    import ctypes
+    from ctypes import wintypes
+
+    class PowerThrottlingState(ctypes.Structure):
+        _fields_ = [("Version", wintypes.ULONG), ("ControlMask", wintypes.ULONG), ("StateMask", wintypes.ULONG)]
+
+    try:
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.GetCurrentProcess.restype = wintypes.HANDLE  # 64-bit handle, not ctypes' default int
+        kernel32.SetProcessInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+        kernel32.SetPriorityClass.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        process = kernel32.GetCurrentProcess()
+        # Version 1; control EXECUTION_SPEED | IGNORE_TIMER_RESOLUTION; state 0 = never throttle.
+        state = PowerThrottlingState(1, 0x1 | 0x4, 0)
+        throttling_off = bool(kernel32.SetProcessInformation(process, 4, ctypes.byref(state), ctypes.sizeof(state)))
+        above_normal = bool(kernel32.SetPriorityClass(process, 0x8000))
+        return throttling_off and above_normal
+    except Exception:
+        return False
+
+
 def main() -> int:
+    print(f"bakshi.voice.priority responsive={keep_voice_responsive()}", flush=True)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--speaker-name")
     parser.add_argument("--microphone-device", type=int)

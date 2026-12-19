@@ -141,6 +141,9 @@ steps V0–V8, built from the owner's ChatGPT English/Bengali reference chat.
   100% → 11% (median, 18/20 clips better), mixed Bengali 80% → 41%, slowest
   6.4 → 1.0 s; no clip in any language worse. Still missed: 2/20 Bengali and
   3/12 mixed clips that don't sound Bengali to the language check.
+- v0.2.14 (2026-12-19): voice host opts out of Windows EcoQoS + above-normal
+  priority (live Kokoro first audio 2.7-5 s vs 0.6-0.8 s alone; "voice breaking").
+  Owner's tuning then: Heart, speed 0.7 (slowest), end silence 500 ms; brain Gemini.
 - v0.2.13 (2026-12-19, Voice 1.5): Heart/Bella/Emma voices (default Michael;
   samples in D:\bakshi\data\voice-tests\english-voices), filler cache on a
   second Kokoro engine (background, startup unchanged), text tool-JSON from free
