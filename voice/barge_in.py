@@ -134,6 +134,7 @@ class BargeInDetector:
         self._calibration_peak = 0.0
         self._calibrated = False
         self._gain: float | None = self.learned_gain
+        self._absorb_limit = 0.0
 
     def reset(self) -> None:
         """Start a new playback. The learned echo gain is kept."""
@@ -185,6 +186,7 @@ class BargeInDetector:
                 peak = self._calibration_peak
                 self.learned_gain = peak if self.learned_gain is None else 0.5 * self.learned_gain + 0.5 * peak
                 self._gain = max(self.learned_gain, peak)
+                self._absorb_limit = self._gain * 1.25
 
             gain = self._gain if self._gain is not None else 0.0
             # Until this reply's own calibration finishes, be more conservative.
@@ -192,8 +194,9 @@ class BargeInDetector:
             threshold = max(self._floor(), margin * gain * reference)
             hot = mic_rms > threshold
             if not hot and not calibrating and ratio is not None and ratio > gain:
-                # Echo slightly louder than calibrated (volume change, room): absorb it slowly.
-                self._gain = gain + 0.1 * (ratio - gain)
+                # Echo slightly louder than calibrated (volume change, room): absorb it slowly,
+                # but only a little, so a user who starts softly is not learned as echo (2026-12-19).
+                self._gain = min(max(gain, self._absorb_limit), gain + 0.1 * (ratio - gain))
 
             self._hot.append((now, block_seconds, hot))
             cutoff = now - self.window_seconds
