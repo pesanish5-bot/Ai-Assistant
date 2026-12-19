@@ -47,6 +47,7 @@ class LocalWakeWordLoop:
         with tempfile.TemporaryDirectory(prefix="bakshi-wake-") as temporary:
             path = Path(temporary) / "candidate.wav"
             self.capture.capture(path)
+            ended = time.time()
             transcript = self.stt.transcribe(path)
         if not self.wake_word.detected(transcript):
             return False
@@ -57,7 +58,7 @@ class LocalWakeWordLoop:
         except Exception:
             pass
         if self.wake_word.parse(transcript, required=True):
-            self.pipeline.run_preheard(transcript)
+            self.pipeline.run_preheard(transcript, speech_ended_at=ended)
         else:
             self.pipeline.run_once(ConversationMode.DIRECT)
         return True
@@ -175,6 +176,10 @@ class BoundedWakeTranscriber:
         self.dropped_count = 0
         self.last_error: Exception | None = None
         self._pending_transcript: tuple[float, float, str] | None = None
+        #: The clip behind the pending transcript (memory only) and how sure the fast model was.
+        self._pending_clip: tuple[tuple[float, ...], int, float | None] | None = None
+        #: Re-hears a wake+command clip with the conversation recognizer (set by the host).
+        self.refine: Callable[[str, Sequence[float], int, float | None], str] | None = None
 
     @property
     def busy(self) -> bool:
@@ -234,11 +239,17 @@ class BoundedWakeTranscriber:
 
         with self._lock:
             pending, self._pending_transcript = self._pending_transcript, None
+            clip, self._pending_clip = self._pending_clip, None
         if pending is None:
             return None
         event_timestamp, recorded_at, transcript = pending
         if event_timestamp != timestamp or time.monotonic() - recorded_at > 15.0:
             return None
+        if self.refine is not None and clip is not None:
+            try:
+                return self.refine(transcript, *clip)
+            except Exception:
+                return transcript
         return transcript
 
     def _transcribe(
@@ -258,11 +269,13 @@ class BoundedWakeTranscriber:
                 path = Path(temporary) / "candidate.wav"
                 self.wave_writer(path, boosted, sample_rate)
                 transcript = self.stt.transcribe(path)
+                confidence = getattr(self.stt, "last_confidence", None)
             if self.parser.detected(transcript):
                 outcome = "wake"
                 if self.parser.parse(transcript, required=True):
                     with self._lock:
                         self._pending_transcript = (timestamp, time.monotonic(), transcript)
+                        self._pending_clip = (boosted, sample_rate, confidence)
                 event = InteractionEvent(
                     EventName.VOICE_WAKE_DETECTED,
                     timestamp,
@@ -506,3 +519,35 @@ class CompositeActivationDetector:
                 self._next_wake_vad_attempt = self.clock() + self.wake_vad_retry_seconds
                 _LOGGER.warning("local wake VAD reset failed: %s", type(error).__name__)
         self._discard_stale_result()
+
+
+def refine_preheard(
+    transcript: str,
+    samples: Sequence[float],
+    sample_rate: int,
+    confidence: float | None,
+    recognizer: SpeechToTextAdapter | None,
+    *,
+    wave_writer: Callable[[Path, Sequence[float], int], None] = write_temporary_pcm16_wave,
+    parser: WakeWordParser | None = None,
+) -> str:
+    """"Hey Bakshi, <question>" in one breath: re-hear it with the language-routed recognizer.
+
+    The wake model is the fast English-leaning one; a Hindi or Bengali question
+    said with the wake word skipped the language router (reliability sprint
+    P1-8). Confident English stays as heard (no extra decode). The clip goes
+    to a temporary file that is deleted at once, as for the wake check itself.
+    """
+    from .local_conversation_audio import ENGLISH_CONFIDENT
+
+    indic_script = any("\u0900" <= ch <= "\u09ff" for ch in transcript)
+    if recognizer is None or (not indic_script and confidence is not None and confidence >= ENGLISH_CONFIDENT):
+        return transcript
+    with tempfile.TemporaryDirectory(prefix="bakshi-wake-") as temporary:
+        path = Path(temporary) / "command.wav"
+        wave_writer(path, samples, sample_rate)
+        text = recognizer.transcribe(path).strip()
+    if not text:
+        return transcript
+    # The wake word was already heard; keep the turn a wake-word turn if the new text spells it differently.
+    return text if (parser or WakeWordParser()).parse(text, required=True) else f"Bakshi, {text}"

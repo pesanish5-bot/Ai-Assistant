@@ -47,3 +47,32 @@ test("HUD recognizes working status without treating it as answer text or an err
   const source = await readFile(new URL("../components/AssistantConsole.tsx", import.meta.url), "utf8");
   assert.match(source, /frame\?\.type === "status" && frame\.status === "working"[\s\S]{0,170}else if \(frame\?\.type === "delta"/);
 });
+
+test("a long streamed answer that times out keeps the delivered text (reliability sprint P1-10)", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "bakshi-partial-"));
+  const { ModelProviderError } = await import("../core/llm.ts");
+  const provider: LanguageModelProvider = {
+    id: "fixture",
+    async generate() { throw new ModelProviderError("timeout"); },
+    async *streamText() {
+      yield "Once upon a time, a small dragon lived in the hills. ";
+      yield "Every morning it flew over the river.";
+      throw new ModelProviderError("timeout");
+    },
+  };
+  try {
+    const logger = new MemoryLogger();
+    const runtime = new BakshiRuntime({ config: loadConfig({ BAKSHI_DATA_DIR: dir, GEMINI_API_KEY: "fixture" }), logger, provider });
+    const frames = await Array.fromAsync(runtime.executeStream({ message: "Tell me a long story about a dragon", source: "voice" }));
+    const last = frames.at(-1);
+    assert.equal(last?.type, "done");
+    assert.ok(last?.type === "done" && last.response.status === "ok");
+    assert.match(last.response.human, /^Once upon a time.*over the river\.$/);
+    const saved = runtime.conversation.snapshot("local").messages.at(-1);
+    assert.equal(saved?.role, "assistant");
+    assert.doesNotMatch(saved?.text ?? "", /could not complete/);
+    assert.ok(logger.records.some((record) => record.event === "brain.partial"));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

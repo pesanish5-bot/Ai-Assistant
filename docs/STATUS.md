@@ -141,6 +141,11 @@ steps V0–V8, built from the owner's ChatGPT English/Bengali reference chat.
   100% → 11% (median, 18/20 clips better), mixed Bengali 80% → 41%, slowest
   6.4 → 1.0 s; no clip in any language worse. Still missed: 2/20 Bengali and
   3/12 mixed clips that don't sound Bengali to the language check.
+- Voice reliability sprint (2026-12-19, branch `claude/voice-reliability`, not
+  merged or released): 16 of 17 review items fixed with tests (voice 449/449,
+  app 458/458). Not done: P1-5 (early barge-in in the first second; only the
+  first reply after start is affected) and the Bengali "one-word unit" part of
+  P1-9 (needs listening). Live checks: waiting-tests C17.
 - v0.2.16 (2026-12-19): barge-in echo gain may rise only 25% within a reply
   (a soft-then-loud "wait, stop" was absorbed as echo; owner's live test), and
   "remind me of N minutes" parses as "in". Owner's 8-part live test otherwise passed.

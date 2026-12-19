@@ -65,7 +65,7 @@ class Pipeline:
     def run_once(self, mode: ConversationMode):
         self.modes.append(mode)
 
-    def run_preheard(self, transcript: str):
+    def run_preheard(self, transcript: str, **_timing):
         self.preheard.append(transcript)
 
 
@@ -284,6 +284,45 @@ class CompositeWakeDetectorTests(unittest.TestCase):
         self.assertEqual(dict(event.payload), {})
         self.assertEqual(worker.take_pending_transcript(12.0), phrase)
         self.assertIsNone(worker.take_pending_transcript(12.0))
+
+    def test_a_wake_word_question_not_in_confident_english_is_heard_again(self) -> None:
+        # Reliability sprint P1-8: "Bakshi, <Bengali question>" kept the fast model's guess.
+        from voice.wake_word import refine_preheard
+
+        class Recognizer:
+            def __init__(self, text: str) -> None:
+                self.text, self.calls = text, 0
+
+            def transcribe(self, path: Path) -> str:
+                self.calls += 1
+                self.assertion = path.exists()
+                return self.text
+
+        clip = ([0.1] * 1600, 16_000)
+        bengali = Recognizer("আজ আবহাওয়া কেমন?")
+        self.assertEqual(refine_preheard("Bakshi, aaj abhawa kemon", *clip, -1.1, bengali), "Bakshi, আজ আবহাওয়া কেমন?")
+        self.assertTrue(bengali.assertion, "the clip is written for the recognizer")
+        english = Recognizer("unused")
+        self.assertEqual(refine_preheard("Bakshi, what time is it?", *clip, -0.3, english), "Bakshi, what time is it?")
+        self.assertEqual(english.calls, 0, "confident English needs no second decode")
+        self.assertEqual(refine_preheard("Bakshi, कितने बजे हैं", *clip, -0.2, Recognizer("Bakshi, कितने बजे हैं?")), "Bakshi, कितने बजे हैं?")
+
+    def test_the_pending_wake_clip_is_refined_once_and_falls_back_on_error(self) -> None:
+        phrase = "Bakshi, aaj kemon acho"
+        detector, worker, _clap = self.make_detector(QueueWakeStt(phrase))
+        worker.refine = lambda text, samples, rate, confidence: "Bakshi, আজ কেমন আছো"
+        detector.process_samples([1.0] + [0.0] * 511, 16_000, 12.0)
+        self.assertIsNotNone(pump_for_event(detector))
+        self.assertEqual(worker.take_pending_transcript(12.0), "Bakshi, আজ কেমন আছো")
+        detector2, worker2, _clap2 = self.make_detector(QueueWakeStt(phrase))
+
+        def broken(*_args):
+            raise RuntimeError("gpu gone")
+
+        worker2.refine = broken
+        detector2.process_samples([1.0] + [0.0] * 511, 16_000, 13.0)
+        self.assertIsNotNone(pump_for_event(detector2))
+        self.assertEqual(worker2.take_pending_transcript(13.0), phrase)
 
     def test_ordinary_speech_does_not_emit_wake(self) -> None:
         stt = QueueWakeStt("hello there")

@@ -86,9 +86,10 @@ class BengaliModelTests(unittest.TestCase):
 
     def test_bengali_even_when_taken_for_english_or_hindi_goes_to_the_bengali_model(self) -> None:
         # Taken for English: only with a big Bengali share and a weak English decode.
-        for scores, confidence in (({"bn": 0.9}, None), ({"en": 0.5, "bn": 0.3}, -1.0), ({"hi": 0.6, "bn": 0.15}, None)):
+        for scores, confidence in (({"bn": 0.9}, None), ({"en": 0.5, "bn": 0.3}, -1.0), ({"hi": 0.6, "bn": 0.15}, -1.0)):
             with self.subTest(scores=scores):
                 router = self.router(scores, confidence)
+                router.indic.confidence = confidence  # type: ignore[union-attr]
                 self.assertEqual(router.transcribe(PATH), "bengali:auto")
                 self.assertEqual(router.last_language, "bn")
 
@@ -101,6 +102,18 @@ class BengaliModelTests(unittest.TestCase):
                 self.assertEqual(router.transcribe(PATH), "small:en")
                 self.assertEqual(router.last_language, "en")
                 self.assertTrue(router.last_route.startswith("en_bn"))
+
+    def test_confident_hindi_is_kept_even_with_some_bengali_score(self) -> None:
+        # Reliability sprint P1-7: hi 0.80 / bn 0.17 went to the Bengali-only model.
+        router = self.router({"hi": 0.8, "bn": 0.17})
+        router.indic.confidence = -0.3  # type: ignore[union-attr]
+        self.assertEqual(router.transcribe(PATH), "turbo:hi")
+        self.assertEqual(router.last_language, "hi")
+        self.assertEqual(router.last_route, "hi_bn0.21_lp-0.30_dindic", "the route names the decoder used")
+        router = self.router({"hi": 0.4, "bn": 0.3})
+        router.indic.confidence = -1.0  # type: ignore[union-attr]
+        self.assertEqual(router.transcribe(PATH), "bengali:auto", "a big Bengali share and a weak Hindi decode")
+        self.assertTrue(router.last_route.endswith("_dbengali"))
 
     def test_english_and_hindi_with_a_little_bengali_score_stay_where_they_were(self) -> None:
         self.assertEqual(self.router({"en": 0.9, "bn": 0.04}).transcribe(PATH), "small:en")

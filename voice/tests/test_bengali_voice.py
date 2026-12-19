@@ -144,6 +144,10 @@ class BengaliVoiceTests(unittest.TestCase):
     def test_english_words_in_a_bengali_sentence_go_to_the_english_voice(self) -> None:
         self.assertEqual(split_english_in_bengali("আমি তোমাকে WhatsApp এ মেসেজ পাঠাবো।"), ["আমি তোমাকে", "WhatsApp", "এ মেসেজ পাঠাবো।"])
         self.assertEqual(split_english_in_bengali("Google Drive, Gmail দুটোই দেখো।"), ["Google Drive, Gmail", "দুটোই দেখো।"])
+        # Reliability sprint P1-9: technical terms are never cut at their dot or plus.
+        self.assertEqual(split_english_in_bengali("আমি WhatsApp এ API ও Next.js চাই।"), ["আমি", "WhatsApp", "এ", "API", "ও", "Next.js", "চাই।"])
+        self.assertEqual(split_english_in_bengali("Node.js আর C++ শেখো।"), ["Node.js", "আর", "C++", "শেখো।"])
+        self.assertEqual(split_english_in_bengali("আমি WhatsApp খুলছি."), ["আমি", "WhatsApp", "খুলছি."])
         self.assertEqual(split_english_in_bengali("শুধু বাংলা।"), ["শুধু বাংলা।"])
         self.assertEqual(split_english_in_bengali("Only English, no change."), ["Only English, no change."])
         units = list(speakable_language_units(iter(["তোমার meeting টা কখন?", "Sure."]), bengali_voice=True))

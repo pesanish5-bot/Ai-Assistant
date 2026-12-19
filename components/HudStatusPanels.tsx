@@ -285,7 +285,8 @@ export default function HudStatusPanels() {
   const barge = host?.bargeIn;
   const model = latest?.model ?? brain?.model ?? null;
   const provider = latest?.provider ?? brain?.provider ?? null;
-  const latency = latest?.firstTokenMs ?? latest?.totalMs ?? diagnostics?.metrics.medianFirstTokenMs;
+  // First word only: a turn without a first-token time shows "—", never its total time.
+  const latency = latest ? latest.firstTokenMs : diagnostics?.metrics.medianFirstTokenMs;
   const tools = toolTrace(latest);
   const warnings = diagnostics?.warnings?.length ?? 0;
   const replyTime = replyTiming === null ? "Checking"
