@@ -138,6 +138,8 @@ git switch -c deepseek/<card-id>
 | D-118 | Brain: an approval stays with the brain it was shown for | TypeScript + tests | todo |
 | D-119 | Student Mode: maths shows correctly in more answers | Web app + tests | todo |
 | D-120 | HUD: the mini panel says when Stop didn't work | HUD | todo |
+| D-121 | Voice: a brain race that times and scores each model | Voice | todo |
+| D-122 | Brain menu: only a short, tested list of brains | HUD | todo |
 | D-105 | Brain: choose the brain from inside Bakshi | TypeScript + HUD + tests | done (Claude, v0.2.7; any OpenRouter model, owner's request) |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
@@ -2104,3 +2106,27 @@ _Written by Claude, 2026-12-19, from the Astra 6.3 audit (finding 26), checked b
 **Do:** Check `response.ok`. On failure show a short notice ("Couldn't stop. Press Esc.") the way the full HUD does, and clear it on the next success. Keep the device auth headers.
 
 **Done when:** `npm run typecheck` and `npm run test:node` pass. The diff touches only the files above.
+
+## D-121 — Voice: a brain race that times and scores each model
+
+_Written by Claude, 2026-12-20, from the owner's voice-feel talk, checked by Claude._
+
+**Why:** The owner tried big brains (Opus, Fable, Nemotron) and voice got slower, not better. We need numbers to pick the few brains that feel best when spoken to: how fast the first words come, and whether the reply passes the voice style rules.
+
+**Files:** `scripts/voice-reply-eval.ts` (extend it), its test file if it has one, or a small new test.
+
+**Do:** Let the script take a list of OpenRouter model ids (e.g. `--models a,b,c`) besides the configured default. For each model, run the same prompts (English, Hindi, Bengali, mixed) through the real voice prompt, using streaming, and record: time to the first text, total time, and the existing style checks. Print one table of counts and medians per model, never reply text. Replies keep going to the private file in the data folder only. Add a `--quick` option (about 8 prompts per model) so a race stays cheap. Do not run it against paid models in the task: the owner runs it.
+
+**Done when:** `npm run typecheck` and `npm run test:node` pass, with a test for the new table maths (median, per-model counts). The diff touches only the files above.
+
+## D-122 — Brain menu: only a short, tested list of brains
+
+_Written by Claude, 2026-12-20, from the owner's voice-feel talk, checked by Claude._
+
+**Why:** The Brain menu lists every OpenRouter model (hundreds), so it's easy to pick one that is slow or speaks badly. The owner wants only the best few, picked with D-121's race.
+
+**Files:** `core/brainChoice.ts`, `app/api/brain/route.ts`, `components/hud/BrainPanel.tsx`, a new `config/brain-shortlist.example.json`, `tests/` for brain choice.
+
+**Do:** Read an owner list from `<dataDir>/config/brain-shortlist.json` (falls back to the example file): model ids with a short note each, e.g. "fastest", "best Bengali". The menu shows only Gemini (default) plus the listed models that OpenRouter still offers, in the list's order, with the note. Picking a model not on the list is refused by the API, not only hidden. If the list is missing or empty, keep today's behaviour. Keep D-117's price rules. The example file holds two or three placeholders and says to fill it from D-121's results.
+
+**Done when:** `npm run typecheck` and `npm run test:node` pass, with tests for: list order, a listed model OpenRouter dropped, a refused unlisted pick, and the missing-list fallback. The diff touches only the files above.
