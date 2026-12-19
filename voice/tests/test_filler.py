@@ -175,6 +175,23 @@ class FillerTests(unittest.TestCase):
                 self.assertLess(freed, 0.25)
                 self.assertEqual(tts.messages, [], "the late answer is never spoken")
 
+    def test_a_wake_word_question_is_timed_from_the_end_of_speech_and_gaps_say_missing(self) -> None:
+        # Reliability sprint P2-15: preheard turns never set last_user_speech.
+        reported: list[tuple[str, int]] = []
+        pipeline, _tts = pipeline_with(SlowCore(0.0), filler_after=0.0)
+        pipeline.timing_reporter = lambda stage, ms: reported.append((stage, ms))
+        pipeline.run_preheard("Bakshi, open notepad", speech_ended_at=time.time() - 1.2)
+        marks = dict(reported)
+        self.assertLessEqual(marks["mark_last_user_speech"], -1150, "1.2 s before the turn began")
+        self.assertGreaterEqual(marks["mark_final_transcript"] - marks["mark_last_user_speech"], 1150)
+        summary = next(stage for stage, _ms in reported if stage.startswith("turn_summary"))
+        self.assertNotIn("speech_end=missing", summary)
+        latency = TurnLatencySession(lambda stage, ms: reported.append((stage, ms)))
+        latency.mark("first_audio_write")
+        latency.mark("completion")
+        self.assertIn("speech_end=missing", reported[-1][0])
+        self.assertNotIn("answer_ms", reported[-1][0])
+
     def test_filler_has_its_own_timing_and_never_counts_as_the_answer(self) -> None:
         reported: list[tuple[str, int]] = []
         clock = iter(x / 1000 for x in range(0, 100_000, 100))

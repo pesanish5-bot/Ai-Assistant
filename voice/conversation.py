@@ -436,8 +436,12 @@ class LocalConversationalVoicePipeline:
             self._latency = None
             self._turn_lock.release()
 
-    def run_preheard(self, transcript: str) -> VoiceTurnResult:
-        """Use speech already recognized with the wake word, without recording it twice."""
+    def run_preheard(self, transcript: str, *, speech_ended_at: float | None = None) -> VoiceTurnResult:
+        """Use speech already recognized with the wake word, without recording it twice.
+
+        ``speech_ended_at`` (wall clock) is when the user stopped speaking, so this
+        turn's answer time is measured like every other turn's.
+        """
 
         if not self._turn_lock.acquire(blocking=False):
             raise VoicePipelineError(VoicePipelineStage.CAPTURE, "a voice turn is already active")
@@ -445,7 +449,12 @@ class LocalConversationalVoicePipeline:
             self._begin_turn_observability()
             self._require_conversation_allowed()
             if self._latency is not None:
-                self._latency.mark("end_of_turn")
+                if speech_ended_at is not None:
+                    ago = (time.time() - speech_ended_at) * 1000
+                    self._latency.mark_ago("last_user_speech", ago)
+                    self._latency.mark_ago("end_of_turn", ago)
+                else:
+                    self._latency.mark("end_of_turn")
                 self._latency.mark("final_transcript")
             self._after_barge_in = False
             self._discard_handoff()
@@ -1438,6 +1447,8 @@ class DoubleClapListeningSession:
     max_conversation_turns: int = 40
     max_conversation_seconds: float = 15 * 60
     clock: Callable[[], float] = time.monotonic
+    #: The wake word's end-of-speech wait: the activation comes this long after the user stopped.
+    wake_end_silence_seconds: float = 0.0
     #: Runs before each follow-up window (due reminders are spoken there), so a long
     #: talk does not hold reminders until it ends (reliability sprint P1-14).
     between_turns: Callable[[], None] | None = None
@@ -1468,7 +1479,7 @@ class DoubleClapListeningSession:
     def _run(self, timestamp: float) -> InteractionEvent | None:
         preheard = self.pending_wake_transcript(timestamp) if self.pending_wake_transcript else None
         first = (
-            self.pipeline.run_preheard(preheard)
+            self.pipeline.run_preheard(preheard, speech_ended_at=timestamp - self.wake_end_silence_seconds)
             if preheard else self.pipeline.run_once(ConversationMode.DOUBLE_CLAP)
         )
         if not first.accepted or first.awaiting_approval or is_goodbye(first.command or ""):

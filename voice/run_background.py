@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import queue
 from logging.handlers import RotatingFileHandler
 import os
 import threading
@@ -86,6 +87,52 @@ class BestEffortHudSink:
             if self.last_error is None:
                 print(f"bakshi.hud.event_delivery failure={type(error).__name__}", flush=True)
             self.last_error = error
+
+
+class QueuedHudSink:
+    """Plain visual updates go to the HUD from a worker thread, so a slow HUD never
+    delays speech (7 updates x 50 ms was ~355 ms before the first word, reliability
+    sprint P2-16). Any other event (a cancel) waits until it, and every update before
+    it, has been delivered, so the HUD never shows an older state after it."""
+
+    VISUAL = frozenset({
+        EventName.VOICE_WAKE_DETECTED, EventName.VOICE_LISTENING, EventName.VOICE_AUDIO_LEVEL,
+        EventName.VOICE_TRANSCRIBING, EventName.VOICE_THINKING, EventName.VOICE_SPEAKING,
+    })
+
+    def __init__(self, sink: EventSink, *, max_pending: int = 32, wait_seconds: float = 2.0) -> None:
+        self.sink = sink
+        self.wait_seconds = wait_seconds
+        #: Visual updates dropped because the HUD fell behind (the next one replaces them).
+        self.dropped = 0
+        self._queue: queue.Queue[tuple[InteractionEvent, threading.Event | None]] = queue.Queue(maxsize=max_pending)
+        threading.Thread(target=self._deliver, name="BakshiHudEvents", daemon=True).start()
+
+    def publish(self, event: InteractionEvent) -> None:
+        if event.name in self.VISUAL:
+            try:
+                self._queue.put_nowait((event, None))
+            except queue.Full:
+                self.dropped += 1
+            return
+        delivered = threading.Event()
+        try:
+            self._queue.put((event, delivered), timeout=self.wait_seconds)
+        except queue.Full:
+            self.sink.publish(event)  # the HUD is stuck: send it directly rather than lose it
+            return
+        delivered.wait(self.wait_seconds)
+
+    def _deliver(self) -> None:
+        while True:
+            event, delivered = self._queue.get()
+            try:
+                self.sink.publish(event)
+            except Exception:
+                pass  # the wrapped sink is best effort and reports its own failures
+            finally:
+                if delivered is not None:
+                    delivered.set()
 
 
 @dataclass(frozen=True, slots=True)
@@ -272,7 +319,7 @@ def build_activation_host(
         )
 
     pipeline = build_local_conversation_pipeline(
-        event_sink=hud,
+        event_sink=QueuedHudSink(hud),
         tts_gate=tts_gate,
         hud_token=hud_token,
         microphone_device=microphone_device,
@@ -298,6 +345,7 @@ def build_activation_host(
             keep_listening=settings.conversation_mode,
             pending_wake_transcript=take_pending_wake_transcript,
             between_turns=lambda: in_session_reminders.poll_once(),
+            wake_end_silence_seconds=wake_silence_ms / 1000,
         )
 
     def warmup_enabled() -> bool:

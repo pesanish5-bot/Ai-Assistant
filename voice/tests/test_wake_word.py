@@ -65,7 +65,7 @@ class Pipeline:
     def run_once(self, mode: ConversationMode):
         self.modes.append(mode)
 
-    def run_preheard(self, transcript: str):
+    def run_preheard(self, transcript: str, **_timing):
         self.preheard.append(transcript)
 
 

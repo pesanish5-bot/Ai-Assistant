@@ -1195,6 +1195,9 @@ class KokoroMichaelAdapter:
         block_size = max(1, round(sample_rate * 0.05))
         items: queue.Queue[tuple[str, object]] = queue.Queue()
         stop = threading.Event()
+        # Synthesis time vs the audio it made, and speaker underflows: when synthesis is
+        # slower than playback the voice "breaks"; these show it (reliability sprint P2-17).
+        work = {"synthesis": 0.0, "audio": 0.0}
 
         def synthesise() -> None:
             try:
@@ -1220,7 +1223,10 @@ class KokoroMichaelAdapter:
                         items.put(("audio", converted(samples)))
                         return 1
 
+                    generating = time.perf_counter()
                     audio = engine.generate(text, unit_generation, callback)  # type: ignore[attr-defined]
+                    work["synthesis"] += time.perf_counter() - generating
+                    work["audio"] += len(getattr(audio, "samples", ())) / max(1, unit_rate)
                     if not produced and not stop.is_set():
                         # Keep playback working if a sherpa version omits callbacks.
                         items.put(("audio", converted(audio.samples)))
@@ -1232,6 +1238,7 @@ class KokoroMichaelAdapter:
         worker = threading.Thread(target=synthesise, name="bakshi-tts-lookahead", daemon=True)
         first_write = True
         played_any = False
+        underflows = 0
         stopped = False
         interrupted = False  # a stop requested by on_unit_start (cancel, voice off)
         deferred: BaseException | None = None
@@ -1277,7 +1284,9 @@ class KokoroMichaelAdapter:
                             break
                         block = data[offset : offset + block_size]  # type: ignore[index]
                         self._report_playback_level(np, block)
-                        stream.write(block.reshape(-1, 1))  # type: ignore[attr-defined]
+                        # sounddevice returns True when the speaker ran dry before this block.
+                        if stream.write(block.reshape(-1, 1)) is True:  # type: ignore[attr-defined]
+                            underflows += 1
                         played_any = True
                         if first_write:
                             first_write = False
@@ -1292,6 +1301,9 @@ class KokoroMichaelAdapter:
         # cancel it may still be waiting on the model: do not hold the turn for it.
         worker.join(timeout=0.15 if (stopped or interrupted) else 0.5)
         self._report_timing("tts_stream_total", started)
+        self._report_value("tts_synthesis_ms", work["synthesis"] * 1000)
+        self._report_value("tts_audio_ms", work["audio"] * 1000)
+        self._report_value("tts_underflows", underflows)
         if deferred is not None:
             raise deferred
         if stopped:
@@ -1572,6 +1584,15 @@ class KokoroMichaelAdapter:
             return
         try:
             self.timing_reporter(stage, round((time.perf_counter() - started) * 1000))
+        except Exception:
+            pass
+
+    def _report_value(self, stage: str, value: float) -> None:
+        """A number for the timing log that is not a duration since ``started``."""
+        if self.timing_reporter is None:
+            return
+        try:
+            self.timing_reporter(stage, round(value))
         except Exception:
             pass
 

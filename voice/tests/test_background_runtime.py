@@ -394,3 +394,49 @@ class BackgroundRuntimeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class QueuedHudSinkTests(unittest.TestCase):
+    def test_visual_updates_never_wait_for_a_slow_hud_and_a_cancel_arrives_after_them(self) -> None:
+        # Reliability sprint P2-16: 7 updates x 50 ms used to delay the first word by ~355 ms.
+        import time
+
+        from voice.run_background import QueuedHudSink
+
+        delivered: list[str] = []
+
+        class SlowHud:
+            def publish(self, event: InteractionEvent) -> None:
+                time.sleep(0.05)
+                delivered.append(event.name.value)
+
+        sink = QueuedHudSink(SlowHud())
+        started = time.monotonic()
+        for name in (EventName.VOICE_LISTENING, EventName.VOICE_TRANSCRIBING, EventName.VOICE_THINKING,
+                     EventName.VOICE_SPEAKING, EventName.VOICE_THINKING, EventName.VOICE_SPEAKING, EventName.VOICE_LISTENING):
+            sink.publish(InteractionEvent(name, 1.0, "test", {"active": True}))
+        self.assertLess(time.monotonic() - started, 0.05, "speech is not held up")
+        sink.publish(InteractionEvent(EventName.VOICE_CANCELLED, 2.0, "voice", {"reason": "user_stop"}))
+        self.assertEqual(delivered[-1], "voice.cancelled", "the cancel waited for, and came after, every update")
+        self.assertEqual(len(delivered), 8)
+
+    def test_a_backed_up_hud_drops_visual_updates_only(self) -> None:
+        import threading
+
+        from voice.run_background import QueuedHudSink
+
+        gate = threading.Event()
+        delivered: list[str] = []
+
+        class StuckHud:
+            def publish(self, event: InteractionEvent) -> None:
+                gate.wait(5)
+                delivered.append(event.name.value)
+
+        sink = QueuedHudSink(StuckHud(), max_pending=2, wait_seconds=0.2)
+        for _ in range(6):
+            sink.publish(InteractionEvent(EventName.VOICE_AUDIO_LEVEL, 1.0, "test", {"level": 0.1}))
+        self.assertGreaterEqual(sink.dropped, 3)
+        gate.set()
+        sink.publish(InteractionEvent(EventName.VOICE_CANCELLED, 2.0, "voice", {"reason": "user_stop"}))
+        self.assertIn("voice.cancelled", delivered)

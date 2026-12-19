@@ -47,6 +47,7 @@ class LocalWakeWordLoop:
         with tempfile.TemporaryDirectory(prefix="bakshi-wake-") as temporary:
             path = Path(temporary) / "candidate.wav"
             self.capture.capture(path)
+            ended = time.time()
             transcript = self.stt.transcribe(path)
         if not self.wake_word.detected(transcript):
             return False
@@ -57,7 +58,7 @@ class LocalWakeWordLoop:
         except Exception:
             pass
         if self.wake_word.parse(transcript, required=True):
-            self.pipeline.run_preheard(transcript)
+            self.pipeline.run_preheard(transcript, speech_ended_at=ended)
         else:
             self.pipeline.run_once(ConversationMode.DIRECT)
         return True
