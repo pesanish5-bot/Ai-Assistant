@@ -17,7 +17,6 @@ export interface PcPlanView {
   steps: string[][];
   nextStep: number | null;
   outcomes: (PcPlanStepOutcome | null)[];
-  snapshots: Map<number, string[]>;
 }
 
 interface PlanApproval {
@@ -25,6 +24,7 @@ interface PlanApproval {
   phase: Phase;
   stop: AbortController;
   outcomes: (PcPlanStepOutcome | null)[];
+  snapshots: Map<number, string[]>;
   question?: { index: number; approve: () => void };
 }
 
