@@ -133,6 +133,15 @@ class BargeInDetectorTests(unittest.TestCase):
         self.assertIsNotNone(triggered)
         self.assertLess(triggered, 0.8)
 
+    def test_a_user_who_starts_softly_and_gets_louder_still_interrupts(self) -> None:
+        # Owner's live test 2026-12-19: a soft "wait..." was learned as echo, so "stop" never landed.
+        detector = BargeInDetector()
+        self.assertIsNone(simulate(detector, seconds=8, echo_gain=0.15))
+        rising = lambda t: 0.0 if t < 10.0 else 0.03 + 0.09 * min(1.0, (t - 10.0) / 0.8)
+        triggered = simulate(detector, seconds=20, echo_gain=0.15, user=rising)
+        self.assertIsNotNone(triggered)
+        self.assertLess(triggered, 11.2)
+
     def test_speech_in_a_pause_between_sentences_triggers(self) -> None:
         detector = BargeInDetector()
         triggered = simulate(

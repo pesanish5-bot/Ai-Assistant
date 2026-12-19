@@ -11,8 +11,11 @@ To use the same Claude models through OpenRouter instead, set
 OpenRouter, so the privacy notes must say so before any real student uses it.
 Keep all preview credentials in local or hosting environment settings.
 
-Run `npm run dev` from `student-web/` and open the URL it prints. Use `owner` as
-the username when the browser prompts and enter the configured preview password.
+Run `npm run build` followed by `npm run start` from `student-web/` and open
+the URL it prints. The production build is needed for the CSP smoke check.
+Next's development debugging can require script evaluation, which the app's
+policy blocks. Use `owner` as the username when the browser prompts and enter
+the configured preview password.
 Use HTTPS for hosted previews because the browser sends an HTTP Basic credential
 with requests. Use sample work without personal details.
 
@@ -74,8 +77,24 @@ calling the provider.
    work. Repeat the photo check above at phone width.
 6. In the browser's Network panel, inspect the document and `/api/chat`
    responses for `X-Content-Type-Options: nosniff`,
-   `Referrer-Policy: no-referrer`, `Permissions-Policy: camera=(self)`, and
-   `Content-Security-Policy: frame-ancestors 'none'`.
+   `Referrer-Policy: no-referrer`, and
+   `Permissions-Policy: camera=(self), microphone=(), geolocation=()`.
+   Check the Content-Security-Policy directives on both responses:
+
+   ```text
+   default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
+   img-src 'self' blob: data:; font-src 'self' data:; connect-src 'self';
+   object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+   ```
+
+   The tutor document also has a fresh `'nonce-...'` in `script-src` on each
+   full load. Check that the inline Next scripts carry the matching nonce.
+   The tutor console should show no CSP violations during chat, formula
+   rendering, photo preview, reports or feedback. Check that the public
+   `/about` page still displays its text without sign-in. It is a static page,
+   so its generated inline framework scripts can be blocked by CSP. Any
+   future interactive page will need dynamic rendering and a per-request nonce.
+   [Next.js Content Security Policy](https://nextjs.org/docs/app/guides/content-security-policy)
 
 ## Privacy and storage
 

@@ -150,6 +150,7 @@ test('polite or wake-word reminders route locally too (tester test C8)', async (
       'Hey Bakshi, remind me in 5 minutes to drink water.',
       'Please remind me after 5 minutes to drink water',
       'Could you please set a timer for 5 minutes',
+      'Can you remind me of 2 minutes to drink water?',
     ];
     for (const [index, message] of said.entries()) {
       const result = await runtime.execute({ message, sessionId: 'test' });
