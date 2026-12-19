@@ -48,6 +48,7 @@ from .paths import bakshi_runtime_dir
 from .state import StateChange, VoiceState, VoiceStateMachine, VoiceStatusFile
 from .wake_word import (
     BoundedWakeTranscriber,
+    refine_preheard,
     CompositeActivationDetector,
     SherpaSileroFrameVad,
 )
@@ -262,14 +263,20 @@ def build_activation_host(
         print(f"bakshi.voice.handoff preheard={bool(transcript)}", flush=True)
         return transcript
 
+    # Wake words stay on the fast model; conversation turns pick en/hi/bn (V4).
+    conversation_recognizer = conversation_stt(shared_stt, settings, model_root)
+    if conversation_recognizer is not shared_stt:
+        wake_worker.refine = lambda text, samples, rate, confidence: refine_preheard(
+            text, samples, rate, confidence, conversation_recognizer,
+        )
+
     pipeline = build_local_conversation_pipeline(
         event_sink=hud,
         tts_gate=tts_gate,
         hud_token=hud_token,
         microphone_device=microphone_device,
         output_device=output_device,
-        # Wake words stay on the fast model; conversation turns pick en/hi/bn (V4).
-        stt=conversation_stt(shared_stt, settings, model_root),
+        stt=conversation_recognizer,
         # A conversation started with Alt+Space in Quiet Mode, and its follow-ups,
         # must be allowed; only the Voice switch and a locked session stop it.
         conversation_allowed=lambda: (

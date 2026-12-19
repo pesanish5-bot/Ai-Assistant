@@ -774,6 +774,10 @@ BENGALI_SHARE = 0.2
 #: -0.73 or better; Bengali taken for English at -0.76 or worse, share 0.55-0.83.
 ENGLISH_TOP_BENGALI_SHARE = 0.5
 ENGLISH_CONFIDENT = -0.75
+# Hindi gets the same confidence-first check (reliability sprint P1-7: hi 0.80 /
+# bn 0.17 went to the Bengali-only model). shortcut: the English bar is reused,
+# not calibrated on Hindi clips; tune it from voice-timings routes (_lp) once
+# a batch of Hindi turns is logged.
 
 
 class LanguageRoutedStt:
@@ -841,25 +845,44 @@ class LanguageRoutedStt:
         share = scores.get("bn", 0.0) / top if top > 0 else 0.0
         self.last_route = f"{language}_bn{share:.2f}"
         if self.bengali is not None and self.primary.active_device == "cuda" and share >= BENGALI_SHARE:
-            if language == "en":
-                english = self.primary.transcribe_as(audio_path, "en")
-                confidence = getattr(self.primary, "last_confidence", None)
-                self.last_route = f"en_bn{share:.2f}_lp{confidence if confidence is not None else 0:.2f}"
-                if share < ENGLISH_TOP_BENGALI_SHARE or confidence is None or confidence >= ENGLISH_CONFIDENT:
-                    return english
+            if language == "en" or (language == "hi" and share < ENGLISH_TOP_BENGALI_SHARE):
+                # English or Hindi first; the Bengali-only model only for a weak decode. A big
+                # Bengali share under Hindi goes straight to Bengali (no extra decode, no delay).
+                first_model, label = (self.primary, "fast") if language == "en" or self.indic is None else (self.indic, "indic")
+                try:
+                    first = first_model.transcribe_as(audio_path, language)
+                except Exception:
+                    if first_model is self.primary:
+                        raise
+                    _LOGGER.warning("Hindi/Bengali speech model failed; using %s from now on", self.primary.model_size)
+                    self.indic, first_model, label = None, self.primary, "fast"
+                    first = first_model.transcribe_as(audio_path, language)
+                confidence = getattr(first_model, "last_confidence", None)
+                self.last_route = f"{language}_bn{share:.2f}_lp{confidence if confidence is not None else 0:.2f}"
+                confident = confidence is not None and confidence >= ENGLISH_CONFIDENT
+                # Bengali is often taken for Hindi: Hindi is kept only when its decode is confident.
+                keep = confident if language == "hi" else (share < ENGLISH_TOP_BENGALI_SHARE or confidence is None or confident)
+                if keep:
+                    self.last_route += f"_d{label}"
+                    return first
             try:
                 self.last_language = "bn"
-                return self.bengali.transcribe(audio_path)
+                text = self.bengali.transcribe(audio_path)
+                self.last_route += "_dbengali"
+                return text
             except Exception:
                 _LOGGER.warning("Bengali speech model failed; using the other models from now on")
                 self.bengali = None
                 self.last_language = language
         if language != "en" and self.indic is not None and self.primary.active_device == "cuda":
             try:
-                return self.indic.transcribe_as(audio_path, language)
+                text = self.indic.transcribe_as(audio_path, language)
+                self.last_route += "_dindic"
+                return text
             except Exception:
                 _LOGGER.warning("Hindi/Bengali speech model failed; using %s from now on", self.primary.model_size)
                 self.indic = None
+        self.last_route += "_dfast"
         return self.primary.transcribe_as(audio_path, language)
 
 

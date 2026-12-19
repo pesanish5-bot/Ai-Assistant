@@ -46,7 +46,9 @@ def bengali_speech(text: str) -> str:
     return _CLOCK.sub(_bengali_clock, text) if _BENGALI.search(text) else text
 
 
-_LATIN_RUN = re.compile(r"[A-Za-z][A-Za-z0-9'’-]*(?:[ ,]+[A-Za-z][A-Za-z0-9'’-]*)*")
+# One English term, kept whole: "Next.js", "Node.js", "C++", "C#", "GPT-5" (reliability sprint P1-9).
+_LATIN_TERM = r"[A-Za-z][A-Za-z0-9'’+#-]*(?:\.[A-Za-z0-9]+)*"
+_LATIN_RUN = re.compile(rf"{_LATIN_TERM}(?:[ ,]+{_LATIN_TERM})*")
 
 
 def split_english_in_bengali(unit: str) -> list[str]:
