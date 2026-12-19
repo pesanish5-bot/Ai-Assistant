@@ -65,7 +65,7 @@ class VoiceTuningTests(unittest.TestCase):
             path = Path(folder) / "voice-tuning.json"
             tuning = VoiceTuningFile(path)
             self.assertEqual(tuning.tts_voice("michael"), "michael")
-            for bad in ("Adam", "bella", "../x", 5, None, True, ["george"]):
+            for bad in ("Adam", "nova", "../x", 5, None, True, ["george"]):
                 path.write_text(json.dumps({"ttsVoice": bad}), encoding="utf-8")
                 stat = path.stat()
                 os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000))

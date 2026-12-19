@@ -35,7 +35,7 @@ from .background_agent import (
 )
 from .clap import ClapConfig, DoubleClapDetector
 from .config import VoiceSettings
-from .conversation import DoubleClapListeningSession, build_local_conversation_pipeline
+from .conversation import FILLER_PHRASES, DoubleClapListeningSession, build_local_conversation_pipeline
 from .interaction import EventName, InteractionEvent, SessionState, TtsPlaybackGate
 from .locked_auth_workflow import build_locked_authentication_workflow
 from .local_conversation_audio import (
@@ -312,6 +312,18 @@ def build_activation_host(
             if process_started is not None and type(load_ms) is int:
                 load_stage = "startup_stt_load" if stage == "stt_warmup" else "startup_tts_load"
                 timings.info("stage=%s duration_ms=%d", load_stage, load_ms)
+        cache_phrases = getattr(pipeline.tts, "cache_phrases", None)
+        if callable(cache_phrases):
+            def cache_fillers() -> None:
+                started = time.monotonic()  # not perf_counter: the startup timings use that one
+                try:
+                    cache_phrases(FILLER_PHRASES)
+                    timings.info("stage=filler_cache duration_ms=%d", round((time.monotonic() - started) * 1000))
+                except Exception as error:
+                    print(f"bakshi.voice.stage stage=filler_cache failure={type(error).__name__}", flush=True)
+
+            # In the background on a separate engine: startup is not made longer.
+            threading.Thread(target=cache_fillers, name="BakshiFillerCache", daemon=True).start()
         policy = pipeline.barge_in
         described = policy.describe() if policy is not None else None
         barge_in_status.update(policy=policy, published=described)

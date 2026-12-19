@@ -29,6 +29,12 @@ Shipping steps for the owner: "Owner steps" in
 
 ## Unreleased
 
+- Voice 1.5 (v0.2.13): three more natural voices to pick in the HUD voice
+  settings (Heart, Bella, Emma); Michael stays the default. Thinking fillers
+  ("one moment") are made once in the background and then play instantly,
+  instead of taking about a second of the processor right when the answer was
+  being prepared. A free brain that writes a tool call as text
+  ({"tool": ...}) is never shown or spoken; Bakshi says it couldn't use the tool.
 - Voice talks no longer end by themselves: hearing its own reply, noise or an
   unclear follow-up used to close the conversation (needing "Hey Bakshi"
   again); now Bakshi keeps listening. It waits 30 s (was 10 s) for you to speak

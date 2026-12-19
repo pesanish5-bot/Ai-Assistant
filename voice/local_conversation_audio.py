@@ -934,6 +934,8 @@ class KokoroMichaelAdapter:
         self.gain = gain
         #: Synthesised "mm-hmm" sounds by (text, speaker, speed).
         self._backchannel_cache: dict[tuple[str, str, str], tuple[object, int]] = {}
+        self._phrase_tts: object | None = None
+        self._phrase_lock = threading.Lock()
         self.playback_allowed = playback_allowed
         self.timing_reporter = timing_reporter
         self.output_idle_seconds = output_idle_seconds
@@ -1307,6 +1309,61 @@ class KokoroMichaelAdapter:
 
         threading.Thread(target=play, name="BakshiBackchannel", daemon=True).start()
         return len(samples) / rate  # type: ignore[arg-type]
+
+    def cache_phrases(self, texts: Iterable[str]) -> None:
+        """Synthesise fixed phrases (thinking fillers) ahead of time; see speak_cached."""
+        import numpy as np
+        import sherpa_onnx
+
+        for text in texts:
+            self._cached_phrase(sherpa_onnx, np, text)
+
+    def speak_cached(self, text: str) -> None:
+        """Speak a fixed phrase from the cache: no synthesis wait, and no CPU taken
+        from the reply being prepared meanwhile (fillers took ~1 s each, 2026-12-19)."""
+        try:
+            import numpy as np
+            import sherpa_onnx
+            import sounddevice as sd
+
+            self._require_playback_allowed()
+            samples, rate = self._cached_phrase(sherpa_onnx, np, text)
+            block_size = max(1, round(rate * 0.05))
+            with self._reused_output(sd, rate) as stream:
+                for start in range(0, len(samples), block_size):  # type: ignore[arg-type]
+                    self._require_playback_allowed()
+                    block = samples[start : start + block_size]  # type: ignore[index]
+                    self._report_playback_level(np, block)
+                    stream.write(block.reshape(-1, 1))
+        except VoicePipelineError:
+            raise
+        except Exception as error:
+            raise VoicePipelineError(VoicePipelineStage.TTS, "cached phrase playback failed") from error
+
+    def _cached_phrase(self, sherpa_onnx: object, np: object, text: str) -> tuple[object, int]:
+        generation = self._generation_config(sherpa_onnx)
+        key = ("phrase:" + text, str(getattr(generation, "sid", "")), str(getattr(generation, "speed", "")))
+        cache = self._backchannel_cache
+        if key in cache:
+            return cache[key]
+        if self.language_for(text) != "en":
+            with self._load_lock:
+                tts = self._load_tts(sherpa_onnx)
+            engine, generation = self._engine_for(sherpa_onnx, tts, generation, text)
+            audio = engine.generate(text, generation)  # type: ignore[attr-defined]
+        else:
+            # Its own engine, so caching in the background never shares one with a reply.
+            with self._phrase_lock:
+                if self._phrase_tts is None:
+                    self._phrase_tts = self._build_tts(sherpa_onnx, "en")
+                audio = self._phrase_tts.generate(text, generation)  # type: ignore[attr-defined]
+        if key not in cache:
+            samples = np.asarray(audio.samples, dtype=np.float32)  # type: ignore[attr-defined]
+            peak = float(np.max(np.abs(samples))) if len(samples) else 0.0  # type: ignore[attr-defined]
+            if peak <= 0:
+                raise RuntimeError("Kokoro generated no audio")
+            cache[key] = (samples * min(self.gain, 0.9 / peak), int(audio.sample_rate))
+        return cache[key]
 
     def speak(self, text: str) -> None:
         started = time.perf_counter()

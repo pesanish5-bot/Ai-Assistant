@@ -70,15 +70,15 @@ test("voice choice: only Bakshi's built-in voices, stored by id, Michael by defa
   const dir = await mkdtemp(path.join(tmpdir(), "bakshi-voice-choice-"));
   const file = path.join(dir, "state", "voice-tuning.json");
   try {
-    assert.deepEqual(TTS_VOICES.map((voice) => voice.id), ["michael", "adam", "george", "lewis", "onyx", "fenrir", "echo", "eric", "liam", "puck", "fable", "daniel"]);
+    assert.deepEqual(TTS_VOICES.map((voice) => voice.id), ["michael", "adam", "george", "lewis", "onyx", "fenrir", "echo", "eric", "liam", "puck", "fable", "daniel", "heart", "bella", "emma"]);
     assert.equal(readVoiceTuning(file).ttsVoice, null);
     assert.equal(writeVoiceTuning({ ttsVoice: "george" }, file).ttsVoice, "george");
     assert.equal(JSON.parse(await readFile(file, "utf8")).ttsVoice, "george");
-    for (const bad of ["George", "bella", "../x", ""]) {
+    for (const bad of ["George", "nova", "../x", ""]) {
       assert.throws(() => writeVoiceTuning({ ttsVoice: bad as never }, file), RangeError);
     }
     assert.equal(readVoiceTuning(file).ttsVoice, "george", "a rejected write changes nothing");
-    await writeFile(file, JSON.stringify({ ttsVoice: "bella", updatedAt: "x" }));
+    await writeFile(file, JSON.stringify({ ttsVoice: "nova", updatedAt: "x" }));
     assert.equal(readVoiceTuning(file).ttsVoice, null, "unknown stored voice falls back to the default");
     const reset = writeVoiceTuning({ ttsVoice: null }, file);
     assert.equal(reset.ttsVoice, null);
@@ -104,7 +104,7 @@ test("tuning API: voice choice is validated and reported with its options", asyn
     assert.deepEqual(initial.limits.ttsVoice.map((voice: { id: string }) => voice.id).slice(0, 4), ["michael", "adam", "george", "lewis"]);
     assert.equal((await post({ ttsVoice: "lewis" }, { "Content-Type": "application/json" })).status, 401);
     assert.equal((await post({ ttsVoice: 9 })).status, 400);
-    assert.equal((await post({ ttsVoice: "bella" })).status, 400);
+    assert.equal((await post({ ttsVoice: "nova" })).status, 400);
     const ok = await (await post({ ttsVoice: "lewis" })).json();
     assert.equal(ok.effective.ttsVoice, "lewis");
     assert.equal(ok.effective.endSilenceMs, 800, "other settings are untouched");

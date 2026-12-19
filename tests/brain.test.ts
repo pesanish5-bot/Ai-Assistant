@@ -260,6 +260,21 @@ test("conversation supports follow-up context and multilingual drafts without au
   } finally { await fixtureData.cleanup(); }
 });
 
+test("a tool call written as reply text is never shown or spoken", async () => {
+  const data = await fixture({ id: "mock", async generate() { return { text: '{"tool": "look_at_screen", "args": {}}', model: "mock" }; } });
+  try {
+    const result = await data.runtime.execute({ message: "What's up?", source: "voice" });
+    assert.ok("human" in result);
+    assert.doesNotMatch(result.human, /[{}"]/);
+    assert.match(result.human, /couldn't use the look at screen tool/);
+  } finally { await data.cleanup(); }
+  const { toolWrittenAsText } = await import("../core/brain.ts");
+  assert.equal(toolWrittenAsText('```json\n{"name": "open_app", "arguments": {"app": "notepad"}}\n```'), "open_app");
+  for (const plain of ["Hello there!", '{"note": "just data"}', "{not json}", "Use {curly} braces"]) {
+    assert.equal(toolWrittenAsText(plain), undefined, plain);
+  }
+});
+
 test("dictation and local skill results are not silently included in later cloud requests", async () => {
   const requests: LanguageModelRequest[] = [];
   const data = await fixture({ id: "mock", async generate(request) { requests.push(request); return { text: "Hello", model: "mock" }; } });

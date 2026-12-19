@@ -27,6 +27,9 @@ export const TTS_VOICES = [
   { id: "puck", label: "Puck" },
   { id: "fable", label: "Fable (British)" },
   { id: "daniel", label: "Daniel (British)" },
+  { id: "heart", label: "Heart (female, most natural)" },
+  { id: "bella", label: "Bella (female)" },
+  { id: "emma", label: "Emma (female, British)" },
 ] as const;
 export type TtsVoiceId = (typeof TTS_VOICES)[number]["id"];
 export const DEFAULT_TTS_VOICE: TtsVoiceId = "michael";

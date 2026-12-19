@@ -119,6 +119,16 @@ class FillerTests(unittest.TestCase):
         filler_end = names.index((EventName.VOICE_SPEAKING, False))
         self.assertIn((EventName.VOICE_THINKING, True), names[filler_end:])
 
+    def test_filler_plays_from_the_phrase_cache_when_the_voice_has_one(self) -> None:
+        pipeline, tts = pipeline_with(SlowCore(0.4), filler_after=0.05)
+        cached: list[str] = []
+        tts.speak_cached = cached.append  # type: ignore[attr-defined]
+        result = pipeline.run_once()
+        self.assertEqual(len(cached), 1)
+        self.assertIn(cached[0], FILLER_PHRASES)
+        self.assertEqual(tts.messages, ["Notepad is open now."], "the answer itself is never cached")
+        self.assertEqual(result.response, "Notepad is open now.")
+
     def test_fast_answers_and_disabled_filler_stay_silent(self) -> None:
         for delay, after in ((0.0, 1.0), (0.3, 0.0)):
             pipeline, tts = pipeline_with(SlowCore(delay), filler_after=after)

@@ -19,10 +19,11 @@ TTS_SPEED_RANGE = (0.7, 1.4)
 #: TTS_VOICES in core/voiceTuning.ts.
 KOKORO_VOICES: dict[str, int] = {"michael": 6, "adam": 5, "george": 9, "lewis": 10}
 #: The same names (and more) in Kokoro v1.0 multi-language (different speaker ids).
+#: heart/bella/emma: Kokoro's best-rated voices (female), added for Voice 1.5 (2026-12-19).
 KOKORO_V1_VOICES: dict[str, int] = {
     "michael": 16, "adam": 11, "george": 26, "lewis": 27,
     "onyx": 17, "fenrir": 14, "echo": 12, "eric": 13, "liam": 15, "puck": 18,
-    "fable": 25, "daniel": 24,
+    "fable": 25, "daniel": 24, "heart": 3, "bella": 2, "emma": 21,
 }
 KOKORO_HINDI_VOICES: dict[str, int] = {"omega": 33, "psi": 34, "alpha": 31, "beta": 32}
 #: Mimic 3 Bengali pack speakers; HUD ids bn1..bn16 = speaker 0..15 (core/voiceTuning.ts).

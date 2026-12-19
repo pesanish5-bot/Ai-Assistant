@@ -141,6 +141,11 @@ steps V0–V8, built from the owner's ChatGPT English/Bengali reference chat.
   100% → 11% (median, 18/20 clips better), mixed Bengali 80% → 41%, slowest
   6.4 → 1.0 s; no clip in any language worse. Still missed: 2/20 Bengali and
   3/12 mixed clips that don't sound Bengali to the language check.
+- v0.2.13 (2026-12-19, Voice 1.5): Heart/Bella/Emma voices (default Michael;
+  samples in D:\bakshi\data\voice-tests\english-voices), filler cache on a
+  second Kokoro engine (background, startup unchanged), text tool-JSON from free
+  brains replaced. Found: HUD Edge window and island Electron each ~1.3 cores
+  at idle (cause not pinned); Kokoro ~1.5x real time on the busy CPU.
 - v0.2.12 (2026-12-19, voice feel): echo/noise/unclear follow-up no longer ends
   a talk; follow-up wait 30 s; spoken reply capped ~600 chars. Owner's PC check:
   EA Desktop used ~2 cores nonstop, Kokoro first audio 1.2 s vs 0.6-0.8 s on

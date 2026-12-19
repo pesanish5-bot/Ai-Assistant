@@ -839,7 +839,8 @@ class LocalConversationalVoicePipeline:
             with self._tts_state(monitor_barge_in=False):
                 self._raise_if_cancelled()
                 self._speaking_text = phrase
-                self.tts.speak(phrase)
+                cached = getattr(self.tts, "speak_cached", None)
+                (cached if callable(cached) else self.tts.speak)(phrase)
         except Exception:
             pass
         finally:
