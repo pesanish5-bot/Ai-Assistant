@@ -148,11 +148,11 @@ test("Runtime enables Gemini Search and updates the live-facts prompt for text a
   assert.equal(requests.length, 3);
   const [off, text, stream] = requests.map((request) => JSON.parse(request.body));
   assert.equal(off.tools, undefined);
-  assert.match(off.systemInstruction.parts[0].text, /public web search is unavailable/);
+  assert.match(off.systemInstruction.parts[0].text, /live web search is switched off.*BAKSHI_GEMINI_SEARCH=on/s);
   for (const body of [text, stream]) {
     assert.deepEqual(body.tools, [{ googleSearch: {} }]);
     assert.match(body.systemInstruction.parts[0].text, /built-in Google Search/);
-    assert.doesNotMatch(body.systemInstruction.parts[0].text, /BRAVE_SEARCH_API_KEY|web search is unavailable/);
+    assert.doesNotMatch(body.systemInstruction.parts[0].text, /BRAVE_SEARCH_API_KEY|web search is switched off/);
   }
   assert.match(requests[1].url, /:generateContent$/);
   assert.match(requests[2].url, /:streamGenerateContent\?alt=sse$/);

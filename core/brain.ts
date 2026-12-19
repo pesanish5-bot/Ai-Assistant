@@ -848,9 +848,10 @@ export class ConversationBrain {
       );
     } else if (unconfigured.includes("search_web")) {
       parts.push(
-        "The user asked for live web facts, but BRAVE_SEARCH_API_KEY is not configured. "
-        + "Say that public web search is unavailable until that key is added in .env.local, "
-        + "and do not invent current news, scores, weather, or prices.",
+        "The user asked for live web facts, but live web search is switched off. "
+        + "Say so plainly, and that it can be turned on by adding BAKSHI_GEMINI_SEARCH=on to .env.local "
+        + "(uses the Gemini key; Google may charge for searches) or a BRAVE_SEARCH_API_KEY, then restarting Bakshi. "
+        + "Do not invent current news, scores, weather, or prices.",
       );
     }
     const otherUnconfigured = unconfigured.filter((name) => name !== "search_web");

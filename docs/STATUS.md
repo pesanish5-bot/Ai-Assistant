@@ -141,6 +141,12 @@ steps V0–V8, built from the owner's ChatGPT English/Bengali reference chat.
   100% → 11% (median, 18/20 clips better), mixed Bengali 80% → 41%, slowest
   6.4 → 1.0 s; no clip in any language worse. Still missed: 2/20 Bengali and
   3/12 mixed clips that don't sound Bengali to the language check.
+- Akshyat's faults fixed 2026-12-19 (branch claude/student-faults, not shipped):
+  Student Mode renders **bold**, \(\) and \[\] maths (#3); a tutor reply cut off
+  (max_tokens), empty or busy (429/529) retries once at low effort (the stall);
+  "can you / hey Bakshi / please" commands and "remind me after 5 min" route to
+  skills (C8); search-off reply says BAKSHI_GEMINI_SEARCH=on (#4, still off).
+- v0.2.10 (2026-12-19): emojis are never spoken (OpenRouter brains write them).
 - v0.2.9 (2026-12-19): live English was routed to the Bengali model (answered in
   Bengali). English-top turns now decode in English first; Bengali model only
   if share >= 0.5 and English logprob < -0.75. Turn summary logs route=.

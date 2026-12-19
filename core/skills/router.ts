@@ -30,6 +30,20 @@ function normalize(value: string): string {
     .trim();
 }
 
+/**
+ * "Can you remind me…", "Hey Bakshi, set a timer…": commands only route at the
+ * start of a sentence, so the polite lead-in is dropped first. Tester test C8
+ * ("remind me in 5 minutes…", said politely) fell through to the model, which
+ * replied that it can't set reminders (2026-12-17).
+ */
+export function withoutPoliteLead(message: string): string {
+  const rest = message.replace(
+    /^\s*(?:(?:hey|hi|ok|okay)[\s,]+)?(?:bakshi[\s,!.]+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please[\s,]+)?/i,
+    "",
+  );
+  return rest.trim() ? rest : message;
+}
+
 function scoreDefinition(input: string, definition: RouteDefinition): RouteDecision | null {
   let bestScore = 0;
   let matchedPhrase = "";

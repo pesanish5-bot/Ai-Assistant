@@ -57,7 +57,7 @@ import { createMetricsSkill } from "./skills/metricsSkill.ts";
 import { createPlanSkill } from "./skills/planSkill.ts";
 import { createTimeSkill } from "./skills/timeSkill.ts";
 import { SkillRegistry } from "./skills/registry.ts";
-import { IntentRouter, type RouteDecision } from "./skills/router.ts";
+import { IntentRouter, withoutPoliteLead, type RouteDecision } from "./skills/router.ts";
 import { createTrendsSkill } from "./skills/trendsSkill.ts";
 import { renderSections, type SkillExecutionContext, type SkillResult } from "./skills/types.ts";
 import { createVaultSkill } from "./skills/vaultSkill.ts";
@@ -667,7 +667,7 @@ export class BakshiRuntime {
         return;
       }
       const authoring = /^(?:draft|translate|rewrite|rephrase|explain|compose|reply|write (?:an? |the |some |code|me ))/i.test(message);
-      const route = authoring ? null : this.router.route(message);
+      const route = authoring ? null : this.router.route(withoutPoliteLead(message));
       const canStreamConversation = !route
         && !request.confirmationId
         && !/^(?:dictate|write this down|type this)(?:\s*[:,-]\s*|\s+)/i.test(message)
@@ -774,10 +774,12 @@ export class BakshiRuntime {
       };
     }
     const authoring = /^(?:draft|translate|rewrite|rephrase|explain|compose|reply|write (?:an? |the |some |code|me ))/i.test(message);
-    const route = authoring ? null : this.router.route(message);
+    const command = withoutPoliteLead(message);
+    const route = authoring ? null : this.router.route(command);
     if (!route) {
       return this.executeConversation(request, requestId);
     }
+    if (command !== message) request = { ...request, message: command };
 
     this.logger.log("info", "route.selected", {
       requestId,

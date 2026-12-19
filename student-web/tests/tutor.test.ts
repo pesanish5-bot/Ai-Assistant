@@ -361,6 +361,7 @@ test("a reply without visible text logs empty_reply and its status", async (t) =
   assert.equal(response.status, 502);
   assert.deepEqual(await response.json(), { error: "The tutor did not return a reply. Try rephrasing your message." });
   assert.deepEqual(log.mock.calls.map((call) => call.arguments), [
+    ['{"route":"/api/chat","retry":"empty_reply","providerStatus":200}'],
     ['{"route":"/api/chat","reason":"empty_reply","providerStatus":200}'],
   ]);
 });
@@ -396,13 +397,49 @@ for (const reason of ["max_tokens", "model_context_window_exceeded"]) {
     const response = await POST(request([{ role: "user", text: "CHECK ANSWER" }]));
     assert.equal(response.status, 502);
     assert.deepEqual(await response.json(), genericTutorError);
-    assert.equal(fetch.mock.callCount(), 1);
+    // max_tokens gets one quieter retry; neither cut-off reply is ever shown.
+    assert.equal(fetch.mock.callCount(), reason === "max_tokens" ? 2 : 1);
     assert.equal(usageLog.mock.callCount(), 0);
     assert.deepEqual(log.mock.calls.map((call) => call.arguments), [
+      ...(reason === "max_tokens" ? [[JSON.stringify({ route: "/api/chat", retry: reason, providerStatus: 200 })]] : []),
       [JSON.stringify({ route: "/api/chat", reason, providerStatus: 200 })],
     ]);
   });
 }
+
+test("a tricky question that runs out of room is retried once with less thinking and answered (the Maths stall)", async (t) => {
+  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "info", () => {});
+  const efforts: string[] = [];
+  const { fetch } = mockPreviewFetch(t, async (_input: RequestInfo | URL, init?: RequestInit) => {
+    efforts.push(JSON.parse(String(init?.body)).output_config.effort);
+    return efforts.length === 1
+      ? Response.json({ stop_reason: "max_tokens", content: [{ type: "thinking", thinking: "Sample long thinking" }] })
+      : Response.json({ stop_reason: "end_turn", content: [{ type: "text", text: "The tower is $20\\sqrt{3}$ m tall." }] });
+  });
+  const response = await POST(request([{ role: "user", text: "How tall is the tower?" }]));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { reply: "The tower is $20\\sqrt{3}$ m tall." });
+  assert.equal(fetch.mock.callCount(), 2);
+  assert.deepEqual(efforts, ["medium", "low"]);
+});
+
+test("a busy provider (529) is retried once, a rejected request (400) is not", async (t) => {
+  t.mock.method(console, "error", () => {});
+  t.mock.method(console, "info", () => {});
+  let status = 529;
+  let calls = 0;
+  mockPreviewFetch(t, async () => {
+    calls += 1;
+    return calls === 1 ? new Response("busy", { status }) : Response.json({ stop_reason: "end_turn", content: [{ type: "text", text: "Answer." }] });
+  });
+  assert.equal((await POST(request([lesson]))).status, 200);
+  assert.equal(calls, 2);
+  status = 400;
+  calls = 0;
+  assert.equal((await POST(request([lesson]))).status, 502);
+  assert.equal(calls, 1);
+});
 
 test("a reply longer than the chat limit is rejected before it can be cut off", async (t) => {
   const log = t.mock.method(console, "error", () => {});

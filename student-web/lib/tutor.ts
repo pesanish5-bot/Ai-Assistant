@@ -69,7 +69,34 @@ export async function askTutor(
   ]).catch(() => {
     throw new TutorFailure("prompt_files");
   });
-  const providerTimeout = AbortSignal.timeout(110_000);
+  const started = Date.now();
+  try {
+    return await askOnce(messages, { provider, apiKey, model }, signal, [instructions, heartRules, pack], "medium", 110_000);
+  } catch (error) {
+    // Tricky Maths sometimes spends the whole budget thinking, comes back empty, or
+    // meets a busy provider; Akshyat's "stall" worked on the 2nd-3rd try (2026-12-17).
+    // One quieter retry, only while there is time left before the 120 s route limit.
+    const left = 110_000 - (Date.now() - started);
+    if (!(error instanceof TutorFailure) || !RETRY_REASONS.has(error.reason) || signal.aborted || left < 30_000) throw error;
+    if (error.reason === "provider_http" && !RETRY_STATUSES.has(error.providerStatus ?? 0)) throw error;
+    console.error(JSON.stringify({ route: "/api/chat", retry: error.reason, providerStatus: error.providerStatus }));
+    return await askOnce(messages, { provider, apiKey, model }, signal, [instructions, heartRules, pack], "low", left);
+  }
+}
+
+const RETRY_REASONS = new Set<TutorFailureReason>(["max_tokens", "empty_reply", "provider_http"]);
+// Only "busy, try again" answers: a 5xx still fails and counts, as the pilot allowance expects.
+const RETRY_STATUSES = new Set([429, 529]);
+
+async function askOnce(
+  messages: Message[],
+  { provider, apiKey, model }: TutorConnection,
+  signal: AbortSignal,
+  [instructions, heartRules, pack]: string[],
+  effort: "medium" | "low",
+  timeoutMs: number,
+) {
+  const providerTimeout = AbortSignal.timeout(timeoutMs);
   const openRouter = provider === "openrouter";
   // OpenRouter accepts the Anthropic Messages format at /api/v1/messages with a Bearer key.
   const response = await fetch(openRouter ? "https://openrouter.ai/api/v1/messages" : "https://api.anthropic.com/v1/messages", {
@@ -85,7 +112,7 @@ export async function askTutor(
     body: JSON.stringify({
       model: openRouter ? openRouterModels[model] : model,
       max_tokens: 16_000,
-      output_config: { effort: "medium" },
+      output_config: { effort },
       system: [
         { type: "text", text: instructions },
         { type: "text", text: heartRules },

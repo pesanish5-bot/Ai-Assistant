@@ -29,6 +29,17 @@ Shipping steps for the owner: "Owner steps" in
 
 ## Unreleased
 
+- Fix (Student Mode, GitHub #3): answers showed raw `$`, `**`, `\(` and `\[`.
+  Bold and every maths style now render; maths KaTeX can't draw shows as plain
+  text, never with bare `$` signs.
+- Fix (Student Mode, the Maths "stall"): a reply that runs out of room, comes
+  back empty or meets a busy provider is retried once with less thinking,
+  instead of failing until the student asks again.
+- Fix: polite or wake-word commands ("Can you remind me in 5 minutes…", "Hey
+  Bakshi, set a timer…", "remind me after 5 minutes") now set the reminder
+  instead of the model saying it can't (tester test C8).
+- The "search is off" reply now says how to turn it on (`BAKSHI_GEMINI_SEARCH=on`
+  or a Brave key; GitHub #4). Search stays off by default.
 - Fix: emojis were read out by name ("nerd face with glasses") with OpenRouter
   brains. They are removed before speaking, and voice replies are asked not
   to use them. (v0.2.10)

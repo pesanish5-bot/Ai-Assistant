@@ -141,6 +141,26 @@ test('timer chat routes locally, persists, lists and cancels without an LLM', as
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
+test('polite or wake-word reminders route locally too (tester test C8)', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'bakshi-polite-reminder-'));
+  try {
+    const runtime = new BakshiRuntime({ config: { dataDir: dir, vaultDir: path.join(dir, 'vault'), timezone: 'Asia/Kolkata', github: { repositories: [] } }, logger: new MemoryLogger() });
+    const said = [
+      'Can you remind me in 5 minutes to drink water?',
+      'Hey Bakshi, remind me in 5 minutes to drink water.',
+      'Please remind me after 5 minutes to drink water',
+      'Could you please set a timer for 5 minutes',
+    ];
+    for (const [index, message] of said.entries()) {
+      const result = await runtime.execute({ message, sessionId: 'test' });
+      assert.equal(result.status, 'ok', message);
+      assert.equal((await createFileReminderStore(dir).list()).length, index + 1, message);
+    }
+    const texts = (await createFileReminderStore(dir).list()).map(reminder => reminder.text);
+    assert.deepEqual(texts.slice(0, 3), ['drink water', 'drink water', 'drink water']);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
 test('HUD reminder list is same-origin only, sorted, and hides delivery leases', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'bakshi-upcoming-'));
   const oldDir = process.env.BAKSHI_DATA_DIR;

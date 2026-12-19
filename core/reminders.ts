@@ -216,7 +216,9 @@ function normalizeDurationWords(message: string): string {
 }
 
 export function parseRelativeDelay(message: string, now: Date): { kind: ReminderKind; text: string; fireAt: Date } | null {
-  message = message.trim().replace(/[.!?]+$/, "");
+  message = message.trim().replace(/[.!?]+$/, "")
+    // "remind me after 5 minutes" means "in 5 minutes".
+    .replace(/\bafter\s+(\S+\s+(?:seconds?|secs?|minutes?|mins?|hours?|hrs?)\b)/i, "in $1");
   const trailing = /^remind me to (.+) in (\d.*)$/i.exec(message);
   if (trailing) message = `remind me in ${trailing[2]} to ${trailing[1]}`;
   let timer = relativeDelay.exec(message);
