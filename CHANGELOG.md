@@ -29,6 +29,8 @@ Shipping steps for the owner: "Owner steps" in
 
 ## Unreleased
 
+- Brain menu (v0.2.15) lists only text-only models: audio and music models
+  (GPT Audio, Lyria) were listed and failed every voice turn.
 - Voice breaking up (v0.2.14): the hidden voice process could be put in
   Windows efficiency mode (slow cores) and make speech slower than it plays;
   live first audio took 2.7-5 s vs 0.6-0.8 s measured alone. It now asks

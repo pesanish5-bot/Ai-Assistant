@@ -78,7 +78,8 @@ export function parseOpenRouterModels(data: unknown): BrainModelOption[] {
     };
     if (typeof id !== "string" || !MODEL_PATTERN.test(id)) continue;
     const outputs = architecture?.output_modalities;
-    if (Array.isArray(outputs) && !outputs.includes("text")) continue;
+    // Text-only output: audio/music models (gpt-audio, Lyria) failed every voice turn (2026-12-19).
+    if (Array.isArray(outputs) && !(outputs.length > 0 && outputs.every((kind) => kind === "text"))) continue;
     const free = Number(pricing?.prompt) === 0 && Number(pricing?.completion) === 0;
     const label = typeof name === "string" && name.trim() ? name.trim().slice(0, 100) : id;
     models.push({ id, name: label, free });

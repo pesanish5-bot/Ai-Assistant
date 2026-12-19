@@ -20,10 +20,17 @@ const LIST = [
   { id: "bad id with spaces", name: "Bad" },
   "not an object",
 ];
+// Audio and music models also write text, but can't hold a voice conversation.
+const NON_CHAT = [
+  { id: "google/lyria-4", name: "Music", pricing: { prompt: "0", completion: "0" }, architecture: { output_modalities: ["text", "audio"] } },
+  { id: "openai/gpt-audio-mini", name: "Audio", pricing: { prompt: "0", completion: "0" }, architecture: { output_modalities: ["text", "audio"] } },
+  { id: "nvidia/omni:free", name: "Omni", pricing: { prompt: "0", completion: "0" }, architecture: { output_modalities: ["text"] } },
+];
 
-test("OpenRouter's list: free models first, bad ids and image-only models skipped", () => {
-  assert.deepEqual(parseOpenRouterModels(LIST), [
+test("OpenRouter's list: free models first, bad ids and audio, music or image models skipped", () => {
+  assert.deepEqual(parseOpenRouterModels([...LIST, ...NON_CHAT]), [
     { id: "a-lab/free-model:free", name: "Alpha Free", free: true },
+    { id: "nvidia/omni:free", name: "Omni", free: true },
     { id: "z-lab/paid-model", name: "Zeta Paid", free: false },
   ]);
   assert.deepEqual(parseOpenRouterModels({ data: [] }), []);

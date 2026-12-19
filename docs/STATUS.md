@@ -141,6 +141,9 @@ steps V0–V8, built from the owner's ChatGPT English/Bengali reference chat.
   100% → 11% (median, 18/20 clips better), mixed Bengali 80% → 41%, slowest
   6.4 → 1.0 s; no clip in any language worse. Still missed: 2/20 Bengali and
   3/12 mixed clips that don't sound Bengali to the language check.
+- v0.2.15 (2026-12-19): Brain menu text-only models. Owner's live check after
+  v0.2.14: answer start 2.6-3.2 s (was 6-8 s), Kokoro first audio 0.6-0.9 s
+  (was 2.7-5 s), 11 turns without the talk ending.
 - v0.2.14 (2026-12-19): voice host opts out of Windows EcoQoS + above-normal
   priority (live Kokoro first audio 2.7-5 s vs 0.6-0.8 s alone; "voice breaking").
   Owner's tuning then: Heart, speed 0.7 (slowest), end silence 500 ms; brain Gemini.
