@@ -111,6 +111,24 @@ class ConversationModeTests(unittest.TestCase):
         session.start(1.0)
         self.assertEqual(core.messages, ["Plan my day", "And tomorrow?"])
 
+    def test_a_one_word_answer_to_its_question_is_heard(self) -> None:
+        # Reliability sprint P1-6: "Hindi or Bengali?" -> "Bengali" was dropped as echo.
+        capture = TalkThenSilence(2)
+        core = FakeCore("Do you want it in Hindi or Bengali?")
+        pipeline, _sink, _tts, _gate = make_pipeline(capture=capture, stt=QueueStt("Translate this", "Bengali"), core=core)
+        DoubleClapListeningSession(pipeline, keep_listening=True, sleeper=lambda _s: None).start(1.0)
+        self.assertEqual(core.messages, ["Translate this", "Bengali"])
+
+    def test_an_echoed_yes_never_reaches_a_waiting_voice_approval(self) -> None:
+        from voice.write_approval import PendingWriteApproval
+
+        core = FakeCore()
+        pipeline, _sink, _tts, _gate = make_pipeline(capture=TalkThenSilence(1), stt=QueueStt("yes"), core=core)
+        pipeline._pending_write = PendingWriteApproval("c1", "Rename the file", "reversible_write", "files", "Rename")
+        result = pipeline.run_once(echo_of="Should I rename it? Say yes.")
+        self.assertFalse(result.accepted)
+        self.assertEqual(core.messages, [])
+
     def test_an_unclear_follow_up_does_not_end_the_talk(self) -> None:
         session, core, _capture = session_for(["Hello", "", "What time is it"], keep_listening=True)
         session.start(1.0)

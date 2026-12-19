@@ -410,7 +410,9 @@ class LocalConversationalVoicePipeline:
                 with self._tts_state():
                     self.tts.speak("I had trouble hearing that. Please try again.")
                 return VoiceTurnResult(mode, "", None, None, False)
-            if echo_of and looks_like_echo(transcript, echo_of):
+            # A one-word answer counts as echo again while a voice approval waits: an
+            # echoed "yes" must never reach the approval path.
+            if echo_of and looks_like_echo(transcript, echo_of, allow_short_answers=self._pending_write is None):
                 return VoiceTurnResult(mode, transcript, None, None, False)
             return self._execute_transcript(mode, transcript)
         except UtteranceTimeoutError:

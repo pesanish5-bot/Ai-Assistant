@@ -44,9 +44,10 @@ _STOP_WORDS = (
     r"ruko|ruk jao|bas|bas karo|chup|chup karo|chup koro|thamo|thamun|rehne do"
 )
 _STOP_PHRASE = re.compile(
-    r"^(?:(?:hey|ok|okay|please|just|bakshi|বকশী|বকশি|बख्शी|ভাই|भाई)[\s,]+)*"
+    r"^(?:(?:hey|ok|okay|please|just|bakshi|বকশী|বকশি|बख्शी|ভাই|भाई)[\s,.!]+)*"
     rf"(?:{_STOP_WORDS})"
-    r"(?:[\s,]+(?:please|bakshi|now|এবার|এখন|প্লিজ|অব|अब|प्लीज़|प्लीज|ভাই|भाई))*[.!?।]*$",
+    # Any run of stop words: "wait, stop", "stop stop", "bas, ruk jao" (reliability sprint P1-4).
+    rf"(?:[\s,.!?।]+(?:{_STOP_WORDS}|please|bakshi|now|এবার|এখন|প্লিজ|অব|अब|प्लीज़|प्लीज|ভাই|भाई))*[.!?।]*$",
     re.IGNORECASE,
 )
 
@@ -67,12 +68,23 @@ def _words(text: str) -> list[str]:
     return _WORD.findall(text.casefold())
 
 
-def looks_like_echo(transcript: str, spoken_reply: str) -> bool:
+#: One-word replies to a question ("Say yes.", "Hindi or Bengali?").
+_ANSWER_WORDS = frozenset({
+    "yes", "yeah", "yep", "no", "nope", "ok", "okay", "sure", "haan", "ha", "na", "nahi", "hmm",
+    "হ্যাঁ", "হ্যা", "না", "ঠিক", "हाँ", "हां", "नहीं", "ना", "ठीक",
+})
+
+
+def looks_like_echo(transcript: str, spoken_reply: str, *, allow_short_answers: bool = False) -> bool:
     """True when a "user" transcript is really Bakshi's own reply heard back.
 
     After playback is cut, the speaker still emits a short tail. If that tail
     is transcribed, its words appear in order inside the reply being spoken.
     Acting on it would make Bakshi answer itself, so it is discarded.
+
+    ``allow_short_answers`` (after playback, nothing awaiting a voice approval):
+    one word that answers the reply's question, or is a yes/no word, is the
+    user's answer, not echo (reliability sprint P1-6).
     """
 
     heard = _words(transcript)
@@ -82,6 +94,8 @@ def looks_like_echo(transcript: str, spoken_reply: str) -> bool:
     if is_stop_phrase(transcript):
         return False  # A stop request is honored even if the reply contained the word.
     if len(heard) == 1:
+        if allow_short_answers and ("?" in spoken_reply or heard[0] in _ANSWER_WORDS):
+            return False
         return heard[0] in reply
     reply_pairs = set(zip(reply, reply[1:]))
     heard_pairs = list(zip(heard, heard[1:]))
