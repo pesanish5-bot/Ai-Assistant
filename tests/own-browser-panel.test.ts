@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, open, readFile, readdir, realpath, rm, stat, writeFile 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
+import { setTimeout } from "node:timers/promises";
 import { GET, POST } from "../app/api/own-browser/route.ts";
 import { parseOwnBrowserState, suggestedBrowserSites } from "../components/hud/ownBrowserPanelState.ts";
 import { AppendOnlyActionLog } from "../core/actionLog.ts";
@@ -11,7 +12,8 @@ import { browserAllowlistPath, loadBrowserAllowlist, type AgentBrowserRunner } f
 import { OwnBrowser } from "../core/integrations/ownBrowser.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
-import { BakshiRuntime } from "../core/runtime.ts";
+import { PcPlanApproval } from "../core/pcPlanApproval.ts";
+import { BakshiRuntime, stopPcPlanFromVoice } from "../core/runtime.ts";
 
 const URL = "http://localhost:3000/api/own-browser";
 const HUD = { Origin: "http://localhost:3000", "Sec-Fetch-Site": "same-origin", "Content-Type": "application/json" };
@@ -40,7 +42,7 @@ async function fixture(t: TestContext, enabled = true) {
   const logger = new MemoryLogger();
   const ownBrowser = new OwnBrowser({ dataDir: dir, actionLog: new AppendOnlyActionLog(dir), logger, runner,
     enabled: () => enabled, edgePath: () => path.join(dir, "fake-edge.exe"), resolver: async () => "93.184.216.34" });
-  const bakshi = new BakshiRuntime({ config: loadConfig({ BAKSHI_DATA_DIR: dir, BAKSHI_MEMORY_JOURNAL: "0" }),
+  const bakshi = new BakshiRuntime({ config: loadConfig({ BAKSHI_DATA_DIR: dir, BAKSHI_MEMORY_JOURNAL: "0", BAKSHI_PC_PLANS: "on" }),
     logger, ownBrowser, permissions: new PermissionService(new MemoryPermissionGrantStore()) });
   const shared = globalThis as { __bakshiRuntime?: unknown };
   const previousRuntime = shared.__bakshiRuntime;
@@ -158,6 +160,60 @@ test("manual sign-in uses the allowed domain, returns no page data and Stop clos
   assert.equal(stopped.status, 200);
   assert.deepEqual(await stopped.json(), { enabled: true, sites: [EXISTING], isOpen: false });
   assert.deepEqual(f.commands.at(-1), ["close"]);
+});
+
+async function waitFor(condition: () => boolean) {
+  const deadline = Date.now() + 3_000;
+  while (!condition() && Date.now() < deadline) await setTimeout(10);
+  assert.ok(condition(), "Browser or plan did not reach the expected state");
+}
+
+for (const source of ["voice", "HUD"]) {
+  test(`panel Stop preserves a pending desktop plan and general ${source} Stop ends both`, async t => {
+    const f = await fixture(t);
+    await writeFile(path.join(f.dir, "config", "computer-allowlist.json"), JSON.stringify({
+      apps: [{ id: "notes", label: "Notes", path: "C:\\Fake\\notes.exe", processName: "notes" }],
+    }));
+    const plans = f.bakshi.pcPlans;
+    await plans.propose({ steps: [{ kind: "open_app", app: "notes", target: "Notes", expectedVisible: "Notes" }] });
+    const pending = plans.view();
+    assert.equal(pending?.phase, "pending");
+    const signIn = { action: "sign-in", id: EXISTING.id, domain: EXISTING.domains[0] };
+    assert.equal((await f.post(signIn)).status, 200);
+    assert.equal((await f.post({ action: "stop" })).status, 200);
+    assert.equal(f.ownBrowser.isOpen, false);
+    assert.deepEqual(plans.view(), pending);
+
+    assert.equal((await f.post(signIn)).status, 200);
+    assert.equal(source === "voice" ? stopPcPlanFromVoice(Date.now()) : plans.stop(pending!.id), true);
+    await waitFor(() => !f.ownBrowser.isOpen);
+    assert.equal(plans.view()?.phase, "cancelled");
+    assert.equal(f.ownBrowser.isOpen, false);
+    assert.deepEqual(f.commands.at(-1), ["close"]);
+  });
+}
+
+test("panel Stop cancels a running browser step and prevents later steps from opening another page", async t => {
+  const f = await fixture(t);
+  const plans = new PcPlanApproval(f.bakshi.config, new MemoryLogger(), new AppendOnlyActionLog(f.dir), undefined, f.ownBrowser);
+  Object.assign(f.bakshi, { pcPlans: plans });
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  f.holdOpen(async () => { entered.resolve(); await release.promise; });
+  const step = { kind: "browser_open", url: "https://music.example.com/" };
+  await plans.propose({ steps: [step, { ...step, url: step.url + "later" }] });
+  plans.approve(plans.view()!.id, "whole");
+  await entered.promise;
+  const stopping = f.post({ action: "stop" });
+  try {
+    await waitFor(() => plans.view()?.phase === "finished");
+    assert.deepEqual(plans.view()?.outcomes.map(outcome => outcome?.status), ["cancelled", "not_run"]);
+  } finally {
+    release.resolve();
+  }
+  assert.equal((await stopping).status, 200);
+  assert.deepEqual(f.commands, [["open", step.url], ["close"]]);
+  assert.equal(f.ownBrowser.isOpen, false);
 });
 
 test("Stop during sign-in cancels the late open and closes the window", async t => {

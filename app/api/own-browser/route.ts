@@ -116,7 +116,9 @@ export async function POST(request: Request) {
       if (bakshi.ownBrowser.isOpen) return hudSettingsResponse({ error: "Stop the current browser window first." }, 409);
       await bakshi.ownBrowser.open({ url: `https://${input.domain.replace(/^\*\./, "")}/` }, true);
     } else if (input.action === "stop" && keys === "action") {
-      bakshi.pcPlans.stop();
+      // Abort a browser step even if it is waiting for click approval. Manual
+      // sign-in and standalone browser tools do not own the current PC plan.
+      if (bakshi.ownBrowser.isRunningPlanStep) bakshi.pcPlans.stop();
       await bakshi.ownBrowser.close();
     } else {
       return hudSettingsResponse({ error: "Expected a valid browser action." }, 400);
