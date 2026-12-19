@@ -29,6 +29,9 @@ Shipping steps for the owner: "Owner steps" in
 
 ## Unreleased
 
+- Voice (v0.2.16): saying "stop" over Bakshi works again when you start softly;
+  the interrupt detector no longer learns your rising voice as its own echo.
+  "Remind me of 2 minutes" (speech-to-text for "in") sets the reminder.
 - Brain menu (v0.2.15) lists only text-only models: audio and music models
   (GPT Audio, Lyria) were listed and failed every voice turn.
 - Voice breaking up (v0.2.14): the hidden voice process could be put in
