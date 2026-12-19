@@ -112,7 +112,7 @@ class VoiceSettings:
 
     # Conversation flow
     follow_up_turns: int = 3
-    follow_up_timeout_seconds: float = 10.0
+    follow_up_timeout_seconds: float = 30.0
     #: Keep listening after every answer (no wake word) until "bye" or silence.
     conversation_mode: bool = True
 
@@ -191,7 +191,7 @@ class VoiceSettings:
             backchannel_after_ms=_integer(env, "BAKSHI_VOICE_BACKCHANNEL_MS", 6000, 0, 30000),
             max_utterance_seconds=_number(env, "BAKSHI_VOICE_MAX_UTTERANCE_S", 45.0, 10.0, 60.0),
             follow_up_turns=_integer(env, "BAKSHI_VOICE_FOLLOW_UP_TURNS", 3, 0, 5),
-            follow_up_timeout_seconds=_number(env, "BAKSHI_VOICE_FOLLOW_UP_TIMEOUT_S", 10.0, 3.0, 60.0),
+            follow_up_timeout_seconds=_number(env, "BAKSHI_VOICE_FOLLOW_UP_TIMEOUT_S", 30.0, 3.0, 60.0),
             conversation_mode=_text(env, "BAKSHI_VOICE_CONVERSATION_MODE", "1").lower() not in {"0", "false", "off", "no"},
             tts_gain=_number(env, "BAKSHI_VOICE_TTS_GAIN", 1.8, 0.5, 3.0),
             tts_bengali_pack=bengali_pack,

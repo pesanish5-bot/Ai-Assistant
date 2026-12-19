@@ -85,11 +85,17 @@ class ConversationModeTests(unittest.TestCase):
         # Deadline 100 + 250 = 350; checks at 200 and 300 pass, 400 closes the session.
         self.assertEqual(len(core.messages), 3, "the time cap closes the session")
 
-    def test_its_own_reply_heard_back_ends_the_session_unanswered(self) -> None:
-        # FakeCore answers "Here is your plan."; the speakers' echo must not become a new question.
-        session, core, _capture = session_for(["Plan my day", "here is your plan", "never heard"], keep_listening=True)
+    def test_its_own_reply_heard_back_is_ignored_and_listening_goes_on(self) -> None:
+        # FakeCore answers "Here is your plan."; the speakers' echo must not become a new
+        # question, and must not end the talk either: the next real question is answered.
+        session, core, _capture = session_for(["Plan my day", "here is your plan", "And tomorrow?"], keep_listening=True)
         session.start(1.0)
-        self.assertEqual(core.messages, ["Plan my day"])
+        self.assertEqual(core.messages, ["Plan my day", "And tomorrow?"])
+
+    def test_an_unclear_follow_up_does_not_end_the_talk(self) -> None:
+        session, core, _capture = session_for(["Hello", "", "What time is it"], keep_listening=True)
+        session.start(1.0)
+        self.assertEqual(core.messages, ["Hello", "What time is it"])
 
     def test_zero_follow_ups_still_means_no_follow_up(self) -> None:
         session, core, _capture = session_for(["Hello", "More"], keep_listening=True, max_follow_ups=0)
@@ -98,7 +104,7 @@ class ConversationModeTests(unittest.TestCase):
 
     def test_setting_is_on_by_default_and_can_be_switched_off(self) -> None:
         self.assertTrue(VoiceSettings.from_env({}).conversation_mode)
-        self.assertEqual(VoiceSettings.from_env({}).follow_up_timeout_seconds, 10.0)
+        self.assertEqual(VoiceSettings.from_env({}).follow_up_timeout_seconds, 30.0)
         for value in ("0", "off", "false"):
             self.assertFalse(VoiceSettings.from_env({"BAKSHI_VOICE_CONVERSATION_MODE": value}).conversation_mode)
         self.assertEqual(VoiceSettings.from_env({"BAKSHI_VOICE_FOLLOW_UP_TIMEOUT_S": "45"}).follow_up_timeout_seconds, 45.0)
@@ -135,3 +141,22 @@ class SmallTalkFillerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SpokenLengthTests(unittest.TestCase):
+    def test_long_replies_stop_after_about_twenty_seconds_and_finish_on_screen(self) -> None:
+        from voice.conversation import REST_ON_SCREEN, SPOKEN_REPLY_CHARACTERS, capped_units
+
+        drained: list[str] = []
+
+        def reply():
+            for n in range(40):
+                drained.append(str(n))
+                yield f"This is sentence number {n} of a long list answer."
+
+        spoken = list(capped_units(reply()))
+        self.assertEqual(spoken[-1], REST_ON_SCREEN)
+        self.assertLessEqual(sum(map(len, spoken[:-1])), SPOKEN_REPLY_CHARACTERS + 60)
+        self.assertEqual(len(drained), 40, "the rest of the reply is still read, just not spoken")
+        short = ["Hi!", "I'm good, thanks."]
+        self.assertEqual(list(capped_units(iter(short))), short)

@@ -29,6 +29,11 @@ Shipping steps for the owner: "Owner steps" in
 
 ## Unreleased
 
+- Voice talks no longer end by themselves: hearing its own reply, noise or an
+  unclear follow-up used to close the conversation (needing "Hey Bakshi"
+  again); now Bakshi keeps listening. It waits 30 s (was 10 s) for you to speak
+  again. Spoken replies stop after about 20 s with "You can read the rest on
+  screen" (a 47 s list was read out). (v0.2.12)
 - Fix (Student Mode, GitHub #3): answers showed raw `$`, `**`, `\(` and `\[`.
   Bold and every maths style now render; maths KaTeX can't draw shows as plain
   text, never with bare `$` signs.

@@ -50,6 +50,23 @@ FILLER_TEXT = FILLER_PHRASES[0]
 SMALL_TALK_FILLER_SECONDS = 4.5
 #: A stream pause this long lets the first unit's complete words be spoken.
 STREAM_IDLE_SECONDS = 0.25
+#: About 20 seconds of speech (~29 characters a second). Longer replies stay on screen:
+#: a 1,356-character list was read out for 47 s until the owner stopped it (2026-12-19).
+SPOKEN_REPLY_CHARACTERS = 600
+REST_ON_SCREEN = "You can read the rest on screen."
+
+
+def capped_units(units: Iterator[str], limit: int = SPOKEN_REPLY_CHARACTERS) -> Iterator[str]:
+    """Pass phrases through until ``limit`` characters, then let the reply finish unspoken."""
+    said = 0
+    for unit in units:
+        if said >= limit:
+            for _ in units:
+                pass  # drain, so the core's reply completes and is shown in full
+            yield REST_ON_SCREEN
+            return
+        said += len(unit)
+        yield unit
 from .tuning import VoiceTuningFile
 from .state import VoiceState, VoiceStateMachine
 from .turn_control import TurnControl, TurnLatencySession, language_label, voice_interrupt_path
@@ -922,7 +939,7 @@ class LocalConversationalVoicePipeline:
                     raw: list[str] = []
 
                     def speech_forms() -> Iterator[str]:
-                        for unit in itertools.chain([first], units):
+                        for unit in capped_units(itertools.chain([first], units)):
                             raw.append(unit)
                             yield for_speech(unit)
 
@@ -939,7 +956,7 @@ class LocalConversationalVoicePipeline:
                     self._speaking_text = first
                     self.tts.speak(for_speech(first))
                     spoken.append(first)
-                    for unit in units:
+                    for unit in capped_units(units, SPOKEN_REPLY_CHARACTERS - len(first)):
                         self._require_conversation_allowed()
                         self._raise_if_cancelled(spoken=" ".join(spoken))
                         self._speaking_text = " ".join([*spoken, unit])
@@ -1423,7 +1440,15 @@ class DoubleClapListeningSession:
                 )
             except UtteranceTimeoutError:
                 break
-            if not follow_up.accepted or is_goodbye(follow_up.command or ""):
+            if is_goodbye(follow_up.command or ""):
+                break
+            if not follow_up.accepted:
+                if keep_listening:
+                    # Its own reply heard back, noise, or no words: keep listening (silence
+                    # still ends the session). Ending here made talks stop after a few turns
+                    # and need "Hey Bakshi" again (owner, 2026-12-19).
+                    remaining = 1
+                    continue
                 break
             if follow_up.awaiting_approval:
                 break  # same: the answer comes after the Windows dialog
