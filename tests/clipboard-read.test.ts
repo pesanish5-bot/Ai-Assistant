@@ -214,6 +214,8 @@ test("runtime displays the approved reply temporarily without keeping it in hist
     assert.equal(approved.at(-1)?.type, "done");
     const current = runtime.conversation.snapshot("local");
     assert.match(current.messages.at(-1)?.text ?? "", /Private draft/);
+    // The voice speaks this answer because it carries the approval's id (reliability sprint P0-3).
+    assert.equal((current.messages.at(-1) as { confirmationId?: string } | undefined)?.confirmationId, id);
     assert.equal(current.pending, null);
     assert.doesNotMatch(JSON.stringify(runtime.conversation.history("local")), /Private draft/);
     assert.doesNotMatch(JSON.stringify(journal.entries), /Private draft/);

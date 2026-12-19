@@ -766,7 +766,7 @@ export class BakshiRuntime {
     this.conversation.pending(sessionId);
     if (clipboardReply) {
       // Even a model that repeats the clipboard verbatim cannot save or reshare it.
-      this.conversation.showTemporaryReply(sessionId, response.human, source);
+      this.conversation.showTemporaryReply(sessionId, response.human, source, request.confirmationId);
       return;
     }
     const cloud = response.status === "ok" && (
@@ -774,7 +774,7 @@ export class BakshiRuntime {
       (response.output.skill === "teacher" && typeof response.output.data === "object" && response.output.data !== null && "cloudUsed" in response.output.data && response.output.data.cloudUsed === true)
     );
     if (cloud) this.conversation.approveForCloud(sessionId);
-    this.conversation.add(sessionId, "assistant", response.human, source, cloud);
+    this.conversation.add(sessionId, "assistant", response.human, source, cloud, request.confirmationId);
   }
 
   private async executeRequest(request: RuntimeRequest): Promise<RuntimeResponse> {

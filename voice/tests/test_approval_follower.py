@@ -8,11 +8,15 @@ import unittest
 from voice.approval_follower import ApprovalFollower, parse_conversation_snapshot
 
 
-def snapshot(pending: str | None, messages: list[tuple[str, str, str, int]], busy: bool = False) -> dict:
+def snapshot(pending: str | None, messages: list[tuple], busy: bool = False) -> dict:
+    """Messages are (id, role, text, at) or (id, role, text, at, answers-confirmation-id)."""
     return {
         "pending_id": pending,
         "busy": busy,
-        "messages": [{"id": mid, "role": role, "text": text, "at": at} for mid, role, text, at in messages],
+        "messages": [
+            {"id": mid, "role": role, "text": text, "at": at, **({"confirmation_id": rest[0]} if rest else {})}
+            for mid, role, text, at, *rest in messages
+        ],
     }
 
 
@@ -52,10 +56,22 @@ class ApprovalFollowerTests(unittest.TestCase):
             snapshot("c1", [old]),
             snapshot("c1", [old]),
             snapshot(None, [old, ("m2", "user", "What's on my screen?", 1001)], busy=True),
-            snapshot(None, [old, ("m2", "user", "What's on my screen?", 1001), ("m3", "assistant", "A terminal with an error.", 1500)]),
+            snapshot(None, [old, ("m2", "user", "What's on my screen?", 1001), ("m3", "assistant", "A terminal with an error.", 1500, "c1")]),
         ])
         run(self.follower(client), "c1", 1000)
         self.assertEqual(self.spoken, ["A terminal with an error."])
+
+    def test_only_the_answer_to_this_approval_is_spoken(self) -> None:
+        # Reliability sprint P0-3: a newer reply to another request used to be picked by time.
+        other = ("m4", "assistant", "It's 5 pm.", 1200)
+        mine = ("m5", "assistant", "Your screen shows a terminal.", 1600, "c1")
+        client = ScriptedClient([
+            snapshot(None, [other]),
+            snapshot(None, [other, ("m6", "assistant", "Another approval's answer.", 1300, "c0")]),
+            snapshot(None, [other, mine]),
+        ])
+        run(self.follower(client, settle_seconds=5.0), "c1", 1000)
+        self.assertEqual(self.spoken, ["Your screen shows a terminal."])
 
     def test_a_disappeared_approval_announces_cancellation_once(self) -> None:
         client = ScriptedClient([snapshot("c1", []), snapshot(None, [])])
@@ -72,7 +88,7 @@ class ApprovalFollowerTests(unittest.TestCase):
 
     def test_a_confirmed_but_busy_request_is_not_called_cancelled(self) -> None:
         client = ScriptedClient([snapshot(None, [], busy=True)] * 12
-            + [snapshot(None, [("m9", "assistant", "A delayed answer.", 2000)])])
+            + [snapshot(None, [("m9", "assistant", "A delayed answer.", 2000, "c1")])])
         run(self.follower(client, settle_seconds=0.001), "c1", 1000)
         self.assertEqual(self.spoken, ["A delayed answer."])
 
@@ -91,7 +107,7 @@ class ApprovalFollowerTests(unittest.TestCase):
         class Blocking:
             def snapshot(self) -> dict:
                 gate.wait(2.0)
-                return snapshot(None, [("m9", "assistant", "Late answer.", 2000)])
+                return snapshot(None, [("m9", "assistant", "Late answer.", 2000, "c1")])
 
         follower = self.follower(Blocking())
         follower.follow("c1", since_ms=1000)
@@ -103,7 +119,7 @@ class ApprovalFollowerTests(unittest.TestCase):
     def test_network_errors_are_retried_and_a_newer_challenge_replaces_the_old(self) -> None:
         client = ScriptedClient([
             OSError("server restarting"),
-            snapshot(None, [("m3", "assistant", "Done, Bold is on.", 1500)]),
+            snapshot(None, [("m3", "assistant", "Done, Bold is on.", 1500, "c1")]),
         ])
         run(self.follower(client), "c1", 1000)
         self.assertEqual(self.spoken, ["Done, Bold is on."])
@@ -191,7 +207,7 @@ class ApprovalFollowerTests(unittest.TestCase):
             attempts.append(text)
             return len(attempts) >= 3
 
-        client = ScriptedClient([snapshot(None, [("m3", "assistant", "Two windows side by side.", 1500)])])
+        client = ScriptedClient([snapshot(None, [("m3", "assistant", "Two windows side by side.", 1500, "c1")])])
         follower = ApprovalFollower(client, busy_twice, poll_seconds=0.001, retry_seconds=0.001)
         follower.follow("c1", since_ms=1000)
         follower.join(5.0)
@@ -219,7 +235,7 @@ class ApprovalFollowerTests(unittest.TestCase):
     def test_snapshot_parser_keeps_only_safe_fields(self) -> None:
         body = {
             "messages": [
-                {"id": "a", "role": "assistant", "text": "Hi", "timestamp": "2026-11-28T10:00:00.000Z", "source": "text"},
+                {"id": "a", "role": "assistant", "text": "Hi", "timestamp": "2026-11-28T10:00:00.000Z", "source": "text", "confirmationId": "c1"},
                 {"id": 5, "role": "assistant", "text": "bad id"},
                 {"id": "b", "role": "system", "text": "nope", "timestamp": "2026-11-28T10:00:00.000Z"},
             ],
@@ -232,6 +248,7 @@ class ApprovalFollowerTests(unittest.TestCase):
         from datetime import datetime, timezone
         expected = int(datetime(2026, 11, 28, 10, 0, tzinfo=timezone.utc).timestamp() * 1000)
         self.assertEqual(parsed["messages"][0]["at"], expected)
+        self.assertEqual(parsed["messages"][0]["confirmation_id"], "c1")
         with self.assertRaises(ValueError):
             parse_conversation_snapshot({"messages": "x"})
 
