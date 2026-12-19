@@ -45,6 +45,7 @@ reports and feedback as described below.
 
 ## AI providers
 
+The server strips hidden photo metadata (including GPS EXIF and XMP) and rejects broken containers or dimensions over 4096 pixels per side before sending a photo.
 Anthropic receives the messages and attached photo in the recent chat history
 to generate a reply. Anthropic says it normally deletes API inputs and outputs
 within 30 days, with exceptions for legal obligations, policy enforcement,

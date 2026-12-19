@@ -6,6 +6,7 @@ import {
   MAX_TURNS,
   type Message,
 } from "../../../lib/chat.ts";
+import { cleanPhoto } from "../../../lib/photo-clean.ts";
 import { pilotRejection } from "../../../lib/pilot.ts";
 import { previewIdentity, previewRejection } from "../../../lib/preview.ts";
 import { askTutor, tutorConnection, TutorFailure, type TutorFailureReason } from "../../../lib/tutor.ts";
@@ -55,13 +56,8 @@ function parsePhoto(value: unknown): Message["photo"] {
   const bytes = Buffer.from(data, "base64");
   if (bytes.length > MAX_PHOTO_BYTES || bytes.toString("base64") !== data) return;
 
-  const hex = bytes.subarray(0, 12).toString("hex");
-  const matchesType = {
-    "image/jpeg": hex.startsWith("ffd8ff"),
-    "image/png": hex.startsWith("89504e470d0a1a0a"),
-    "image/webp": hex.startsWith("52494646") && hex.slice(16) === "57454250",
-  };
-  if (matchesType[mimeType]) return { mimeType, data };
+  const cleaned = cleanPhoto(mimeType, bytes);
+  if (cleaned) return { mimeType, data: cleaned.toString("base64") };
 }
 
 function parseMessages(value: unknown): Message[] | undefined {

@@ -22,6 +22,7 @@ with requests. Use sample work without personal details.
 2. Attach a JPEG, PNG or WebP sample up to 25 MB. The browser redraws it as a
    JPEG with a long side of at most 2000 pixels and removes the original photo's
    metadata, including location. Wait for the preview, then send it. The
+   server also strips hidden photo metadata and rejects broken containers or dimensions over 4096 pixels per side. The
    composer adds `CHECK ANSWER` when needed. If the prepared photo still exceeds
    2 MB, choose a smaller photo or crop it and try again.
 3. In a fresh private window, confirm the page and a POST to `/api/chat` require
