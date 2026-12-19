@@ -1,0 +1,143 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { deviceAuthHeaders } from "@/lib/deviceToken";
+import { parseOwnBrowserState, suggestedBrowserSites, type OwnBrowserState } from "./ownBrowserPanelState";
+import s from "./Hud.module.css";
+
+type BrowserAction =
+  | { action: "add"; domain: string; label: string }
+  | { action: "remove"; id: string }
+  | { action: "sign-in"; id: string; domain: string }
+  | { action: "stop" };
+
+const FAILURE = {
+  add: "Could not add that site. Check the domain and whether it is already listed.",
+  remove: "Could not remove that site. Please try again.",
+  "sign-in": "Could not open the window to sign in. Check the site and try again.",
+  stop: "Could not stop the browser. Please try again.",
+};
+
+export default function OwnBrowserPanel() {
+  const [state, setState] = useState<OwnBrowserState | null>(null);
+  const [domain, setDomain] = useState("");
+  const [label, setLabel] = useState("");
+  const [pending, setPending] = useState<BrowserAction["action"] | null>(null);
+  const [notice, setNotice] = useState("");
+  const [unavailable, setUnavailable] = useState(false);
+  const mutation = useRef(0);
+
+  useEffect(() => {
+    if (pending) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function refresh() {
+      let poll = true;
+      try {
+        const response = await fetch("/api/own-browser", { cache: "no-store", headers: deviceAuthHeaders(), signal: controller.signal });
+        const next = response.ok && parseOwnBrowserState(await response.json());
+        if (!next) throw new Error();
+        poll = next.enabled;
+        if (!controller.signal.aborted) {
+          setState(next);
+          setUnavailable(false);
+        }
+      } catch {
+        if (!controller.signal.aborted) setUnavailable(true);
+      } finally {
+        if (poll && !controller.signal.aborted) timer = setTimeout(refresh, 2000);
+      }
+    }
+    void refresh();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [pending]);
+
+  async function change(action: BrowserAction) {
+    const version = ++mutation.current;
+    setPending(action.action);
+    setNotice("");
+    try {
+      const response = await fetch("/api/own-browser", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...deviceAuthHeaders() },
+        body: JSON.stringify(action),
+      });
+      const next = response.ok && parseOwnBrowserState(await response.json());
+      if (version !== mutation.current) return;
+      if (!next) { setNotice(FAILURE[action.action]); return; }
+      setState(next);
+      setUnavailable(false);
+      if (action.action === "sign-in") setNotice("Sign in yourself, then press Stop to close the window.");
+      if (action.action === "stop") setNotice("Browser stopped.");
+      if (action.action === "add") {
+        setDomain("");
+        setLabel("");
+        setNotice("Site added.");
+      }
+      if (action.action === "remove") setNotice("Site removed.");
+    } catch {
+      if (version === mutation.current) setNotice(FAILURE[action.action]);
+    } finally {
+      if (version === mutation.current) setPending(null);
+    }
+  }
+
+  const suggestions = state ? suggestedBrowserSites(state) : [];
+
+  return (
+    <section className={s.panel} aria-label="Bakshi's browser">
+      <h2>Bakshi&apos;s browser</h2>
+      <p className={s.panelHint}>Bakshi&apos;s own browser. You sign in yourself; Bakshi never sees your passwords. It can&apos;t pay, buy or change security settings.</p>
+      {state === null && <p className={s.panelHint}>{unavailable ? "Browser settings unavailable. Retrying…" : "Checking browser settings…"}</p>}
+      {state && !state.enabled && <p className={s.panelHint}>Off. Set BAKSHI_OWN_BROWSER=on in your settings and restart Bakshi to turn it on.</p>}
+      {state?.enabled && (
+        <>
+          <p className={s.panelHint} aria-live="polite">{pending === "sign-in" ? "Opening the browser…" : state.isOpen ? "Window open" : "Window closed"}</p>
+          {(state.isOpen || pending === "sign-in" || pending === "stop") && (
+            <div className={s.brainField}>
+              <button type="button" className={s.stopBtn} disabled={pending === "stop"} onClick={() => void change({ action: "stop" })}>
+                {pending === "stop" ? "Stopping…" : "Stop"}
+              </button>
+            </div>
+          )}
+          <p className={s.panelHint}>Allowed sites</p>
+          {state.sites.length === 0 && <p className={s.panelHint}>No sites added yet.</p>}
+          {state.sites.map(site => (
+            <div key={site.id} className={s.brainField}>
+              <strong>{site.label}</strong>
+              {site.domains.map(host => (
+                <button type="button" key={host} className={s.smallBtn} disabled={!!pending || state.isOpen || unavailable}
+                  onClick={() => void change({ action: "sign-in", id: site.id, domain: host })}>
+                  Sign in at {host}
+                </button>
+              ))}
+              <button type="button" className={s.smallBtn} disabled={!!pending || unavailable} aria-label={`Remove ${site.label}`}
+                onClick={() => void change({ action: "remove", id: site.id })}>Remove site</button>
+            </div>
+          ))}
+          <form onSubmit={event => { event.preventDefault(); void change({ action: "add", domain, label }); }}>
+            <label className={s.brainField}>
+              <span>Site domain</span>
+              <input value={domain} onChange={event => setDomain(event.target.value)} placeholder="example.com or *.example.com"
+                maxLength={253} required disabled={!!pending || unavailable} />
+            </label>
+            <label className={s.brainField}>
+              <span>Site name (optional)</span>
+              <input value={label} onChange={event => setLabel(event.target.value)} maxLength={80} disabled={!!pending || unavailable} />
+            </label>
+            <button type="submit" className={s.smallBtn} disabled={!!pending || unavailable || !domain.trim()}>Add site</button>
+          </form>
+          {suggestions.length > 0 && (
+            <div className={s.approvalActions} aria-label="Suggested sites">
+              {suggestions.map(site => (
+                <button type="button" key={site.domain} disabled={!!pending || unavailable}
+                  onClick={() => void change({ action: "add", ...site })}>Add {site.label} ({site.domain})</button>
+              ))}
+            </div>
+          )}
+          <p className={s.panelHint} role="status">{unavailable ? "Browser settings unavailable. Retrying…" : notice}</p>
+        </>
+      )}
+    </section>
+  );
+}
