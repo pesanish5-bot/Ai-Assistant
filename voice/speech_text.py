@@ -315,10 +315,17 @@ def iter_speakable_units(
 
 # Emoji, pictographs, flags and their joiners. OpenRouter models write them (Gemini
 # didn't) and the voices read them out by name ("nerd face with glasses", 2026-12-19).
-_EMOJI = re.compile(
-    "[\U0001F000-\U0001FAFF\U00002600-\U000027BF\U00002B00-\U00002BFF"
-    "\U0001F1E6-\U0001F1FF\U0000FE0F\U0000200D\U000020E3]+"
+# Pictographs incl. ⏰ ⏳ ⌛ (U+23xx) and ▪ ◼ bullets (reliability sprint P1-11).
+_EMOJI_CHAR = (
+    "[\U0001F000-\U0001FAFF\U00002300-\U000023FF\U00002600-\U000027BF\U00002B00-\U00002BFF"
+    "\U000025AA-\U000025FE\U0001F1E6-\U0001F1FF\U000E0020-\U000E007F]"
 )
+_EMOJI_TAIL = "[\U0000FE0F\U0001F3FB-\U0001F3FF]*"
+# A whole sequence (family, flag, skin tone): ZWJ is removed only between pictographs,
+# never inside Bengali or Hindi words, where it shapes conjuncts.
+_EMOJI = re.compile(f"{_EMOJI_CHAR}{_EMOJI_TAIL}(?:\U0000200D{_EMOJI_CHAR}{_EMOJI_TAIL})*")
+# "1️⃣ Book the room": the number is kept, the keycap dropped.
+_KEYCAP = re.compile("([0-9#*])\U0000FE0F?\U000020E3")
 
 
 def for_speech(text: str, *, max_characters: int = 900) -> str:
@@ -331,7 +338,9 @@ def for_speech(text: str, *, max_characters: int = 900) -> str:
     spoken = re.sub(r"https?://\S+", " a link shown on screen ", spoken)
     spoken = re.sub(r"(?m)^\s{0,3}(?:#{1,6}\s*|[-*+]\s+|\d+[.)]\s+|>\s*)", "", spoken)
     spoken = re.sub(r"[*_~]+", "", spoken)
+    spoken = _KEYCAP.sub(r"\1", spoken)
     spoken = _EMOJI.sub(" ", spoken)
+    spoken = re.sub("[\U0000FE0F\U000020E3]", "", spoken)
     spoken = re.sub(r"\s+", " ", spoken).strip()
     if not spoken:
         return "I put the details on screen."

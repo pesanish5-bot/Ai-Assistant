@@ -199,6 +199,15 @@ class VoiceQualityTests(unittest.TestCase):
         self.assertEqual(for_speech("मैं ठीक हूँ \u2B50"), "मैं ठीक हूँ")
         self.assertEqual(for_speech("\U0001F44D"), "I put the details on screen.")
 
+    def test_clock_emojis_keycaps_and_sequences_go_but_indic_joiners_stay(self) -> None:
+        # Reliability sprint P1-11: "Test ⏰ ⏳ 1️⃣" kept ⏰ and ⏳.
+        self.assertEqual(for_speech("Test \u23F0 \u23F3 1\uFE0F\u20E3"), "Test 1")
+        self.assertEqual(for_speech("1\uFE0F\u20E3 Book it 2\uFE0F\u20E3 Pay"), "1 Book it 2 Pay")
+        self.assertEqual(for_speech("\U0001F468\u200D\U0001F469\u200D\U0001F467 family \U0001F44D\U0001F3FD ok"), "family ok")
+        # A zero-width joiner inside Bengali or Hindi shapes the letters: never removed.
+        self.assertEqual(for_speech("\u09B0\u200D\u09CD\u09AF\u09BE\u09AC"), "\u09B0\u200D\u09CD\u09AF\u09BE\u09AC")
+        self.assertEqual(for_speech("\u0915\u094D\u200D\u0937 \u23F0"), "\u0915\u094D\u200D\u0937")
+
     def test_word_error_metric_handles_substitutions_and_insertions(self) -> None:
         self.assertEqual(word_error_count('How are you?', 'How are you?'), (0, 3))
         self.assertEqual(word_error_count('How are you?', 'Yeah I am John'), (4, 3))

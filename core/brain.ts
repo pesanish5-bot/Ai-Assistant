@@ -44,6 +44,20 @@ export function toolWrittenAsText(text: string): string | undefined {
   }
 }
 
+/** The reply shown and spoken instead of a tool call written as text. */
+function toolMisuseReply(name: string): string {
+  return `This brain couldn't use the ${name.replace(/_/g, " ")} tool properly. `
+    + "Try asking again, or pick Default in the Brain menu for actions like this.";
+}
+
+/** A streamed reply that so far could still be a tool call written as JSON, so it is held back. */
+function mightBeToolJson(text: string): boolean {
+  const start = text.trimStart();
+  if (start.length > 4000) return false;
+  const body = start.replace(/^`{3}(?:json)?\s*/i, "");
+  return !body || body.startsWith("{") || "```json".startsWith(start.slice(0, 7).toLowerCase());
+}
+
 /** Ids the model may choose from, read from the user's allowlist at offer time. */
 export interface BrainToolCatalog {
   apps: string[];
@@ -954,6 +968,9 @@ export class ConversationBrain {
     this.expirePending();
     this.pending.delete(sessionId);
     let produced = false;
+    // A reply that opens like JSON is held until it can be checked: free models may write a
+    // tool call as text, which must never be shown or spoken (reliability sprint P1-12).
+    let held = "";
     for await (const delta of this.provider.streamText({
       system: this.systemFor(source, offer.unconfigured),
       messages,
@@ -961,8 +978,20 @@ export class ConversationBrain {
       ...this.tier(invocation.message, source),
     })) {
       if (!delta) continue;
-      produced = true;
+      if (!produced) {
+        held += delta;
+        if (mightBeToolJson(held)) continue;
+        produced = true;
+        yield held;
+        held = "";
+        continue;
+      }
       yield delta;
+    }
+    if (!produced && held.trim()) {
+      const written = toolWrittenAsText(held);
+      produced = true;
+      yield written ? toolMisuseReply(written) : held;
     }
     if (!produced) throw new Error("Conversation returned no text.");
   }
@@ -1021,11 +1050,7 @@ export class ConversationBrain {
       if (!calls.length) {
         if (!response.text.trim()) throw new Error("Conversation returned no text.");
         const written = toolWrittenAsText(response.text);
-        if (written) {
-          return `This brain couldn't use the ${written.replace(/_/g, " ")} tool properly. `
-            + "Try asking again, or pick Default in the Brain menu for actions like this.";
-        }
-        return response.text;
+        return written ? toolMisuseReply(written) : response.text;
       }
       if (clipboardTerminal) throw new Error("Clipboard results cannot trigger an additional tool.");
       if (calls.length !== 1 || !response.output) throw new Error("Malformed conversation tool response.");
