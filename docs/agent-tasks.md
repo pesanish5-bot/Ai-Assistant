@@ -123,11 +123,11 @@ git switch -c deepseek/<card-id>
 | D-102 | PC control: activity log records each action's result | TypeScript + tests | done (`f2d0d1d`, T-091) |
 | D-103 | Brain: Google Search on turns that also offer tools | TypeScript + tests | done (`6c2df6f`, T-092) |
 | D-104 | Student Mode: heart rules in the tutor | Web app + tests | done (`a286a00`, T-093) |
-| D-106 | Student Mode: one shared sign-in lockout | Web app + tests | todo |
-| D-107 | Student Mode: reports and feedback respect consent and the off switch | Web app + tests | todo |
-| D-108 | Student Mode: one clear rule on names and getting to know the student | Docs + test | todo |
-| D-109 | Student Mode: safety check with made-up risky messages | Script + tests | todo |
-| D-110 | Student Mode: what is stored lists every record | Docs | todo |
+| D-106 | Student Mode: one shared sign-in lockout | Web app + tests | done (`13bfc04`, T-094) |
+| D-107 | Student Mode: reports and feedback respect consent and the off switch | Web app + tests | done (`9d0d3a6`, T-095) |
+| D-108 | Student Mode: one clear rule on names and getting to know the student | Docs + test | done (`79defed`, T-096) |
+| D-109 | Student Mode: safety check with made-up risky messages | Script + tests | done (`4dee52f`, T-097) |
+| D-110 | Student Mode: what is stored lists every record | Docs | done (`e9354db`, T-098) |
 | D-105 | Brain: choose the brain from inside Bakshi | TypeScript + HUD + tests | done (Claude, v0.2.7; any OpenRouter model, owner's request) |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
