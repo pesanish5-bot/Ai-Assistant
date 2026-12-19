@@ -174,6 +174,17 @@ export class OwnBrowser {
   }
 
   private async closePreviousSession(): Promise<void> {
+    try { await this.closePreviousSessionOnce(); }
+    catch {
+      // A broken record or a session already gone (e.g. after a reboot) must not lock the
+      // feature forever: forget it. A window that somehow survived stays visible to the owner.
+      this.options.logger.log("error", "own_browser.restart_cleanup_failed");
+      this.session = undefined;
+      await rm(this.marker, { force: true }).catch(() => undefined);
+    }
+  }
+
+  private async closePreviousSessionOnce(): Promise<void> {
     let raw: string;
     try { raw = await readFile(this.marker, "utf8"); }
     catch (error) {

@@ -287,6 +287,27 @@ test("restart closes an unfinished session before opening a fresh job, even if n
   await restarted.close();
 });
 
+test("a restart whose old session can't be closed, or whose record is broken, does not lock the browser", async t => {
+  const f = await fixture(t);
+  await f.browser.open({ url: HOME }, true);
+  f.failClose(true);
+  const restarted = new OwnBrowser(f.options);
+  await restarted.open({ url: HOME }).catch(() => undefined); // waits for the failed cleanup
+  f.failClose(false);
+  await restarted.close();
+  await restarted.open({ url: HOME });
+  assert.equal(restarted.isOpen, true);
+  await restarted.close();
+
+  const marker = path.join(f.dataDir, "runtime", "own-browser", "active-session.json");
+  await mkdir(path.dirname(marker), { recursive: true });
+  await writeFile(marker, "not json");
+  const again = new OwnBrowser(f.options);
+  await again.open({ url: HOME });
+  assert.equal(again.isOpen, true);
+  await again.close();
+});
+
 test("runtime registers the tools, requires trusted approval, and existing PC plan Stop closes the browser", async t => {
   const f = await fixture(t);
   const config = loadConfig({ BAKSHI_DATA_DIR: f.dataDir, BAKSHI_LLM_PROVIDER: "disabled", BAKSHI_ENABLE_WINDOW_READ: "0", BAKSHI_ENABLE_UI_ACTIONS: "0", BAKSHI_ENABLE_CLIPBOARD_READ: "0" });
