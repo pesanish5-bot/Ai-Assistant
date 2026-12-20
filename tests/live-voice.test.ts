@@ -69,3 +69,56 @@ test("audio converts to PCM16 and back, clamped", () => {
   assert.equal(back[1], 0.5);
   assert.equal(back[2], -1);
 });
+
+test("limits: sessions capped at 15 minutes, daily limit only when set", async () => {
+  const { liveVoiceLimits } = await import("../core/liveVoice.ts");
+  assert.deepEqual(liveVoiceLimits({}), { sessionMinutes: 15, dailyMinutes: null });
+  assert.deepEqual(liveVoiceLimits({ BAKSHI_LIVE_VOICE_SESSION_MINUTES: "5", BAKSHI_LIVE_VOICE_DAILY_MINUTES: "15" }), { sessionMinutes: 5, dailyMinutes: 15 });
+  assert.equal(liveVoiceLimits({ BAKSHI_LIVE_VOICE_SESSION_MINUTES: "90" }).sessionMinutes, 15); // can only be lowered
+  assert.equal(liveVoiceLimits({ BAKSHI_LIVE_VOICE_DAILY_MINUTES: "lots" }).dailyMinutes, null);
+  assert.equal(liveVoiceLimits({ BAKSHI_LIVE_VOICE_DAILY_MINUTES: "0" }).dailyMinutes, 0);
+});
+
+test("minutes: a tester's day runs out, unreported sessions still count, a new day resets", async () => {
+  const { endLiveVoiceSession, localDay, secondsLeftToday, startLiveVoiceSession } = await import("../core/liveVoice.ts");
+  const limits = { sessionMinutes: 5, dailyMinutes: 15 };
+  const t0 = new Date(2026, 11, 21, 10, 0, 0).getTime();
+  let usage = { day: "", usedSeconds: 0 };
+  // Session 1: reports 2 minutes.
+  let start = startLiveVoiceSession(usage, t0, limits);
+  assert.equal(start.maxSeconds, 300);
+  usage = endLiveVoiceSession(start.usage, t0 + 130_000, 120);
+  assert.equal(usage.usedSeconds, 120);
+  // Session 2: never reports its end (crash); counted as elapsed time, at most its cap.
+  start = startLiveVoiceSession(usage, t0 + 200_000, limits);
+  start = startLiveVoiceSession(start.usage, t0 + 200_000 + 3_600_000, limits);
+  assert.equal(start.usage.usedSeconds, 120 + 300);
+  // A HUD can't claim more than really elapsed, nor negative time.
+  assert.equal(endLiveVoiceSession(start.usage, t0 + 3_900_000, 99_999).usedSeconds, 420 + 100);
+  assert.equal(endLiveVoiceSession(start.usage, t0 + 3_900_000, -50).usedSeconds, 420);
+  // Use up the day.
+  usage = { day: localDay(t0), usedSeconds: 15 * 60 };
+  assert.equal(startLiveVoiceSession(usage, t0 + 1000, limits).maxSeconds, 0);
+  assert.equal(secondsLeftToday(usage, t0 + 1000, limits), 0);
+  // The last minutes shorten the session.
+  assert.equal(startLiveVoiceSession({ day: localDay(t0), usedSeconds: 14 * 60 }, t0, limits).maxSeconds, 60);
+  // Next day starts fresh; the owner (no daily limit) has no countdown.
+  assert.equal(startLiveVoiceSession(usage, t0 + 24 * 3_600_000, limits).maxSeconds, 300);
+  assert.equal(secondsLeftToday(usage, t0, { sessionMinutes: 15, dailyMinutes: null }), null);
+});
+
+test("the premium switch is off unless the file says exactly on", async () => {
+  const { readPremiumVoiceSwitch, writeJsonFile } = await import("../core/liveVoice.ts");
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const path = await import("node:path");
+  const dir = await mkdtemp(path.join(tmpdir(), "live-voice-"));
+  try {
+    const file = path.join(dir, "state", "premium-voice.json");
+    assert.equal(readPremiumVoiceSwitch(file), false);
+    writeJsonFile(file, { enabled: "yes" });
+    assert.equal(readPremiumVoiceSwitch(file), false);
+    writeJsonFile(file, { enabled: true });
+    assert.equal(readPremiumVoiceSwitch(file), true);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});

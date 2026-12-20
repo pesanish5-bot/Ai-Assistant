@@ -56,6 +56,31 @@ not a limit.
 4. **Later:** train our own heart model (Qwen or Gemma with LoRA) so the heart
    is in the model too, with a big cloud brain for hard tasks.
 
+## Built so far (2026-12-21)
+
+- **v0.2.19:** HUD "Live voice (Grok)" panel (`components/hud/LiveVoicePanel.tsx`,
+  `core/liveVoice.ts`, `app/api/live-voice/route.ts`), `ask_bakshi` hand-off,
+  approvals by click only.
+- **Owner switch and limits:** "Premium voice: On/Off" is **off by default**
+  and can be switched or started only from the HUD on that PC itself (paired
+  phones are refused). Sessions stop after 15 minutes (or
+  `BAKSHI_LIVE_VOICE_SESSION_MINUTES`, lower only) or 3 quiet minutes. A daily
+  limit applies when `BAKSHI_LIVE_VOICE_DAILY_MINUTES` is set; the panel shows
+  minutes left and refuses to start when they are used up. Fish Live 3 (Codex
+  branch `codex/fish-duplex`) should use the same switch and limits when it is
+  wired in.
+
+## Testers (Akshyat, Amit, Abhishek)
+
+- **Never share the owner's main key.** Each tester gets their own key with a
+  hard money cap at the provider: for Fish, a scoped key with a USD cap; for
+  Grok, a separate xAI team with a small prepaid credit (about $3) and auto
+  top-up **off**, so it simply stops when the credit is gone.
+- In the tester's `.env.local`: `XAI_API_KEY=<their key>`,
+  `BAKSHI_LIVE_VOICE_DAILY_MINUTES=15`, `BAKSHI_LIVE_VOICE_SESSION_MINUTES=5`.
+  At $0.08 a minute that is at most about $1.20 a day.
+- They run the 5 fixed tests in `docs/testing/waiting-tests.md` C18.
+
 ## Related work already queued
 
 - D-121 brain race (time and score each brain in en/hi/bn), D-122 short Brain

@@ -44,7 +44,7 @@ const PAGE = String.raw`<!doctype html><meta charset="utf-8"><title>Grok voice t
 #log{white-space:pre-wrap;background:#f4f4f4;padding:1em;border-radius:8px;height:22em;overflow:auto}.u{color:#155}.a{color:#606}.t{color:#888}</style>
 <h2>Grok voice test (Bakshi step 0)</h2>
 <p>Voice <select id="voice"></select> <button id="go">Start talking</button> <button id="stop" disabled>Stop</button></p>
-<p class="t">Use headphones if it hears itself. About $0.08 a minute while connected. Nothing is saved.</p>
+<p class="t">Use headphones if it hears itself. About $0.08 a minute while connected; stops by itself after 15 minutes or 3 quiet minutes. Closing the tab also stops it. Nothing is saved.</p>
 <div id="log"></div>
 <script>
 const VOICES="eve ara leo rex sal luna iris orion helix carina celeste naksh atlas".split(" ");
@@ -53,7 +53,7 @@ const INSTRUCTIONS="You are Bakshi, a warm, caring personal assistant and study 
 "Speak naturally in one or two short sentences unless asked for detail. Reply in the language the user speaks: English, Hindi, Bengali, or their mix. "+
 "Care how the user feels; be honest, and disagree kindly like a family member would instead of agreeing with everything. "+
 "For study questions, give a hint first and let the student try before giving the full answer. No lists, no emojis.";
-let ws,ctx,stream,node,sources=[],playAt=0,stopAt=0,firstAudio=true,aLine=null;
+let timer,startedAt=0,lastSpeech=0,ws,ctx,stream,node,sources=[],playAt=0,stopAt=0,firstAudio=true,aLine=null;
 const log=(cls,text)=>{const d=document.createElement("div");d.className=cls;d.textContent=text;logEl().append(d);logEl().scrollTop=1e9;return d};
 const logEl=()=>document.getElementById("log");
 const b64=(buf)=>{let s="";const u=new Uint8Array(buf);for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode(...u.subarray(i,i+0x8000));return btoa(s)};
@@ -83,11 +83,12 @@ go.onclick=async()=>{
       const len=pending.reduce((a,x)=>a+x.length,0),pcm=new Int16Array(len);let o=0;
       for(const ch of pending)for(const v of ch)pcm[o++]=Math.max(-32768,Math.min(32767,v*32768));pending=[];
       if(ws.readyState===1)ws.send(JSON.stringify({type:"input_audio_buffer.append",audio:b64(pcm.buffer)}))};
+    startedAt=lastSpeech=Date.now();timer=setInterval(()=>{if(Date.now()-startedAt>15*60e3){log("t","Stopped after 15 minutes (cost limit).");end()}else if(Date.now()-lastSpeech>3*60e3){log("t","Stopped after 3 quiet minutes.");end()}},1000);
     stop.disabled=false;log("t","Connected to "+tok.host+" ("+tok.model+"). Talk now.");
   };
   ws.onmessage=(e)=>{const m=JSON.parse(e.data);
     switch(m.type){
-      case "input_audio_buffer.speech_started":flush();break;
+      case "input_audio_buffer.speech_started":flush();lastSpeech=Date.now();break;
       case "input_audio_buffer.speech_stopped":stopAt=performance.now();firstAudio=true;aLine=null;break;
       case "response.output_audio.delta":case "response.audio.delta":
         if(firstAudio&&stopAt){log("t","  reply started after "+Math.round(performance.now()-stopAt)+" ms");firstAudio=false}play(m.delta);break;
@@ -99,7 +100,7 @@ go.onclick=async()=>{
     }};
   ws.onclose=(e)=>{log("t","Closed ("+e.code+(e.reason?": "+e.reason:"")+")");end()};
 };
-function end(){try{ws&&ws.close()}catch{}flush();stream&&stream.getTracks().forEach(t=>t.stop());ctx&&ctx.close();ws=ctx=stream=null;go.disabled=false;stop.disabled=true}
+function end(){clearInterval(timer);try{ws&&ws.close()}catch{}flush();stream&&stream.getTracks().forEach(t=>t.stop());ctx&&ctx.close();ws=ctx=stream=null;go.disabled=false;stop.disabled=true}
 stop.onclick=end;
 </script>`;
 

@@ -1,3 +1,6 @@
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+
 /**
  * Premium live voice (docs/PREMIUM-VOICE-PLAN.md step 1): Grok Voice hears and speaks,
  * Bakshi keeps the tools, memory and approvals. The xAI key never leaves this server:
@@ -63,6 +66,7 @@ type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 export async function createLiveVoiceSession(
   env: Readonly<Record<string, string | undefined>> = process.env,
   fetchFn: Fetch = fetch,
+  maxMinutes: number = LIVE_VOICE_MAX_MINUTES,
 ): Promise<LiveVoiceSession> {
   const key = env.XAI_API_KEY?.trim();
   if (!key || env.BAKSHI_LIVE_VOICE === "off") throw new Error("Live voice is off: add XAI_API_KEY to .env.local.");
@@ -81,7 +85,7 @@ export async function createLiveVoiceSession(
         const json = await response.json() as { value?: unknown; token?: unknown; client_secret?: { value?: unknown } };
         const token = json.value ?? json.client_secret?.value ?? json.token;
         if (typeof token !== "string" || !token) { failures.push(`${host} no token`); continue; }
-        return { host, model, token, instructions: LIVE_VOICE_INSTRUCTIONS, tools: [ASK_BAKSHI_TOOL], maxMinutes: LIVE_VOICE_MAX_MINUTES };
+        return { host, model, token, instructions: LIVE_VOICE_INSTRUCTIONS, tools: [ASK_BAKSHI_TOOL], maxMinutes };
       } catch {
         failures.push(`${host} unreachable`);
       }
@@ -89,4 +93,86 @@ export async function createLiveVoiceSession(
   }
   // Status codes only: never echo xAI's reply text, which could quote the request.
   throw new Error(`xAI refused the live voice token (${failures.join(", ")}).`);
+}
+
+// ---- Owner switch and minute limits (paid voice must never run on someone else's whim) ----
+
+export interface LiveVoiceLimits {
+  /** Longest single session. */
+  sessionMinutes: number;
+  /** Total per local day; null = no daily limit (the owner's own PC). */
+  dailyMinutes: number | null;
+}
+
+/** Testers get e.g. BAKSHI_LIVE_VOICE_DAILY_MINUTES=15 and BAKSHI_LIVE_VOICE_SESSION_MINUTES=5 in their .env.local. */
+export function liveVoiceLimits(env: Readonly<Record<string, string | undefined>> = process.env): LiveVoiceLimits {
+  const minutes = (raw: string | undefined): number | null => {
+    const value = Number(raw);
+    return raw?.trim() && Number.isFinite(value) && value >= 0 ? Math.min(value, 600) : null;
+  };
+  return {
+    sessionMinutes: Math.min(minutes(env.BAKSHI_LIVE_VOICE_SESSION_MINUTES) ?? LIVE_VOICE_MAX_MINUTES, LIVE_VOICE_MAX_MINUTES),
+    dailyMinutes: minutes(env.BAKSHI_LIVE_VOICE_DAILY_MINUTES),
+  };
+}
+
+export interface LiveVoiceUsage {
+  day: string;
+  usedSeconds: number;
+  /** A session that started and hasn't reported its end yet. */
+  open?: { startedAt: number; maxSeconds: number };
+}
+
+export function localDay(now: number): string {
+  const date = new Date(now);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+/** Count an unreported session as the time since it started, never more than its cap. */
+function settle(usage: LiveVoiceUsage, now: number, reportedSeconds?: number): LiveVoiceUsage {
+  const fresh = usage.day === localDay(now) ? usage : { day: localDay(now), usedSeconds: 0, open: usage.open };
+  if (!fresh.open) return { day: fresh.day, usedSeconds: fresh.usedSeconds };
+  const elapsed = Math.max(0, Math.round((now - fresh.open.startedAt) / 1000));
+  // Trust a shorter report from the HUD only within what really elapsed.
+  const spent = Math.min(reportedSeconds === undefined ? elapsed : Math.max(0, reportedSeconds), elapsed, fresh.open.maxSeconds);
+  return { day: fresh.day, usedSeconds: fresh.usedSeconds + spent };
+}
+
+/** How long the next session may run, or 0 when today's minutes are used up. */
+export function startLiveVoiceSession(usage: LiveVoiceUsage, now: number, limits: LiveVoiceLimits): { usage: LiveVoiceUsage; maxSeconds: number } {
+  const settled = settle(usage, now);
+  const left = limits.dailyMinutes === null ? Infinity : limits.dailyMinutes * 60 - settled.usedSeconds;
+  const maxSeconds = Math.max(0, Math.floor(Math.min(limits.sessionMinutes * 60, left)));
+  return { usage: maxSeconds > 0 ? { ...settled, open: { startedAt: now, maxSeconds } } : settled, maxSeconds };
+}
+
+export function endLiveVoiceSession(usage: LiveVoiceUsage, now: number, reportedSeconds?: number): LiveVoiceUsage {
+  return settle(usage, now, reportedSeconds);
+}
+
+export function secondsLeftToday(usage: LiveVoiceUsage, now: number, limits: LiveVoiceLimits): number | null {
+  if (limits.dailyMinutes === null) return null;
+  return Math.max(0, limits.dailyMinutes * 60 - settle(usage, now).usedSeconds);
+}
+
+export function readJsonFile<T>(file: string, fallback: T): T {
+  try { return JSON.parse(readFileSync(file, "utf8")) as T; } catch { return fallback; }
+}
+
+export function writeJsonFile(file: string, value: unknown): void {
+  mkdirSync(dirname(file), { recursive: true });
+  const temporary = `${file}.${process.pid}.tmp`;
+  writeFileSync(temporary, JSON.stringify(value), "utf8");
+  renameSync(temporary, file);
+}
+
+export function readUsage(file: string): LiveVoiceUsage {
+  const value = readJsonFile<Partial<LiveVoiceUsage>>(file, {});
+  const open = value.open && Number.isFinite(value.open.startedAt) && Number.isFinite(value.open.maxSeconds) ? value.open : undefined;
+  return { day: typeof value.day === "string" ? value.day : "", usedSeconds: Number.isFinite(value.usedSeconds) ? Number(value.usedSeconds) : 0, ...(open ? { open } : {}) };
+}
+
+/** The owner's on/off switch; off unless switched on from the owner's own PC. */
+export function readPremiumVoiceSwitch(file: string): boolean {
+  return readJsonFile<{ enabled?: unknown }>(file, {}).enabled === true;
 }

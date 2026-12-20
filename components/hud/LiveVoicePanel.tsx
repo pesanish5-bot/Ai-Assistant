@@ -7,6 +7,7 @@ import s from "./Hud.module.css";
 
 interface SessionInfo { host: string; model: string; token: string; instructions: string; tools: unknown[]; maxMinutes: number }
 interface Line { id: number; who: "you" | "grok" | "note"; text: string }
+interface PanelState { available: boolean; enabled: boolean; limits: { sessionMinutes: number; dailyMinutes: number | null }; secondsLeftToday: number | null }
 interface Pending { id: string; description: string; risk: string; message: string }
 
 const VOICES = ["eve", "ara", "leo", "rex", "sal", "luna", "iris", "orion", "helix", "celeste", "naksh", "atlas"];
@@ -15,7 +16,8 @@ const CAPTURE = "registerProcessor('cap',class extends AudioWorkletProcessor{pro
 
 /** Premium live voice: Grok hears and speaks; Bakshi's brain does the work (approvals by click only). */
 export default function LiveVoicePanel() {
-  const [available, setAvailable] = useState<boolean | null>(null);
+  const [panel, setPanel] = useState<PanelState | null>(null);
+  const available = panel === null ? null : panel.available;
   const [running, setRunning] = useState(false);
   const [voice, setVoice] = useState("eve");
   const [lines, setLines] = useState<Line[]>([]);
@@ -30,12 +32,28 @@ export default function LiveVoicePanel() {
 
   useEffect(() => {
     setVoice(localStorage.getItem("bakshi.liveVoice") ?? "eve");
-    void fetch("/api/live-voice", { cache: "no-store", headers: deviceAuthHeaders() })
-      .then(r => r.ok ? r.json() as Promise<{ available: boolean }> : { available: false })
-      .then(body => setAvailable(body.available)).catch(() => setAvailable(false));
+    void refresh();
     return () => stop("closed");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  async function refresh() {
+    try {
+      const response = await fetch("/api/live-voice", { cache: "no-store", headers: deviceAuthHeaders() });
+      setPanel(response.ok ? await response.json() as PanelState : null);
+    } catch { setPanel(null); }
+  }
+
+  async function post(body: Record<string, unknown>): Promise<Response> {
+    return fetch("/api/live-voice", { method: "POST", headers: { "Content-Type": "application/json", ...deviceAuthHeaders() }, body: JSON.stringify(body) });
+  }
+
+  async function toggle() {
+    if (!panel) return;
+    const response = await post({ action: "switch", enabled: !panel.enabled });
+    if (response.ok) setPanel(await response.json() as PanelState);
+    else add("note", ((await response.json().catch(() => ({}))) as { error?: string }).error ?? "Could not change the switch.");
+  }
 
   function add(who: Line["who"], text: string): number {
     const id = nextId.current++;
@@ -149,7 +167,7 @@ export default function LiveVoicePanel() {
     setLines([]);
     setPending(null);
     try {
-      const response = await fetch("/api/live-voice", { method: "POST", headers: deviceAuthHeaders() });
+      const response = await post({ action: "start" });
       const info = await response.json() as SessionInfo & { error?: string };
       if (!response.ok) throw new Error(info.error ?? "Live voice could not start.");
       const ctx = new AudioContext({ sampleRate: 24_000 });
@@ -180,7 +198,7 @@ export default function LiveVoicePanel() {
       live.current.timer = window.setInterval(() => {
         const elapsed = Date.now() - live.current.startedAt;
         setSeconds(Math.floor(elapsed / 1000));
-        if (elapsed > info.maxMinutes * 60_000) stop(`stopped after ${info.maxMinutes} minutes (cost limit)`);
+        if (elapsed > info.maxMinutes * 60_000) stop(`stopped after ${Math.round(info.maxMinutes)} minutes (time limit)`);
         else if (Date.now() - live.current.lastSpeech > IDLE_STOP_MS) stop("stopped after 3 quiet minutes");
       }, 1000);
     } catch (error) {
@@ -204,16 +222,24 @@ export default function LiveVoicePanel() {
     if (state.quietWasOn === false) void setQuiet(false);
     state.quietWasOn = null;
     if (reason && ws) add("note", reason);
+    if (ws) void post({ action: "end", seconds: Math.round((Date.now() - state.startedAt) / 1000) }).then(() => refresh()).catch(() => undefined);
     setRunning(false);
   }
 
-  if (available === false) return null; // no XAI_API_KEY: the panel stays out of the way
+  if (!panel?.available) return null; // no XAI_API_KEY (or not loaded yet): the panel stays out of the way
+  const left = panel.secondsLeftToday;
 
   return (
     <section className={s.panel} aria-label="Live voice">
       <h2>Live voice (Grok)</h2>
       <p className={s.panelHint}>
-        Talk naturally; Bakshi does the actions. About $0.08 a minute while on, stops by itself after 15 minutes or 3 quiet minutes. Your voice goes to xAI.
+        Talk naturally; Bakshi does the actions. About $0.08 a minute while on; stops by itself after {panel.limits.sessionMinutes} minutes or 3 quiet minutes. Your voice goes to xAI.
+      </p>
+      <p className={s.panelHint}>
+        <button type="button" className={s.smallBtn} disabled={running} aria-pressed={panel.enabled} onClick={() => void toggle()}>
+          Premium voice: {panel.enabled ? "On" : "Off"}
+        </button>{" "}
+        {left !== null && <>Today: {Math.floor(left / 60)} of {panel.limits.dailyMinutes} min left</>}
       </p>
       <p className={s.panelHint}>
         <label>Voice{" "}
@@ -224,7 +250,7 @@ export default function LiveVoicePanel() {
         </label>{" "}
         {running
           ? <button type="button" className={s.stopBtn} onClick={() => stop("stopped")}>Stop ({Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")})</button>
-          : <button type="button" className={s.smallBtn} disabled={available === null} onClick={() => void start()}>Start talking</button>}
+          : <button type="button" className={s.smallBtn} disabled={!panel.enabled || left === 0} onClick={() => void start()}>Start talking</button>}
       </p>
       {pending && (
         <div role="alertdialog" aria-label="Approve action">
