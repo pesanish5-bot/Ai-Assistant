@@ -1,6 +1,5 @@
 /** Fish Live 3 uses a separate, short-lived credential for the desktop voice session. */
 export const FISH_DUPLEX_MAX_SECONDS = 300;
-export const FISH_DUPLEX_URL = "wss://api.fish.audio/v1/duplex/converse";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;

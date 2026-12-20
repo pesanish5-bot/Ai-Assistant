@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createFishDuplexToken, fishDuplexAvailable, FISH_DUPLEX_MAX_SECONDS } from "../core/fishDuplex.ts";
-import { committedFishTurn, fishReplyFrame } from "../lib/fishDuplex.ts";
+import { committedFishTurn, decodeFishFrame, encodeFishFrame, FishTurnGate, fishReplyFrame } from "../lib/fishDuplex.ts";
 
 const env = { BAKSHI_FISH_DUPLEX: "on", FISH_API_KEY: "fictional-local-key" };
 test("Fish is explicitly opt-in", () => {
@@ -37,4 +37,21 @@ test("only committed final user turns can be sent to the brain", () => {
 test("reply chunks respect the UTF-8 boundary", () => {
   const reply = fishReplyFrame("r1", "a🙂b", 5);
   assert.deepEqual(reply, { type: "reply.text", reply_id: "r1", text: "a🙂", last: true });
+});
+test("binary MessagePack frames carry raw PCM; malformed and oversized frames fail closed", () => {
+  const frame = encodeFishFrame({ type: "audio", data: Uint8Array.of(0, 0, 255, 127) });
+  assert.deepEqual(decodeFishFrame(frame.buffer), { type: "audio", data: Uint8Array.of(0, 0, 255, 127) });
+  assert.equal(decodeFishFrame(new Uint8Array([0xc1]).buffer), null);
+  assert.equal(decodeFishFrame(new ArrayBuffer(131_073)), null);
+});
+test("duplicate final turns and interrupted or superseded replies are not replayed", () => {
+  const gate = new FishTurnGate();
+  const turn = { type: "turn.committed", kind: "turn", turn_id: "t1", text: "hello" };
+  const first = gate.claim(turn)!;
+  assert.equal(gate.claim(turn), null);
+  assert.equal(gate.current(first.generation), true);
+  gate.interrupt();
+  assert.equal(gate.current(first.generation), false);
+  const second = gate.claim({ ...turn, turn_id: "t2" })!;
+  assert.equal(gate.current(second.generation), true);
 });
