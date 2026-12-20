@@ -14,10 +14,10 @@ import { BakshiRuntime } from "../core/runtime.ts";
 import { MarkdownVault } from "../core/vault.ts";
 
 const LIST = [
-  { id: "z-lab/paid-model", name: "Zeta Paid", pricing: { prompt: "0.000001", completion: "0.000002" } },
-  { id: "a-lab/free-model:free", name: "Alpha Free", pricing: { prompt: "0", completion: "0" } },
+  { id: "z-lab/paid-model", name: "Zeta Paid", pricing: { prompt: "0.000001", completion: "0.000002" }, architecture: { output_modalities: ["text"] } },
+  { id: "a-lab/free-model:free", name: "Alpha Free", pricing: { prompt: "0", completion: "0" }, architecture: { output_modalities: ["text"] } },
   { id: "img/maker", name: "Image only", pricing: { prompt: "0", completion: "0" }, architecture: { output_modalities: ["image"] } },
-  { id: "bad id with spaces", name: "Bad" },
+  { id: "bad id with spaces", name: "Bad", pricing: { prompt: "0", completion: "0" }, architecture: { output_modalities: ["text"] } },
   "not an object",
 ];
 // Audio and music models also write text, but can't hold a voice conversation.
@@ -25,15 +25,50 @@ const NON_CHAT = [
   { id: "google/lyria-4", name: "Music", pricing: { prompt: "0", completion: "0" }, architecture: { output_modalities: ["text", "audio"] } },
   { id: "openai/gpt-audio-mini", name: "Audio", pricing: { prompt: "0", completion: "0" }, architecture: { output_modalities: ["text", "audio"] } },
   { id: "nvidia/omni:free", name: "Omni", pricing: { prompt: "0", completion: "0" }, architecture: { output_modalities: ["text"] } },
+  { id: "test/no-architecture", pricing: { prompt: 0, completion: 0 } },
+  { id: "test/no-outputs", pricing: { prompt: 0, completion: 0 }, architecture: {} },
+  { id: "test/null-outputs", architecture: { output_modalities: null } },
+  { id: "test/empty-outputs", architecture: { output_modalities: [] } },
+  { id: "test/string-outputs", architecture: { output_modalities: "text" } },
 ];
 
-test("OpenRouter's list: free models first, bad ids and audio, music or image models skipped", () => {
+test("OpenRouter's list: free models first, bad ids and models without text-only outputs skipped", () => {
   assert.deepEqual(parseOpenRouterModels([...LIST, ...NON_CHAT]), [
-    { id: "a-lab/free-model:free", name: "Alpha Free", free: true },
-    { id: "nvidia/omni:free", name: "Omni", free: true },
-    { id: "z-lab/paid-model", name: "Zeta Paid", free: false },
+    { id: "a-lab/free-model:free", name: "Alpha Free", free: true, priceUnknown: false },
+    { id: "nvidia/omni:free", name: "Omni", free: true, priceUnknown: false },
+    { id: "z-lab/paid-model", name: "Zeta Paid", free: false, priceUnknown: false },
   ]);
   assert.deepEqual(parseOpenRouterModels({ data: [] }), []);
+});
+
+test("both prices must be valid zeros to be free; unknown prices sort after free and paid", () => {
+  const architecture = { output_modalities: ["text"] };
+  assert.deepEqual(parseOpenRouterModels([
+    { id: "test/unknown", name: "A Unknown", architecture },
+    { id: "test/paid-prompt", name: "B Paid", pricing: { prompt: "1e-6", completion: 0 }, architecture },
+    { id: "test/paid-completion", name: "C Paid", pricing: { prompt: "0", completion: 0.01 }, architecture },
+    { id: "test/free-numbers", name: "D Free", pricing: { prompt: 0, completion: 0 }, architecture },
+    { id: "test/free-strings", name: "E Free", pricing: { prompt: "0", completion: "0.00e-6" }, architecture },
+  ]), [
+    { id: "test/free-numbers", name: "D Free", free: true, priceUnknown: false },
+    { id: "test/free-strings", name: "E Free", free: true, priceUnknown: false },
+    { id: "test/paid-prompt", name: "B Paid", free: false, priceUnknown: false },
+    { id: "test/paid-completion", name: "C Paid", free: false, priceUnknown: false },
+    { id: "test/unknown", name: "A Unknown", free: false, priceUnknown: true },
+  ]);
+});
+
+test("missing, null, empty or malformed prices in either field are unknown", () => {
+  const model = { id: "test/unknown:free", architecture: { output_modalities: ["text"] } };
+  const expected = [{ id: model.id, name: model.id, free: false, priceUnknown: true }];
+  for (const pricing of [undefined, null, {}]) {
+    assert.deepEqual(parseOpenRouterModels([{ ...model, pricing }]), expected);
+  }
+  for (const invalid of [undefined, null, "", "  ", "not a price", "0oops", "0x0", false, [], {}, -1, "-0.01", NaN, Infinity, "1e999", "1e-999"]) {
+    assert.deepEqual(parseOpenRouterModels([{ ...model, pricing: { prompt: invalid, completion: 0 } }]), expected);
+    assert.deepEqual(parseOpenRouterModels([{ ...model, pricing: { prompt: "0", completion: invalid } }]), expected);
+    assert.deepEqual(parseOpenRouterModels([{ ...model, pricing: { prompt: 0.01, completion: invalid } }]), expected);
+  }
 });
 
 test("the list is fetched without a key, cached, and an old list is kept when OpenRouter is down", async () => {
@@ -159,8 +194,9 @@ test("brain API: never shows a key or URL, needs the HUD to change, and only tak
   const previousRuntime = shared.__bakshiRuntime;
   delete shared.__bakshiRuntime;
   resetOpenRouterModelCache();
+  const unavailablePrice = { id: "test/unknown-price", pricing: { prompt: null, completion: "0" }, architecture: { output_modalities: ["text"] } };
   t.mock.method(globalThis, "fetch", async (url: string) => {
-    if (String(url) === "https://openrouter.ai/api/v1/models") return new Response(JSON.stringify({ data: LIST }), { status: 200 });
+    if (String(url) === "https://openrouter.ai/api/v1/models") return new Response(JSON.stringify({ data: [...LIST, unavailablePrice] }), { status: 200 });
     throw new Error("no other request in this test");
   });
   const { GET, POST } = await import("../app/api/brain/route.ts");
@@ -175,7 +211,8 @@ test("brain API: never shows a key or URL, needs the HUD to change, and only tak
     assert.doesNotMatch(text, /secret-fixture|https?:\/\//, "no key or URL reaches the HUD");
     const state = JSON.parse(text);
     assert.equal(state.openRouter, true);
-    assert.equal(state.models.length, 2);
+    assert.equal(state.models.length, 3);
+    assert.deepEqual(state.models[2], { id: unavailablePrice.id, name: unavailablePrice.id, free: false, priceUnknown: true });
     assert.deepEqual(state.active, { provider: "gemini", model: state.default.model });
 
     assert.equal((await post({ model: "a-lab/free-model:free" }, {})).status, 401, "not from the HUD");

@@ -17,6 +17,8 @@ export interface BrainModelOption {
   name: string;
   /** Free to use: OpenRouter's prompt and completion prices are both 0. */
   free: boolean;
+  /** At least one of the two prices is missing or invalid. */
+  priceUnknown: boolean;
 }
 
 export function brainChoicePath(dataDir: string): string {
@@ -66,6 +68,17 @@ export async function listOpenRouterModels(fetcher: typeof fetch = fetch, now = 
   }
 }
 
+function parsePrice(value: unknown): number | null {
+  if (typeof value === "string") {
+    const text = value.trim();
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(text)) return null;
+    value = Number(text);
+    // A nonzero decimal may round to zero when its exponent is too small.
+    if (value === 0 && /[1-9]/.test(text.split(/[eE]/, 1)[0])) return null;
+  }
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
 export function parseOpenRouterModels(data: unknown): BrainModelOption[] {
   if (!Array.isArray(data)) return [];
   const models: BrainModelOption[] = [];
@@ -79,12 +92,15 @@ export function parseOpenRouterModels(data: unknown): BrainModelOption[] {
     if (typeof id !== "string" || !MODEL_PATTERN.test(id)) continue;
     const outputs = architecture?.output_modalities;
     // Text-only output: audio/music models (gpt-audio, Lyria) failed every voice turn (2026-12-19).
-    if (Array.isArray(outputs) && !(outputs.length > 0 && outputs.every((kind) => kind === "text"))) continue;
-    const free = Number(pricing?.prompt) === 0 && Number(pricing?.completion) === 0;
+    if (!Array.isArray(outputs) || !outputs.length || !outputs.every((kind) => kind === "text")) continue;
+    const prompt = parsePrice(pricing?.prompt);
+    const completion = parsePrice(pricing?.completion);
+    const free = prompt === 0 && completion === 0;
+    const priceUnknown = prompt === null || completion === null;
     const label = typeof name === "string" && name.trim() ? name.trim().slice(0, 100) : id;
-    models.push({ id, name: label, free });
+    models.push({ id, name: label, free, priceUnknown });
   }
-  return models.sort((a, b) => Number(b.free) - Number(a.free) || a.name.localeCompare(b.name));
+  return models.sort((a, b) => Number(b.free) - Number(a.free) || Number(a.priceUnknown) - Number(b.priceUnknown) || a.name.localeCompare(b.name));
 }
 
 /** Tests only. */

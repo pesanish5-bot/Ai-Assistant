@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
 import s from "./Hud.module.css";
 
-interface BrainOption { id: string; name: string; free: boolean }
+interface BrainOption { id: string; name: string; free: boolean; priceUnknown: boolean }
 interface BrainState {
   default: { provider: string; model: string | null };
   chosen: string | null;
@@ -66,7 +66,8 @@ export default function BrainPanel() {
   const chosenModel = state?.chosen ? state.models.find(m => m.id === state.chosen) : undefined;
   const defaultLabel = state ? `Default: ${state.default.model ?? "none"} (${state.default.provider})` : "Default";
   const free = shown.filter(m => m.free);
-  const paid = shown.filter(m => !m.free);
+  const paid = shown.filter(m => !m.free && !m.priceUnknown);
+  const unknown = shown.filter(m => m.priceUnknown);
 
   return (
     <section className={s.panel} aria-label="Brain">
@@ -94,10 +95,14 @@ export default function BrainPanel() {
               {paid.length > 0 && <optgroup label={`Paid: uses OpenRouter credit (${paid.length})`}>
                 {paid.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
               </optgroup>}
+              {unknown.length > 0 && <optgroup label={`Price unknown (${unknown.length})`}>
+                {unknown.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+              </optgroup>}
             </select>
           </label>
           {state.modelsError && <p className={s.panelHint}>Could not load OpenRouter&apos;s model list right now.</p>}
-          {chosenModel && !chosenModel.free && <p className={s.panelHint}>This model spends OpenRouter credit on every message.</p>}
+          {chosenModel?.priceUnknown && <p className={s.panelHint}>Price unknown. This model may use OpenRouter credit.</p>}
+          {chosenModel && !chosenModel.free && !chosenModel.priceUnknown && <p className={s.panelHint}>This model spends OpenRouter credit on every message.</p>}
           {state.active.provider !== "gemini" && <p className={s.panelHint}>Google Search is only on with Gemini.</p>}
         </>
       )}
