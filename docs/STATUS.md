@@ -5,6 +5,8 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
 
+- **v0.2.19** (2026-12-21, `e1a8cde`): live Grok voice panel in the HUD (premium voice step 1, `core/liveVoice.ts`, `components/hud/LiveVoicePanel.tsx`): Grok hears and speaks, `ask_bakshi` hands actions and hard questions to Bakshi's brain, approvals by click only, key stays on the server. test:node 526/526. Not yet tested live inside Bakshi (tool calls, approvals, system-role note). v0.2.18 shipped T-104.
+
 - **v0.2.17** (2026-12-20, `75b77ad`): voice reliability sprint merged (16 of 17 Astra voice fixes) and shipped to the daily copy. Tests: typecheck clean, test:node 507/507, test:voice 449/449. Live checks: C17 for Akshyat. Next for voice: D-121 brain race, D-122 short Brain menu, and the premium voice plan (`docs/PREMIUM-VOICE-PLAN.md`, not built; money notes in `founder/`).
 
 - **Founder pack** (2026-12-11, third run): results and numbers are private, in `founder/` (never committed). Student Mode moved off Gemini to Anthropic on 2026-12-14 (D-85, `c98f746`).
