@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { FISH_DUPLEX_URL, FISH_SAMPLE_RATE, FishTurnGate, decodeFishFrame, encodeFishFrame, fishReplyFrame } from "@/lib/fishDuplex";
 import { floatToPcm16, toolOutputFor } from "@/lib/liveVoice";
+import { deviceAuthHeaders } from "@/lib/deviceToken";
+import { changeVoiceMode, readVoiceMode, type VoiceAvailability, type VoiceMode } from "@/lib/voiceMode";
 import LiveVoicePanel from "./LiveVoicePanel";
 import s from "./Hud.module.css";
 
@@ -15,17 +17,44 @@ interface Call {
   committedAt?: number; awaitingAudio: boolean; replyEnded: boolean; ready: boolean; releaseLock?: () => void;
 }
 
-/** Only one premium voice panel is mounted. Fish is explicitly opted in server-side. */
+/** The selected mode never starts a call; the user must click Start explicitly. */
 export default function PremiumVoicePanel() {
-  const [fish, setFish] = useState<boolean | null>(null);
+  const [available, setAvailable] = useState<VoiceAvailability | null>(null);
+  const [mode, setMode] = useState<VoiceMode>("local");
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
-    void fetch("/api/fish-duplex", { cache: "no-store" }).then(async r => r.ok && (await r.json()).available === true)
-      .then(setFish).catch(() => setFish(false));
+    const check = (path: string) => fetch(path, { cache: "no-store", headers: deviceAuthHeaders() })
+      .then(async r => r.ok && (await r.json()).available === true).catch(() => false);
+    void Promise.all([check("/api/live-voice"), check("/api/fish-duplex")]).then(([grok, fish]) => {
+      const options = { grok, fish };
+      setAvailable(options);
+      const saved = readVoiceMode(localStorage.getItem("bakshi.voiceMode"));
+      setMode(changeVoiceMode("local", saved, false, options));
+    });
   }, []);
-  return fish === null ? null : fish ? <FishDuplexPanel /> : <LiveVoicePanel />;
+  return <>
+    <section className={s.panel} aria-label="Voice provider">
+      <h2>Voice mode</h2>
+      <label className={s.panelHint}>Choose voice{" "}<select className={s.brainField} value={mode}
+        disabled={busy || available === null} onChange={event => {
+          if (!available) return;
+          const next = changeVoiceMode(mode, event.target.value, busy, available);
+          setMode(next); localStorage.setItem("bakshi.voiceMode", next);
+        }}>
+        <option value="local">Local voice (free speech)</option>
+        <option value="grok" disabled={!available?.grok}>Grok Voice{available && !available.grok ? " — key required" : ""}</option>
+        <option value="fish" disabled={!available?.fish}>Fish Live 3{available && !available.fish ? " — key required" : ""}</option>
+      </select></label>
+      <p className={s.panelHint}>{busy ? "Stop the current voice session before changing mode." : mode === "local"
+        ? "Use the existing Voice switch and wake word on a running local voice host. No paid speech session is opened. The isolated preview does not start a Python voice host."
+        : "This mode is selected, not connected. Use its Start button to talk."}</p>
+    </section>
+    {mode === "fish" && available?.fish && <FishDuplexPanel onBusyChange={setBusy} />}
+    {mode === "grok" && available?.grok && <LiveVoicePanel onBusyChange={setBusy} />}
+  </>;
 }
 
-function FishDuplexPanel() {
+function FishDuplexPanel({ onBusyChange }: { onBusyChange: (busy: boolean) => void }) {
   const active = useRef<Call | null>(null);
   const [state, setState] = useState("Idle");
   const [running, setRunning] = useState(false);
@@ -58,8 +87,8 @@ function FishDuplexPanel() {
     void (async () => {
       await c.quietTransition?.catch(() => undefined);
       if (c.quietChanged) await quiet(false).catch(() => log("Local wake remains paused; turn Quiet Mode off manually."));
-    })().finally(() => c.releaseLock?.());
-    setApproval(null); setRunning(false); setState(reason);
+    })().finally(() => { c.releaseLock?.(); setRunning(false); onBusyChange(false); });
+    setApproval(null); setState(reason);
   }
   // Closing the HUD or navigating away ends the paid session and stops capture.
   useEffect(() => () => { if (active.current) stop(active.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -183,7 +212,7 @@ function FishDuplexPanel() {
     if (active.current) return;
     const c: Call = { gate: new FishTurnGate(), sessionId: `fish-${crypto.randomUUID()}`, playback: [], playAt: 0,
       quietChanged: false, ready: false, startAt: Date.now(), lastActivity: Date.now(), awaitingAudio: false, replyEnded: true };
-    active.current = c; setRunning(true); setState("Connecting"); setLines([]);
+    active.current = c; setRunning(true); onBusyChange(true); setState("Connecting"); setLines([]);
     try {
       if (!navigator.locks) throw new Error("This browser cannot safely reserve the paid voice session.");
       const acquired = await new Promise<boolean>(resolve => {

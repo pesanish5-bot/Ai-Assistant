@@ -14,7 +14,7 @@ const IDLE_STOP_MS = 3 * 60_000;
 const CAPTURE = "registerProcessor('cap',class extends AudioWorkletProcessor{process(i){if(i[0][0])this.port.postMessage(i[0][0].slice());return true}})";
 
 /** Premium live voice: Grok hears and speaks; Bakshi's brain does the work (approvals by click only). */
-export default function LiveVoicePanel() {
+export default function LiveVoicePanel({ onBusyChange }: { onBusyChange?: (busy: boolean) => void }) {
   const [available, setAvailable] = useState<boolean | null>(null);
   const [running, setRunning] = useState(false);
   const [voice, setVoice] = useState("eve");
@@ -27,6 +27,10 @@ export default function LiveVoicePanel() {
     answered: Set<string>; quietWasOn: boolean | null; timer?: number;
   }>({ sources: [], playAt: 0, startedAt: 0, lastSpeech: 0, stoppedAt: 0, firstAudio: true, grokLine: null, answered: new Set(), quietWasOn: null });
   const nextId = useRef(1);
+  const epoch = useRef(0);
+  const active = useRef(false);
+  const startup = useRef<Promise<void> | null>(null);
+  const closing = useRef(false);
 
   useEffect(() => {
     setVoice(localStorage.getItem("bakshi.liveVoice") ?? "eve");
@@ -72,9 +76,13 @@ export default function LiveVoicePanel() {
 
   async function setQuiet(enabled: boolean): Promise<boolean | null> {
     try {
-      const before = await fetch("/api/quiet-mode", { cache: "no-store", headers: deviceAuthHeaders() }).then(r => r.json() as Promise<{ enabled: boolean }>);
+      const response = await fetch("/api/quiet-mode", { cache: "no-store", headers: deviceAuthHeaders() });
+      if (!response.ok) return null;
+      const before = await response.json() as { enabled: boolean };
+      if (typeof before.enabled !== "boolean") return null;
       if (before.enabled !== enabled) {
-        await fetch("/api/quiet-mode", { method: "POST", headers: { "Content-Type": "application/json", ...deviceAuthHeaders() }, body: JSON.stringify({ enabled }) });
+        const update = await fetch("/api/quiet-mode", { method: "POST", headers: { "Content-Type": "application/json", ...deviceAuthHeaders() }, body: JSON.stringify({ enabled }) });
+        if (!update.ok) return null;
       }
       return before.enabled;
     } catch { return null; }
@@ -91,6 +99,7 @@ export default function LiveVoicePanel() {
   }
 
   async function onToolCall(callId: string, name: string, request: string) {
+    const sessionEpoch = epoch.current;
     if (live.current.answered.has(callId)) return;
     live.current.answered.add(callId);
     let output = "Unknown tool.";
@@ -98,15 +107,18 @@ export default function LiveVoicePanel() {
       add("note", `Asking Bakshi: ${request}`);
       try {
         const result = await askBakshi(request);
+        if (sessionEpoch !== epoch.current || !active.current) return;
         output = result.output;
         if (result.approval) setPending({ ...result.approval, message: request });
       } catch { output = "Bakshi did not answer in time."; }
     }
+    if (sessionEpoch !== epoch.current || !active.current) return;
     send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: callId, output } });
     send({ type: "response.create" });
   }
 
   async function decide(approve: boolean) {
+    const sessionEpoch = epoch.current;
     const item = pending;
     setPending(null);
     if (!item) return;
@@ -115,6 +127,7 @@ export default function LiveVoicePanel() {
       try { text = `The user approved on screen. Result: ${(await askBakshi(item.message, item.id)).output}`; }
       catch { text = "The approved action did not finish in time."; }
     }
+    if (sessionEpoch !== epoch.current || !active.current) return;
     add("note", approve ? "Approved." : "Declined.");
     send({ type: "conversation.item.create", item: { type: "message", role: "system", content: [{ type: "input_text", text }] } });
     send({ type: "response.create" });
@@ -144,21 +157,40 @@ export default function LiveVoicePanel() {
     }
   }
 
-  async function start() {
+  function start() {
+    if (active.current || closing.current) return;
+    active.current = true;
+    const sessionEpoch = ++epoch.current;
     setRunning(true);
+    onBusyChange?.(true);
     setLines([]);
     setPending(null);
+    startup.current = connect(sessionEpoch);
+  }
+
+  async function connect(sessionEpoch: number) {
+    const current = () => active.current && epoch.current === sessionEpoch;
     try {
       const response = await fetch("/api/live-voice", { method: "POST", headers: deviceAuthHeaders() });
       const info = await response.json() as SessionInfo & { error?: string };
+      if (!current()) return;
       if (!response.ok) throw new Error(info.error ?? "Live voice could not start.");
       const ctx = new AudioContext({ sampleRate: 24_000 });
+      live.current.ctx = ctx;
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
-      await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([CAPTURE], { type: "text/javascript" })));
+      if (!current()) { stream.getTracks().forEach(track => track.stop()); return; }
+      live.current.stream = stream;
+      const module = URL.createObjectURL(new Blob([CAPTURE], { type: "text/javascript" }));
+      try { await ctx.audioWorklet.addModule(module); } finally { URL.revokeObjectURL(module); }
+      if (!current()) return;
+      const quietBefore = await setQuiet(true);
+      if (!current()) { if (quietBefore === false) await setQuiet(false); return; }
+      if (quietBefore === null) throw new Error("Could not pause the local wake word.");
+      live.current.quietWasOn = quietBefore;
       const ws = new WebSocket(`wss://${info.host}/v1/realtime?model=${encodeURIComponent(info.model)}`, [`xai-client-secret.${info.token}`]);
       Object.assign(live.current, { ws, ctx, stream, startedAt: Date.now(), lastSpeech: Date.now(), answered: new Set() });
-      live.current.quietWasOn = await setQuiet(true); // pause the local wake word so two voices don't answer
       ws.onopen = () => {
+        if (!current()) return;
         send({ type: "session.update", session: {
           voice, instructions: info.instructions, tools: info.tools, tool_choice: "auto", turn_detection: { type: "server_vad" },
           audio: { input: { format: { type: "audio/pcm", rate: 24_000 } }, output: { format: { type: "audio/pcm", rate: 24_000 } } },
@@ -176,7 +208,7 @@ export default function LiveVoicePanel() {
         add("note", "Connected. Talk now.");
       };
       ws.onmessage = (message) => { try { onEvent(JSON.parse(String(message.data)) as Record<string, unknown>); } catch { /* ignore bad frame */ } };
-      ws.onclose = (event) => stop(event.code === 1000 ? "closed" : `closed (${event.code}${event.reason ? `: ${event.reason}` : ""})`);
+      ws.onclose = (event) => { if (current()) stop(event.code === 1000 ? "closed" : `closed (${event.code})`); };
       live.current.timer = window.setInterval(() => {
         const elapsed = Date.now() - live.current.startedAt;
         setSeconds(Math.floor(elapsed / 1000));
@@ -184,27 +216,36 @@ export default function LiveVoicePanel() {
         else if (Date.now() - live.current.lastSpeech > IDLE_STOP_MS) stop("stopped after 3 quiet minutes");
       }, 1000);
     } catch (error) {
+      if (!current()) return;
       add("note", error instanceof Error ? error.message : "Live voice could not start.");
       stop();
     }
   }
 
   function stop(reason?: string) {
+    if (!active.current || closing.current) return;
+    active.current = false;
+    closing.current = true;
+    epoch.current++;
     const state = live.current;
     if (state.timer) window.clearInterval(state.timer);
     state.timer = undefined;
     const ws = state.ws;
     state.ws = undefined;
+    if (ws) { ws.onopen = null; ws.onmessage = null; ws.onclose = null; }
     try { ws?.close(1000); } catch { /* already closed */ }
     flushAudio();
     state.stream?.getTracks().forEach(track => track.stop());
     void state.ctx?.close().catch(() => undefined);
     state.ctx = undefined;
     state.stream = undefined;
-    if (state.quietWasOn === false) void setQuiet(false);
+    const restore = state.quietWasOn === false ? setQuiet(false) : Promise.resolve(null);
     state.quietWasOn = null;
     if (reason && ws) add("note", reason);
-    setRunning(false);
+    setPending(null);
+    void Promise.all([startup.current?.catch(() => undefined), restore]).finally(() => {
+      closing.current = false; startup.current = null; setRunning(false); onBusyChange?.(false);
+    });
   }
 
   if (available === false) return null; // no XAI_API_KEY: the panel stays out of the way
