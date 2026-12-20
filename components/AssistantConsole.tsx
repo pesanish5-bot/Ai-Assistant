@@ -19,6 +19,7 @@ import { isSafeWindowTextPreview } from "./hud/windowTextPreviewCheck";
 import UiActionPreview from "./hud/UiActionPreview";
 import { isSafeUiActionPreview } from "./hud/uiActionPreviewCheck";
 import ClipboardPreview from "./hud/ClipboardPreview";
+import PremiumVoicePanel from "./hud/FishDuplexPanel";
 import { isSafeClipboardPreview } from "./hud/clipboardPreviewCheck";
 import type { PermissionPreview } from "../core/permissions";
 
@@ -556,6 +557,9 @@ export default function AssistantConsole() {
             Clear
           </button>
         </nav>
+        <div className={s.voiceModeControls}>
+          <PremiumVoicePanel />
+        </div>
       </header>
 
       <ol className={s.messages} aria-live="polite">

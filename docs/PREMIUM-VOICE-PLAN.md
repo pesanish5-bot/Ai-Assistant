@@ -66,9 +66,12 @@ not a limit.
   phones are refused). Sessions stop after 15 minutes (or
   `BAKSHI_LIVE_VOICE_SESSION_MINUTES`, lower only) or 3 quiet minutes. A daily
   limit applies when `BAKSHI_LIVE_VOICE_DAILY_MINUTES` is set; the panel shows
-  minutes left and refuses to start when they are used up. Fish Live 3 (Codex
-  branch `codex/fish-duplex`) should use the same switch and limits when it is
-  wired in.
+  minutes left and refuses to start when they are used up.
+- **v0.2.21:** Fish Live 3 (Codex, `codex/fish-duplex`) merged. The console's
+  **Voice mode** selector picks Local, Grok or Fish; the one owner switch and
+  the one daily minute count cover both paid voices. Fish needs
+  `FISH_API_KEY` (scoped key with a USD cap) and `BAKSHI_FISH_DUPLEX=on` in
+  `.env.local`; it is English-first, Hindi and Bengali unverified.
 
 ## Testers (Akshyat, Amit, Abhishek)
 

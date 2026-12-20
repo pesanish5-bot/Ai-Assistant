@@ -1,6 +1,5 @@
-import { join } from "node:path";
 import {
-  createLiveVoiceSession, endLiveVoiceSession, liveVoiceAvailable, liveVoiceLimits, readPremiumVoiceSwitch,
+  createLiveVoiceSession, endLiveVoiceSession, premiumVoiceFiles, liveVoiceAvailable, liveVoiceLimits, readPremiumVoiceSwitch,
   readUsage, secondsLeftToday, startLiveVoiceSession, writeJsonFile,
 } from "@/core/liveVoice";
 import { authorizeRuntimeRequest } from "@/core/localHttp";
@@ -10,8 +9,8 @@ import { acquireRequestBudget } from "@/core/requestLimit";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const switchFile = () => join(loadConfig().dataDir, "state", "premium-voice.json");
-const usageFile = () => join(loadConfig().dataDir, "state", "live-voice-usage.json");
+const switchFile = () => premiumVoiceFiles(loadConfig().dataDir).switchFile;
+const usageFile = () => premiumVoiceFiles(loadConfig().dataDir).usageFile;
 
 /** Paid voice: only the HUD on this PC itself (same origin, not a paired phone) may switch or start it. */
 function isOwnHud(request: Request, remote: boolean): boolean {

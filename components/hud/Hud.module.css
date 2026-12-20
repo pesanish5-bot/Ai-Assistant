@@ -172,6 +172,26 @@
   border-bottom: 1px solid rgba(var(--accent-rgb), 0.14);
 }
 
+/* Keep the voice chooser accessible even when the instrument rail is hidden. */
+.voiceModeControls {
+  flex: 1 1 100%;
+  min-width: 0;
+  max-height: min(36vh, 300px);
+  overflow-y: auto;
+  display: grid;
+  gap: 6px;
+}
+
+.voiceModeControls .panel {
+  padding: 9px 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.voiceModeControls select {
+  max-width: 100%;
+}
+
 .wordmark {
   margin: 0;
   color: var(--gold);

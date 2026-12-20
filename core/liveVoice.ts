@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 
 /**
  * Premium live voice (docs/PREMIUM-VOICE-PLAN.md step 1): Grok Voice hears and speaks,
@@ -175,4 +175,9 @@ export function readUsage(file: string): LiveVoiceUsage {
 /** The owner's on/off switch; off unless switched on from the owner's own PC. */
 export function readPremiumVoiceSwitch(file: string): boolean {
   return readJsonFile<{ enabled?: unknown }>(file, {}).enabled === true;
+}
+
+/** Where the switch and the shared Grok + Fish minute count live. */
+export function premiumVoiceFiles(dataDir: string): { switchFile: string; usageFile: string } {
+  return { switchFile: join(dataDir, "state", "premium-voice.json"), usageFile: join(dataDir, "state", "live-voice-usage.json") };
 }

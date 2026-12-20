@@ -11,7 +11,6 @@ import s from "./hud/Hud.module.css";
 import FeaturesPanel from "./hud/FeaturesPanel";
 import BrainPanel from "./hud/BrainPanel";
 import OwnBrowserPanel from "./hud/OwnBrowserPanel";
-import LiveVoicePanel from "./hud/LiveVoicePanel";
 import TestChecklistPanel from "./hud/TestChecklistPanel";
 
 type CoreState = "checking" | "online" | "offline";
@@ -497,7 +496,6 @@ export default function HudStatusPanels() {
           </dl>
         </details>
       </section>
-      <LiveVoicePanel />
       <BrainPanel />
       <OwnBrowserPanel />
       <FeaturesPanel />
