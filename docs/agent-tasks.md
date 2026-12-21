@@ -138,11 +138,19 @@ git switch -c deepseek/<card-id>
 | D-118 | Brain: an approval stays with the brain it was shown for | TypeScript + tests | todo |
 | D-119 | Student Mode: maths shows correctly in more answers | Web app + tests | todo |
 | D-120 | HUD: the mini panel says when Stop didn't work | HUD | todo |
-| D-121 | Voice: a brain race that times and scores each model | Voice | todo |
-| D-122 | Brain menu: only a short, tested list of brains | HUD | todo |
+| D-121 | Voice: a brain race that times and scores each model | Voice | dropped (owner 2026-12-21: Gemini only for now) |
+| D-122 | Brain menu: only a short, tested list of brains | HUD | dropped (owner 2026-12-21: OpenRouter list removed in v0.2.23) |
 | D-123 | PC control: files — find, read, create and edit with a preview, undo | TypeScript + tests | todo |
 | D-124 | PC control: files — move, rename, copy, delete to the Recycle Bin | TypeScript + tests | todo |
 | D-125 | PC control: media basics — pause, next, volume, what's playing | TypeScript + PowerShell + tests | todo |
+| D-126 | Voice: Alt+Space also starts and stops Grok and Fish | Voice + HUD | todo |
+| D-127 | Voice: Grok and Fish approvals show in the main approval card | HUD | todo |
+| D-128 | Voice: the local voice comes back after a cut Grok or Fish talk | HUD + tests | todo |
+| D-129 | HUD: "Can't hear you" clears itself and says why | HUD | todo |
+| D-130 | Brain: the API refuses OpenRouter picks too | TypeScript + tests | todo |
+| D-131 | PC control: settings basics — brightness, dark mode, focus, battery and disk, lock | TypeScript + PowerShell + tests | todo |
+| D-132 | PC control: Wi-Fi, Bluetooth, sleep, restart and shut down, with a click | TypeScript + PowerShell + tests | todo |
+| D-133 | PC control: write a letter and save it as Word or PDF | TypeScript + tests | todo |
 | D-105 | Brain: choose the brain from inside Bakshi | TypeScript + HUD + tests | done (Claude, v0.2.7; any OpenRouter model, owner's request) |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.
@@ -2170,3 +2178,98 @@ _Written by Claude, 2026-12-21, from `docs/COMPUTER-USE-PLAN.md` step 3, checked
 
 **Done when:** `npm run typecheck` and `npm run test:node` pass, with tests for the action mapping and the now-playing parsing (helper mocked). The diff touches only the files above.
 
+## D-126 — Voice: Alt+Space also starts and stops Grok and Fish
+
+_Written by Claude, 2026-12-21, from the owner's voice test of v0.2.23, checked by Claude._
+
+**Why:** Since v0.2.23 the orb's Voice button starts whichever voice is picked under "Which voice" (Local, Grok, Fish). But Alt+Space is a global hotkey owned by the Python voice host, and it is switched off while Grok or Fish is picked (the local voice stays off then, so only one voice answers). The owner expects Alt+Space to work for every voice.
+
+**Files:** `voice/hotkeys.py`, `voice/run_background.py`, `interaction/events.ts`, a small `app/api/voice/engine/route.ts`, `components/hud/FishDuplexPanel.tsx` (the "Which voice" picker), `components/AssistantOrb.tsx`, `lib/voiceMode.ts`, tests in `tests/` and `voice/tests/`.
+
+**Do:** The HUD saves the picked voice to `<dataDir>/state/voice-engine.json` through the new route (same local-HUD-only checks as `/api/live-voice`: not remote, same origin). The voice host keeps the Alt+Space hotkey registered while that file says grok or fish, even with the Voice switch off, and on a press sends a new `premium.toggle` interaction event instead of starting a local talk. The HUD turns that event into the existing `VOICE_TOGGLE_EVENT` (see `lib/voiceMode.ts`). With "local" picked, nothing changes. Never start a paid talk without a key press or a click; the owner's premium switch and minute limits still apply (`/api/live-voice`).
+
+**Done when:** `npm run typecheck`, `npm run test:node` and `npm run test:voice` pass, with tests for: the engine file is read and validated, Alt+Space sends `premium.toggle` only when grok or fish is saved, a remote request to the new route is refused. The diff touches only the files above.
+
+## D-127 — Voice: Grok and Fish approvals show in the main approval card
+
+_Written by Claude, 2026-12-21, from the owner's voice test of v0.2.23, checked by Claude._
+
+**Why:** When Grok or Fish asks Bakshi to do something that needs approval, the Approve/Decline box appears inside the small voice panel on the right, easy to miss. Typed and local-voice approvals use the main approval card.
+
+**Files:** `components/hud/LiveVoicePanel.tsx`, `components/hud/FishDuplexPanel.tsx`, `components/AssistantConsole.tsx`, `lib/hudEvents.ts`.
+
+**Do:** Show these approvals in the same card and style the console uses (reuse its component and `APPROVAL_EVENT`), with the voice's name on it ("Grok wants to…"). Approval stays click-only: never by voice, never by the paid model. A decision sends the same follow-up the panels send today. Remove the in-panel box once the main card works.
+
+**Done when:** `npm run typecheck` and `npm run test:node` pass. The diff touches only the files above. Live check goes to `docs/testing/waiting-tests.md`.
+
+## D-128 — Voice: the local voice comes back after a cut Grok or Fish talk
+
+_Written by Claude, 2026-12-21, from the v0.2.22 fix, checked by Claude._
+
+**Why:** A Grok or Fish talk switches the local voice off and back on at Stop. If the HUD tab closes or Bakshi restarts mid-talk, the local voice can stay off.
+
+**Files:** `components/hud/LiveVoicePanel.tsx`, `components/hud/FishDuplexPanel.tsx`, `lib/voiceMode.ts`, `tests/voice-mode.test.ts`.
+
+**Do:** When a panel turns the local voice off, save a small marker in localStorage ("turn local back on"); clear it after the normal restore. On HUD load, if the marker is there, no paid talk is running and "Which voice" is Local, switch the local voice back on (`POST /api/activation {enabled:true}`) and clear the marker. Keep the rule from v0.2.23: with Grok or Fish picked, the local voice stays off. Put the decision in a pure helper in `lib/voiceMode.ts`.
+
+**Done when:** `npm run typecheck` and `npm run test:node` pass, with helper tests for: marker + Local restores, marker + Grok does not, no marker does nothing. The diff touches only the files above.
+
+## D-129 — HUD: "Can't hear you" clears itself and says why
+
+_Written by Claude, 2026-12-21, from the owner's voice test of v0.2.23, checked by Claude._
+
+**Why:** The orb's "Can't hear you / No working microphone" message stays until Dismiss, even after the mic works again, so an old message looks like a new failure.
+
+**Files:** `components/AssistantOrb.tsx`.
+
+**Do:** Clear the message by itself when the voice host starts listening again (next `activation.changed` to on, or any voice state that means the mic opened). Add one line: "Another app may be using the microphone (a Grok or Fish talk, a call)." Keep the Dismiss button.
+
+**Done when:** `npm run typecheck` and `npm run test:node` pass. The diff touches only the file above.
+
+## D-130 — Brain: the API refuses OpenRouter picks too
+
+_Written by Claude, 2026-12-21, from the owner's decision of 2026-12-21 (Gemini only), checked by Claude._
+
+**Why:** v0.2.23 removed the OpenRouter model list from the Brain menu (a free NVIDIA model refused every request and broke Fish and the local voice). The API still accepts a model id, and `GET /api/brain?models=1` still downloads OpenRouter's list.
+
+**Files:** `app/api/brain/route.ts`, `core/brainChoice.ts` only if something becomes unused, `tests/` for brain choice.
+
+**Do:** `POST /api/brain` accepts only `{"model": null}` (back to the default brain); anything else gets 400 "Only the default brain can be chosen now." `GET` no longer fetches OpenRouter models. Keep the trusted-HUD checks as they are. Do not touch the OpenRouter fallback settings or `scripts/voice-reply-eval.ts`.
+
+**Done when:** `npm run typecheck` and `npm run test:node` pass, with tests for: a model id is refused, null works. The diff touches only the files above.
+
+## D-131 — PC control: settings basics — brightness, dark mode, focus, battery and disk, lock
+
+_Written by Claude, 2026-12-21, from `docs/COMPUTER-USE-PLAN.md` step 12, first half, checked by Claude._
+
+**Why:** "Brightness down", "dark mode on", "how much battery" should just work in under 2 seconds. None of it exists.
+
+**Files:** a new `core/integrations/pcSettings.ts`, `core/brain.ts`, a helper next to the existing Windows helper (`core/integrations/windowsHelper.ts`) if needed, `tests/pc-settings.test.ts`.
+
+**Do:** A `pc_settings` tool with: brightness up/down/set (WMI `WmiMonitorBrightnessMethods`; say so plainly when the screen doesn't support it), dark/light mode (the current user's `AppsUseLightTheme`/`SystemUsesLightTheme` only), focus/do-not-disturb on/off, battery and disk-space info, lock the PC (`LockWorkStation`). No approval (low risk), but log each action. Nothing that needs admin rights. No download.
+
+**Done when:** `npm run typecheck` and `npm run test:node` pass, with tests for the action mapping, input limits (brightness 0–100) and info parsing (helper mocked). The diff touches only the files above.
+
+## D-132 — PC control: Wi-Fi, Bluetooth, sleep, restart and shut down, with a click
+
+_Written by Claude, 2026-12-21, from `docs/COMPUTER-USE-PLAN.md` step 12, second half, checked by Claude._
+
+**Why:** The riskier settings. Needs D-131 merged first.
+
+**Files:** `core/integrations/pcSettings.ts`, `core/brain.ts`, `tests/pc-settings.test.ts`.
+
+**Do:** Add Wi-Fi on/off and Bluetooth on/off (Windows radio API, `Windows.Devices.Radios`) with the normal approval, because Bakshi may lose the network. Sleep, restart and shut down need a click approval, then a 10-second spoken/visible countdown that Stop cancels. Never uninstall, change accounts, firewall, antivirus or UAC.
+
+**Done when:** `npm run typecheck` and `npm run test:node` pass, with tests for: each risky action needs approval, Stop during the countdown cancels, refused actions stay refused. The diff touches only the files above.
+
+## D-133 — PC control: write a letter and save it as Word or PDF
+
+_Written by Claude, 2026-12-21, from `docs/COMPUTER-USE-PLAN.md` step 11, checked by Claude._
+
+**Why:** "Write a leave letter and save it as PDF" is a common student and business ask. Needs D-123 (allowed folders) merged first.
+
+**Files:** a new `core/integrations/documents.ts`, `core/brain.ts`, `tests/documents.test.ts`.
+
+**Do:** A `save_document` tool: the brain writes the text, the tool saves it as .docx or .pdf inside an allowed folder (D-123 rules, default `Documents\\Bakshi`). Use Word through its own COM automation when installed, otherwise say so; no new npm package without the owner's OK. Never overwrite: add (2), (3). Saving needs the normal approval with the file name and folder shown.
+
+**Done when:** `npm run typecheck` and `npm run test:node` pass, with tests for: path stays in allowed folders, no overwrite, approval needed (Word mocked). The diff touches only the files above.

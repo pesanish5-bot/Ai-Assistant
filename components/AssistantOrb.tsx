@@ -13,6 +13,7 @@ import { createOrbScene, type OrbSceneApi } from "@/lib/orbScene";
 import { HandTracker, type TrackerStatus } from "@/lib/handTracker";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
 import { APPROVAL_EVENT } from "@/lib/hudEvents";
+import { VOICE_ENGINE_EVENT, VOICE_RUNNING_EVENT, VOICE_TOGGLE_EVENT, type VoiceMode } from "@/lib/voiceMode";
 import s from "./hud/Hud.module.css";
 
 const MODE_LABEL: Record<TrackerStatus["mode"], string> = {
@@ -60,6 +61,17 @@ export default function AssistantOrb() {
   const [error, setError] = useState<string | null>(null);
   const [rendererError, setRendererError] = useState<string | null>(null);
   const [autoWake, setAutoWake] = useState<boolean | null>(null);
+  // Grok or Fish chosen in "Which voice": the Voice button starts and stops that talk instead.
+  const [engine, setEngine] = useState<VoiceMode>("local");
+  const [paidRunning, setPaidRunning] = useState(false);
+  useEffect(() => {
+    const onEngine = (event: Event) => setEngine((event as CustomEvent<{ mode: VoiceMode }>).detail.mode);
+    const onRunning = (event: Event) => setPaidRunning((event as CustomEvent<{ running: boolean }>).detail.running);
+    window.addEventListener(VOICE_ENGINE_EVENT, onEngine);
+    window.addEventListener(VOICE_RUNNING_EVENT, onRunning);
+    return () => { window.removeEventListener(VOICE_ENGINE_EVENT, onEngine); window.removeEventListener(VOICE_RUNNING_EVENT, onRunning); };
+  }, []);
+  const paidName = engine === "grok" ? "Grok" : engine === "fish" ? "Fish" : null;
   const [switchBusy, setSwitchBusy] = useState(false);
   const [switchError, setSwitchError] = useState<string | null>(null);
   const [quiet, setQuiet] = useState(false);
@@ -438,17 +450,22 @@ export default function AssistantOrb() {
           <button
             type="button"
             className={s.voiceToggle}
-            aria-pressed={autoWake === true}
-            aria-label={`Bakshi background voice ${autoWake ? "on" : "off"}. Toggle wake word and clap detection.`}
-            onClick={() => void toggleAutoWake()}
-            disabled={autoWake === null || switchBusy}
+            aria-pressed={paidName ? paidRunning : autoWake === true}
+            aria-label={paidName ? `${paidName} voice ${paidRunning ? "on. Press to stop" : "off. Press to talk"}.` : `Bakshi background voice ${autoWake ? "on" : "off"}. Toggle wake word and clap detection.`}
+            onClick={() => paidName ? window.dispatchEvent(new Event(VOICE_TOGGLE_EVENT)) : void toggleAutoWake()}
+            disabled={!paidName && (autoWake === null || switchBusy)}
           >
             <span className={s.toggleTrack}>
               <span />
             </span>
             <span className={s.toggleText}>
-              <strong>{autoWake === null ? "Voice…" : autoWake ? "Voice on" : "Voice off"}</strong>
-              <small>{autoWake ? "Wake word and 2 claps" : "Mic paused, typing works"}</small>
+              {paidName ? <>
+                <strong>{paidRunning ? "Voice on" : "Voice off"}</strong>
+                <small>{paidRunning ? `${paidName} is listening` : `${paidName}: press to talk`}</small>
+              </> : <>
+                <strong>{autoWake === null ? "Voice…" : autoWake ? "Voice on" : "Voice off"}</strong>
+                <small>{autoWake ? "Wake word and 2 claps" : "Mic paused, typing works"}</small>
+              </>}
             </span>
           </button>
           <button
