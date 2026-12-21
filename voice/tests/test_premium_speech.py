@@ -4,7 +4,7 @@ import struct
 import unittest
 from types import SimpleNamespace
 
-from voice.premium_speech import SAMPLE_RATE, PremiumSpeechEngine
+from voice.premium_speech import SAMPLE_RATE, PremiumHearing, PremiumSpeechEngine
 
 
 def no_resample(_np, data, _source, _target):
@@ -73,6 +73,71 @@ class PremiumSpeechTest(unittest.TestCase):
         calls = []
         engine.generate("Long.", None, lambda samples, _p: (calls.append(1), 0)[1])
         self.assertEqual(len(calls), 1)
+
+
+class FakeRecogniser:
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+        self.last_language, self.last_route, self.last_confidence = "en", "en_bn0.01_dfast", -0.2
+        self.indic = SimpleNamespace(released=0)
+        self.indic.release = lambda: setattr(self.indic, "released", self.indic.released + 1)
+        self.primary = SimpleNamespace(prewarm=lambda: self.calls.append("small") or 11)
+
+    def transcribe(self, _path: object) -> str:
+        self.calls.append("local")
+        return "local text"
+
+    def prewarm(self) -> int:
+        self.calls.append("all")
+        return 33
+
+
+class PremiumHearingTest(unittest.TestCase):
+    def setUp(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.wav = Path(folder.name) / "q.wav"
+        self.wav.write_bytes(b"RIFF....WAVE")
+
+    def test_grok_hears_when_a_grok_voice_is_picked_and_big_models_are_released_once(self) -> None:
+        local, sent = FakeRecogniser(), []
+
+        def opener(request: object, timeout: float) -> Response:
+            sent.append(request)
+            return Response(json.dumps({"text": " play Arijit Singh ", "language": "en"}).encode())
+
+        hearing = PremiumHearing(local, lambda: True, endpoint="http://local/api/voice/hear", opener=opener)
+        self.assertEqual(hearing.transcribe(self.wav), "play Arijit Singh")
+        self.assertEqual(hearing.transcribe(self.wav), "play Arijit Singh")
+        self.assertEqual((hearing.last_language, hearing.last_route), ("en", "en_grok"))
+        self.assertEqual(sent[0].data, b"RIFF....WAVE")
+        self.assertEqual(local.calls, [])
+        self.assertEqual(local.indic.released, 1)
+
+    def test_refused_or_offline_grok_hears_locally(self) -> None:
+        local = FakeRecogniser()
+
+        def opener(_request: object, timeout: float) -> Response:
+            raise OSError("403 switched off")
+
+        hearing = PremiumHearing(local, lambda: True, endpoint="http://local", opener=opener)
+        self.assertEqual(hearing.transcribe(self.wav), "local text")
+        self.assertEqual(hearing.last_route, "en_bn0.01_dfast")
+        self.assertEqual(local.indic.released, 0)
+
+    def test_without_a_grok_voice_nothing_leaves_the_pc(self) -> None:
+        local = FakeRecogniser()
+        hearing = PremiumHearing(local, lambda: False, endpoint="http://local", opener=lambda *_a, **_k: self.fail("sent"))
+        self.assertEqual(hearing.transcribe(self.wav), "local text")
+        self.assertEqual(hearing.prewarm(), 33)
+
+    def test_with_a_grok_voice_only_the_small_model_is_preloaded(self) -> None:
+        local = FakeRecogniser()
+        self.assertEqual(PremiumHearing(local, lambda: True).prewarm(), 11)
+        self.assertEqual(local.calls, ["small"])
 
 
 if __name__ == "__main__":

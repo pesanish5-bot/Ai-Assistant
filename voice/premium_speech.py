@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import logging
 import urllib.request
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Callable
 
@@ -90,3 +91,85 @@ class PremiumSpeechEngine:
         wrapped = None if callback is None else (lambda samples, progress: callback(at_our_rate(samples), progress))
         audio = self.fallback_engine.generate(text, self.fallback_generation, wrapped)  # type: ignore[attr-defined]
         return SimpleNamespace(samples=at_our_rate(getattr(audio, "samples", ())), sample_rate=SAMPLE_RATE)
+
+
+class PremiumHearing:
+    """Grok hears the question when a Grok voice is picked (owner, 2026-12-21: "do all of
+    this using Grok"). The wake word, claps and the small local model stay on the PC; the
+    question recorded after waking goes to ``/api/voice/hear``. A refusal (switch off, no
+    key, minutes used up) or any failure hears it locally, so Bakshi always hears.
+    """
+
+    def __init__(
+        self,
+        local: object,
+        use_grok: Callable[[], bool],
+        *,
+        endpoint: str | None = None,
+        timeout: float = 10.0,
+        opener: Callable[..., object] = urllib.request.urlopen,
+    ) -> None:
+        self.local = local
+        self.use_grok = use_grok
+        self.endpoint = endpoint
+        self.timeout = timeout
+        self.opener = opener
+        self.last_language: str | None = None
+        self.last_route: str | None = None
+        self.last_confidence: float | None = None
+        self._released = False
+
+    @property
+    def active_device(self) -> str | None:
+        return getattr(self.local, "active_device", None)
+
+    def prewarm(self) -> int:
+        if self._grok_wanted():
+            # Only the small model (wake check and fallback): the big Hindi/Bengali models
+            # load on first local need, keeping ~2 GB of the graphics card free.
+            return getattr(self.local, "primary", self.local).prewarm()  # type: ignore[attr-defined]
+        return self.local.prewarm()  # type: ignore[attr-defined]
+
+    def transcribe(self, audio_path: Path) -> str:
+        if self._grok_wanted():
+            heard = self._hear(audio_path)
+            if heard is not None:
+                text, language = heard
+                self.last_language, self.last_route, self.last_confidence = language, f"{language or 'xx'}_grok", 0.0
+                self._release_big_models()
+                return text
+        text = self.local.transcribe(audio_path)  # type: ignore[attr-defined]
+        for name in ("last_language", "last_route", "last_confidence"):
+            setattr(self, name, getattr(self.local, name, None))
+        return text
+
+    def _grok_wanted(self) -> bool:
+        try:
+            return bool(self.use_grok())
+        except Exception:
+            return False
+
+    def _hear(self, audio_path: Path) -> tuple[str, str | None] | None:
+        endpoint = self.endpoint or local_base_url() + "/api/voice/hear"
+        try:
+            request = urllib.request.Request(
+                endpoint, data=Path(audio_path).read_bytes(), method="POST", headers={"Content-Type": "audio/wav"},
+            )
+            with self.opener(request, timeout=self.timeout) as response:  # type: ignore[attr-defined]
+                body = json.loads(response.read())
+        except Exception as error:  # refused, offline or slow: hear it locally
+            LOG.info("Grok hearing unavailable (%s); using the local model", type(error).__name__)
+            return None
+        text, language = body.get("text"), body.get("language")
+        if not isinstance(text, str):
+            return None
+        return text.strip(), language if isinstance(language, str) and language else None
+
+    def _release_big_models(self) -> None:
+        if self._released:
+            return
+        self._released = True
+        for name in ("indic", "bengali"):
+            release = getattr(getattr(self.local, name, None), "release", None)
+            if callable(release):
+                release()

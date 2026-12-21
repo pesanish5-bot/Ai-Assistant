@@ -49,6 +49,8 @@ from .local_endpoint import load_project_env
 from .paths import bakshi_runtime_dir
 from .state import StateChange, VoiceState, VoiceStateMachine, VoiceStatusFile
 from .turn_control import request_voice_interrupt
+from .premium_speech import PremiumHearing
+from .tuning import VoiceTuningFile
 from .wake_word import (
     BoundedWakeTranscriber,
     refine_preheard,
@@ -325,8 +327,13 @@ def build_activation_host(
         return transcript
 
     # Wake words stay on the fast model; conversation turns pick en/hi/bn (V4).
-    conversation_recognizer = conversation_stt(shared_stt, settings, model_root)
-    if conversation_recognizer is not shared_stt:
+    routed_recognizer = conversation_stt(shared_stt, settings, model_root)
+    # A Grok voice picked in the HUD: Grok also hears the question (local on any failure).
+    hud_tuning = VoiceTuningFile()
+    conversation_recognizer = PremiumHearing(
+        routed_recognizer, use_grok=lambda: str(hud_tuning.tts_voice("michael")).startswith("grok-"),
+    )
+    if routed_recognizer is not shared_stt:
         wake_worker.refine = lambda text, samples, rate, confidence: refine_preheard(
             text, samples, rate, confidence, conversation_recognizer,
         )

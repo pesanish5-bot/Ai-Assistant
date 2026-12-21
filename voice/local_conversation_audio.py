@@ -596,6 +596,14 @@ class FasterWhisperSmallAdapter:
     def transcribe(self, audio_path: Path) -> str:
         return self._transcribe(audio_path)[0]
 
+    def release(self) -> None:
+        """Free the model's memory (Grok hears now); it loads again on the next local decode."""
+        with self._transcribe_lock, self._model_lock:
+            self._model = None
+        import gc
+
+        gc.collect()
+
     def transcribe_as(self, audio_path: Path, language: str) -> str:
         """Recognise in ``language`` (en, hi, bn …) instead of the configured one."""
         return self._transcribe(audio_path, language=language)[0]
