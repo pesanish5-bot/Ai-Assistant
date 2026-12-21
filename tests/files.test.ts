@@ -378,7 +378,7 @@ test("delete only calls the recycle operation after trusted approval and permits
     assert.throws(() => h.files.prepare("delete_file", { path: folder }), /Only empty folders/);
     const turn = start(h, "Delete notes.txt file"), challenge = await challengeOf(turn.initial());
     assert.ok(challenge.preview && "diff" in challenge.preview && challenge.preview.diff.includes("Windows Recycle Bin"));
-    assert.deepEqual(recycled, []);
+    assert.equal(recycled.length, 0);
     assert.equal(existsSync(f.file), true);
     await h.permissions.decideWrite({ challengeId: challenge.id, approve: true, method: "authenticated_ui" });
     await turn.confirm(challenge);
