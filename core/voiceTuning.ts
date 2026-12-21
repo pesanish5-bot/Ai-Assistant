@@ -30,6 +30,14 @@ export const TTS_VOICES = [
   { id: "heart", label: "Heart (female, most natural)" },
   { id: "bella", label: "Bella (female)" },
   { id: "emma", label: "Emma (female, British)" },
+  // Paid voices (core/premiumSpeech.ts): only the sound changes; Bakshi still hears and thinks.
+  // Without the owner switch, a key or minutes left, the local voice speaks instead.
+  { id: "grok-eve", label: "Grok Eve (paid)" },
+  { id: "grok-ara", label: "Grok Ara (paid)" },
+  { id: "grok-rex", label: "Grok Rex (paid)" },
+  { id: "grok-sal", label: "Grok Sal (paid)" },
+  { id: "grok-leo", label: "Grok Leo (paid)" },
+  { id: "fish", label: "Fish Audio (paid)" },
 ] as const;
 export type TtsVoiceId = (typeof TTS_VOICES)[number]["id"];
 export const DEFAULT_TTS_VOICE: TtsVoiceId = "michael";

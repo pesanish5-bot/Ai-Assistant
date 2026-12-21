@@ -10,7 +10,7 @@ import type { RecentApproval } from "../core/recentApprovals";
 import s from "./hud/Hud.module.css";
 import FeaturesPanel from "./hud/FeaturesPanel";
 import BrainPanel from "./hud/BrainPanel";
-import PremiumVoicePanel from "./hud/FishDuplexPanel";
+import PaidVoiceSwitch from "./hud/PaidVoiceSwitch";
 import OwnBrowserPanel from "./hud/OwnBrowserPanel";
 import TestChecklistPanel from "./hud/TestChecklistPanel";
 
@@ -311,6 +311,8 @@ export default function HudStatusPanels() {
   else if (!diagnostics) mic = { text: "Checking", tone: undefined };
   else if (voiceSwitch === false) mic = { text: "Paused, voice is off", tone: undefined };
   else if (!host?.running) mic = { text: "Voice host stopped", tone: "bad" };
+  // A failed load retries by itself; low memory is the usual cause (2026-12-21: 1 GB free, Whisper failed).
+  else if (!host.modelsReady && host.reason?.endsWith("_warmup_failed")) mic = { text: "Voice failed to load (PC low on memory?), retrying", tone: "bad" };
   else if (!host.modelsReady) mic = { text: "Loading voice", tone: "warn" };
   else mic = { text: sentence(host.state) || "Ready", tone: undefined };
 
@@ -415,6 +417,7 @@ export default function HudStatusPanels() {
                     directions={["previous", "next"]}
                   />
                 )}
+                <PaidVoiceSwitch />
                 <Stepper
                   label="Wait after you stop"
                   short="Wait"
@@ -457,7 +460,6 @@ export default function HudStatusPanels() {
         )}
       </section>
 
-      <PremiumVoicePanel />
 
       <section className={s.panel}>
         <h2>Brain</h2>

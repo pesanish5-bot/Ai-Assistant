@@ -70,8 +70,9 @@ test("voice choice: only Bakshi's built-in voices, stored by id, Michael by defa
   const dir = await mkdtemp(path.join(tmpdir(), "bakshi-voice-choice-"));
   const file = path.join(dir, "state", "voice-tuning.json");
   try {
-    assert.deepEqual(TTS_VOICES.map((voice) => voice.id), ["michael", "adam", "george", "lewis", "onyx", "fenrir", "echo", "eric", "liam", "puck", "fable", "daniel", "heart", "bella", "emma"]);
+    assert.deepEqual(TTS_VOICES.map((voice) => voice.id), ["michael", "adam", "george", "lewis", "onyx", "fenrir", "echo", "eric", "liam", "puck", "fable", "daniel", "heart", "bella", "emma", "grok-eve", "grok-ara", "grok-rex", "grok-sal", "grok-leo", "fish"]);
     assert.equal(readVoiceTuning(file).ttsVoice, null);
+    assert.equal(writeVoiceTuning({ ttsVoice: "grok-eve" }, file).ttsVoice, "grok-eve", "a paid voice is stored like any other");
     assert.equal(writeVoiceTuning({ ttsVoice: "george" }, file).ttsVoice, "george");
     assert.equal(JSON.parse(await readFile(file, "utf8")).ttsVoice, "george");
     for (const bad of ["George", "nova", "../x", ""]) {
