@@ -311,6 +311,8 @@ export default function HudStatusPanels() {
   else if (!diagnostics) mic = { text: "Checking", tone: undefined };
   else if (voiceSwitch === false) mic = { text: "Paused, voice is off", tone: undefined };
   else if (!host?.running) mic = { text: "Voice host stopped", tone: "bad" };
+  // A failed load retries by itself; low memory is the usual cause (2026-12-21: 1 GB free, Whisper failed).
+  else if (!host.modelsReady && host.reason?.endsWith("_warmup_failed")) mic = { text: "Voice failed to load (PC low on memory?), retrying", tone: "bad" };
   else if (!host.modelsReady) mic = { text: "Loading voice", tone: "warn" };
   else mic = { text: sentence(host.state) || "Ready", tone: undefined };
 
