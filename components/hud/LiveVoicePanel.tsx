@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
 import { bytesToBase64, floatToPcm16, pcm16Base64ToFloat, toolCallFrom, toolOutputFor } from "@/lib/liveVoice";
 import { reportPremiumMinutes } from "@/lib/premiumVoice";
+import { VOICE_TOGGLE_EVENT } from "@/lib/voiceMode";
 import s from "./Hud.module.css";
 
 interface SessionInfo { host: string; model: string; token: string; instructions: string; tools: unknown[]; maxMinutes: number }
@@ -31,6 +32,12 @@ export default function LiveVoicePanel({ onBusyChange }: { onBusyChange?: (busy:
   const epoch = useRef(0);
   const active = useRef(false);
   const startup = useRef<Promise<void> | null>(null);
+  const toggle = useRef(() => {});
+  useEffect(() => {
+    const onToggle = () => toggle.current();
+    window.addEventListener(VOICE_TOGGLE_EVENT, onToggle);
+    return () => window.removeEventListener(VOICE_TOGGLE_EVENT, onToggle);
+  }, []);
   const closing = useRef(false);
 
   useEffect(() => {
@@ -251,6 +258,9 @@ export default function LiveVoicePanel({ onBusyChange }: { onBusyChange?: (busy:
     });
   }
 
+  // The Voice button starts and stops the talk (one switch for every voice).
+  toggle.current = () => { if (running) stop("stopped"); else start(); };
+
   if (available === false) return null; // no XAI_API_KEY: the panel stays out of the way
 
   return (
@@ -268,7 +278,7 @@ export default function LiveVoicePanel({ onBusyChange }: { onBusyChange?: (busy:
         </label>{" "}
         {running
           ? <button type="button" className={s.stopBtn} onClick={() => stop("stopped")}>Stop ({Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")})</button>
-          : <button type="button" className={s.smallBtn} disabled={available === null} onClick={() => void start()}>Start talking</button>}
+          : <em>Press the Voice button to talk.</em>}
       </p>
       {pending && (
         <div role="alertdialog" aria-label="Approve action">

@@ -16,3 +16,11 @@ export function changeVoiceMode(current: VoiceMode, requested: string, busy: boo
   const mode = readVoiceMode(requested);
   return voiceModeAvailable(mode, available) ? mode : current;
 }
+
+/**
+ * One Voice switch for every voice (owner, 2026-12-21): the orb's Voice button starts
+ * or stops the chosen paid voice instead of each panel having its own Start button.
+ */
+export const VOICE_ENGINE_EVENT = "bakshi:voice-engine"; // detail: { mode: VoiceMode }
+export const VOICE_TOGGLE_EVENT = "bakshi:voice-toggle";
+export const VOICE_RUNNING_EVENT = "bakshi:voice-running"; // detail: { running: boolean }

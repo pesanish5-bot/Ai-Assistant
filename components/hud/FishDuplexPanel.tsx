@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { FISH_DUPLEX_URL, FISH_SAMPLE_RATE, FishTurnGate, decodeFishFrame, encodeFishFrame, fishReplyFrame } from "@/lib/fishDuplex";
 import { floatToPcm16, toolOutputFor } from "@/lib/liveVoice";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
-import { changeVoiceMode, readVoiceMode, type VoiceAvailability, type VoiceMode } from "@/lib/voiceMode";
+import { changeVoiceMode, readVoiceMode, VOICE_ENGINE_EVENT, VOICE_RUNNING_EVENT, VOICE_TOGGLE_EVENT, type VoiceAvailability, type VoiceMode } from "@/lib/voiceMode";
 import LiveVoicePanel from "./LiveVoicePanel";
 import { postPremiumVoice, reportPremiumMinutes, type PremiumVoiceState } from "@/lib/premiumVoice";
 import s from "./Hud.module.css";
@@ -18,7 +18,7 @@ interface Call {
   committedAt?: number; awaitingAudio: boolean; replyEnded: boolean; ready: boolean; releaseLock?: () => void;
 }
 
-/** The selected mode never starts a call; the user must click Start explicitly. */
+/** Picks Local, Grok or Fish. A paid voice starts only when the owner presses the Voice button. */
 export default function PremiumVoicePanel() {
   const [available, setAvailable] = useState<VoiceAvailability | null>(null);
   const [mode, setMode] = useState<VoiceMode>("local");
@@ -39,9 +39,17 @@ export default function PremiumVoicePanel() {
       setMode(changeVoiceMode("local", saved, false, options));
     });
   }, []);
+  // Tell the Voice button which voice it controls. With a paid voice chosen, the local voice
+  // stays off so its wake word can never answer alongside it.
+  useEffect(() => {
+    if (available === null) return;
+    window.dispatchEvent(new CustomEvent(VOICE_ENGINE_EVENT, { detail: { mode } }));
+    if (mode !== "local") void fetch("/api/activation", { method: "POST", headers: { "Content-Type": "application/json", ...deviceAuthHeaders() }, body: JSON.stringify({ enabled: false }) }).catch(() => undefined);
+  }, [mode, available]);
+  useEffect(() => { window.dispatchEvent(new CustomEvent(VOICE_RUNNING_EVENT, { detail: { running: busy } })); }, [busy]);
   return <>
-    <section className={s.panel} aria-label="Voice provider">
-      <h2>Voice mode</h2>
+    <section className={s.panel} aria-label="Which voice">
+      <h2>Which voice</h2>
       {premium && <p className={s.panelHint}>
         <button type="button" className={s.smallBtn} disabled={busy} aria-pressed={premium.enabled} onClick={() => void (async () => {
           const response = await postPremiumVoice({ action: "switch", enabled: !premium.enabled });
@@ -65,8 +73,8 @@ export default function PremiumVoicePanel() {
         <option value="fish" disabled={!available?.fish}>Fish Live 3{available && !available.fish ? (premium?.enabled ? " — key required" : " — switch on first") : ""}</option>
       </select></label>
       <p className={s.panelHint}>{busy ? "Stop the current voice session before changing mode." : mode === "local"
-        ? "Free local voice: use the Voice switch and wake word. Picking Grok or Fish and pressing Start turns the local voice off during the paid talk, so only one voice answers, and turns it back on after."
-        : "This mode is selected, not connected. Use its Start button to talk."}</p>
+        ? "Free local voice: the Voice button, wake word and Alt+Space."
+        : "Press the Voice button (bottom of the screen) to talk; press it again to stop. The local voice stays off while a paid voice is chosen."}</p>
     </section>
     {mode === "fish" && available?.fish && <FishDuplexPanel onBusyChange={setBusy} />}
     {mode === "grok" && available?.grok && <LiveVoicePanel onBusyChange={setBusy} />}
@@ -112,6 +120,13 @@ function FishDuplexPanel({ onBusyChange }: { onBusyChange: (busy: boolean) => vo
     })().finally(() => { c.releaseLock?.(); setRunning(false); onBusyChange(false); });
     setApproval(null); setState(reason);
   }
+  const toggle = useRef(() => {});
+  toggle.current = () => { if (active.current) stop(active.current); else void start(); };
+  useEffect(() => {
+    const onToggle = () => toggle.current();
+    window.addEventListener(VOICE_TOGGLE_EVENT, onToggle);
+    return () => window.removeEventListener(VOICE_TOGGLE_EVENT, onToggle);
+  }, []);
   // Closing the HUD or navigating away ends the paid session and stops capture.
   useEffect(() => () => { if (active.current) stop(active.current); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -284,10 +299,9 @@ function FishDuplexPanel({ onBusyChange }: { onBusyChange: (busy: boolean) => vo
 
   return <section className={s.panel} aria-label="Fish Live 3 voice preview">
     <h2>Live voice (Fish Live 3)</h2>
-    <p className={s.panelHint}>Experimental English voice. Microphone audio and spoken text go to Fish Audio. Your existing brain handles replies and approvals. Starts only on click, stops after five minutes or 90 quiet seconds ($1/session hour + brain costs). Avoid private information while testing.</p>
+    <p className={s.panelHint}>Experimental English voice. Microphone audio and spoken text go to Fish Audio. Your existing brain handles replies and approvals. Starts from the Voice button, stops after five minutes or 90 quiet seconds ($1/session hour + brain costs). Avoid private information while testing.</p>
     <p className={s.panelHint} role="status">{state}</p>
-    {running ? <button className={s.stopBtn} onClick={() => { if (active.current) stop(active.current); }}>Stop Fish voice</button>
-      : <button className={s.smallBtn} onClick={() => void start()}>Start Fish voice</button>}
+    {running && <button className={s.stopBtn} onClick={() => { if (active.current) stop(active.current); }}>Stop Fish voice</button>}
     {approval && <div role="alertdialog" aria-label="Approval needed"><p>Approve {approval.description} ({approval.risk})?</p>
       <button className={s.smallBtn} onClick={() => decision(true)}>Approve</button>{" "}<button className={s.smallBtn} onClick={() => decision(false)}>Decline</button></div>}
     <div aria-live="polite">{lines.map((line, index) => <p className={s.panelHint} key={index}>{line}</p>)}</div>

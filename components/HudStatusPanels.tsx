@@ -10,6 +10,7 @@ import type { RecentApproval } from "../core/recentApprovals";
 import s from "./hud/Hud.module.css";
 import FeaturesPanel from "./hud/FeaturesPanel";
 import BrainPanel from "./hud/BrainPanel";
+import PremiumVoicePanel from "./hud/FishDuplexPanel";
 import OwnBrowserPanel from "./hud/OwnBrowserPanel";
 import TestChecklistPanel from "./hud/TestChecklistPanel";
 
@@ -455,6 +456,8 @@ export default function HudStatusPanels() {
           <p className={s.panelHint}>Automatic recovery stopped. Run npm run bakshi:stop, then npm run bakshi:start.</p>
         )}
       </section>
+
+      <PremiumVoicePanel />
 
       <section className={s.panel}>
         <h2>Brain</h2>
