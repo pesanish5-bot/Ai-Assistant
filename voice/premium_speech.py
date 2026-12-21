@@ -11,7 +11,6 @@ Bakshi is never silent.
 from __future__ import annotations
 
 import json
-import logging
 import urllib.request
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,9 +18,19 @@ from typing import Callable
 
 from .local_endpoint import local_base_url
 
-LOG = logging.getLogger("bakshi.voice.premium")
 SAMPLE_RATE = 24_000
 _CHUNK_BYTES = 4_800  # 0.1 s of audio
+
+
+def _why(error: Exception) -> str:
+    """Status and the local server's own message (never a key), so the log says why."""
+    code = getattr(error, "code", None)
+    try:
+        message = json.loads(error.read()).get("error", "") if code else ""  # type: ignore[attr-defined]
+    except Exception:
+        message = ""
+    reason = f"{code} {message}".strip() if code else type(error).__name__
+    return reason.replace("\n", " ")[:160]
 
 
 class PremiumSpeechEngine:
@@ -58,7 +67,7 @@ class PremiumSpeechEngine:
         try:
             response = self.opener(request, timeout=self.timeout)
         except Exception as error:  # refused (switch off, minutes used up, no key) or offline
-            LOG.info("paid voice unavailable, using the local voice: %s", type(error).__name__)
+            print(f"bakshi.voice.premium speak_fallback voice={self.voice} reason={_why(error)}", flush=True)
             return self._local(np, text, callback)
         pieces: list[object] = []
         pending = b""
@@ -158,7 +167,7 @@ class PremiumHearing:
             with self.opener(request, timeout=self.timeout) as response:  # type: ignore[attr-defined]
                 body = json.loads(response.read())
         except Exception as error:  # refused, offline or slow: hear it locally
-            LOG.info("Grok hearing unavailable (%s); using the local model", type(error).__name__)
+            print(f"bakshi.voice.premium hear_fallback reason={_why(error)}", flush=True)
             return None
         text, language = body.get("text"), body.get("language")
         if not isinstance(text, str):

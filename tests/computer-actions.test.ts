@@ -128,6 +128,9 @@ test("brain intent gates recognize computer-use phrases", async () => {
   } = await import("../core/brain.ts");
   assert.equal(needsOpenApp("Open notepad for me"), true);
   assert.equal(needsMediaPlay("Play Numb by Linkin Park on YouTube"), true);
+  assert.equal(needsMediaPlay("Play हमनवा मेरे"), true);
+  assert.equal(needsMediaPlay("Can you play Shape of You?"), true);
+  assert.equal(needsMediaPlay("I like to play cricket on Sundays"), false);
   assert.equal(needsMediaAnalyze("Analyze this youtube video https://www.youtube.com/watch?v=dQw4w9WgXcQ"), true);
   assert.equal(needsTypeText("Type this message into the window for me"), true);
   assert.equal(needsWindowFocus("Focus the notepad window"), true);

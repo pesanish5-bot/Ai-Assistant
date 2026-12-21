@@ -239,7 +239,9 @@ export function needsClipboardRead(message: string): boolean {
 export function needsMediaPlay(message: string): boolean {
   return /\b(?:play|put on|queue)\b.{0,60}\b(?:song|track|music|video|youtube|spotify)\b/i.test(message)
     || /\b(?:youtube|spotify)\b.{0,40}\b(?:play|search|open)\b/i.test(message)
-    || /(?:गाना\s+चलाओ|গান\s+চালাও|प्ले\s+करो)/i.test(message);
+    || /(?:गाना\s+चलाओ|গান\s+চালাও|प्ले\s+करो)/i.test(message)
+    // "Play हमनवा मेरे" (2026-12-21): a bare "play <title>" got no tool and the model faked opening YouTube.
+    || /^(?:(?:hey\s+)?bakshi[,\s]+)?(?:(?:can|could|would) you\s+)?(?:please\s+)?(?:play|put on)\s+\S/i.test(message.trim());
 }
 
 export function needsMediaAnalyze(message: string): boolean {

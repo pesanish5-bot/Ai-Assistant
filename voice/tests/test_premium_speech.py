@@ -4,7 +4,9 @@ import struct
 import unittest
 from types import SimpleNamespace
 
-from voice.premium_speech import SAMPLE_RATE, PremiumHearing, PremiumSpeechEngine
+import urllib.error
+
+from voice.premium_speech import SAMPLE_RATE, PremiumHearing, PremiumSpeechEngine, _why
 
 
 def no_resample(_np, data, _source, _target):
@@ -138,6 +140,14 @@ class PremiumHearingTest(unittest.TestCase):
         local = FakeRecogniser()
         self.assertEqual(PremiumHearing(local, lambda: True).prewarm(), 11)
         self.assertEqual(local.calls, ["small"])
+
+
+class WhyTest(unittest.TestCase):
+    def test_reason_shows_status_and_server_message(self) -> None:
+        body = io.BytesIO(json.dumps({"error": "Fish refused the voice request (402)."}).encode())
+        error = urllib.error.HTTPError("http://x", 502, "Bad Gateway", {}, body)
+        self.assertEqual(_why(error), "502 Fish refused the voice request (402).")
+        self.assertEqual(_why(TimeoutError()), "TimeoutError")
 
 
 if __name__ == "__main__":
