@@ -8,9 +8,19 @@ export type MathPart =
   | { kind: "bold"; value: string }
   | { kind: "math"; value: string; display: boolean };
 
-// $$...$$ | \[...\] | \(...\) | $...$ (not "$5 and $10": no space inside the
-// edges, no word right outside) | **bold**
-const PATTERN = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<![\\$\w])\$(?![\s$])([^\n$]+?)(?<![\s\\])\$(?![\w$])|\*\*([^*\n]+?)\*\*/g;
+// A price followed by prose or another amount must not use the next opening
+// dollar as its closing delimiter. A single letter can be a maths variable.
+// Maths can also contain words (e.g. units), followed by an operator or an
+// explicit closing dollar. Allow those before applying the price heuristic.
+const MATH_AFTER_WORD = String.raw`(?:[=+^/-]|\*(?!\*)|\\[a-zA-Z]|\$(?!\d)(?:[ \t]+\p{L}{2,}[ \t]+\$[ \t]*[\p{L}\p{N}\\(+\-][^\n$]*\$|(?![^\n$]*\$)))`;
+const PRICE_WORD = String.raw`\p{L}{2,}(?=[ \t,.!?;:]|\$\d)(?![ \t]*${MATH_AFTER_WORD})`;
+const PRICE = String.raw`\d+(?:[.,]\d+)*(?:[,.!?;:]?[ \t]+(?:${PRICE_WORD}|\*\*|\\[\[(])|[,.!?;:][ \t]*\$|[ \t]*\$\d)`;
+
+// $$...$$ | \[...\] | \(...\) | $...$ | **bold**
+const PATTERN = new RegExp(
+  String.raw`\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<![\\$])\$(?!\$|${PRICE})(?=[^\S\n]*[^\s$])([^\n$]+?)(?<!\\)\$(?!\$)|\*\*([^*\n]+?)\*\*`,
+  "gu",
+);
 
 export function mathParts(text: string): MathPart[] {
   const parts: MathPart[] = [];
