@@ -186,5 +186,53 @@ class ConversationSttTests(unittest.TestCase):
                 VoiceSettings.from_env({name: value})
 
 
+class ByLanguageWhisper(FakeWhisper):
+    """Confidence depends on the language it is told to decode in."""
+
+    def __init__(self, name: str, confidences: dict[str, float], **kwargs: object) -> None:
+        super().__init__(name, **kwargs)  # type: ignore[arg-type]
+        self.confidences = confidences
+
+    def transcribe_as(self, path: Path, language: str) -> str:
+        text = super().transcribe_as(path, language)
+        self.last_confidence = self.confidences[language]
+        return text
+
+
+class EnglishTakenForHindiTests(unittest.TestCase):
+    def test_a_weak_hindi_decode_is_rechecked_as_english(self) -> None:
+        small = ByLanguageWhisper("small", {"hi": -1.0, "en": -0.3}, language="hi", device="cpu")
+        router = LanguageRoutedStt(small, ("en", "hi", "bn"))
+        self.assertEqual(router.transcribe(PATH), "small:en")
+        self.assertEqual(router.last_language, "en")
+        self.assertTrue(router.last_route.endswith("_en"))
+
+    def test_clear_hindi_stays_hindi(self) -> None:
+        small = ByLanguageWhisper("small", {"hi": -0.4, "en": -0.2}, language="hi")
+        turbo = ByLanguageWhisper("turbo", {"hi": -0.3, "en": -0.1})
+        router = LanguageRoutedStt(small, ("en", "hi", "bn"), turbo)
+        self.assertEqual(router.transcribe(PATH), "turbo:hi")
+        self.assertNotIn(("as", "en"), small.calls)
+
+    def test_weak_hindi_kept_when_english_is_no_better(self) -> None:
+        small = ByLanguageWhisper("small", {"hi": -0.9, "en": -1.1}, language="hi")
+        turbo = ByLanguageWhisper("turbo", {"hi": -0.9, "en": -1.1})
+        router = LanguageRoutedStt(small, ("en", "hi", "bn"), turbo)
+        self.assertEqual(router.transcribe(PATH), "turbo:hi")
+        self.assertEqual(router.last_language, "hi")
+
+
+class GpuLostTests(unittest.TestCase):
+    def test_big_models_are_released_once_hearing_falls_back_to_the_cpu(self) -> None:
+        small = FakeWhisper("small", language="en")
+        router = LanguageRoutedStt(small, ("en", "hi", "bn"), FakeWhisper("turbo"), FakeWhisper("bangla"))
+        router.transcribe(PATH)
+        self.assertIsNotNone(router.indic)
+        small.active_device = "cpu"
+        self.assertEqual(router.transcribe(PATH), "small:en")
+        self.assertIsNone(router.indic)
+        self.assertIsNone(router.bengali)
+
+
 if __name__ == "__main__":
     unittest.main()

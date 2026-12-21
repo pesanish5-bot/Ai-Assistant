@@ -19,7 +19,7 @@ _PROCESS_STARTED = time.perf_counter()
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol
+from typing import Callable, Protocol
 
 from .adapters import LocalHudEventAdapter, is_hud_safe_event
 from .activation_control import activation_enabled
@@ -48,6 +48,7 @@ from .local_conversation_audio import (
 from .local_endpoint import load_project_env
 from .paths import bakshi_runtime_dir
 from .state import StateChange, VoiceState, VoiceStateMachine, VoiceStatusFile
+from .turn_control import request_voice_interrupt
 from .wake_word import (
     BoundedWakeTranscriber,
     refine_preheard,
@@ -167,6 +168,18 @@ def publish_outcome(outcome: ActivationOutcome, hud: BestEffortHudSink) -> None:
             )
         else:
             hud.publish(event)
+
+
+#: Alt+Space while Bakshi is thinking or speaking stops that answer; the talk keeps
+#: listening, so the question can be asked again (owner, 2026-12-21: "I can't change my question").
+STOP_ON_HOTKEY = frozenset({VoiceState.PROCESSING, VoiceState.SPEAKING})
+
+
+def push_to_talk(state: VoiceState, event: object, activate: Callable[[object], object], stop: Callable[[], object]) -> None:
+    if state in STOP_ON_HOTKEY:
+        stop()
+    else:
+        activate(event)
 
 
 def write_ready_marker(path: Path) -> None:
@@ -433,11 +446,12 @@ def build_activation_host(
         manual_enabled=voice_enabled,
     )
     hotkey = PushToTalkHotkey(
-        on_activate=clap_agent.request_activation,
+        on_activate=lambda event: push_to_talk(state_machine.state, event, clap_agent.request_activation, request_voice_interrupt),
         enabled=lambda: (
-            voice_enabled() and not clap_agent.activation_pending
-            and not tts_gate.is_suppressed(time.time())
-            and session_observer.current_state() is SessionState.UNLOCKED
+            voice_enabled() and session_observer.current_state() is SessionState.UNLOCKED
+            and (state_machine.state in STOP_ON_HOTKEY or (
+                not clap_agent.activation_pending and not tts_gate.is_suppressed(time.time())
+            ))
         ),
         on_status=lambda registered: status_file.update(pushToTalkRegistered=registered),
     )

@@ -392,6 +392,21 @@ class BackgroundRuntimeTests(unittest.TestCase):
         self.assertIsInstance(sink.last_error, ConnectionError)
 
 
+class PushToTalkStopsAnswerTests(unittest.TestCase):
+    def test_alt_space_stops_a_thinking_or_speaking_answer_and_starts_listening_otherwise(self) -> None:
+        from voice.run_background import push_to_talk
+        from voice.state import VoiceState
+
+        for state, expected in (
+            (VoiceState.PROCESSING, "stop"), (VoiceState.SPEAKING, "stop"),
+            (VoiceState.LISTENING_FOR_WAKE_WORD, "start"), (VoiceState.IDLE, "start"),
+            (VoiceState.LISTENING, "start"),
+        ):
+            calls: list[str] = []
+            push_to_talk(state, "event", lambda _event: calls.append("start"), lambda: calls.append("stop"))
+            self.assertEqual(calls, [expected], state)
+
+
 if __name__ == "__main__":
     unittest.main()
 
