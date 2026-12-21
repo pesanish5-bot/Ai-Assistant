@@ -8,6 +8,7 @@ import type { Logger } from "../observability.ts";
 import { isSensitiveTarget, type BrowserPcPlanStep } from "../pcPlan.ts";
 import type { ToolDefinition, ToolRegistry } from "../tools.ts";
 import { createAgentBrowserRunner, defaultAgentBrowserPath, hostMatches, loadBrowserAllowlist, READ_ONLY_POLICY, type AgentBrowserRunner } from "./browser.ts";
+import { musicSnapshotLines, YOUTUBE_MUSIC_HOST, youtubeMusicAllowed } from "./youtubeMusic.ts";
 import { assertPublicHttpsUrl, assertResolvesToPublicAddress, type WebResolver } from "./web.ts";
 
 export const OWN_BROWSER_POLICY = { default: "deny", allow: [...READ_ONLY_POLICY.allow, "snapshot", "getattribute", "getvalue", "boundingbox", "click", "type", "press", "scroll"] };
@@ -23,7 +24,7 @@ function actionWords(label: string): string {
 
 function forbiddenClick(label: string): boolean {
   const words = actionWords(label);
-  return /\b(?:pay|paid|payment|purchase|buy|checkout|order|paynow|buynow|placeorder)\b|sign[\s_-]*in|log[\s_-]*in|sign[\s_-]*up|register|authenticate|\bcard\b/i.test(words)
+  return /\b(?:pay|paid|payment|purchase|buy|checkout|order|paynow|buynow|placeorder)\b|sign[\s_-]*in|log[\s_-]*in|sign[\s_-]*up|register|authenticate|subscribe|\bcard\b/i.test(words)
     || /भुगतान|पेमेंट|खरीद|ऑर्डर|साइन.?इन|लॉग.?इन|लॉगिन|कार्ड|পেমেন্ট|পরিশোধ|কিনুন|কেনাকাটা|ক্রয়|ক্রয়|অর্ডার|সাইন.?ইন|লগ.?ইন|লগইন|কার্ড/u.test(words);
 }
 
@@ -108,6 +109,10 @@ export class OwnBrowser {
 
   get enabled(): boolean {
     return this.options.enabled?.() ?? process.env.BAKSHI_OWN_BROWSER === "on";
+  }
+
+  async allowsMusic(): Promise<boolean> {
+    return youtubeMusicAllowed(this.enabled, await loadBrowserAllowlist(this.dataDir));
   }
 
   get isOpen(): boolean {
@@ -354,8 +359,27 @@ export class OwnBrowser {
           const beforeSnapshot = await this.takeSnapshot(command);
           if ((await checkUrl()).href !== before.href) throw new Error("The page changed during the snapshot.");
           if (step.kind === "browser_snapshot") {
+            if (before.hostname !== YOUTUBE_MUSIC_HOST) {
+              ok = true;
+              return [UNTRUSTED_NOTICE, beforeSnapshot.text];
+            }
+            // Read only the actual player bar. A missing control is an
+            // unconfirmed player state, not a successful playback result.
+            const readPlayerField = async (args: string[], key: string) => {
+              try { return (await command(args))[key]; }
+              catch { guard(); return undefined; }
+            };
+            const title = await readPlayerField(["get", "text", "ytmusic-player-bar .title"], "text");
+            const artist = await readPlayerField(["get", "text", "ytmusic-player-bar .byline"], "text");
+            const control = await readPlayerField(["get", "attr", "ytmusic-player-bar #play-pause-button", "aria-label"], "value");
+            const finalTitle = await readPlayerField(["get", "text", "ytmusic-player-bar .title"], "text");
+            if ((await checkUrl()).href !== before.href) throw new Error("The page changed during player verification.");
+            const confirmedTitle = title === finalTitle ? title : undefined;
             ok = true;
-            return [UNTRUSTED_NOTICE, beforeSnapshot.text];
+            return [UNTRUSTED_NOTICE, beforeSnapshot.text, ...musicSnapshotLines(
+              beforeSnapshot.refs, before.pathname === "/search", confirmedTitle,
+              typeof artist === "string" ? artist.split("•")[0]?.trim() : undefined, control === "Pause",
+            )];
           }
           let changed = false;
           if (step.kind === "browser_click" || step.kind === "browser_type") {

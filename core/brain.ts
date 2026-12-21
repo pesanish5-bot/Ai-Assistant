@@ -20,6 +20,7 @@ import type { createFileTools, FileMutation } from "./integrations/files.ts";
 import { createDocumentTool, type DocumentInput, type DocumentWriter } from "./integrations/documents.ts";
 import { createPcMediaTool, pcMediaAction, PC_MEDIA_ACTIONS, type PcMediaAction } from "./integrations/pcMedia.ts";
 import { createPcSettingsTool, isBrightnessLevel, isPowerAction, isRiskyPcSettingsAction, pcSettingsInput, PC_SETTINGS_ACTIONS, type PcSettingsInput, type PcSettingsAction } from "./integrations/pcSettings.ts";
+import { youtubeMusicQuery, type YoutubeMusicSource } from "./integrations/youtubeMusic.ts";
 import { warmWindowsHelper } from "./integrations/windowsHelper.ts";
 import { withoutPoliteLead } from "./skills/router.ts";
 
@@ -79,6 +80,7 @@ export interface BrainToolCatalog {
   browserSites?: string[];
   /** Whether Bakshi's separate, persistent browser is enabled. */
   ownBrowserEnabled?: boolean;
+  youtubeMusicEnabled?: boolean;
   /** Exact opt-in from BAKSHI_ENABLE_PATCH_TOOLS; absent is disabled. */
   patchToolsEnabled?: boolean;
   fileToolsEnabled?: boolean;
@@ -320,6 +322,11 @@ export function needsMediaPlay(message: string): boolean {
     || /(?:गाना\s+चलाओ|গান\s+চালাও|प्ले\s+करो)/i.test(message)
     // "Play हमनवा मेरे" (2026-12-21): a bare "play <title>" got no tool and the model faked opening YouTube.
     || /^(?:(?:hey\s+)?bakshi[,\s]+)?(?:(?:can|could|would) you\s+)?(?:please\s+)?(?:play|put on)\s+\S/i.test(message.trim());
+}
+
+function needsYoutubeMusicPlay(message: string): boolean {
+  return needsMediaPlay(message) && !/\bspotify\b/i.test(message)
+    && /\b(?:play|put on)\b|गाना\s+चलाओ|গান\s+চালাও|प्ले\s+करो/iu.test(message);
 }
 
 export function needsMediaAnalyze(message: string): boolean {
@@ -843,6 +850,18 @@ const BINDINGS: BrainToolBinding[] = [
     },
   },
   {
+    name: "play_on_youtube_music",
+    offered: needsYoutubeMusicPlay,
+    schema: catalog => catalog.ownBrowserEnabled && catalog.youtubeMusicEnabled ? functionTool(
+      "play_on_youtube_music",
+      "Propose a trusted PC plan to search YouTube Music in Bakshi's own browser, then play the first result after approval. Playback is checked locally.",
+      { query: { type: "string", description: "Song, artist, playlist or mood, 1–200 characters.", maxLength: 200 } },
+    ) : null,
+    bind(input) {
+      return { tool: "play_on_youtube_music", input: { query: youtubeMusicQuery(input) } };
+    },
+  },
+  {
     name: "play_media_search",
     offered: needsMediaPlay,
     schema: () => functionTool(
@@ -999,6 +1018,7 @@ export interface ConversationBrainOptions {
   files?: ReturnType<typeof createFileTools>;
   documentWriter?: DocumentWriter;
   pcMedia?: ReturnType<typeof createPcMediaTool>;
+  youtubeMusic?: YoutubeMusicSource;
   pcSettings?: ReturnType<typeof createPcSettingsTool>;
   geminiSearchEnabled?: boolean;
   /** IANA time zone; when set, every turn tells the model the local date and time. */
@@ -1038,6 +1058,7 @@ export class ConversationBrain {
   private readonly files?: ReturnType<typeof createFileTools>;
   private readonly documents?: ReturnType<typeof createDocumentTool>;
   private readonly pcMedia: ReturnType<typeof createPcMediaTool>;
+  private readonly youtubeMusic?: YoutubeMusicSource;
   private readonly pcSettings: ReturnType<typeof createPcSettingsTool>;
   private readonly geminiSearchEnabled: boolean;
   private readonly timezone?: string;
@@ -1065,6 +1086,7 @@ export class ConversationBrain {
     this.documents = this.files && createDocumentTool(this.files, options.documentWriter);
     this.documents?.register(tools);
     this.pcMedia = options.pcMedia ?? createPcMediaTool();
+    this.youtubeMusic = options.youtubeMusic;
     this.pcSettings = options.pcSettings ?? createPcSettingsTool();
     this.pcSettings.register(tools);
     if (!options.pcMedia || !options.pcSettings) warmWindowsHelper();
@@ -1088,7 +1110,9 @@ export class ConversationBrain {
     const fileToolsEnabled = this.files?.enabled() === true;
     if (!this.catalog) return { ...EMPTY_CATALOG, fileToolsEnabled };
     try {
-      return { ...await this.catalog(), fileToolsEnabled };
+      const catalog = await this.catalog();
+      const youtubeMusicEnabled = catalog.ownBrowserEnabled === true && await this.youtubeMusic?.available().catch(() => false) === true;
+      return { ...catalog, fileToolsEnabled, youtubeMusicEnabled };
     } catch {
       return { ...EMPTY_CATALOG, fileToolsEnabled };
     }
@@ -1102,6 +1126,8 @@ export class ConversationBrain {
     const tools: ModelFunctionTool[] = [];
     const unconfigured: string[] = [];
     for (const binding of wanted) {
+      if (binding.name === "play_media_search" && catalog.youtubeMusicEnabled && needsYoutubeMusicPlay(message)) continue;
+      if (binding.name === "play_on_youtube_music" && !catalog.youtubeMusicEnabled) continue;
       if (PATCH_NAMES.has(binding.name) && catalog.patchToolsEnabled !== true) continue;
       if (binding.name === "look_at_screen" && (catalog.screenShare !== true || !this.screen)) continue;
       if (binding.name === "read_app_window" && (catalog.windowRead !== true || !this.windowText)) continue;
@@ -1321,7 +1347,7 @@ export class ConversationBrain {
         const result = await this.runTool(call, { ...invocation, confirmationId: undefined, rememberPermission: undefined }, sessionId);
         // Media and settings are terminal local replies. The model cannot
         // repeat a change or use local information to trigger more tools.
-        if (call.name === "pc_media" || call.name === "pc_settings") return result;
+        if (call.name === "pc_media" || call.name === "pc_settings" || call.name === "play_on_youtube_music") return result;
         clipboardTerminal = call.name === "read_clipboard";
         continuation.push({ type: "function_call_output", call_id: call.callId, output: result });
       } catch (error) {
@@ -1362,6 +1388,14 @@ export class ConversationBrain {
     let input: unknown;
     try { input = JSON.parse(call.arguments); } catch { throw new Error("Malformed conversation tool input."); }
     const bound = binding.bind(input);
+    if (call.name === "play_on_youtube_music") {
+      if (!this.youtubeMusic || !binding.schema(await this.loadCatalog())) throw new Error("Unknown or unavailable conversation tool.");
+      try { return await this.youtubeMusic.play((bound.input as { query: string }).query); }
+      catch (error) { return "YouTube Music could not complete the plan. " + safeToolError(error); }
+    }
+    if (call.name === "play_media_search" && needsYoutubeMusicPlay(invocation.message) && (await this.loadCatalog()).youtubeMusicEnabled) {
+      throw new Error("Use play_on_youtube_music for this request.");
+    }
     if (call.name === "pc_media") {
       const action = (bound.input as { action: PcMediaAction }).action;
       if (action !== requestedPcMediaAction(invocation.message)) throw new Error("PC media action does not match the user's request.");
