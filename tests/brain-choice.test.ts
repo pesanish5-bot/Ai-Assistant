@@ -166,6 +166,78 @@ test("switching the brain is used from the next message, remembered, and Default
   }
 });
 
+for (const scenario of [
+  { name: "same brain", initial: null, next: null, cancelled: false },
+  { name: "different provider", initial: null, next: "a-lab/free-model:free", cancelled: true },
+  { name: "different model at the same provider", initial: "a-lab/free-model:free", next: "z-lab/paid-model", cancelled: true },
+  { name: "brain switched while the tool request was arriving", initial: null, next: "a-lab/free-model:free", cancelled: true, switchDuringRequest: true },
+  { name: "brain switched during the already approved tool", initial: null, next: "a-lab/free-model:free", cancelled: false, switchDuringTool: true },
+]) {
+  test(`pending approval stays with its brain: ${scenario.name}`, async (t) => {
+    const directory = await mkdtemp(path.join(tmpdir(), "bakshi-brain-approval-"));
+    try {
+      const config = loadConfig({
+        BAKSHI_DATA_DIR: directory, BAKSHI_LLM_PROVIDER: "gemini", GEMINI_API_KEY: "g-test", OPENROUTER_API_KEY: "or-test",
+      });
+      const vault = new MarkdownVault(config.vaultDir);
+      await vault.initialize();
+      await vault.save({ namespace: "knowledge", kind: "project", title: "Sample project", data: { status: "active" } });
+      const requests: Array<{ url: string; body: string }> = [];
+      const permissions = new PermissionService(new MemoryPermissionGrantStore());
+      const fetcher = (async (url: string, init?: RequestInit) => {
+        requests.push({ url: String(url), body: String(init?.body) });
+        if (requests.length === 1) {
+          if (scenario.switchDuringRequest) runtime.setBrainChoice(scenario.next);
+          if (scenario.initial === null) {
+            return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "search_vault", args: { query: "sample" } } }] } }] });
+          }
+          return Response.json({ choices: [{ message: { tool_calls: [{ id: "vault-call", function: { name: "search_vault", arguments: '{"query":"sample"}' } }] } }] });
+        }
+        return Response.json({ candidates: [{ content: { parts: [{ text: "Your sample project is active." }] } }] });
+      }) as unknown as typeof fetch;
+      const runtime = new BakshiRuntime({ config, vault, fetcher, permissions, logger: new MemoryLogger() });
+      const invoke = t.mock.method(runtime.tools, "invoke");
+      if (scenario.initial !== null) runtime.setBrainChoice(scenario.initial);
+      const message = "Tell me about my saved sample project";
+      const first = await runtime.execute({ message });
+      assert.ok(first.status === "confirmation_required");
+      assert.equal(requests.length, 1);
+      assert.equal(invoke.mock.callCount(), 1);
+      assert.doesNotMatch(requests[0].body, /Sample project/);
+
+      if (scenario.switchDuringTool) {
+        const search = vault.search.bind(vault);
+        t.mock.method(vault, "search", async (query?: Parameters<typeof vault.search>[0]) => {
+          if (query?.text === "sample") runtime.setBrainChoice(scenario.next);
+          return search(query);
+        });
+      } else if (!scenario.switchDuringRequest) runtime.setBrainChoice(scenario.next);
+      const approval = { message, confirmationId: first.confirmation.id, rememberPermission: true };
+      const result = await runtime.execute(approval);
+      assert.equal(runtime.conversation.snapshot("local").pending, null);
+      if (!scenario.cancelled) {
+        assert.equal(result.status, "ok");
+        assert.equal(requests.length, 2);
+        assert.equal(requests[1].url, requests[0].url);
+        assert.match(requests[1].body, /Sample project/);
+        assert.equal(invoke.mock.callCount(), 2);
+        assert.equal(runtime.brainChoice(), scenario.next);
+      } else {
+        assert.ok(result.status === "error");
+        assert.equal(result.human, "You switched brains, so I didn't share it. Ask again.");
+        assert.equal(requests.length, 1, "neither provider receives a continuation");
+        assert.equal(invoke.mock.callCount(), 1, "the approved tool never runs");
+        assert.deepEqual(await permissions.grants(), []);
+        runtime.setBrainChoice(scenario.initial);
+        assert.equal((await runtime.execute(approval)).status, "error", "a cancelled approval cannot be replayed");
+        assert.equal(requests.length, 1);
+      }
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+}
+
 test("without an OpenRouter key the saved choice is ignored and switching is refused", async () => {
   const directory = await mkdtemp(path.join(tmpdir(), "bakshi-brain-nokey-"));
   try {
