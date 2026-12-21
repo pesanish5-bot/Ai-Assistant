@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { apiKeyVariable, loadConfig, type BakshiConfig } from "./config.ts";
-import { ConversationBrain, type BrainToolCatalog } from "./brain.ts";
+import { BrainChangedError, ConversationBrain, type BrainToolCatalog } from "./brain.ts";
 import { ConversationMemory } from "./conversationMemory.ts";
 import { openConversation } from "./conversationStore.ts";
 import { createBrainVaultTool } from "./integrations/brainVault.ts";
@@ -287,7 +287,7 @@ export class BakshiRuntime {
       coding: Boolean(this.config.brainTiers?.coding),
     };
     if (provider) {
-      this.brain = new ConversationBrain(provider, this.tools, {
+      this.brain = new ConversationBrain(() => this.switchable?.current ?? provider, this.tools, {
         maxToolSteps: this.config.agent?.maxToolSteps ?? 4,
         timezone: this.config.timezone,
         geminiSearchEnabled: this.config.web?.geminiSearchEnabled,
@@ -924,6 +924,7 @@ export class BakshiRuntime {
       };
     } catch (error) {
       if (error instanceof PermissionRequiredError) return { status: "confirmation_required", requestId, route, confirmation: error.challenge };
+      if (error instanceof BrainChangedError) return { status: "error", requestId, human: error.message };
       const code = error instanceof ModelProviderError ? error.code : error instanceof PermissionConfirmationError ? "approval_missing" : "conversation_failed";
       this.logger.log("error", "brain.failed", { requestId, code });
       return { status: "error", requestId, human: this.brainFailureMessage(code) };

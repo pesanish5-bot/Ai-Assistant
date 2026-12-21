@@ -816,10 +816,19 @@ interface PendingTurn {
   expiresAt: number;
   binding: string;
   challengeId: string;
+  provider: string;
+  model: string | undefined;
+  tier?: ModelTier;
   messages: LanguageModelRequest["messages"];
   continuation: Record<string, unknown>[];
   call: ModelToolCall;
   remaining: number;
+}
+
+export class BrainChangedError extends Error {
+  constructor() {
+    super("You switched brains, so I didn't share it. Ask again.");
+  }
 }
 
 interface SavedPatchPreview {
@@ -885,14 +894,14 @@ export class ConversationBrain {
   private readonly now: () => Date;
   private companionGuidance = "";
 
-  private readonly provider: LanguageModelProvider;
+  private readonly currentProvider: () => LanguageModelProvider;
   private readonly tools: ToolRegistry;
   private readonly maxToolSteps: number;
   private readonly tierFor?: ConversationBrainOptions["tierFor"];
   private readonly catalog?: ConversationBrainOptions["catalog"];
 
-  constructor(provider: LanguageModelProvider, tools: ToolRegistry, options: ConversationBrainOptions = {}) {
-    this.provider = provider;
+  constructor(provider: LanguageModelProvider | (() => LanguageModelProvider), tools: ToolRegistry, options: ConversationBrainOptions = {}) {
+    this.currentProvider = typeof provider === "function" ? provider : () => provider;
     this.tools = tools;
     this.maxToolSteps = Math.min(Math.max(options.maxToolSteps ?? 3, 1), 8);
     this.tierFor = options.tierFor;
@@ -1017,7 +1026,8 @@ export class ConversationBrain {
     source: "text" | "voice" = "text",
   ): AsyncIterable<string | { type: "status"; status: "working" }> {
     const offer = await this.toolsFor(invocation.message);
-    if (offer.tools?.length || invocation.confirmationId || !this.provider.streamText) {
+    const provider = this.currentProvider();
+    if (offer.tools?.length || invocation.confirmationId || !provider.streamText) {
       if (source === "voice" && offer.tools?.length) yield { type: "status", status: "working" };
       yield await this.reply(sessionId, messages, invocation, source);
       return;
@@ -1028,7 +1038,7 @@ export class ConversationBrain {
     // A reply that opens like JSON is held until it can be checked: free models may write a
     // tool call as text, which must never be shown or spoken (reliability sprint P1-12).
     let held = "";
-    for await (const delta of this.provider.streamText({
+    for await (const delta of provider.streamText({
       system: this.systemFor(source, offer.unconfigured),
       messages,
       ...(this.geminiSearchEnabled ? { geminiSearch: true as const } : {}),
@@ -1060,6 +1070,10 @@ export class ConversationBrain {
     source: "text" | "voice" = "text",
   ): Promise<string> {
     this.expirePending();
+    // Capture the selected provider before any model or tool awaits. A HUD
+    // switch during this turn cannot redirect its tool results.
+    const provider = this.currentProvider();
+    const identity = { provider: provider.id, model: provider.model };
     const previous = this.pending.get(sessionId);
     let continuation: Record<string, unknown>[] = [];
     let remaining = this.maxToolSteps;
@@ -1067,6 +1081,10 @@ export class ConversationBrain {
     if (invocation.confirmationId) {
       if (!previous || previous.binding !== fingerprintPermissionMessage(invocation.message) || previous.challengeId !== invocation.confirmationId) {
         throw new Error("Conversation confirmation does not match its original request.");
+      }
+      if (previous.provider !== identity.provider || previous.model !== identity.model) {
+        this.clear(sessionId);
+        throw new BrainChangedError();
       }
       messages = previous.messages;
       continuation = previous.continuation;
@@ -1090,12 +1108,12 @@ export class ConversationBrain {
 
     const offer = await this.toolsFor(invocation.message);
     const system = this.systemFor(source, offer.unconfigured);
-    const tier = this.tier(invocation.message, source);
+    const tier = invocation.confirmationId ? { tier: previous!.tier } : this.tier(invocation.message, source);
     for (; remaining > 0; remaining--) {
       // Keep the matching schema for the response envelope, but never execute
       // another tool after handing the model untrusted clipboard text.
       const offered = clipboardTerminal ? offer.tools?.filter(({ name }) => name === "read_clipboard") : offer.tools;
-      const response = await this.provider.generate({
+      const response = await provider.generate({
         system,
         messages, continuation,
         ...(this.geminiSearchEnabled ? { geminiSearch: true as const } : {}),
@@ -1123,6 +1141,7 @@ export class ConversationBrain {
           this.pending.set(sessionId, {
             expiresAt: Date.parse(error.challenge.expiresAt),
             binding: fingerprintPermissionMessage(invocation.message), challengeId: error.challenge.id,
+            ...identity, ...tier,
             messages, continuation, call, remaining: remaining - 1,
           });
         }
