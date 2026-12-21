@@ -65,7 +65,7 @@ export default function PremiumVoicePanel() {
         <option value="fish" disabled={!available?.fish}>Fish Live 3{available && !available.fish ? (premium?.enabled ? " — key required" : " — switch on first") : ""}</option>
       </select></label>
       <p className={s.panelHint}>{busy ? "Stop the current voice session before changing mode." : mode === "local"
-        ? "Use the existing Voice switch and wake word on a running local voice host. No paid speech session is opened. The isolated preview does not start a Python voice host."
+        ? "Free local voice: use the Voice switch and wake word. Picking Grok or Fish and pressing Start turns the local voice off during the paid talk, so only one voice answers, and turns it back on after."
         : "This mode is selected, not connected. Use its Start button to talk."}</p>
     </section>
     {mode === "fish" && available?.fish && <FishDuplexPanel onBusyChange={setBusy} />}
@@ -84,9 +84,11 @@ function FishDuplexPanel({ onBusyChange }: { onBusyChange: (busy: boolean) => vo
   function send(c: Call, frame: Record<string, unknown>) {
     if (active.current === c && c.ws?.readyState === WebSocket.OPEN) c.ws.send(encodeFishFrame(frame));
   }
+  // The local voice is switched fully off (its worker stops), not just quieted: a running
+  // local conversation kept answering alongside the paid voice (2026-12-20).
   async function quiet(enabled: boolean) {
-    const response = await fetch("/api/quiet-mode", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled }) });
-    if (!response.ok) throw new Error("Could not change local wake-word state.");
+    const response = await fetch("/api/activation", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabled: !enabled }) });
+    if (!response.ok) throw new Error("Could not switch the local voice.");
   }
   function flush(c: Call) {
     for (const source of c.playback) { try { source.stop(); } catch { /* already ended */ } }
@@ -106,7 +108,7 @@ function FishDuplexPanel({ onBusyChange }: { onBusyChange: (busy: boolean) => vo
     // pause or restore can change the next session's microphone state.
     void (async () => {
       await c.quietTransition?.catch(() => undefined);
-      if (c.quietChanged) await quiet(false).catch(() => log("Local wake remains paused; turn Quiet Mode off manually."));
+      if (c.quietChanged) await quiet(false).catch(() => log("Local wake remains paused; turn Voice on manually."));
     })().finally(() => { c.releaseLock?.(); setRunning(false); onBusyChange(false); });
     setApproval(null); setState(reason);
   }
@@ -243,12 +245,12 @@ function FishDuplexPanel({ onBusyChange }: { onBusyChange: (busy: boolean) => vo
       });
       if (!valid(c)) return;
       if (!acquired) throw new Error("A Fish voice session is already active in another tab.");
-      const prior = await fetch("/api/quiet-mode", { cache: "no-store" });
-      if (!prior.ok) throw new Error("Could not check the local microphone state.");
-      const { enabled } = await prior.json() as { enabled?: boolean };
-      if (typeof enabled !== "boolean") throw new Error("Local microphone state is unavailable.");
+      const prior = await fetch("/api/activation", { cache: "no-store" });
+      if (!prior.ok) throw new Error("Could not check the local voice.");
+      const { enabled: localOn } = await prior.json() as { enabled?: boolean };
+      if (typeof localOn !== "boolean") throw new Error("Local voice state is unavailable.");
       if (!valid(c)) return;
-      if (!enabled) {
+      if (localOn) {
         c.quietTransition = quiet(true).then(() => { c.quietChanged = true; });
         await c.quietTransition;
         if (!valid(c)) return;

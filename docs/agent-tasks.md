@@ -134,7 +134,7 @@ git switch -c deepseek/<card-id>
 | D-114 | PC control: Bakshi clicks and types in his own browser, safely | TypeScript + tests | done (`a2dca6d`, T-102) |
 | D-115 | HUD: Bakshi's browser panel (sites, sign in, Stop) | HUD + tests | done (`430bf1f`, T-103) |
 | D-116 | PC control: three browser safety fixes | TypeScript + tests | done (T-104 `ad367e2`) |
-| D-117 | Brain menu: unknown prices are never shown as free | TypeScript + tests | todo |
+| D-117 | Brain menu: unknown prices are never shown as free | TypeScript + tests | done (T-105 `1b8530f`) |
 | D-118 | Brain: an approval stays with the brain it was shown for | TypeScript + tests | todo |
 | D-119 | Student Mode: maths shows correctly in more answers | Web app + tests | todo |
 | D-120 | HUD: the mini panel says when Stop didn't work | HUD | todo |
