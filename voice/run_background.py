@@ -49,7 +49,7 @@ from .local_endpoint import load_project_env
 from .paths import bakshi_runtime_dir
 from .state import StateChange, VoiceState, VoiceStateMachine, VoiceStatusFile
 from .turn_control import request_voice_interrupt
-from .premium_speech import PremiumHearing
+from .premium_speech import PremiumHearing, set_premium_fallback_reporter
 from .tuning import VoiceTuningFile
 from .wake_word import (
     BoundedWakeTranscriber,
@@ -239,6 +239,7 @@ def build_activation_host(
         bakshi_runtime_dir() / "voice-status.json",
         static={"settings": settings.describe()},
     )
+    set_premium_fallback_reporter(lambda fallback: status_file.update(premiumFallback=fallback))
 
     # Filled in once the pipeline exists, so the status file can follow its barge-in policy.
     barge_in_status: dict[str, object] = {"policy": None, "published": None}

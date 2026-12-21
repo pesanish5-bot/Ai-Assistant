@@ -11,26 +11,70 @@ Bakshi is never silent.
 from __future__ import annotations
 
 import json
+import re
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Callable
 
 from .local_endpoint import local_base_url
+from .tuning import PREMIUM_VOICE_IDS
 
 SAMPLE_RATE = 24_000
 _CHUNK_BYTES = 4_800  # 0.1 s of audio
+_fallback_reporter: Callable[[dict[str, object] | None], None] | None = None
+
+
+def set_premium_fallback_reporter(reporter: Callable[[dict[str, object] | None], None] | None) -> None:
+    """The background host owns the status file; sentence engines share its reporter."""
+    global _fallback_reporter
+    _fallback_reporter = reporter
+
+
+def _publish_fallback(voice: str, reason: str | None, *, kind: str = "speak") -> None:
+    if voice not in PREMIUM_VOICE_IDS and voice != "grok":
+        return
+    if reason is not None:
+        voice_detail = f" voice={voice}" if kind == "speak" else ""
+        print(f"bakshi.voice.premium {kind}_fallback{voice_detail} reason={reason}", flush=True)
+    if _fallback_reporter is not None:
+        try:
+            _fallback_reporter(None if reason is None else {
+                "voice": voice, "reason": reason, "at": round(time.time() * 1000), "kind": kind,
+            })
+        except Exception:
+            pass  # A diagnostic must never prevent speech or hearing.
 
 
 def _why(error: Exception) -> str:
-    """Status and the local server's own message (never a key), so the log says why."""
+    """Only status codes and known local-server messages may leave this boundary."""
     code = getattr(error, "code", None)
+    if type(code) is not int or not 100 <= code <= 599:
+        cause = error.reason if isinstance(error, urllib.error.URLError) else error
+        if isinstance(cause, TimeoutError):
+            return "TimeoutError"
+        if isinstance(error, (urllib.error.URLError, ConnectionError)):
+            return "Voice server unavailable."
+        return "Voice request failed."
     try:
-        message = json.loads(error.read()).get("error", "") if code else ""  # type: ignore[attr-defined]
+        message = json.loads(error.read()).get("error", "")  # type: ignore[attr-defined]
     except Exception:
         message = ""
-    reason = f"{code} {message}".strip() if code else type(error).__name__
-    return reason.replace("\n", " ")[:160]
+    if message in ("FISH_API_KEY is not set.", "XAI_API_KEY is not set."):
+        message = "API key is not set."
+    if not isinstance(message, str) or not (
+        message in (
+            "Premium voice is switched off.", "Today's paid voice minutes are used up.",
+            "API key is not set.", "Only Bakshi's voice host can use this.",
+            "Expected JSON.", "Expected a paid voice id and up to 2000 characters of text.",
+            "Expected one WAV recording of a question.", "The paid voice could not speak.",
+            "Grok could not hear that.", "Grok sent no transcript.",
+        ) or re.fullmatch(r"(?:Fish refused the voice|Grok refused the (?:voice|hearing)) request \((?:[1-5][0-9]{2}|0)\)\.", message)
+    ):
+        message = ""
+    return f"{code} {message}".strip()[:160]
 
 
 class PremiumSpeechEngine:
@@ -67,13 +111,21 @@ class PremiumSpeechEngine:
         try:
             response = self.opener(request, timeout=self.timeout)
         except Exception as error:  # refused (switch off, minutes used up, no key) or offline
-            print(f"bakshi.voice.premium speak_fallback voice={self.voice} reason={_why(error)}", flush=True)
+            _publish_fallback(self.voice, _why(error))
             return self._local(np, text, callback)
         pieces: list[object] = []
         pending = b""
+        reason = "No paid audio received."
+        cancelled = False
         with response:  # type: ignore[attr-defined]
             while True:
-                chunk = response.read(_CHUNK_BYTES)  # type: ignore[attr-defined]
+                try:
+                    chunk = response.read(_CHUNK_BYTES)  # type: ignore[attr-defined]
+                except Exception as error:
+                    if pieces:
+                        raise  # Audio already started; don't repeat the sentence locally.
+                    reason = _why(error)
+                    break
                 if not chunk:
                     break
                 pending += chunk
@@ -84,9 +136,13 @@ class PremiumSpeechEngine:
                     continue
                 pieces.append(samples)
                 if callback is not None and callback(samples, 0.0) == 0:
+                    cancelled = True
                     break  # cancelled or interrupted: closing the stream stops the paid audio
         if not pieces:
+            _publish_fallback(self.voice, reason)
             return self._local(np, text, callback)
+        if not cancelled:
+            _publish_fallback(self.voice, None)
         return SimpleNamespace(samples=np.concatenate(pieces), sample_rate=SAMPLE_RATE)
 
     def _local(self, np: object, text: str, callback: Callable[[object, float], int] | None) -> object:
@@ -167,10 +223,11 @@ class PremiumHearing:
             with self.opener(request, timeout=self.timeout) as response:  # type: ignore[attr-defined]
                 body = json.loads(response.read())
         except Exception as error:  # refused, offline or slow: hear it locally
-            print(f"bakshi.voice.premium hear_fallback reason={_why(error)}", flush=True)
+            _publish_fallback("grok", _why(error), kind="hear")
             return None
-        text, language = body.get("text"), body.get("language")
+        text, language = (body.get("text"), body.get("language")) if isinstance(body, dict) else (None, None)
         if not isinstance(text, str):
+            _publish_fallback("grok", "No paid transcript received.", kind="hear")
             return None
         return text.strip(), language if isinstance(language, str) and language else None
 

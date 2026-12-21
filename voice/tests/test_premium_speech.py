@@ -1,12 +1,18 @@
 import io
 import json
 import struct
+import tempfile
+import time
 import unittest
 from types import SimpleNamespace
+from pathlib import Path
 
 import urllib.error
 
-from voice.premium_speech import SAMPLE_RATE, PremiumHearing, PremiumSpeechEngine, _why
+from voice.premium_speech import (
+    SAMPLE_RATE, PremiumHearing, PremiumSpeechEngine, _why, set_premium_fallback_reporter,
+)
+from voice.state import VoiceStatusFile
 
 
 def no_resample(_np, data, _source, _target):
@@ -33,6 +39,11 @@ class Response(io.BytesIO):
 
     def __exit__(self, *exc):
         self.close()
+
+
+def refusal(status, message):
+    body = io.BytesIO(json.dumps({"error": message}).encode())
+    return urllib.error.HTTPError("http://localhost", status, "Refused", {}, body)
 
 
 class PremiumSpeechTest(unittest.TestCase):
@@ -75,6 +86,95 @@ class PremiumSpeechTest(unittest.TestCase):
         calls = []
         engine.generate("Long.", None, lambda samples, _p: (calls.append(1), 0)[1])
         self.assertEqual(len(calls), 1)
+
+
+class PremiumFallbackStatusTest(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "voice-status.json"
+        writer = VoiceStatusFile(self.path)
+        set_premium_fallback_reporter(lambda fallback: writer.update(premiumFallback=fallback))
+        self.addCleanup(set_premium_fallback_reporter, None)
+        self.local = FakeLocal()
+
+    def engine(self, opener):
+        return PremiumSpeechEngine("fish", (self.local, None), no_resample,
+                                   endpoint="http://localhost/api/voice/speak", opener=opener)
+
+    def fallback(self):
+        return json.loads(self.path.read_text(encoding="utf-8"))["premiumFallback"]
+
+    def test_refusal_records_status_and_next_paid_sentence_clears_it(self):
+        def refused(_request, timeout):
+            raise refusal(502, "Fish refused the voice request (403).")
+
+        before = round(time.time() * 1000)
+        self.engine(refused).generate("Local.", None)
+        fallback = self.fallback()
+        self.assertEqual(fallback["voice"], "fish")
+        self.assertEqual(fallback["reason"], "502 Fish refused the voice request (403).")
+        self.assertEqual(fallback["kind"], "speak")
+        self.assertLessEqual(before, fallback["at"])
+        self.assertLessEqual(fallback["at"], round(time.time() * 1000))
+        self.assertEqual(self.local.spoken, ["Local."])
+
+        # A new engine is selected for each sentence; an interrupted one does not clear the notice.
+        self.engine(lambda r, timeout: Response(b"\x00\x10")).generate("Cancelled.", None, lambda *_: 0)
+        self.assertEqual(self.fallback(), fallback)
+        self.engine(lambda r, timeout: Response(b"\x00\x10")).generate("Paid.", None)
+        self.assertIsNone(self.fallback())
+        self.assertEqual(self.local.spoken, ["Local."])
+
+    def test_empty_audio_and_failed_first_read_record_the_fallback(self):
+        self.engine(lambda r, timeout: Response(b"")).generate("Empty.", None)
+        self.assertEqual(self.fallback()["reason"], "No paid audio received.")
+
+        class FailedStream(Response):
+            def read(self, _size):
+                raise TimeoutError("private detail")
+
+        self.engine(lambda r, timeout: FailedStream()).generate("Slow.", None)
+        self.assertEqual(self.fallback()["reason"], "TimeoutError")
+        self.assertEqual(self.local.spoken, ["Empty.", "Slow."])
+
+    def test_refusal_never_writes_arbitrary_error_text(self):
+        fake_key = "sk-test-" + "x" * 40
+        for status, message, expected in (
+            (502, "Fish refused the voice request (403). " + fake_key, "502"),
+            (502, fake_key * 8, "502"),
+            (403, "Premium voice is switched off.", "403 Premium voice is switched off."),
+            (429, "Today's paid voice minutes are used up.", "429 Today's paid voice minutes are used up."),
+        ):
+            with self.subTest(status=status, expected=expected):
+                def refused(_request, timeout):
+                    raise refusal(status, message)
+
+                self.engine(refused).generate("Local.", None)
+                self.assertEqual(self.fallback()["reason"], expected)
+                self.assertNotIn(fake_key, self.path.read_text(encoding="utf-8"))
+                self.assertLessEqual(len(self.fallback()["reason"]), 160)
+
+    def test_hearing_fallback_records_the_same_safe_status(self):
+        wav = self.path.with_suffix(".wav")
+        wav.write_bytes(b"RIFF....WAVE")
+
+        def refused(_request, timeout):
+            raise refusal(429, "Today's paid voice minutes are used up.")
+
+        hearing = PremiumHearing(FakeRecogniser(), lambda: True, endpoint="http://localhost", opener=refused)
+        self.assertEqual(hearing.transcribe(wav), "local text")
+        self.assertEqual(self.fallback()["kind"], "hear")
+        self.assertEqual(self.fallback()["voice"], "grok")
+        self.assertEqual(self.fallback()["reason"], "429 Today's paid voice minutes are used up.")
+
+    def test_diagnostic_failure_does_not_prevent_local_speech(self):
+        def broken(_fallback):
+            raise RuntimeError("status unavailable")
+
+        set_premium_fallback_reporter(broken)
+        self.engine(lambda r, timeout: Response(b"")).generate("Local.", None)
+        self.assertEqual(self.local.spoken, ["Local."])
 
 
 class FakeRecogniser:
@@ -148,6 +248,8 @@ class WhyTest(unittest.TestCase):
         error = urllib.error.HTTPError("http://x", 502, "Bad Gateway", {}, body)
         self.assertEqual(_why(error), "502 Fish refused the voice request (402).")
         self.assertEqual(_why(TimeoutError()), "TimeoutError")
+        self.assertEqual(_why(urllib.error.URLError(TimeoutError())), "TimeoutError")
+        self.assertEqual(_why(urllib.error.URLError("private connection detail")), "Voice server unavailable.")
 
 
 if __name__ == "__main__":

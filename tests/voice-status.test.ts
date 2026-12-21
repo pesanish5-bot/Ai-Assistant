@@ -82,3 +82,47 @@ test("startup duration is optional, numeric and visible only for a ready host", 
   assert.match(hud, /Voice ready in/);
   assert.match(hud, /host.*startupReadyMs/);
 });
+
+test("paid voice status supplies the HUD line for refusal, switch off and minutes used up", async () => {
+  const at = 1_700_000_000_000;
+  const host = { state: "speaking", pid: 42 };
+  for (const [reason, message] of [
+    ["502 Fish refused the voice request (403).", "Fish isn't speaking: key refused (403). Using the local voice."],
+    ["403 Premium voice is switched off.", "Fish isn't speaking: switched off. Using the local voice."],
+    ["429 Today's paid voice minutes are used up.", "Fish isn't speaking: minutes used up. Using the local voice."],
+  ]) {
+    const status = parseVoiceStatus({ ...host, premiumFallback: { voice: "fish", reason, at } }, () => true);
+    assert.deepEqual(status.premiumFallback, { voice: "fish", reason, at, kind: "speak", message });
+  }
+  const hearing = parseVoiceStatus({
+    ...host, premiumFallback: { voice: "grok", reason: "502 Grok refused the hearing request (403).", at, kind: "hear" },
+  }, () => true);
+  assert.equal(hearing.premiumFallback?.message, "Grok isn't hearing: key refused (403). Using local hearing.");
+  assert.equal(parseVoiceStatus({ ...host, premiumFallback: null }, () => true).premiumFallback, undefined);
+  const hud = await readFile(new URL("../components/hud/PaidVoiceSwitch.tsx", import.meta.url), "utf8");
+  assert.match(hud, /fallback &&/);
+  assert.match(hud, /fallback\.message/);
+  assert.match(hud, /new Date\(fallback\.at\)/);
+  assert.match(hud, /setFallback\(body\.voice\?\.premiumFallback\)/);
+});
+
+test("paid voice status rejects arbitrary, credential-like and malformed fields", () => {
+  const fallback = { voice: "fish", reason: "502", at: 1_700_000_000_000 };
+  const host = { state: "speaking", pid: 42 };
+  const fakeKey = "sk-test-" + "x".repeat(40);
+  for (const invalid of [
+    { reason: "502 " + fakeKey },
+    { reason: "502 Fish refused the voice request (403). " + fakeKey },
+    { reason: "x".repeat(161) },
+    { reason: "502\n" },
+    { reason: {} },
+    { voice: fakeKey },
+    { kind: fakeKey },
+    { at: "today" },
+    { at: Infinity },
+    { at: 8_640_000_000_000_001 },
+  ]) {
+    assert.equal(parseVoiceStatus({ ...host, premiumFallback: { ...fallback, ...invalid } }, () => true).premiumFallback, undefined);
+  }
+  assert.equal(parseVoiceStatus({ ...host, premiumFallback: fallback }, () => false).premiumFallback, undefined);
+});
