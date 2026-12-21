@@ -52,3 +52,36 @@ export async function fetchPremiumSpeech(voice: PremiumSpeechVoice, text: string
   }
   throw new Error(`Grok refused the voice request (${status}).`);
 }
+
+/** A question is at most 45 s of 16 kHz 16-bit mono WAV (~1.4 MB); refuse anything far bigger. */
+export const PREMIUM_HEARING_MAX_BYTES = 4 * 1024 * 1024;
+export interface PremiumTranscript { text: string; language: string | null; seconds: number }
+
+/**
+ * Grok hears the question when a Grok voice is picked (owner, 2026-12-21). Only the question
+ * after "Hey Bakshi" comes here; the wake word and claps stay on the PC.
+ */
+export async function fetchPremiumTranscript(wav: Uint8Array, env: Environment = process.env, fetchFn: Fetch = fetch): Promise<PremiumTranscript> {
+  const key = env.XAI_API_KEY;
+  if (!key) throw new Error("XAI_API_KEY is not set.");
+  let status = 0;
+  for (const host of LIVE_VOICE_HOSTS) {
+    const form = new FormData();
+    form.append("model", "grok-voice-transcribe-2.0");
+    form.append("keyterm", "Bakshi");
+    form.append("file", new Blob([wav as BlobPart], { type: "audio/wav" }), "question.wav"); // the API wants the file last
+    const response = await fetchFn(`https://${host}/v1/stt`, { method: "POST", headers: { Authorization: `Bearer ${key}` }, body: form });
+    if (response.ok) {
+      const body = await response.json() as { text?: unknown; language?: unknown; duration?: unknown };
+      if (typeof body.text !== "string") throw new Error("Grok sent no transcript.");
+      return {
+        text: body.text.trim(),
+        language: typeof body.language === "string" && body.language ? body.language.split("-")[0].toLowerCase() : null,
+        seconds: typeof body.duration === "number" && body.duration >= 0 ? body.duration : wav.byteLength / 32_000,
+      };
+    }
+    status = response.status;
+    if (status !== 404) break;
+  }
+  throw new Error(`Grok refused the hearing request (${status}).`);
+}

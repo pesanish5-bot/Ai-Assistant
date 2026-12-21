@@ -135,22 +135,22 @@ git switch -c deepseek/<card-id>
 | D-115 | HUD: Bakshi's browser panel (sites, sign in, Stop) | HUD + tests | done (`430bf1f`, T-103) |
 | D-116 | PC control: three browser safety fixes | TypeScript + tests | done (T-104 `ad367e2`) |
 | D-117 | Brain menu: unknown prices are never shown as free | TypeScript + tests | done (T-105 `1b8530f`) |
+| D-123 | PC control: files — find, read, create and edit with a preview, undo | TypeScript + tests | todo |
+| D-124 | PC control: files — move, rename, copy, delete to the Recycle Bin | TypeScript + tests | todo |
+| D-125 | PC control: media basics — pause, next, volume, what's playing | TypeScript + PowerShell + tests | todo |
+| D-131 | PC control: settings basics — brightness, dark mode, focus, battery and disk, lock | TypeScript + PowerShell + tests | todo |
+| D-132 | PC control: Wi-Fi, Bluetooth, sleep, restart and shut down, with a click | TypeScript + PowerShell + tests | todo |
+| D-133 | PC control: write a letter and save it as Word or PDF | TypeScript + tests | todo |
 | D-118 | Brain: an approval stays with the brain it was shown for | TypeScript + tests | todo |
 | D-119 | Student Mode: maths shows correctly in more answers | Web app + tests | todo |
 | D-120 | HUD: the mini panel says when Stop didn't work | HUD | todo |
 | D-121 | Voice: a brain race that times and scores each model | Voice | dropped (owner 2026-12-21: Gemini only for now) |
 | D-122 | Brain menu: only a short, tested list of brains | HUD | dropped (owner 2026-12-21: OpenRouter list removed in v0.2.23) |
-| D-123 | PC control: files — find, read, create and edit with a preview, undo | TypeScript + tests | todo |
-| D-124 | PC control: files — move, rename, copy, delete to the Recycle Bin | TypeScript + tests | todo |
-| D-125 | PC control: media basics — pause, next, volume, what's playing | TypeScript + PowerShell + tests | todo |
-| D-126 | Voice: Alt+Space also starts and stops Grok and Fish | Voice + HUD | todo |
-| D-127 | Voice: Grok and Fish approvals show in the main approval card | HUD | todo |
-| D-128 | Voice: the local voice comes back after a cut Grok or Fish talk | HUD + tests | todo |
+| D-126 | Voice: Alt+Space also starts and stops Grok and Fish | Voice + HUD | dropped (v0.2.24: Grok and Fish are only the speaking voice now; Alt+Space stops answers since v0.2.26) |
+| D-127 | Voice: Grok and Fish approvals show in the main approval card | HUD | dropped (v0.2.24: Grok and Fish are only the speaking voice now; Alt+Space stops answers since v0.2.26) |
+| D-128 | Voice: the local voice comes back after a cut Grok or Fish talk | HUD + tests | dropped (v0.2.24: Grok and Fish are only the speaking voice now; Alt+Space stops answers since v0.2.26) |
 | D-129 | HUD: "Can't hear you" clears itself and says why | HUD | todo |
 | D-130 | Brain: the API refuses OpenRouter picks too | TypeScript + tests | todo |
-| D-131 | PC control: settings basics — brightness, dark mode, focus, battery and disk, lock | TypeScript + PowerShell + tests | todo |
-| D-132 | PC control: Wi-Fi, Bluetooth, sleep, restart and shut down, with a click | TypeScript + PowerShell + tests | todo |
-| D-133 | PC control: write a letter and save it as Word or PDF | TypeScript + tests | todo |
 | D-105 | Brain: choose the brain from inside Bakshi | TypeScript + HUD + tests | done (Claude, v0.2.7; any OpenRouter model, owner's request) |
 
 Review notes (2026-11-29, Claude): D-01–D-07 merged into `production-pass`.

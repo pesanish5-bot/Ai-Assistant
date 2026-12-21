@@ -28,7 +28,7 @@ export default function PaidVoiceSwitch() {
         setNotice(""); setState(body);
       })()}>Paid voices: {state.enabled ? "On" : "Off"}</button>{" "}
       {state.secondsLeftToday !== null && <>Today: {Math.floor(state.secondsLeftToday / 60)} of {state.limits.dailyMinutes} min left. </>}
-      Pick a Grok or Fish voice in &ldquo;Bakshi&rsquo;s voice&rdquo;. {notice}
+      Pick a Grok or Fish voice in &ldquo;Bakshi&rsquo;s voice&rdquo;. A Grok voice also hears your questions; &ldquo;Hey Bakshi&rdquo; and claps stay on this PC. {notice}
     </p>
   );
 }

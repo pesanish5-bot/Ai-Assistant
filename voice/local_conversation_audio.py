@@ -596,6 +596,14 @@ class FasterWhisperSmallAdapter:
     def transcribe(self, audio_path: Path) -> str:
         return self._transcribe(audio_path)[0]
 
+    def release(self) -> None:
+        """Free the model's memory (Grok hears now); it loads again on the next local decode."""
+        with self._transcribe_lock, self._model_lock:
+            self._model = None
+        import gc
+
+        gc.collect()
+
     def transcribe_as(self, audio_path: Path, language: str) -> str:
         """Recognise in ``language`` (en, hi, bn …) instead of the configured one."""
         return self._transcribe(audio_path, language=language)[0]
@@ -833,6 +841,27 @@ class LanguageRoutedStt:
         return load_ms
 
     def transcribe(self, audio_path: Path) -> str:
+        if self.primary.active_device == "cpu" and (self.indic is not None or self.bengali is not None):
+            # The GPU failed (a browser video filled it, 2026-12-21): the big models are never used
+            # on the CPU, so give their memory back instead of holding ~8 GB for nothing.
+            self.indic = self.bengali = None
+        text = self._routed(audio_path)
+        # Indian-accented English is often taken for Hindi ("play Arijit Singh songs" came out
+        # as Devanagari nonsense, owner 2026-12-21): a weak Hindi decode is checked against English.
+        # shortcut: Hindi said unclearly may come back as English words; tune from the _en routes.
+        if self.last_language == "hi" and "en" in self.languages:
+            decoder = self.indic if (self.last_route or "").endswith("_dindic") else self.primary
+            confidence = getattr(decoder, "last_confidence", None)
+            if confidence is not None and confidence < ENGLISH_CONFIDENT:
+                english = self.primary.transcribe_as(audio_path, "en")
+                english_confidence = getattr(self.primary, "last_confidence", None)
+                if english_confidence is not None and english_confidence > confidence:
+                    self.last_language = "en"
+                    self.last_route = (self.last_route or "") + "_en"
+                    return english
+        return text
+
+    def _routed(self, audio_path: Path) -> str:
         try:
             scores = self.primary.language_scores(audio_path, self.languages)
             language: str | None = max(self.languages, key=lambda code: scores.get(code, 0.0))

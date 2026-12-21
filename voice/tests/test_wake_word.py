@@ -530,6 +530,7 @@ class CompositeWakeDetectorTests(unittest.TestCase):
         with startup_timing_log() as log, \
                 patch("voice.run_background.activation_enabled", return_value=True), \
                 patch("voice.run_background.VoiceStatusFile") as status, \
+                patch("voice.run_background.VoiceTuningFile"), \
                 patch("voice.run_background.FasterWhisperSmallAdapter.prewarm", return_value=300), \
                 patch("voice.local_conversation_audio.KokoroMichaelAdapter.prewarm", return_value=400), \
                 patch("voice.run_background.build_adaptive_hud"), \
