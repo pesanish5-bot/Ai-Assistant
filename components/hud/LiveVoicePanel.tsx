@@ -75,17 +75,18 @@ export default function LiveVoicePanel({ onBusyChange }: { onBusyChange?: (busy:
     source.onended = () => { live.current.sources = live.current.sources.filter(item => item !== source); };
   }
 
+  /** "Quiet" = the local voice switched fully off (its worker stops), so it can't answer too. Returns the previous quiet state. */
   async function setQuiet(enabled: boolean): Promise<boolean | null> {
     try {
-      const response = await fetch("/api/quiet-mode", { cache: "no-store", headers: deviceAuthHeaders() });
+      const response = await fetch("/api/activation", { cache: "no-store", headers: deviceAuthHeaders() });
       if (!response.ok) return null;
       const before = await response.json() as { enabled: boolean };
       if (typeof before.enabled !== "boolean") return null;
-      if (before.enabled !== enabled) {
-        const update = await fetch("/api/quiet-mode", { method: "POST", headers: { "Content-Type": "application/json", ...deviceAuthHeaders() }, body: JSON.stringify({ enabled }) });
+      if (before.enabled === enabled) {
+        const update = await fetch("/api/activation", { method: "POST", headers: { "Content-Type": "application/json", ...deviceAuthHeaders() }, body: JSON.stringify({ enabled: !enabled }) });
         if (!update.ok) return null;
       }
-      return before.enabled;
+      return !before.enabled;
     } catch { return null; }
   }
 
@@ -186,7 +187,7 @@ export default function LiveVoicePanel({ onBusyChange }: { onBusyChange?: (busy:
       if (!current()) return;
       const quietBefore = await setQuiet(true);
       if (!current()) { if (quietBefore === false) await setQuiet(false); return; }
-      if (quietBefore === null) throw new Error("Could not pause the local wake word.");
+      if (quietBefore === null) throw new Error("Could not switch off the local voice.");
       live.current.quietWasOn = quietBefore;
       const ws = new WebSocket(`wss://${info.host}/v1/realtime?model=${encodeURIComponent(info.model)}`, [`xai-client-secret.${info.token}`]);
       Object.assign(live.current, { ws, ctx, stream, startedAt: Date.now(), lastSpeech: Date.now(), answered: new Set() });
