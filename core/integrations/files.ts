@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import {
-  closeSync, constants, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync,
-  openSync, opendirSync, readSync, realpathSync, renameSync, unlinkSync, writeFileSync,
+  closeSync, constants, copyFileSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync,
+  openSync, opendirSync, readdirSync, readSync, realpathSync, renameSync, unlinkSync, writeFileSync,
 } from "node:fs";
 import path from "node:path";
 import type { PatchPermissionPreview } from "../permissions.ts";
@@ -97,13 +98,134 @@ function checkedText(bytes: Buffer): string {
   return text;
 }
 
-interface Change { target: string; before: string | null; after: string | null; mode: number }
-export type FileMutation = "create_file" | "edit_file" | "undo_file_change";
-interface Prepared { id: string; action: FileMutation; change: Change; expires: number }
+interface TextChange { target: string; before: string | null; after: string | null; mode: number }
+interface PathChange {
+  kind: "move" | "copy" | "delete";
+  source: string;
+  target: string | null;
+  before: string;
+  after: string | null;
+  directory: boolean;
+}
+type Change = TextChange | PathChange;
+export type FileMutation = "create_file" | "edit_file" | "move_file" | "rename_file" | "copy_file" | "delete_file" | "undo_file_change";
+interface Prepared { id: string; action: FileMutation; change: Change; undoOf?: Change; expires: number }
+
+interface FileOperations {
+  move(source: string, target: string, directory: boolean): void;
+  recycle(source: string, directory: boolean): void;
+}
+
+// File.Move and Directory.Move refuse an existing destination. IFileOperation
+// explicitly requests recycling and stops on errors. There is no delete fallback.
+const WINDOWS_OPERATION = `
+$ErrorActionPreference = 'Stop'
+$request = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadToEnd())) | ConvertFrom-Json
+function Assert-Unlinked([string]$item) {
+    while ($item) {
+        if ([IO.File]::GetAttributes($item) -band [IO.FileAttributes]::ReparsePoint) { throw 'Linked path' }
+        $item = [IO.Path]::GetDirectoryName($item)
+    }
+}
+function Assert-Source {
+    Assert-Unlinked $request.source
+    $attributes = [IO.File]::GetAttributes($request.source)
+    if ([bool]($attributes -band [IO.FileAttributes]::Directory) -ne $request.directory) { throw 'Source changed' }
+}
+if ($request.action -eq 'move') {
+    Assert-Source
+    Assert-Unlinked ([IO.Path]::GetDirectoryName($request.target))
+    if ($request.directory) { [IO.Directory]::Move($request.source, $request.target) }
+    else { [IO.File]::Move($request.source, $request.target) }
+} elseif ($request.action -eq 'recycle') {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+
+public static class BakshiRecycle {
+    [ComImport, Guid("947AAB5F-0A5C-4C13-B4D6-4BF7836FC9F8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IFileOperation {
+        void Advise(IntPtr sink, out uint cookie);
+        void Unadvise(uint cookie);
+        void SetOperationFlags(uint flags);
+        void SetProgressMessage([MarshalAs(UnmanagedType.LPWStr)] string message);
+        void SetProgressDialog(IntPtr dialog);
+        void SetProperties(IntPtr properties);
+        void SetOwnerWindow(IntPtr owner);
+        void ApplyPropertiesToItem(IntPtr item);
+        void ApplyPropertiesToItems(IntPtr items);
+        void RenameItem(IntPtr item, [MarshalAs(UnmanagedType.LPWStr)] string name, IntPtr sink);
+        void RenameItems(IntPtr items, [MarshalAs(UnmanagedType.LPWStr)] string name);
+        void MoveItem(IntPtr item, IntPtr folder, [MarshalAs(UnmanagedType.LPWStr)] string name, IntPtr sink);
+        void MoveItems(IntPtr items, IntPtr folder);
+        void CopyItem(IntPtr item, IntPtr folder, [MarshalAs(UnmanagedType.LPWStr)] string name, IntPtr sink);
+        void CopyItems(IntPtr items, IntPtr folder);
+        void DeleteItem(IntPtr item, IntPtr sink);
+        void DeleteItems(IntPtr items);
+        void NewItem(IntPtr folder, uint attributes, string name, string template, IntPtr sink);
+        void PerformOperations();
+        void GetAnyOperationsAborted([MarshalAs(UnmanagedType.Bool)] out bool aborted);
+    }
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, PreserveSig = false)]
+    private static extern void SHCreateItemFromParsingName(string path, IntPtr context, ref Guid iid, out IntPtr item);
+
+    public static void Send(string path) {
+        Guid shellItem = new Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE");
+        IntPtr item;
+        SHCreateItemFromParsingName(path, IntPtr.Zero, ref shellItem, out item);
+        try {
+            var operation = (IFileOperation)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("3AD05575-8857-4850-9277-11B85BDB8E09")));
+            try {
+                const uint recycleOnDelete = 0x00080000, earlyFailure = 0x00100000;
+                const uint silent = 0x0004, noErrorUI = 0x0400, noRecursion = 0x1000, noConnectedElements = 0x2000, wantNukeWarning = 0x4000;
+                operation.SetOperationFlags(recycleOnDelete | earlyFailure | silent | noErrorUI | noRecursion | noConnectedElements | wantNukeWarning);
+                operation.DeleteItem(item, IntPtr.Zero);
+                operation.PerformOperations();
+                bool aborted;
+                operation.GetAnyOperationsAborted(out aborted);
+                if (aborted) throw new InvalidOperationException("Recycle operation aborted.");
+            } finally { Marshal.ReleaseComObject(operation); }
+        } finally { Marshal.Release(item); }
+    }
+}
+'@
+    Assert-Source
+    if ($request.directory -and [IO.Directory]::GetFileSystemEntries($request.source).Length -ne 0) { throw 'Folder is not empty' }
+    [BakshiRecycle]::Send($request.source)
+} else { throw 'Unknown file operation' }
+`;
+
+function windowsOperation(action: "move" | "recycle", source: string, directory: boolean, target?: string): void {
+  if (process.platform !== "win32") refuse("This operation requires Windows.");
+  const result = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand",
+    Buffer.from(WINDOWS_OPERATION, "utf16le").toString("base64")], {
+    input: Buffer.from(JSON.stringify({ action, source, target, directory })).toString("base64"),
+    windowsHide: true, timeout: 60_000,
+  });
+  if (result.error || result.status !== 0) refuse("Windows could not complete the file operation safely.");
+}
+
+const defaultOperations: FileOperations = {
+  move: (source, target, directory) => windowsOperation("move", source, directory, target),
+  recycle: (source, directory) => windowsOperation("recycle", source, directory),
+};
+
+function pathDescription(change: PathChange): string {
+  return `${change.source} → ${change.target ?? "Windows Recycle Bin"}`;
+}
+
+function changeDigest(change: Change): string {
+  return digest("kind" in change ? JSON.stringify([change.source, change.target]) : change.target);
+}
 
 // Same unified-diff format and context as patches.ts. Retain newline markers
 // so changes to CRLF, LF and the final newline are visible in the approval.
 function preview(change: Change): PatchPermissionPreview {
+  if ("kind" in change) {
+    const target = change.target ?? "Windows Recycle Bin";
+    return Object.freeze({ project: "Files", file: change.source, changedLineCount: 2,
+      diff: `--- ${change.source}\n+++ ${target}\n@@ -1,1 +1,1 @@\n-Source: ${change.source}\n+Target: ${target}\n` });
+  }
   const lines = (value: string | null) => value?.match(/[^\n]*\n|[^\n]+$/g) ?? [];
   const old = lines(change.before), next = lines(change.after);
   let start = 0, end = 0;
@@ -119,7 +241,7 @@ function preview(change: Change): PatchPermissionPreview {
   }).join("");
   const oldCount = head.length + removed.length + tail.length, newCount = head.length + added.length + tail.length;
   const offset = start - head.length;
-  const diff = `--- ${change.before === null ? "/dev/null" : change.target}\n+++ ${change.after === null ? "/dev/null" : change.target}\n`
+  const diff = `--- ${change.before === null ? "/dev/null" : change.target}\n+++ ${change.after === null ? "Windows Recycle Bin" : change.target}\n`
     + `@@ -${offset + (oldCount ? 1 : 0)},${oldCount} +${offset + (newCount ? 1 : 0)},${newCount} @@\n`
     + format(" ", head) + format("-", removed) + format("+", added) + format(" ", tail);
   if (diff.length > PREVIEW_LIMIT) refuse("The full diff exceeds 12,000 characters. Request a smaller change.");
@@ -141,7 +263,7 @@ function writeAtomic(target: string, bytes: Buffer, mode: number, exclusive: boo
   } finally { if (stat(temporary)) { noLinks(temporary); unlinkSync(temporary); } }
 }
 
-export function createFileTools(dataDir: string) {
+export function createFileTools(dataDir: string, operations: FileOperations = defaultOperations) {
   const data = path.resolve(dataDir);
   const storage = path.join(data, "runtime", "file-undo");
   const last = path.join(storage, "last.json"), pending = path.join(storage, "pending.json");
@@ -184,11 +306,80 @@ export function createFileTools(dataDir: string) {
     return { text: checkedText(bytes), mode };
   }
 
+  // A directory operation includes every descendant. Refuse links, special
+  // files, hard links, configured roots and protected children before moving it.
+  function pathSnapshot(target: string, roots = folders(), destination?: string): { fingerprint: string; directory: boolean; empty: boolean } | undefined {
+    resolve(target, roots);
+    const initial = stat(target);
+    if (!initial) return;
+    const hash = createHash("sha256");
+    const remaining = [target];
+    let count = 0;
+    while (remaining.length) {
+      const entry = remaining.pop()!;
+      resolve(entry, roots);
+      if (destination) absolutePath(path.join(destination, path.relative(target, entry)));
+      if (roots.some((root) => samePath(root, entry)) || inside(entry, data)
+        || inside(entry, realpathSync.native(data))) refuse("Cannot change an allowed root or protected Bakshi data.");
+      const info = stat(entry);
+      if (!info || (!info.isDirectory() && (!info.isFile() || info.nlink !== 1))) refuse("Expected an unlinked regular file or folder.");
+      hash.update(JSON.stringify([path.relative(target, entry), info.dev, info.ino, info.mode, info.size, info.mtimeMs, info.ctimeMs]));
+      count++;
+      if (info.isDirectory()) {
+        for (const name of readdirSync(entry).sort()) remaining.push(path.join(entry, name));
+      }
+    }
+    return { fingerprint: hash.digest("hex"), directory: initial.isDirectory(), empty: count === 1 };
+  }
+
+  function newPathChange(kind: PathChange["kind"], sourceInput: unknown, targetInput: unknown): PathChange {
+    const roots = folders();
+    const source = resolve(sourceInput, roots);
+    const target = kind === "delete" ? null : resolve(targetInput, roots);
+    const current = pathSnapshot(source, roots, target ?? undefined);
+    if (!current) refuse("Source does not exist.");
+    if (target !== null && (inside(source, target) || stat(target))) refuse("Target already exists or is inside the source.");
+    if (kind === "copy" && current.directory) refuse("Copy requires a file.");
+    if (kind === "delete" && current.directory && !current.empty) refuse("Only empty folders can be sent to the Recycle Bin.");
+    return { kind, source, target, before: current.fingerprint, after: null, directory: current.directory };
+  }
+
+  function verifyPathChange(change: PathChange): void {
+    const roots = folders();
+    const current = pathSnapshot(change.source, roots, change.target ?? undefined);
+    if (current?.fingerprint !== change.before || current.directory !== change.directory) refuse("The approved source changed. Request a new preview.");
+    if (change.kind === "delete" && current.directory && !current.empty) refuse("Only empty folders can be sent to the Recycle Bin.");
+    if (change.target !== null) {
+      resolve(change.target, roots);
+      if (stat(change.target)) refuse("Target already exists. Request a new preview.");
+    }
+  }
+
+  function pathChangeFinished(change: PathChange): boolean {
+    const roots = folders();
+    const source = pathSnapshot(change.source, roots);
+    if (change.kind === "delete") return !source;
+    const target = pathSnapshot(change.target!, roots);
+    return change.after !== null && target?.fingerprint === change.after
+      && (change.kind === "copy" ? source?.fingerprint === change.before : !source);
+  }
+
   function record(file: string): Change | undefined {
     noLinks(file);
     if (!stat(file)) return;
     const value = JSON.parse(boundedRead(file, MAX_BYTES * 4 + 4096).bytes.toString("utf8")) as Change;
-    if (!value || typeof value.target !== "string" || (value.before === null && value.after === null)
+    if (!value || typeof value !== "object") refuse("Invalid undo record.");
+    if ("kind" in value) {
+      const validHash = (hash: unknown) => typeof hash === "string" && /^[a-f0-9]{64}$/.test(hash);
+      if (!["move", "copy", "delete"].includes(value.kind) || typeof value.directory !== "boolean"
+        || !validHash(value.before) || (value.after !== null && !validHash(value.after))
+        || (value.kind === "delete" ? value.target !== null || value.after !== null : typeof value.target !== "string")
+        || (value.kind === "copy" && value.directory)) refuse("Invalid undo record.");
+      absolutePath(value.source);
+      if (value.target !== null) absolutePath(value.target);
+      return value;
+    }
+    if (typeof value.target !== "string" || (value.before === null && value.after === null)
       || !Number.isInteger(value.mode) || value.mode < 0 || value.mode > 0o777) refuse("Invalid undo record.");
     for (const content of [value.before, value.after]) if (content !== null) textBytes(content);
     absolutePath(value.target);
@@ -199,7 +390,14 @@ export function createFileTools(dataDir: string) {
   // journal rename. Only a matching before/after snapshot can resolve it.
   function latestChange(recover = false): Change | undefined {
     const candidate = record(pending);
-    if (candidate) {
+    if (candidate && "kind" in candidate) {
+      if (pathChangeFinished(candidate)) {
+        if (recover) { noLinks(last); renameSync(pending, last); }
+        return candidate;
+      }
+      verifyPathChange(candidate);
+      if (recover) unlinkSync(pending);
+    } else if (candidate) {
       const current = snapshot(candidate.target).text;
       if (current === candidate.after) {
         if (recover) { noLinks(last); renameSync(pending, last); }
@@ -211,32 +409,48 @@ export function createFileTools(dataDir: string) {
     return record(last);
   }
 
-  function prepare(action: FileMutation, input: { path?: string; content?: string }) {
+  function prepare(action: FileMutation, input: { path?: string; target?: string; content?: string }) {
     return safe(() => {
       for (const [id, item] of prepared) if (item.expires <= Date.now()) prepared.delete(id);
       if (prepared.size >= 32) refuse("Too many pending file changes.");
       let change: Change;
+      let undoOf: Change | undefined;
       if (action === "undo_file_change") {
         const saved = latestChange();
         if (!saved) refuse("No saved file change to undo.");
-        change = { ...saved, before: saved.after, after: saved.before };
+        undoOf = saved;
+        if ("kind" in saved) {
+          if (saved.kind === "delete") refuse("Restore the deleted item from the Windows Recycle Bin.");
+          if (!saved.after) refuse("The interrupted file change needs local review.");
+          change = saved.kind === "move"
+            ? newPathChange("move", saved.target, saved.source)
+            : newPathChange("delete", saved.target, null);
+          if (change.before !== saved.after) refuse("The last file change has changed. Request a new preview.");
+        } else {
+          change = { ...saved, before: saved.after, after: saved.before };
+        }
+      } else if (action === "move_file" || action === "rename_file" || action === "copy_file" || action === "delete_file") {
+        const kind = action === "copy_file" ? "copy" : action === "delete_file" ? "delete" : "move";
+        change = newPathChange(kind, input.path, input.target);
+        if (action === "rename_file" && !samePath(path.dirname(change.source), path.dirname(change.target!))) refuse("Rename requires a target in the same parent folder.");
       } else {
         const target = resolve(input.path);
         const current = snapshot(target);
         if (action === "create_file" ? current.text !== null : current.text === null) refuse("Create requires a new file and edit requires an existing file.");
         change = { target, before: current.text, after: textBytes(input.content).toString("utf8"), mode: current.mode };
       }
-      if (change.before === change.after || snapshot(change.target).text !== change.before) refuse("No change or file has changed since the saved version.");
+      if ("kind" in change) verifyPathChange(change);
+      else if (change.before === change.after || snapshot(change.target).text !== change.before) refuse("No change or file has changed since the saved version.");
       const display = preview(change);
       const id = randomUUID();
-      prepared.set(id, { id, action, change, expires: Date.now() + 5 * 60_000 });
+      prepared.set(id, { id, action, change, undoOf, expires: Date.now() + 5 * 60_000 });
       return { id, preview: display };
     });
   }
 
   function get(action: FileMutation, input: { id: string; pathDigest: string }): Prepared {
     const item = prepared.get(input?.id);
-    if (!item || item.action !== action || item.expires <= Date.now() || input.pathDigest !== digest(item.change.target)) refuse("Unknown or expired file preview.");
+    if (!item || item.action !== action || item.expires <= Date.now() || input.pathDigest !== changeDigest(item.change)) refuse("Unknown or expired file preview.");
     return item;
   }
 
@@ -246,7 +460,9 @@ export function createFileTools(dataDir: string) {
       prepared.delete(item.id);
       const change = item.change;
       const verify = () => {
-        if (item.expires <= Date.now() || snapshot(change.target).text !== change.before) refuse("The approved file changed or the preview expired. Request a new preview.");
+        if (item.expires <= Date.now()) refuse("The preview expired. Request a new preview.");
+        if ("kind" in change) verifyPathChange(change);
+        else if (snapshot(change.target).text !== change.before) refuse("The approved file changed. Request a new preview.");
       };
       verify();
       noLinks(storage);
@@ -254,17 +470,39 @@ export function createFileTools(dataDir: string) {
       noLinks(storage);
       const previous = latestChange(true);
       if (action === "undo_file_change") {
-        if (!previous || previous.target !== change.target || previous.after !== change.before || previous.before !== change.after) refuse("The last file change has changed. Request a new preview.");
+        if (!previous || JSON.stringify(previous) !== JSON.stringify(item.undoOf)) refuse("The last file change has changed. Request a new preview.");
       } else {
         writeAtomic(pending, Buffer.from(JSON.stringify(change)), 0o600, true, () => { noLinks(storage); verify(); });
       }
-      if (change.after === null) { verify(); unlinkSync(change.target); }
-      else writeAtomic(change.target, Buffer.from(change.after), change.mode, change.before === null, verify);
-      if (snapshot(change.target).text !== change.after) refuse("The file changed after the approved write. Inspect the saved undo state.");
+      if ("kind" in change) {
+        verify();
+        if (change.kind === "move") operations.move(change.source, change.target!, change.directory);
+        else if (change.kind === "copy") copyFileSync(change.source, change.target!, constants.COPYFILE_EXCL);
+        else operations.recycle(change.source, change.directory);
+
+        if (change.target !== null) {
+          const result = pathSnapshot(change.target);
+          if (!result || result.directory !== change.directory) refuse("The target could not be verified.");
+          change.after = result.fingerprint;
+        }
+        if (!pathChangeFinished(change)) refuse("The file operation could not be verified. Inspect the saved undo state.");
+        if (action !== "undo_file_change") {
+          writeAtomic(pending, Buffer.from(JSON.stringify(change)), 0o600, false, () => {
+            noLinks(storage);
+            if (!pathChangeFinished(change)) refuse("The file changed after the approved operation.");
+          });
+        }
+      } else {
+        if (change.after === null) { verify(); operations.recycle(change.target, false); }
+        else writeAtomic(change.target, Buffer.from(change.after), change.mode, change.before === null, verify);
+        if (snapshot(change.target).text !== change.after) refuse("The file changed after the approved write. Inspect the saved undo state.");
+      }
       noLinks(storage);
       if (action === "undo_file_change") unlinkSync(last);
       else renameSync(pending, last);
-      return { succeeded: true, path: change.target, untrusted: true, notice: NOTICE };
+      return "kind" in change
+        ? { succeeded: true, source: change.source, target: change.target ?? "Windows Recycle Bin", untrusted: true, notice: NOTICE }
+        : { succeeded: true, path: change.target, untrusted: true, notice: NOTICE };
     });
   }
 
@@ -314,13 +552,15 @@ export function createFileTools(dataDir: string) {
         });
       },
     });
-    for (const action of ["create_file", "edit_file", "undo_file_change"] as const) {
+    for (const action of ["create_file", "edit_file", "move_file", "rename_file", "copy_file", "delete_file", "undo_file_change"] as const) {
       registry.register<{ id: string; pathDigest: string }, unknown>({
         name: action, description: "Apply a locally prepared file change after trusted approval.", risk: "consequential_write",
         permissionScope: (input) => `files:${action}:${input?.pathDigest}`,
         approvalSummary(input) {
           const { change } = get(action, input);
-          return `${action.replaceAll("_", " ")}: ${change.target}. Review the exact diff in the Bakshi approval card before approving.`;
+          const detail = "kind" in change ? pathDescription(change)
+            : change.after === null ? `${change.target} → Windows Recycle Bin` : change.target;
+          return `${action.replaceAll("_", " ")}: ${detail}. Review the exact change in the Bakshi approval card before approving.`;
         },
         async execute(input) { return apply(action, input); },
       });
@@ -332,7 +572,7 @@ export function createFileTools(dataDir: string) {
     approvalInput(id: string) {
       const item = prepared.get(id);
       if (!item) refuse("Unknown or expired file preview.");
-      return { id, pathDigest: digest(item.change.target) };
+      return { id, pathDigest: changeDigest(item.change) };
     },
     discard: (id: string) => prepared.delete(id),
     enabled: () => { try { return folders().length > 0; } catch { return false; } },
