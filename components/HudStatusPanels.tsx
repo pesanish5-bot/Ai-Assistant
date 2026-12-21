@@ -10,7 +10,7 @@ import type { RecentApproval } from "../core/recentApprovals";
 import s from "./hud/Hud.module.css";
 import FeaturesPanel from "./hud/FeaturesPanel";
 import BrainPanel from "./hud/BrainPanel";
-import PremiumVoicePanel from "./hud/FishDuplexPanel";
+import PaidVoiceSwitch from "./hud/PaidVoiceSwitch";
 import OwnBrowserPanel from "./hud/OwnBrowserPanel";
 import TestChecklistPanel from "./hud/TestChecklistPanel";
 
@@ -415,6 +415,7 @@ export default function HudStatusPanels() {
                     directions={["previous", "next"]}
                   />
                 )}
+                <PaidVoiceSwitch />
                 <Stepper
                   label="Wait after you stop"
                   short="Wait"
@@ -457,7 +458,6 @@ export default function HudStatusPanels() {
         )}
       </section>
 
-      <PremiumVoicePanel />
 
       <section className={s.panel}>
         <h2>Brain</h2>

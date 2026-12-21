@@ -26,7 +26,8 @@ from .backchannel import HOLD_ACK_SECONDS
 from .config import is_model_repo_id
 from .early_transcript import snapshot_covers
 from .turn_end import UNFINISHED
-from .tuning import KOKORO_HINDI_VOICES, KOKORO_V1_VOICES, KOKORO_VOICES
+from .premium_speech import PremiumSpeechEngine
+from .tuning import KOKORO_HINDI_VOICES, KOKORO_V1_VOICES, KOKORO_VOICES, PREMIUM_VOICE_IDS
 
 
 SAMPLE_RATE = 16_000
@@ -1320,6 +1321,8 @@ class KokoroMichaelAdapter:
         Played while the user is still talking, so it is quieter than replies
         and cached after the first time (no synthesis delay mid-sentence).
         """
+        if self.premium_voice() is not None:
+            return 0.0  # a local "mm-hmm" would sound like a second person next to the paid voice
         import numpy as np
         import sherpa_onnx
         import sounddevice as sd
@@ -1395,6 +1398,9 @@ class KokoroMichaelAdapter:
     def speak_cached(self, text: str) -> None:
         """Speak a fixed phrase from the cache: no synthesis wait, and no CPU taken
         from the reply being prepared meanwhile (fillers took ~1 s each, 2026-12-19)."""
+        if self.premium_voice() is not None:
+            self.speak(text)  # the cache holds the local voice; a paid voice must sound the same throughout
+            return
         try:
             import numpy as np
             import sherpa_onnx
@@ -1667,7 +1673,25 @@ class KokoroMichaelAdapter:
             return 0
         return value if 0 <= value < 16 else 0
 
+    def premium_voice(self) -> str | None:
+        """The paid voice chosen in the HUD (Grok or Fish), or None for Bakshi's local voices."""
+        if self.speaker_provider is None:
+            return None
+        try:
+            value = self.speaker_provider()
+        except Exception:
+            return None
+        return value if type(value) is str and value in PREMIUM_VOICE_IDS else None
+
     def _engine_for(self, sherpa_onnx: object, tts: object, generation: object, text: str) -> tuple[object, object]:
+        """The local engine for the text's language, or the paid voice with that engine as its fallback."""
+        engine, unit_generation = self._local_engine_for(sherpa_onnx, tts, generation, text)
+        voice = self.premium_voice()
+        if voice is None:
+            return engine, unit_generation
+        return PremiumSpeechEngine(voice, (engine, unit_generation), resample_linear), unit_generation
+
+    def _local_engine_for(self, sherpa_onnx: object, tts: object, generation: object, text: str) -> tuple[object, object]:
         """English engine and voice, the Hindi ones for Devanagari, or the Bengali voice for Bengali text."""
         language = self.language_for(text)
         if language == "bn":

@@ -26,6 +26,8 @@ KOKORO_V1_VOICES: dict[str, int] = {
     "fable": 25, "daniel": 24, "heart": 3, "bella": 2, "emma": 21,
 }
 KOKORO_HINDI_VOICES: dict[str, int] = {"omega": 33, "psi": 34, "alpha": 31, "beta": 32}
+#: Paid voices spoken through /api/voice/speak (core/premiumSpeech.ts, core/voiceTuning.ts).
+PREMIUM_VOICE_IDS = frozenset({"grok-eve", "grok-ara", "grok-rex", "grok-sal", "grok-leo", "fish"})
 #: Mimic 3 Bengali pack speakers; HUD ids bn1..bn16 = speaker 0..15 (core/voiceTuning.ts).
 BENGALI_VOICE_COUNT = 16
 
@@ -76,7 +78,7 @@ class VoiceTuningFile:
     def tts_voice(self, default: str) -> str:
         """Voice id chosen in the HUD; anything unknown keeps the default."""
         value = self._current().get("ttsVoice")
-        if type(value) is str and value in KOKORO_V1_VOICES:
+        if type(value) is str and (value in KOKORO_V1_VOICES or value in PREMIUM_VOICE_IDS):
             return value
         return default
 

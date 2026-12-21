@@ -181,3 +181,9 @@ export function readPremiumVoiceSwitch(file: string): boolean {
 export function premiumVoiceFiles(dataDir: string): { switchFile: string; usageFile: string } {
   return { switchFile: join(dataDir, "state", "premium-voice.json"), usageFile: join(dataDir, "state", "live-voice-usage.json") };
 }
+
+/** Bakshi's voice spoken by Grok or Fish counts its audio seconds against the same daily minutes. */
+export function addSpokenSeconds(usage: LiveVoiceUsage, now: number, seconds: number): LiveVoiceUsage {
+  const fresh = usage.day === localDay(now) ? usage : { day: localDay(now), usedSeconds: 0, open: usage.open };
+  return { ...fresh, usedSeconds: fresh.usedSeconds + Math.max(0, Math.round(seconds)) };
+}
