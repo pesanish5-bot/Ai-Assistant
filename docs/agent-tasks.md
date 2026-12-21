@@ -135,7 +135,7 @@ git switch -c deepseek/<card-id>
 | D-115 | HUD: Bakshi's browser panel (sites, sign in, Stop) | HUD + tests | done (`430bf1f`, T-103) |
 | D-116 | PC control: three browser safety fixes | TypeScript + tests | done (T-104 `ad367e2`) |
 | D-117 | Brain menu: unknown prices are never shown as free | TypeScript + tests | done (T-105 `1b8530f`) |
-| D-123 | PC control: files — find, read, create and edit with a preview, undo | TypeScript + tests | todo |
+| D-123 | PC control: files — find, read, create and edit with a preview, undo | TypeScript + tests | done (T-108 `fba3e52`, connected in v0.2.29 `b3c07f7`) |
 | D-124 | PC control: files — move, rename, copy, delete to the Recycle Bin | TypeScript + tests | todo |
 | D-125 | PC control: media basics — pause, next, volume, what's playing | TypeScript + PowerShell + tests | todo |
 | D-131 | PC control: settings basics — brightness, dark mode, focus, battery and disk, lock | TypeScript + PowerShell + tests | todo |
@@ -146,7 +146,7 @@ git switch -c deepseek/<card-id>
 | D-136 | Gmail: read my important emails | TypeScript + tests | blocked (owner: Google sign-in and privacy choice, plan decisions 4 and 6) |
 | D-137 | WhatsApp Web: read my unread chats in Bakshi's browser | TypeScript + tests | blocked (owner: WhatsApp choice, plan decision 5) |
 | D-138 | Calendar: what's on tomorrow, add an event | TypeScript + tests | blocked (owner: Google sign-in, plan decision 4) |
-| D-118 | Brain: an approval stays with the brain it was shown for | TypeScript + tests | todo |
+| D-118 | Brain: an approval stays with the brain it was shown for | TypeScript + tests | done (T-106 `09c936b`) |
 | D-119 | Student Mode: maths shows correctly in more answers | Web app + tests | todo |
 | D-120 | HUD: the mini panel says when Stop didn't work | HUD | todo |
 | D-121 | Voice: a brain race that times and scores each model | Voice | dropped (owner 2026-12-21: Gemini only for now) |

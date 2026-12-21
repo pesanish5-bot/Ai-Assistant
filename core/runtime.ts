@@ -12,6 +12,7 @@ import { FileJournal, MemoryJournal, type Journal } from "./journal.ts";
 import { createActivityRecallTool } from "./integrations/memory.ts";
 import { createProjectCommandTool, createProjectStatusTool } from "./integrations/developer.ts";
 import { createPatchTools } from "./integrations/patches.ts";
+import { createFileTools } from "./integrations/files.ts";
 import { loadComputerAllowlist } from "./integrations/allowlist.ts";
 import { TurnMetrics, type TurnMetric } from "./metrics.ts";
 import { readVoiceStatus } from "./voiceStatus.ts";
@@ -303,6 +304,8 @@ export class BakshiRuntime {
         ...(windowText ? { windowText } : {}),
         ...(uiAction ? { uiAction } : {}),
         ...(clipboard ? { clipboard } : {}),
+        // Offered only once <dataDir>/config/file-folders.json lists allowed folders (D-123).
+        files: createFileTools(this.config.dataDir),
       });
     }
 
