@@ -1,13 +1,37 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { ConsoleLogger, type Logger } from "../observability.ts";
+import type { ToolRegistry } from "../tools.ts";
 import { warmPowerShellRunner } from "./windowsHelper.ts";
 
 export const PC_SETTINGS_ACTIONS = Object.freeze([
   "brightness_up", "brightness_down", "brightness_set", "dark_mode", "light_mode",
   "focus_on", "focus_off", "battery", "disk_space", "lock",
+  "wifi_on", "wifi_off", "bluetooth_on", "bluetooth_off", "sleep", "restart", "shutdown",
 ] as const);
 export type PcSettingsAction = typeof PC_SETTINGS_ACTIONS[number];
 export type PcSettingsInput = { action: "brightness_set"; level: number }
   | { action: Exclude<PcSettingsAction, "brightness_set"> };
+
+const RADIO_LABELS = {
+  wifi_on: "Turn Wi-Fi on", wifi_off: "Turn Wi-Fi off",
+  bluetooth_on: "Turn Bluetooth on", bluetooth_off: "Turn Bluetooth off",
+} as const;
+const POWER_LABELS = { sleep: "Put the PC to sleep", restart: "Restart the PC", shutdown: "Shut down the PC" } as const;
+type RadioAction = keyof typeof RADIO_LABELS;
+type PowerAction = keyof typeof POWER_LABELS;
+
+function isRadioAction(action: PcSettingsAction): action is RadioAction {
+  return Object.hasOwn(RADIO_LABELS, action);
+}
+
+export function isPowerAction(action: PcSettingsAction): action is PowerAction {
+  return Object.hasOwn(POWER_LABELS, action);
+}
+
+export function isRiskyPcSettingsAction(action: PcSettingsAction): action is RadioAction | PowerAction {
+  return isRadioAction(action) || isPowerAction(action);
+}
 
 export function isBrightnessLevel(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 100;
@@ -200,6 +224,112 @@ if (-not [BakshiPcSettingsNative]::LockWorkStation()) { throw 'Lock request fail
 Write-Output 'requested'
 `;
 
+
+function radioScript(action: RadioAction): string {
+  const kind = action.startsWith("wifi") ? "WiFi" : "Bluetooth";
+  const state = action.endsWith("_on") ? "On" : "Off";
+  return String.raw`
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Runtime.WindowsRuntime
+$radioType = [Windows.Devices.Radios.Radio, Windows.System.Devices, ContentType=WindowsRuntime]
+$accessType = [Windows.Devices.Radios.RadioAccessStatus, Windows.System.Devices, ContentType=WindowsRuntime]
+$stateType = [Windows.Devices.Radios.RadioState, Windows.System.Devices, ContentType=WindowsRuntime]
+$listType = [System.Collections.Generic.IReadOnlyList[Windows.Devices.Radios.Radio]]
+$asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+    $_.Name -eq 'AsTask' -and $_.IsGenericMethodDefinition -and $_.GetParameters().Count -eq 1 -and
+    $_.GetParameters()[0].ParameterType.Name -like 'IAsyncOperation?1'
+} | Select-Object -First 1
+function Await-Operation($operation, $resultType) {
+    $task = $asTask.MakeGenericMethod($resultType).Invoke($null, @($operation))
+    if (-not $task.Wait(3000)) { throw 'Radio operation timed out.' }
+    $task.Result
+}
+$radios = @(Await-Operation ($radioType::GetRadiosAsync()) $listType | Where-Object { [string]$_.Kind -eq '${kind}' })
+if (-not $radios.Count) { Write-Output 'unavailable'; return }
+if (@($radios | Where-Object { [string]$_.State -notin @('On', 'Off') }).Count) { Write-Output 'unavailable'; return }
+$access = Await-Operation ($radioType::RequestAccessAsync()) $accessType
+if ([string]$access -ne 'Allowed') { Write-Output 'denied'; return }
+$desired = $stateType::${state}
+foreach ($radio in $radios) {
+    if ($radio.State -eq $desired) { continue }
+    $result = Await-Operation ($radio.SetStateAsync($desired)) $accessType
+    if ([string]$result -ne 'Allowed') { Write-Output 'denied'; return }
+}
+for ($i = 0; $i -lt 20; $i++) {
+    if (-not @($radios | Where-Object { $_.State -ne $desired }).Count) { Write-Output 'confirmed'; return }
+    Start-Sleep -Milliseconds 100
+}
+throw 'Radio state readback failed.'
+`;
+}
+
+// The native window stays above other windows and starts timing only when shown.
+// Stop, Escape or closing the window returns Cancel; only the timer returns OK.
+function countdownScript(action: PowerAction): string {
+  return String.raw`
+$ErrorActionPreference = 'Stop'
+if (-not [Environment]::UserInteractive) { throw 'No interactive desktop for the countdown.' }
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$form = New-Object System.Windows.Forms.Form
+$form.Text = 'Bakshi - ${POWER_LABELS[action]}'
+$form.ClientSize = New-Object System.Drawing.Size(440, 130)
+$form.StartPosition = 'CenterScreen'
+$form.FormBorderStyle = 'FixedDialog'
+$form.TopMost = $true
+$form.MaximizeBox = $false
+$form.MinimizeBox = $false
+$label = New-Object System.Windows.Forms.Label
+$label.AutoSize = $true
+$label.Location = New-Object System.Drawing.Point(20, 20)
+$label.Text = '${POWER_LABELS[action]} in 10 seconds.'
+$form.Controls.Add($label)
+$stop = New-Object System.Windows.Forms.Button
+$stop.Text = 'Stop'
+$stop.Location = New-Object System.Drawing.Point(170, 65)
+$stop.Size = New-Object System.Drawing.Size(100, 40)
+$stop.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+$form.Controls.Add($stop)
+$form.CancelButton = $stop
+$clock = New-Object System.Diagnostics.Stopwatch
+$timer = New-Object System.Windows.Forms.Timer
+$timer.Interval = 100
+$form.Add_Shown({ $clock.Start(); $timer.Start() })
+$timer.Add_Tick({
+    $remaining = [Math]::Ceiling(10 - $clock.Elapsed.TotalSeconds)
+    if ($remaining -le 0) {
+        $timer.Stop()
+        $form.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    } else {
+        $label.Text = '${POWER_LABELS[action]} in ' + $remaining + ' seconds.'
+    }
+})
+try {
+    $result = $form.ShowDialog()
+    if ($result -eq [System.Windows.Forms.DialogResult]::OK -and $clock.Elapsed.TotalSeconds -ge 10) {
+        Write-Output 'elapsed'
+    } else { Write-Output 'cancelled' }
+} finally {
+    $timer.Dispose()
+    $form.Dispose()
+}
+`;
+}
+
+function powerScript(action: PowerAction): string {
+  if (action === "sleep") return String.raw`
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms
+if (-not [System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)) { throw 'Sleep request failed.' }
+Write-Output 'requested'
+`;
+  return String.raw`
+$ErrorActionPreference = 'Stop'
+& (Join-Path $env:SystemRoot 'System32\shutdown.exe') ${action === "restart" ? "/r" : "/s"} /t 0
+if ($LASTEXITCODE -ne 0) { throw 'Power request failed.' }
+Write-Output 'requested'
+`;
+}
+
 function parseLevels(stdout: string): number[] {
   const levels: unknown = JSON.parse(stdout);
   if (!Array.isArray(levels) || !levels.every(isBrightnessLevel)) throw new Error("Invalid percentage response.");
@@ -223,10 +353,18 @@ function parseDiskSpace(stdout: string): string {
   return lines.join(". ") + ".";
 }
 
-type SettingsRunner = (script: string) => Promise<string>;
+type SettingsRunner = (script: string, timeoutMs?: number) => Promise<string>;
 
-async function runSettingsScript(script: string): Promise<string> {
+async function runSettingsScript(script: string, timeoutMs?: number): Promise<string> {
   if (process.platform !== "win32") throw new Error("PC settings require Windows.");
+  // Risky requests have bounded lifetimes and must not wait in the warm queue.
+  // The countdown also needs its own interactive STA process.
+  if (timeoutMs !== undefined) {
+    const { stdout } = await promisify(execFile)("powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-STA", "-Command", script],
+      { timeout: timeoutMs, windowsHide: true });
+    return stdout;
+  }
   const { stdout } = await warmPowerShellRunner("powershell.exe", ["-Command", script], { timeout: 8_000 });
   return stdout;
 }
@@ -242,15 +380,78 @@ const FAILURE_REPLIES: Record<PcSettingsAction, string> = {
   battery: "I couldn't read the Windows battery level.",
   disk_space: "I couldn't read the Windows disk space.",
   lock: "I couldn't request a Windows lock.",
+  wifi_on: "I couldn't confirm Wi-Fi is on.",
+  wifi_off: "I couldn't confirm Wi-Fi is off.",
+  bluetooth_on: "I couldn't confirm Bluetooth is on.",
+  bluetooth_off: "I couldn't confirm Bluetooth is off.",
+  sleep: "I couldn't confirm the Windows sleep request.",
+  restart: "I couldn't confirm the Windows restart request.",
+  shutdown: "I couldn't confirm the Windows shutdown request.",
 };
 
-/** The fixed settings actions are local and approval-free. No raw script or target is accepted. */
+/** Low-risk settings execute locally; risky settings can run only through the registered approval tools. */
+function approvedSettingsAction(value: unknown, power: boolean): RadioAction | PowerAction {
+  const { action } = pcSettingsInput(value);
+  if (power ? isPowerAction(action) : isRadioAction(action)) return action as RadioAction | PowerAction;
+  throw new Error("PC settings action does not match the approval tool.");
+}
+
 export function createPcSettingsTool(run: SettingsRunner = runSettingsScript, logger: Logger = new ConsoleLogger()) {
+  let riskyActionRunning = false;
+  async function executeApproved(action: RadioAction | PowerAction, requestId: string): Promise<{ succeeded: boolean; reply: string }> {
+    if (riskyActionRunning) return { succeeded: false, reply: "Another approved PC settings action is already running." };
+    riskyActionRunning = true;
+    let succeeded = false;
+    try {
+      if (isPowerAction(action)) {
+        const countdown = (await run(countdownScript(action), 20_000)).trim();
+        if (countdown === "cancelled") throw new DOMException("Power action cancelled.", "AbortError");
+        if (countdown !== "elapsed") throw new Error("Countdown did not finish.");
+        if ((await run(powerScript(action), 8_000)).trim() !== "requested") throw new Error("Power request was not confirmed.");
+        succeeded = true;
+        return { succeeded, reply: `Windows accepted the request to ${POWER_LABELS[action].toLowerCase()}.` };
+      }
+      const output = (await run(radioScript(action), 20_000)).trim();
+      const radio = action.startsWith("wifi") ? "Wi-Fi" : "Bluetooth";
+      if (output === "unavailable") return { succeeded, reply: `${radio} radio control is unavailable in Windows.` };
+      if (output === "denied") return { succeeded, reply: `Windows refused the ${radio} change. I couldn't confirm the requested state.` };
+      if (output !== "confirmed") throw new Error("Radio state was not confirmed.");
+      succeeded = true;
+      return { succeeded, reply: `${radio} is ${action.endsWith("_on") ? "on" : "off"}.` };
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") throw error;
+      return { succeeded, reply: FAILURE_REPLIES[action] };
+    } finally {
+      riskyActionRunning = false;
+      logger.log(succeeded ? "info" : "warn", "pc_settings.action", { requestId, action, succeeded });
+    }
+  }
   return {
     name: "pc_settings" as const,
+    register(registry: ToolRegistry): void {
+      registry.register({
+        name: "pc_settings.radio",
+        description: "Change a Windows radio. This may disconnect Bakshi or nearby devices.",
+        risk: "reversible_write",
+        permissionScope: "pc_settings.radio",
+        approvalSummary: (value) => RADIO_LABELS[approvedSettingsAction(value, false) as RadioAction],
+        timeoutMs: 30_000,
+        execute: (value, context) => executeApproved(approvedSettingsAction(value, false), context.requestId),
+      });
+      registry.register({
+        name: "pc_settings.power",
+        description: "Change the PC power state after a visible 10-second countdown. Click Stop to cancel.",
+        risk: "consequential_write",
+        permissionScope: "pc_settings.power",
+        approvalSummary: (value) => POWER_LABELS[approvedSettingsAction(value, true) as PowerAction],
+        timeoutMs: 40_000,
+        execute: (value, context) => executeApproved(approvedSettingsAction(value, true), context.requestId),
+      });
+    },
     async execute(value: unknown, requestId: string): Promise<string> {
       const input = pcSettingsInput(value);
       const { action } = input;
+      if (isRiskyPcSettingsAction(action)) throw new Error("PC settings action requires approval.");
       let succeeded = false;
       try {
         switch (action) {

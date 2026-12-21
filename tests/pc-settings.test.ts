@@ -4,7 +4,7 @@ import { ConversationBrain } from "../core/brain.ts";
 import { createPcSettingsTool, PC_SETTINGS_ACTIONS, type PcSettingsInput } from "../core/integrations/pcSettings.ts";
 import type { LanguageModelProvider, LanguageModelRequest } from "../core/llm.ts";
 import { MemoryLogger } from "../core/observability.ts";
-import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
+import { MemoryPermissionGrantStore, PermissionRequiredError, PermissionService, type PermissionChallenge } from "../core/permissions.ts";
 import { ToolRegistry } from "../core/tools.ts";
 
 const gib = 1024 ** 3;
@@ -77,7 +77,7 @@ test("brightness accepts inclusive endpoints and reports actual readback", async
 
 test("invalid actions, extra fields and invalid levels never run PowerShell", async () => {
   const settings = createPcSettingsTool(async () => assert.fail("Unexpected script"), new MemoryLogger());
-  const invalid = [null, [], {}, { action: "constructor" }, { action: "wifi_off" }, { action: "restart" },
+  const invalid = [null, [], {}, { action: "constructor" }, { action: "uninstall" }, { action: "airplane_mode" },
     { action: "lock", level: 1 }, { action: "battery", script: "whoami" }, { action: "brightness_set" },
     ...[-1, 101, 1.5, "50", null, NaN, Infinity, "0; whoami"].map((level) => ({ action: "brightness_set", level }))];
   for (const input of invalid) await assert.rejects(settings.execute(input, "bad"), /Malformed|Brightness must|Only brightness_set/);
@@ -129,7 +129,7 @@ test("malformed information and unconfirmed settings changes never report succes
   assert.doesNotMatch(JSON.stringify(logger.records), /private/);
 });
 
-function fixture(modelInput: unknown = { action: "brightness_set", level: 70 }) {
+function fixture(modelInput: unknown = { action: "brightness_set", level: 70 }, riskyRunner?: (script: string) => Promise<string>) {
   const requests: LanguageModelRequest[] = [];
   const scripts: string[] = [];
   const logger = new MemoryLogger();
@@ -144,18 +144,22 @@ function fixture(modelInput: unknown = { action: "brightness_set", level: 70 }) 
       assert.fail("Explicit settings request must not stream a model reply.");
     },
   };
-  const permissions = new PermissionService(new MemoryPermissionGrantStore());
-  const brain = new ConversationBrain(provider, new ToolRegistry(permissions, logger), {
+  const permissions = new PermissionService(new MemoryPermissionGrantStore(), 60_000, { enableTrustedWrites: true });
+  const registry = new ToolRegistry(permissions, logger);
+  const brain = new ConversationBrain(provider, registry, {
     pcSettings: createPcSettingsTool(async (script) => {
       scripts.push(script);
+      if (riskyRunner) return riskyRunner(script);
       if (script.includes("WmiMonitorBrightnessMethods")) return "[70]";
       if (script.includes("Win32_Battery")) return "[78]";
       if (script.includes("DriveInfo")) return "[]";
       if (script.includes("::LockWorkStation()")) return "requested";
+      if (script.includes("$form.ShowDialog()")) return "elapsed";
+      if (script.includes("::SetSuspendState(") || script.includes("shutdown.exe")) return "requested";
       return "confirmed";
     }, logger),
   });
-  return { brain, scripts, requests, logger, permissions };
+  return { brain, scripts, requests, logger, permissions, registry };
 }
 
 function conversation(message: string) {
@@ -246,4 +250,232 @@ test("a stale confirmation cannot trigger a settings action", async () => {
     message, requestId: "confirmation", confirmationId: "wrong",
   }), /does not match its original request/);
   assert.equal(scripts.length, 0);
+});
+
+const riskyCommands = [
+  { action: "wifi_on", message: "Turn Wi-Fi on", approval: "Turn Wi-Fi on", radio: "WiFi", state: "On" },
+  { action: "wifi_off", message: "Disable WiFi on my laptop", approval: "Turn Wi-Fi off", radio: "WiFi", state: "Off" },
+  { action: "bluetooth_on", message: "Enable Bluetooth", approval: "Turn Bluetooth on", radio: "Bluetooth", state: "On" },
+  { action: "bluetooth_off", message: "Switch Bluetooth off", approval: "Turn Bluetooth off", radio: "Bluetooth", state: "Off" },
+  { action: "sleep", message: "Put the PC to sleep", approval: "Put the PC to sleep", power: /SetSuspendState\('Suspend', \$false, \$false\)/ },
+  { action: "restart", message: "Restart my computer", approval: "Restart the PC", power: /shutdown\.exe'\) \/r \/t 0/ },
+  { action: "shutdown", message: "Shut down the laptop", approval: "Shut down the PC", power: /shutdown\.exe'\) \/s \/t 0/ },
+] as const;
+
+async function challengeFor(brain: ConversationBrain, message: string, sessionId = "local"): Promise<PermissionChallenge> {
+  let challenge: PermissionChallenge | undefined;
+  await assert.rejects(brain.reply(sessionId, conversation(message), { message, requestId: "request" }), (error: unknown) => {
+    if (!(error instanceof PermissionRequiredError)) return false;
+    challenge = error.challenge;
+    return true;
+  });
+  if (!challenge) throw new Error("Expected a permission challenge.");
+  return challenge;
+}
+
+function continueApproved(brain: ConversationBrain, message: string, challenge: PermissionChallenge, sessionId = "local") {
+  return brain.reply(sessionId, conversation(message), {
+    message, requestId: "approved", confirmationId: challenge.id, rememberPermission: true,
+  });
+}
+
+for (const item of riskyCommands) {
+  test("risky " + item.action + " requires its own approval and maps to a fixed Windows action", async () => {
+    const { brain, scripts, requests, permissions, registry } = fixture();
+    const challenge = await challengeFor(brain, item.message);
+    const power = "power" in item;
+    assert.equal(challenge.toolName, power ? "pc_settings.power" : "pc_settings.radio");
+    assert.equal(challenge.risk, power ? "consequential_write" : "reversible_write");
+    assert.equal(challenge.approvalSummary, item.approval);
+    assert.equal(scripts.length, 0);
+    assert.equal(requests.length, 0);
+    if (power) {
+      await assert.rejects(permissions.decideWrite({
+        challengeId: challenge.id, approve: true, method: "voice", speakerVerified: true,
+      }), /Voice approval is only allowed for reversible writes/);
+      assert.equal(scripts.length, 0);
+    }
+    await permissions.decideWrite({ challengeId: challenge.id, approve: true, method: "authenticated_ui" });
+    const reply = await continueApproved(brain, item.message, challenge);
+    assert.equal(requests.length, 0);
+    if (power) {
+      assert.match(reply, /Windows accepted the request/);
+      assert.equal(scripts.length, 2);
+      assert.match(scripts[0], /in 10 seconds/);
+      assert.match(scripts[0], /\$form.Add_Shown\(\{ \$clock.Start\(\); \$timer.Start\(\) \}\)/);
+      assert.match(scripts[0], /\$clock.Elapsed.TotalSeconds -ge 10/);
+      assert.match(scripts[0], /\$stop.Text = 'Stop'/);
+      assert.match(scripts[0], /\$stop.DialogResult = \[System.Windows.Forms.DialogResult\]::Cancel/);
+      assert.match(scripts[0], /\$form.CancelButton = \$stop/);
+      assert.doesNotMatch(scripts[0], /shutdown\.exe|SetSuspendState/);
+      assert.match(scripts[1], item.power);
+      assert.doesNotMatch(scripts[1], /\/f\b/);
+    } else {
+      assert.equal(scripts.length, 1);
+      assert.match(scripts[0], /Windows.Devices.Radios.Radio/);
+      assert.ok(scripts[0].includes("[string]$_.Kind -eq '" + item.radio + "'"));
+      assert.ok(scripts[0].includes("$desired = $stateType::" + item.state));
+      assert.match(scripts[0], /RequestAccessAsync\(\)/);
+      assert.match(scripts[0], /if \(\[string\]\$access -ne 'Allowed'\)/);
+      assert.match(scripts[0], /SetStateAsync\(\$desired\)/);
+      assert.match(scripts[0], /if \(\[string\]\$result -ne 'Allowed'\)/);
+      assert.match(scripts[0], /\$_.State -ne \$desired/);
+      assert.match(reply, new RegExp("is " + item.state.toLowerCase()));
+    }
+    assert.equal(registry.takeTrace("approved")[0].ok, true);
+    assert.deepEqual(await permissions.grants(), []);
+    await assert.rejects(continueApproved(brain, item.message, challenge), /does not match its original request/);
+    const next = await challengeFor(brain, item.message);
+    assert.notEqual(next.id, challenge.id);
+  });
+
+  test("refused " + item.action + " stays refused, including if confirmation is replayed", async () => {
+    const { brain, permissions, scripts } = fixture();
+    const challenge = await challengeFor(brain, item.message);
+    await permissions.decideWrite({ challengeId: challenge.id, approve: false, method: "authenticated_ui" });
+    await assert.rejects(continueApproved(brain, item.message, challenge), /Unknown permission confirmation/);
+    await assert.rejects(continueApproved(brain, item.message, challenge), /does not match its original request/);
+    assert.equal(scripts.length, 0);
+    await assert.rejects(permissions.decideWrite({ challengeId: challenge.id, approve: true, method: "authenticated_ui" }), /Unknown permission confirmation/);
+  });
+}
+
+test("the approval-free PC settings executor refuses every risky action", async () => {
+  const settings = createPcSettingsTool(async () => assert.fail("Unapproved script"), new MemoryLogger());
+  for (const { action } of riskyCommands) {
+    await assert.rejects(settings.execute({ action }, "unapproved"), /requires approval/);
+  }
+});
+
+test("an untrusted confirmation ID, changed message and different session cannot authorize power", async () => {
+  const { brain, scripts, permissions } = fixture();
+  const message = "Restart my PC";
+  const challenge = await challengeFor(brain, message);
+  await assert.rejects(continueApproved(brain, "Shut down my PC", challenge), /does not match its original request/);
+  await assert.rejects(continueApproved(brain, message, challenge, "other"), /does not match its original request/);
+  await assert.rejects(continueApproved(brain, message, challenge), /trusted confirmation channel/);
+  assert.equal(scripts.length, 0);
+  await assert.rejects(permissions.decideWrite({ challengeId: challenge.id, approve: true, method: "authenticated_ui" }), /Unknown permission confirmation/);
+});
+
+test("verified voice approval works for a radio only", async () => {
+  const { brain, permissions, scripts } = fixture();
+  const message = "Turn off Wi-Fi";
+  const challenge = await challengeFor(brain, message);
+  await assert.rejects(permissions.decideWrite({ challengeId: challenge.id, approve: true, method: "voice" }), /speaker verification/);
+  assert.equal(scripts.length, 0);
+  await permissions.decideWrite({ challengeId: challenge.id, approve: true, method: "voice", speakerVerified: true });
+  assert.equal(await continueApproved(brain, message, challenge), "Wi-Fi is off.");
+  assert.equal(scripts.length, 1);
+});
+
+for (const item of riskyCommands.filter((item) => "power" in item)) {
+  test("Stop during the " + item.action + " countdown prevents the power command", async () => {
+    const countdown = Promise.withResolvers<string>();
+    const started = Promise.withResolvers<void>();
+    const { brain, scripts, permissions, registry } = fixture(undefined, async () => {
+      started.resolve();
+      return countdown.promise;
+    });
+    const challenge = await challengeFor(brain, item.message);
+    await permissions.decideWrite({ challengeId: challenge.id, approve: true, method: "authenticated_ui" });
+    const reply = continueApproved(brain, item.message, challenge);
+    await started.promise;
+    assert.equal(scripts.length, 1);
+    assert.match(scripts[0], /\$stop.Text = 'Stop'/);
+    countdown.resolve("cancelled");
+    assert.equal(await reply, "Power action cancelled.");
+    assert.equal(scripts.length, 1);
+    assert.equal(registry.takeTrace("approved")[0].ok, false);
+  });
+}
+
+test("a missing or failed countdown never runs the power command", async () => {
+  for (const output of ["", "requested", new Error("timeout")]) {
+    const { brain, scripts, permissions } = fixture(undefined, async () => {
+      if (output instanceof Error) throw output;
+      return output;
+    });
+    const message = "Restart the PC";
+    const challenge = await challengeFor(brain, message);
+    await permissions.decideWrite({ challengeId: challenge.id, approve: true, method: "authenticated_ui" });
+    assert.match(await continueApproved(brain, message, challenge), /couldn't confirm/);
+    assert.equal(scripts.length, 1);
+  }
+});
+
+test("radio denied, unavailable or malformed readback does not claim success", async () => {
+  for (const output of ["denied", "unavailable", "Allowed", ""]) {
+    const { brain, permissions, scripts, registry } = fixture(undefined, async () => output);
+    const message = "Turn on Bluetooth";
+    const challenge = await challengeFor(brain, message);
+    await permissions.decideWrite({ challengeId: challenge.id, approve: true, method: "authenticated_ui" });
+    assert.match(await continueApproved(brain, message, challenge), /refused|unavailable|couldn't confirm/);
+    assert.equal(scripts.length, 1);
+    assert.equal(registry.takeTrace("approved")[0].ok, false);
+  }
+});
+
+test("instructions, negation and multi-action requests cannot offer or run a risky action", async () => {
+  const { brain, scripts, requests } = fixture({ action: "shutdown", level: null });
+  for (const message of ["How do I shut down my PC?", "Do not restart my PC", "Turn Wi-Fi off on my phone",
+    "Restart Chrome", "Turn Bluetooth on and turn Wi-Fi off", "Uninstall Windows", "Disable the firewall", "Turn off antivirus", "Change UAC"]) {
+    await assert.rejects(brain.reply("local", conversation(message), { message, requestId: "blocked" }), /unavailable conversation tool/);
+  }
+  assert.equal(scripts.length, 0);
+  assert.ok(requests.every((request) => !request.tools?.some(({ name }) => name === "pc_settings")));
+});
+
+test("the streamed voice request also requires a trusted power click", async () => {
+  const { brain, scripts, requests } = fixture();
+  const message = "Hey Bakshi, please restart the PC";
+  await assert.rejects(async () => {
+    for await (const _chunk of brain.replyStream("voice", conversation(message), { message, requestId: "voice" }, "voice")) {
+      assert.fail("Unapproved power reply");
+    }
+  }, (error: unknown) => error instanceof PermissionRequiredError && error.challenge.risk === "consequential_write");
+  assert.equal(scripts.length, 0);
+  assert.equal(requests.length, 0);
+});
+
+test("bare power commands ask for the exact click approval", async () => {
+  const { brain, scripts } = fixture();
+  for (const [message, approval] of [["Sleep", "Put the PC to sleep"], ["Restart", "Restart the PC"], ["Shutdown", "Shut down the PC"]]) {
+    const challenge = await challengeFor(brain, message);
+    assert.equal(challenge.risk, "consequential_write");
+    assert.equal(challenge.approvalSummary, approval);
+  }
+  assert.equal(scripts.length, 0);
+});
+
+test("a second risky approval cannot start while the first countdown is active", async () => {
+  const countdown = Promise.withResolvers<string>();
+  const started = Promise.withResolvers<void>();
+  const { brain, scripts, permissions } = fixture(undefined, async () => {
+    started.resolve();
+    return countdown.promise;
+  });
+  const first = await challengeFor(brain, "Restart the PC", "first");
+  const second = await challengeFor(brain, "Shut down the PC", "second");
+  for (const challenge of [first, second]) {
+    await permissions.decideWrite({ challengeId: challenge.id, approve: true, method: "authenticated_ui" });
+  }
+  const reply = continueApproved(brain, "Restart the PC", first, "first");
+  await started.promise;
+  assert.match(await continueApproved(brain, "Shut down the PC", second, "second"), /already running/);
+  assert.equal(scripts.length, 1);
+  countdown.resolve("cancelled");
+  assert.equal(await reply, "Power action cancelled.");
+  assert.equal(scripts.length, 1);
+});
+
+test("a completed countdown with an unconfirmed power request reports failure", async () => {
+  const { brain, scripts, permissions, registry } = fixture(undefined, async (script) =>
+    script.includes("$form.ShowDialog()") ? "elapsed" : "");
+  const message = "Shut down the PC";
+  const challenge = await challengeFor(brain, message);
+  await permissions.decideWrite({ challengeId: challenge.id, approve: true, method: "authenticated_ui" });
+  assert.match(await continueApproved(brain, message, challenge), /couldn't confirm/);
+  assert.equal(scripts.length, 2);
+  assert.equal(registry.takeTrace("approved")[0].ok, false);
 });
