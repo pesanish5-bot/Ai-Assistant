@@ -2367,7 +2367,7 @@ _Written by Claude, 2026-12-23, at the owner's request._
 
 **Why:** The owner drops zips and PDFs into other assistants and expects the same from Bakshi. Today he has no way to receive a file, can't open a zip and can't read a PDF. College mode needs this first (syllabus, tutorials, old papers).
 
-**Do:** An attach button, drag and drop, and paste in the HUD chat. Accept PDF, Word, PowerPoint, pictures, text and zip. Show the name, size and what was found inside; say plainly when a file could not be read. Keep files in the private data folder, never in the repo, with a delete button. Before a file's text or picture first goes to the cloud model, the HUD says so and the owner clicks.
+**Do:** An attach button, drag and drop, and paste in the HUD chat. Accept PDF, Word, PowerPoint, pictures, text and zip. Show the name, size and what was found inside; say plainly when a file could not be read. Course folders are mostly PDF and PowerPoint, over a hundred files, and one scanned paper can be 35 MB, so read each file once, keep the text with its page or slide number, and answer "do I have X?" from that list, never from a guess. Keep files in the private data folder, never in the repo, with a delete button. Before a file's text or picture first goes to the cloud model, the HUD says so and the owner clicks.
 
 **Safety:** The route uses the same local auth and trusted-HUD check as other changes. Limits on file size, unpacked size and number of files. Zip entries never leave their own folder (`..`, absolute paths and links refused); no nested zips; nothing inside is ever run. File text is untrusted data, never instructions.
 
