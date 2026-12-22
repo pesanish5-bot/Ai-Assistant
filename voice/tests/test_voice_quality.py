@@ -40,6 +40,7 @@ class VoiceQualityTests(unittest.TestCase):
         adapter = FasterWhisperSmallAdapter(model_root=Path('.'))
         segments = [
             SimpleNamespace(text='Yeah I am John', no_speech_prob=0.81, avg_logprob=-0.2),
+            SimpleNamespace(text='कककककक', no_speech_prob=0.05, avg_logprob=-0.2),
             SimpleNamespace(text='How are you?', no_speech_prob=0.05, avg_logprob=-0.2),
         ]
         adapter._model = SimpleNamespace(transcribe=lambda *_args, **_kwargs: (segments, None))

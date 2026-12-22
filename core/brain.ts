@@ -80,6 +80,8 @@ export interface BrainToolCatalog {
   browserSites?: string[];
   /** Whether Bakshi's separate, persistent browser is enabled. */
   ownBrowserEnabled?: boolean;
+  /** What the owner allowed Bakshi's own browser to open, e.g. "YouTube Music (music.youtube.com)". */
+  ownBrowserSites?: string[];
   youtubeMusicEnabled?: boolean;
   /** Exact opt-in from BAKSHI_ENABLE_PATCH_TOOLS; absent is disabled. */
   patchToolsEnabled?: boolean;
@@ -127,6 +129,7 @@ const PATCH_ID_PATTERN = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3
 const PATCH_NAMES = new Set(["propose_code_change", "apply_code_change", "undo_code_change"]);
 const FILE_MUTATIONS = new Set<string>(["create_file", "edit_file", "move_file", "rename_file", "copy_file", "delete_file", "undo_file_change"]);
 const FILE_NAMES = new Set(["find_file", "read_file", "save_document", ...FILE_MUTATIONS]);
+const OWN_BROWSER_NAMES = new Set(["open_own_browser", "sign_in_own_browser", "read_own_browser", "stop_own_browser"]);
 const PATCH_PREVIEW_LIMIT = 12_000;
 const PATCH_LIFETIME_MS = 15 * 60_000;
 const ACTIVITY_PERIODS = ["today", "yesterday", "last_7_days", "last_30_days", "all"] as const;
@@ -157,6 +160,23 @@ export function needsPageRead(message: string): boolean {
 
 function needsOwnBrowser(message: string): boolean {
   return /\b(?:own browser|bakshi['’]s browser)\b/i.test(message);
+}
+
+/** "Open the library website": a website asked for by name, without saying "own browser". */
+function needsSiteOpen(message: string): boolean {
+  return /\b(?:open|visit|go\s+to|take\s+me\s+to)\b.{0,60}(?:\b(?:web\s?site|site|portal|web\s?page|home\s?page)\b|\b[a-z0-9-]+\.(?:com|in|org|net|edu)\b)/i.test(message);
+}
+
+/** A longer talk in one language must not decide the next answer's language (owner's Hindi got Bengali, 2026-12-22). */
+export function replyLanguageNote(message: string): string {
+  const count = (script: RegExp) => (message.match(script) ?? []).length;
+  const hindi = count(/\p{Script=Devanagari}/gu);
+  const bengali = count(/\p{Script=Bengali}/gu);
+  if (!hindi && !bengali && !/[a-z]/i.test(message)) return "";
+  const [language, script] = hindi > bengali ? ["Hindi", "Devanagari"] : bengali ? ["Bengali", "Bengali"] : ["English", "Latin"];
+  return `The user's latest message is in ${script} script. Unless the user asked for another language, reply in ${
+    language === "English" ? "English, or in romanised Hindi or Bengali if that is what they wrote" : language
+  }, even if earlier messages were in a different language. Use only ${script} script, plus Latin for English words and names; never mix in letters of any other script.`;
 }
 
 const MANUAL_BROWSER_SIGN_IN = /\b(?:sign[ -]?in|log[ -]?in)\b/i;
@@ -728,8 +748,11 @@ const BINDINGS: BrainToolBinding[] = [
     ["sign_in_own_browser", "browser.own.sign_in", MANUAL_BROWSER_SIGN_IN, "After trusted approval, open an allowlisted https URL for the owner to sign in by hand. Never ask for credentials. Stop the session when the owner is done."],
   ] as const).map(([name, tool, intent, description]): BrainToolBinding => ({
     name,
-    offered: message => needsOwnBrowser(message) && intent.test(message) && (name !== "open_own_browser" || !MANUAL_BROWSER_SIGN_IN.test(message)),
-    schema: catalog => catalog.ownBrowserEnabled && catalog.browserSites?.length ? functionTool(name, description, {
+    offered: message => (needsOwnBrowser(message) && intent.test(message) || name === "open_own_browser" && needsSiteOpen(message)) && (name !== "open_own_browser" || !MANUAL_BROWSER_SIGN_IN.test(message)),
+    schema: catalog => catalog.ownBrowserEnabled && catalog.browserSites?.length ? functionTool(name, [description,
+      ...(catalog.ownBrowserSites?.length ? [`Allowed sites: ${catalog.ownBrowserSites.join(", ")}.`] : []),
+      "If the user names none of them, never say you have no browser: say you can open it, and ask which allowed site they want. The owner can add another site in the HUD's Browser panel.",
+    ].join(" "), {
       url: { type: "string", description: "Full allowlisted https:// URL." },
     }) : null,
     bind(input) {
@@ -794,7 +817,8 @@ const BINDINGS: BrainToolBinding[] = [
     offered: message => !needsOwnBrowser(message) && needsOpenApp(message),
     schema: (catalog) => catalog.apps.length ? functionTool(
       "open_computer_app",
-      "After trusted write confirmation, launch one allowlisted Windows app by id (from the computer allowlist).",
+      "After trusted write confirmation, launch one allowlisted Windows app by id (from the computer allowlist). "
+      + "If the user wants an app that is not in the list, do not say you cannot open apps: say which ones you can open and that the owner can add this one to the allowed apps.",
       { appId: idProperty("Allowlisted app id such as notepad.", catalog.apps) },
     ) : null,
     bind(input) {
@@ -1140,7 +1164,7 @@ export class ConversationBrain {
     return { ...(tools.length ? { tools } : {}), unconfigured };
   }
 
-  private systemFor(source: "text" | "voice", unconfigured: string[] = []): string {
+  private systemFor(source: "text" | "voice", unconfigured: string[] = [], message = ""): string {
     const parts = [INSTRUCTIONS];
     if (this.timezone) {
       try {
@@ -1166,7 +1190,10 @@ export class ConversationBrain {
     if (unconfigured.some((name) => FILE_NAMES.has(name))) {
       parts.push("Personal file tools are unavailable. The owner must configure allowed folders in the data directory's config/file-folders.json (see config/file-folders.example.json). Do not pretend to act.");
     }
-    const otherUnconfigured = unconfigured.filter((name) => name !== "search_web" && !FILE_NAMES.has(name));
+    if (unconfigured.some((name) => OWN_BROWSER_NAMES.has(name))) {
+      parts.push("Bakshi has his own browser, but it is switched off or has no allowed sites yet. Say that plainly: the owner turns it on with BAKSHI_OWN_BROWSER=on in .env.local and adds sites in the HUD's Browser panel. Do not pretend to act.");
+    }
+    const otherUnconfigured = unconfigured.filter((name) => name !== "search_web" && !FILE_NAMES.has(name) && !OWN_BROWSER_NAMES.has(name));
     if (otherUnconfigured.length) {
       parts.push(
         "The user asked for a computer or project action, but nothing is allowlisted for it yet. "
@@ -1187,6 +1214,8 @@ export class ConversationBrain {
         + "(a friend, family member, teacher or counsellor), or a local helpline if they may be unsafe; do not promise to always be there. Be especially gentle with students.",
       );
     }
+    const language = replyLanguageNote(message);
+    if (language) parts.push(language);
     return parts.join("\n");
   }
 
@@ -1227,7 +1256,7 @@ export class ConversationBrain {
     // tool call as text, which must never be shown or spoken (reliability sprint P1-12).
     let held = "";
     for await (const delta of provider.streamText({
-      system: this.systemFor(source, offer.unconfigured),
+      system: this.systemFor(source, offer.unconfigured, invocation.message),
       messages,
       ...(this.geminiSearchEnabled ? { geminiSearch: true as const } : {}),
       ...this.tier(invocation.message, source),
@@ -1319,7 +1348,7 @@ export class ConversationBrain {
     }
 
     const offer = await this.toolsFor(invocation.message);
-    const system = this.systemFor(source, offer.unconfigured);
+    const system = this.systemFor(source, offer.unconfigured, invocation.message);
     const tier = invocation.confirmationId ? { tier: previous!.tier } : this.tier(invocation.message, source);
     for (; remaining > 0; remaining--) {
       // Keep the matching schema for the response envelope, but never execute

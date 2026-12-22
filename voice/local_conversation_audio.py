@@ -530,6 +530,10 @@ class SileroVadMicrophoneCapture:
 SUPPORTED_STT_MODELS = ("base", "small", "medium", "large-v3-turbo", "distil-large-v3")
 
 
+#: No Hindi or Bengali word has one letter five times in a row; English "nooooo" is left alone.
+REPEATED_LETTER = re.compile(r"([\u0900-\u09FF])\1{4,}")
+
+
 class FasterWhisperSmallAdapter:
     """Lazy local Whisper model with optional CUDA acceleration and CPU fallback."""
 
@@ -687,6 +691,9 @@ class FasterWhisperSmallAdapter:
                 continue
             if getattr(segment, "avg_logprob", 0.0) < -1.15:
                 continue
+            # Noise can come back as one letter many times ("कककककक", 2026-12-22): not speech.
+            if REPEATED_LETTER.search(segment.text):
+                continue
             accepted.append(segment.text.strip())
         return " ".join(accepted).strip()
 
@@ -764,7 +771,7 @@ class BengaliWhisperAdapter(FasterWhisperSmallAdapter):
             str(audio_path), language="bn", task="transcribe", beam_size=self.beam_size, temperature=0.0,
             without_timestamps=True, condition_on_previous_text=False, vad_filter=False,
         )
-        return " ".join(segment.text.strip() for segment in segments).strip()
+        return " ".join(segment.text.strip() for segment in segments if not REPEATED_LETTER.search(segment.text)).strip()
 
     def _load_model(self) -> object:
         model = super()._load_model()

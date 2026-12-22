@@ -230,6 +230,20 @@ class PremiumHearingTest(unittest.TestCase):
         self.assertEqual(hearing.last_route, "en_bn0.01_dfast")
         self.assertEqual(local.indic.released, 0)
 
+    def test_going_back_to_a_local_voice_reloads_the_big_models_once(self) -> None:
+        import threading
+
+        local, grok, loaded = FakeRecogniser(), [True], threading.Event()
+        loads: list[str] = []
+        local.indic.prewarm = lambda: (loads.append("indic"), loaded.set())
+        hearing = PremiumHearing(local, lambda: grok[0], endpoint="http://local")
+        hearing.prewarm()
+        grok[0] = False
+        hearing.transcribe(self.wav)
+        self.assertTrue(loaded.wait(5))
+        hearing.transcribe(self.wav)
+        self.assertEqual(loads, ["indic"])
+
     def test_without_a_grok_voice_nothing_leaves_the_pc(self) -> None:
         local = FakeRecogniser()
         hearing = PremiumHearing(local, lambda: False, endpoint="http://local", opener=lambda *_a, **_k: self.fail("sent"))

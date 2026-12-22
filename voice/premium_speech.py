@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -182,6 +183,7 @@ class PremiumHearing:
         self.last_language: str | None = None
         self.last_route: str | None = None
         self.last_confidence: float | None = None
+        #: Grok hears, so the big Hindi/Bengali models are out of memory (or were never loaded).
         self._released = False
 
     @property
@@ -191,7 +193,8 @@ class PremiumHearing:
     def prewarm(self) -> int:
         if self._grok_wanted():
             # Only the small model (wake check and fallback): the big Hindi/Bengali models
-            # load on first local need, keeping ~2 GB of the graphics card free.
+            # stay out, keeping ~2 GB of the graphics card free, until Grok stops hearing.
+            self._released = True
             return getattr(self.local, "primary", self.local).prewarm()  # type: ignore[attr-defined]
         return self.local.prewarm()  # type: ignore[attr-defined]
 
@@ -204,6 +207,11 @@ class PremiumHearing:
                 self._release_big_models()
                 return text
         text = self.local.transcribe(audio_path)  # type: ignore[attr-defined]
+        if self._released and not self._grok_wanted():
+            # The owner went back to a local voice: load the big models now, not in the middle
+            # of the first Hindi question (11 s to hear one on 2026-12-22).
+            self._released = False
+            threading.Thread(target=self._reload_big_models, name="bakshi-stt-reload", daemon=True).start()
         for name in ("last_language", "last_route", "last_confidence"):
             setattr(self, name, getattr(self.local, name, None))
         return text
@@ -230,6 +238,15 @@ class PremiumHearing:
             _publish_fallback("grok", "No paid transcript received.", kind="hear")
             return None
         return text.strip(), language if isinstance(language, str) and language else None
+
+    def _reload_big_models(self) -> None:
+        for name in ("indic", "bengali"):
+            prewarm = getattr(getattr(self.local, name, None), "prewarm", None)
+            if callable(prewarm):
+                try:
+                    prewarm()
+                except Exception:  # the next Hindi or Bengali turn tries again and reports it
+                    pass
 
     def _release_big_models(self) -> None:
         if self._released:

@@ -6,10 +6,12 @@ import path from "node:path";
 import { loadConfig } from "../core/config.ts";
 import { ConversationMemory } from "../core/conversationMemory.ts";
 import { GeminiGenerateProvider, ModelProviderError, OpenAIResponsesProvider, type LanguageModelProvider, type LanguageModelRequest } from "../core/llm.ts";
+import { ConversationBrain, replyLanguageNote } from "../core/brain.ts";
 import { BakshiRuntime } from "../core/runtime.ts";
 import { MarkdownVault } from "../core/vault.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
+import { ToolRegistry } from "../core/tools.ts";
 
 const options = { apiKey: "test-only-secret", model: "gpt-6-sol", timeoutMs: 1_000, maxOutputTokens: 500 };
 const prompt: LanguageModelRequest = { system: "test", messages: [{ role: "user", content: "hello" }] };
@@ -204,6 +206,59 @@ test("missing Gemini key returns a local message for both text and streamed voic
     assert.equal((await data.runtime.diagnostics()).providerKeyPresent, false);
     assert.equal(fetcher.mock.callCount(), 0);
   } finally { await data.cleanup(); }
+});
+
+const geminiSse = (text: string) => new Response(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] })}\n\n`, { status: 200 });
+const slowGemini = (fetcher: typeof fetch) => new GeminiGenerateProvider({ ...options, model: "gemini-2.5-flash", timeoutMs: 5_000, slowStartMs: 20 }, fetcher);
+
+test("a Gemini reply that does not start is asked once more, and the slow request is dropped", async () => {
+  const signals: AbortSignal[] = [];
+  const provider = slowGemini((async (_url, init) => {
+    signals.push(init!.signal!);
+    if (signals.length > 1) return geminiSse("Second.");
+    return new Promise((_resolve, reject) => init!.signal!.addEventListener("abort", () => reject(new DOMException("x", "AbortError"))));
+  }) as typeof fetch);
+  assert.deepEqual(await Array.fromAsync(provider.streamText(prompt)), ["Second."]);
+  assert.equal(signals.length, 2);
+  assert.equal(signals[0].aborted, true);
+});
+
+test("a quick Gemini reply, a quick failure and a search are asked only once", async () => {
+  let calls = 0;
+  assert.deepEqual(await Array.fromAsync(slowGemini((async () => { calls++; return geminiSse("Hi."); }) as typeof fetch).streamText(prompt)), ["Hi."]);
+  assert.equal(calls, 1);
+  await assert.rejects(Array.fromAsync(slowGemini((async () => { calls++; return new Response("{}", { status: 503 }); }) as typeof fetch).streamText(prompt)));
+  assert.equal(calls, 2);
+  const late = slowGemini((async () => { calls++; await new Promise((resolve) => setTimeout(resolve, 60)); return geminiSse("Found."); }) as typeof fetch);
+  assert.deepEqual(await Array.fromAsync(late.streamText({ ...prompt, geminiSearch: true })), ["Found."]);
+  assert.equal(calls, 3);
+});
+
+test("the reply language follows the latest message, not the older ones", () => {
+  assert.match(replyLanguageNote("आज मौसम कैसा है"), /reply in Hindi, .*only Devanagari/);
+  assert.match(replyLanguageNote("এখন কয়টা বাজে?"), /reply in Bengali, .*only Bengali/);
+  assert.match(replyLanguageNote("Yeah"), /reply in English/);
+  assert.match(replyLanguageNote("play हमनवा मेरे on YouTube"), /reply in Hindi/);
+  assert.equal(replyLanguageNote("42?"), "");
+});
+
+test("own browser and app requests reach the model with what it may open", async () => {
+  const requests: LanguageModelRequest[] = [];
+  const provider: LanguageModelProvider = { id: "mock", async generate(request) { requests.push(request); return { text: "Which site?", model: "mock" }; } };
+  const catalog = { apps: ["notepad"], projectApps: [], projects: [], webSearch: false, browserSites: ["library"], ownBrowserEnabled: true, ownBrowserSites: ["City library (library.example.org)"] };
+  const ask = async (message: string, change = {}) => {
+    const brain = new ConversationBrain(provider, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), { catalog: async () => ({ ...catalog, ...change }) });
+    await brain.reply("s", [{ role: "user", content: message }], { requestId: "r", sessionId: "s", message } as never, "voice");
+    return requests.at(-1)!;
+  };
+  for (const message of ["Open your own browser", "please open the library website"]) {
+    const tool = (await ask(message)).tools?.find(({ name }) => name === "open_own_browser");
+    assert.match(tool?.description ?? "", /City library \(library\.example\.org\)/, message);
+  }
+  assert.match((await ask("open Chrome")).tools?.find(({ name }) => name === "open_computer_app")?.description ?? "", /do not say you cannot open apps/);
+  const off = await ask("Open your own browser", { ownBrowserEnabled: false });
+  assert.match(off.system, /has his own browser, but it is switched off/);
+  assert.doesNotMatch(off.system, /computer-allowlist\.json/);
 });
 
 test("Gemini credential errors show fixed instructions without leaking upstream text", async () => {

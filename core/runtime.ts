@@ -457,6 +457,7 @@ export class BakshiRuntime {
     return {
       browserSites: browserSites.map((site) => site.id),
       ownBrowserEnabled: this.ownBrowser.enabled,
+      ownBrowserSites: browserSites.map((site) => `${site.label} (${site.domains[0]})`),
       apps: allowlist.apps.map((app) => app.id),
       projectApps: allowlist.apps.filter((app) => app.acceptsProjectPath).map((app) => app.id),
       projects: allowlist.projects.map((project) => ({ id: project.id, commands: Object.keys(project.commands).sort() })),

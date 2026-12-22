@@ -260,13 +260,13 @@ function geminiParameters(schema: Record<string, unknown>): Record<string, unkno
 /** Text and approved tool results only. The key stays in the request header and is never logged. */
 export class GeminiGenerateProvider implements LanguageModelProvider {
   readonly id = "gemini";
-  private readonly options: { apiKey: string; model: string; timeoutMs: number; maxOutputTokens: number };
+  private readonly options: { apiKey: string; model: string; timeoutMs: number; maxOutputTokens: number; slowStartMs?: number };
   private readonly fetcher: typeof fetch;
   // Keep provider-specific search parts out of the transcript sent to fallback providers.
   private readonly toolContext: GeminiToolContext = new WeakMap();
 
   constructor(
-    options: { apiKey: string; model: string; timeoutMs: number; maxOutputTokens: number },
+    options: { apiKey: string; model: string; timeoutMs: number; maxOutputTokens: number; slowStartMs?: number },
     fetcher: typeof fetch = fetch,
   ) { this.options = options; this.fetcher = fetcher; }
 
@@ -341,6 +341,13 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
   async *streamText(request: LanguageModelRequest): AsyncIterable<string> {
     if (!this.options.apiKey) throw new ModelProviderError("configuration");
     if (request.tools?.length) throw new ModelProviderError("invalid_response");
+    const open = (signal: AbortSignal) => this.openStream(request, signal);
+    // A search is slow for a good reason and may be billed, so it is never asked twice.
+    if (request.geminiSearch) yield* open(new AbortController().signal);
+    else yield* firstToStart(open, this.options.slowStartMs ?? 3_000);
+  }
+
+  private async *openStream(request: LanguageModelRequest, signal: AbortSignal): AsyncGenerator<string> {
     let response: Response;
     try {
       response = await this.fetcher(
@@ -348,7 +355,7 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
         {
           method: "POST",
           redirect: "error",
-          signal: AbortSignal.timeout(this.options.timeoutMs),
+          signal: AbortSignal.any([signal, AbortSignal.timeout(this.options.timeoutMs)]),
           headers: { "x-goog-api-key": this.options.apiKey, "Content-Type": "application/json" },
           body: JSON.stringify(this.requestBody(request)),
         },
@@ -387,6 +394,37 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
       reader.releaseLock();
     }
     if (!yielded) throw new ModelProviderError("invalid_response");
+  }
+}
+
+/**
+ * Gemini sometimes sits 7-9 s before its first word (3 of 17 spoken turns, 2026-12-22; usually
+ * 1.3 s). After `slowMs` without a word, ask once more and use whichever answer starts first.
+ */
+async function* firstToStart(open: (signal: AbortSignal) => AsyncGenerator<string>, slowMs: number): AsyncGenerator<string> {
+  const start = () => {
+    const abort = new AbortController();
+    const stream = open(abort.signal);
+    return { abort, first: stream.next().then((result) => ({ stream, result })) };
+  };
+  const runs = [start()];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const slow = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), slowMs); });
+    let winner = await Promise.race([runs[0].first, slow]);
+    if (!winner) {
+      runs.push(start());
+      winner = await Promise.any(runs.map((run) => run.first)).catch((error: AggregateError) => { throw error.errors[0]; });
+    }
+    if (winner.result.done) return;
+    yield winner.result.value;
+    yield* winner.stream;
+  } finally {
+    clearTimeout(timer);
+    for (const run of runs) {
+      run.first.catch(() => {}); // the loser's abort is expected
+      run.abort.abort();
+    }
   }
 }
 
