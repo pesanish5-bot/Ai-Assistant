@@ -51,6 +51,7 @@ export default function MiniPanel({ island = false }: { island?: boolean }) {
   const [deciding, setDeciding] = useState(false);
   const [notice, setNotice] = useState("");
   const [stopping, setStopping] = useState(false);
+  const [stopError, setStopError] = useState(false);
   const [talking, setTalking] = useState(false);
   const [overlay, setOverlay] = useState(false);
   const dropRef = useRef<HTMLElement>(null);
@@ -166,12 +167,16 @@ export default function MiniPanel({ island = false }: { island?: boolean }) {
   async function stop() {
     setStopping(true);
     try {
-      await fetch("/api/voice/interrupt", {
+      const response = await fetch("/api/voice/interrupt", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...deviceAuthHeaders() },
         body: "{}",
       });
-    } catch { /* the full HUD and Esc still work */ }
+      if (!response.ok) throw new Error("interrupt failed");
+      setStopError(false);
+    } catch {
+      setStopError(true);
+    }
     finally { setStopping(false); }
   }
 
@@ -232,10 +237,11 @@ export default function MiniPanel({ island = false }: { island?: boolean }) {
     caption = reply || "Ready";
     isReply = Boolean(reply);
   } else caption = LABEL[face] ?? "Ready";
+  const displayCaption = stopError ? "Couldn't stop. Press Esc." : notice || caption;
 
   if (island) return <IslandPreview live={{
     state: islandState(face, Boolean(pending), Boolean(reply)), face, audioLevel,
-    caption: notice || caption, heard,
+    caption: displayCaption, heard,
     approval: pending ? {
       title: isRead ? "Permission needed" : "Windows confirmation needed",
       description: notice || (isRead ? pending.description : "Confirm the Windows dialog first, then Continue."),
@@ -275,7 +281,7 @@ export default function MiniPanel({ island = false }: { island?: boolean }) {
         ) : (
           <div className={styles.row}>
             <p className={`${styles.caption} ${isReply ? styles.reply : ""}`} title={heard ? `You said: ${heard}` : undefined}>
-              {notice || caption}
+              {displayCaption}
             </p>
             {face === "speaking" && (
               <button type="button" className={styles.quiet} onClick={stop} disabled={stopping}>
