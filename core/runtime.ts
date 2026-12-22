@@ -308,6 +308,7 @@ export class BakshiRuntime {
         ...(clipboard ? { clipboard } : {}),
         // Offered only once <dataDir>/config/file-folders.json lists allowed folders (D-123).
         files: createFileTools(this.config.dataDir),
+        openKnownSite: (url) => this.ownBrowser.openKnown(url),
         // D-134: offered once the own browser is on and music.youtube.com is allowed.
         youtubeMusic: createYoutubeMusic({ plans: this.pcPlans, browser: this.ownBrowser, plansEnabled: () => this.config.pcPlansEnabled === true && this.ownBrowser.enabled }),
       });

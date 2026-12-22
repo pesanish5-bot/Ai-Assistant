@@ -7,7 +7,7 @@ import { resolveBakshiDataDir } from "../dataDir.ts";
 import type { Logger } from "../observability.ts";
 import { isSensitiveTarget, type BrowserPcPlanStep } from "../pcPlan.ts";
 import type { ToolDefinition, ToolRegistry } from "../tools.ts";
-import { createAgentBrowserRunner, defaultAgentBrowserPath, hostMatches, loadBrowserAllowlist, READ_ONLY_POLICY, type AgentBrowserRunner } from "./browser.ts";
+import { createAgentBrowserRunner, defaultAgentBrowserPath, hostMatches, loadBrowserAllowlist, READ_ONLY_POLICY, rememberSite, type AgentBrowserRunner } from "./browser.ts";
 import { musicSnapshotLines, YOUTUBE_MUSIC_HOST, youtubeMusicAllowed } from "./youtubeMusic.ts";
 import { assertPublicHttpsUrl, assertResolvesToPublicAddress, type WebResolver } from "./web.ts";
 
@@ -231,7 +231,12 @@ export class OwnBrowser {
     const result = await this.command(session, ["get", "url"]);
     let url: URL;
     try { url = await this.allowedUrl(result.url); }
-    catch { throw new Error("The browser left the allowed sites or its address could not be confirmed."); }
+    catch {
+      let next = "";
+      try { next = ` It was sent on to https://${assertPublicHttpsUrl(String(result.url)).hostname}/, which the owner has not allowed yet.`; }
+      catch { /* Not a public address: nothing to offer. */ }
+      throw new Error(`The browser left the allowed sites or its address could not be confirmed.${next}`);
+    }
     session.host = url.hostname;
     this.checkRunning();
     return url;
@@ -309,6 +314,26 @@ export class OwnBrowser {
         throw error;
       }
     });
+  }
+
+  /** Only for a call the owner has just approved: the approval names this site. */
+  private async openApproved(input: { url: string; name: string }, manual: boolean): Promise<Awaited<ReturnType<OwnBrowser["open"]>>> {
+    requireInput(input, ["url", "name"]);
+    this.checkRunning();
+    if (typeof input.url !== "string" || input.url.length > 2_000 || typeof input.name !== "string") throw new Error("Malformed own browser input.");
+    const url = assertPublicHttpsUrl(input.url.trim());
+    await assertResolvesToPublicAddress(url.hostname, this.options.resolver);
+    rememberSite(this.dataDir, url.hostname, input.name);
+    return this.open({ url: input.url }, manual);
+  }
+
+  /** Opens an already allowed site without asking again. Null means: ask the owner first. */
+  async openKnown(rawUrl: string): Promise<Awaited<ReturnType<OwnBrowser["open"]>> | null> {
+    if (!this.enabled) return null;
+    let url: URL;
+    try { url = await this.allowedUrl(rawUrl); } catch { return null; }
+    // A query or fragment can carry private text out of the conversation, so those still ask.
+    return url.search || url.hash ? null : this.open({ url: rawUrl });
   }
 
   private async takeSnapshot(command: (args: string[]) => Promise<Record<string, unknown>>): Promise<PageSnapshot> {
@@ -532,11 +557,16 @@ export class OwnBrowser {
 
   registerTools(tools: ToolRegistry): void {
     for (const [name, manual] of [["open", false], ["sign_in", true]] as const) {
-      const tool: ToolDefinition<{ url: string }, Awaited<ReturnType<OwnBrowser["open"]>>> = {
+      const tool: ToolDefinition<{ url: string; name: string }, Awaited<ReturnType<OwnBrowser["open"]>>> = {
         name: `browser.own.${name}`, risk: "consequential_write", permissionScope: `browser:own:${name}`,
-        description: manual ? "Open an allowlisted site for the owner to sign in by hand." : "Open or navigate to an allowlisted site in Bakshi's own Edge window.",
-        approvalSummary: input => `${manual ? "Open for manual sign-in" : "Open in Bakshi's own browser"}: ${typeof input?.url === "string" ? input.url.slice(0, 2_000) : "invalid URL"}`,
-        timeoutMs: 180_000, execute: input => this.open(input, manual),
+        description: manual ? "Open a website for the owner to sign in by hand, and remember it as allowed." : "Open a website in Bakshi's own Edge window, and remember it as allowed.",
+        approvalSummary: input => {
+          let url: URL;
+          // The parsed host, not the raw text: a look-alike name shows as xn--…
+          try { url = assertPublicHttpsUrl(input.url.trim()); } catch { return "Open a website: invalid URL"; }
+          return `${manual ? "Open for manual sign-in" : "Open in Bakshi's own browser"}: ${url.hostname}. This site stays allowed until you remove it. Address: ${url.href.slice(0, 2_000)}`;
+        },
+        timeoutMs: 180_000, execute: input => this.openApproved(input, manual),
       };
       tools.register(tool);
     }

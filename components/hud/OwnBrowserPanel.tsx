@@ -100,7 +100,7 @@ export default function OwnBrowserPanel() {
               </button>
             </div>
           )}
-          <p className={s.panelHint}>Allowed sites</p>
+          <p className={s.panelHint}>Allowed sites. Ask Bakshi to open any website: the first time you click Allow, and it is added here.</p>
           {state.sites.length === 0 && <p className={s.panelHint}>No sites added yet.</p>}
           {state.sites.map(site => (
             <div key={site.id} className={s.brainField}>

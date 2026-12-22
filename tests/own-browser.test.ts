@@ -336,7 +336,7 @@ test("runtime registers the tools, requires trusted approval, and existing PC pl
       if (request.continuation?.some(item => item.type === "function_call_output")) {
         return { text: "The window is open. Sign in by hand, then say Stop.", model: "mock" };
       }
-      const args = JSON.stringify({ url: HOME });
+      const args = JSON.stringify({ url: HOME, name: "Music" });
       return { text: "", model: "mock", output: [{ type: "function_call", call_id: "sign-in", name: "sign_in_own_browser", arguments: args }],
         toolCalls: [{ callId: "sign-in", name: "sign_in_own_browser", arguments: args }] };
     },
@@ -548,5 +548,70 @@ test("Stop during a browser action cancels the plan and closes without another b
   release.resolve();
   await f.browser.close();
   assert.deepEqual(f.commands().slice(-2), ["click @e1", "close"]);
+  assert.equal(f.browser.isOpen, false);
+});
+
+async function siteRuntime(t: TestContext, f: Awaited<ReturnType<typeof fixture>>, url: () => string) {
+  const config = loadConfig({ BAKSHI_DATA_DIR: f.dataDir, BAKSHI_LLM_PROVIDER: "disabled", BAKSHI_ENABLE_WINDOW_READ: "0", BAKSHI_ENABLE_UI_ACTIONS: "0", BAKSHI_ENABLE_CLIPBOARD_READ: "0" });
+  const provider: LanguageModelProvider = { id: "mock", async generate(request) {
+    if (request.continuation?.some(item => item.type === "function_call_output")) return { text: JSON.stringify(request.continuation.at(-1)), model: "mock" };
+    assert.ok(request.tools?.some(tool => tool.name === "open_own_browser"));
+    const args = JSON.stringify({ url: url(), name: "student portal" });
+    return { text: "", model: "mock", output: [{ type: "function_call", call_id: "go", name: "open_own_browser", arguments: args }],
+      toolCalls: [{ callId: "go", name: "open_own_browser", arguments: args }] };
+  } };
+  return new BakshiRuntime({ config, logger: f.logger, provider, ownBrowser: f.browser,
+    permissions: new PermissionService(new MemoryPermissionGrantStore(), 5 * 60_000, { enableTrustedWrites: true }) });
+}
+
+test("a new website needs one Allow click, is remembered by name, and then opens without asking", async t => {
+  const f = await fixture(t, { empty: true });
+  let url = "https://www.college.example.net/home";
+  const runtime = await siteRuntime(t, f, () => url);
+  const message = "open my student portal";
+  const first = await runtime.execute({ message });
+  if (first.status !== "confirmation_required") assert.fail("Expected an approval for a new site");
+  assert.match(first.confirmation.approvalSummary ?? "", /www\.college\.example\.net\. This site stays allowed/);
+  assert.equal(f.calls.length, 0);
+  assert.doesNotMatch(await readFile(f.allowlist, "utf8"), /college/);
+
+  await runtime.permissions.decideWrite({ challengeId: first.confirmation.id, approve: true, method: "authenticated_ui" });
+  assert.equal((await runtime.execute({ message, confirmationId: first.confirmation.id })).status, "ok");
+  const { sites } = JSON.parse(await readFile(f.allowlist, "utf8"));
+  assert.deepEqual(sites.map((site: { label: string; domains: string[] }) => [site.label, site.domains]), [["student portal", ["college.example.net", "www.college.example.net"]]]);
+
+  url = "https://college.example.net/results";
+  assert.equal((await runtime.execute({ message })).status, "ok");
+  assert.ok(f.commands().includes(`open ${url}`));
+  // A query could carry private text out, and a neighbouring name was never allowed.
+  for (url of ["https://college.example.net/?q=secret", "https://evil.college.example.net/"]) {
+    assert.equal((await runtime.execute({ message })).status, "confirmation_required", url);
+  }
+});
+
+test("a denied site is never opened or remembered, and unsafe addresses stay refused after a click", async t => {
+  const f = await fixture(t);
+  const before = await readFile(f.allowlist, "utf8");
+  let url = "https://new.example.net/";
+  const runtime = await siteRuntime(t, f, () => url);
+  const denied = await runtime.execute({ message: "open New" });
+  if (denied.status !== "confirmation_required") assert.fail("Expected an approval");
+  await runtime.permissions.decideWrite({ challengeId: denied.confirmation.id, approve: false, method: "authenticated_ui" });
+  assert.notEqual((await runtime.execute({ message: "open New", confirmationId: denied.confirmation.id })).status, "ok");
+  for (url of ["http://new.example.net/", "https://127.0.0.1/", "https://93.184.216.34/", "https://localhost/", "https://printer.local/", "https://local.example.org/", "https://a:b@new.example.net/", "file:///C:/x"]) {
+    const asked = await runtime.execute({ message: "open New" });
+    if (asked.status !== "confirmation_required") continue;
+    await runtime.permissions.decideWrite({ challengeId: asked.confirmation.id, approve: true, method: "authenticated_ui" });
+    const result = await runtime.execute({ message: "open New", confirmationId: asked.confirmation.id });
+    assert.match(JSON.stringify(result), /succeeded\W+false/, url);
+  }
+  assert.equal(f.calls.length, 0);
+  assert.equal(await readFile(f.allowlist, "utf8"), before);
+});
+
+test("an allowed site that sends the browser elsewhere is closed and the other site is named", async t => {
+  const f = await fixture(t);
+  f.redirect("https://login.example.net/private?x=1");
+  await assert.rejects(f.browser.open({ url: HOME }), /left the allowed sites .*sent on to https:\/\/login\.example\.net\/, which/);
   assert.equal(f.browser.isOpen, false);
 });

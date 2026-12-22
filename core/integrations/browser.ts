@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
+import { randomBytes, randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { ToolDefinition } from "../tools.ts";
@@ -43,7 +43,7 @@ export type AgentBrowserRunner = (args: string[], options: { timeoutMs: number; 
 
 const SITE_ID = /^[a-z][a-z0-9_-]{0,39}$/;
 const HOST = /^(?:\*\.)?(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
-const MAX_SITES = 30;
+const MAX_SITES = 200;
 const MAX_DOMAINS = 20;
 const MAX_TEXT = 12_000;
 const COMMAND_TIMEOUT_MS = 30_000;
@@ -82,6 +82,62 @@ export async function loadBrowserAllowlist(dataDir: string): Promise<BrowserSite
   } catch {
     return [];
   }
+}
+
+export function readRawSites(file: string): unknown {
+  let text: string;
+  try { text = readFileSync(file, "utf8"); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { sites: [] };
+    throw error;
+  }
+  return JSON.parse(text.replace(/^\uFEFF/, ""));
+}
+
+export function readSitesForEdit(file: string): BrowserSite[] {
+  const raw = readRawSites(file) as { sites?: unknown } | null;
+  const sites = parseBrowserAllowlist(raw);
+  if (!Array.isArray(raw?.sites) || sites.length !== raw.sites.length) {
+    throw new Error("The existing browser allowlist needs repair.");
+  }
+  return sites;
+}
+
+// Keep the read/modify/replace synchronous, so two HUD requests in the same
+// runtime cannot overwrite each other's edits. The old file stays intact until rename.
+export function writeSites(file: string, sites: BrowserSite[]) {
+  mkdirSync(path.dirname(file), { recursive: true });
+  const temporary = `${file}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(temporary, JSON.stringify({ sites }, null, 2) + "\n", { encoding: "utf8", flag: "wx" });
+    renameSync(temporary, file);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+}
+
+export function newSite(domain: string, label: string, sites: BrowserSite[]): BrowserSite | undefined {
+  const normalized = domain.trim().toLowerCase();
+  if (/\.(?:localhost|local|localdomain|internal)$|(?:^|\.)home\.arpa$/.test(normalized)) return;
+  const base = `site-${normalized.replace(/^\*\./, "").replaceAll(".", "-")}`.slice(0, 36);
+  let id = base;
+  for (let suffix = 2; sites.some(site => site.id === id); suffix++) id = `${base}-${suffix}`;
+  return parseBrowserAllowlist({ sites: [{ id, label: label.trim() || normalized, domains: [normalized] }] })[0];
+}
+
+/** Remember a site after the owner's own Allow click. "www." and the bare name count as one site. */
+export function rememberSite(dataDir: string, host: string, label: string): void {
+  const file = browserAllowlistPath(dataDir);
+  const sites = readSitesForEdit(file);
+  if (sites.some((site) => hostMatches(host, site.domains))) return;
+  const bare = host.toLowerCase().replace(/^www\./, "");
+  const site = newSite(bare, label.replace(/[\p{Cc}\p{Cf}]/gu, " ").slice(0, 60), sites);
+  if (!site) throw new Error("Only a public website name can be opened.");
+  const updated = [...sites, { ...site, domains: [bare, `www.${bare}`] }];
+  if (parseBrowserAllowlist({ sites: updated }).length !== updated.length) {
+    throw new Error("The list of allowed sites is full. Remove one in the HUD's Browser panel.");
+  }
+  writeSites(file, updated);
 }
 
 export function hostMatches(host: string, domains: readonly string[]): boolean {

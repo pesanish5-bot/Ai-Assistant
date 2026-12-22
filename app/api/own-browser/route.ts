@@ -1,9 +1,6 @@
-import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import path from "node:path";
 import { loadConfig } from "../../../core/config.ts";
 import { hudSettingsResponse, isTrustedHudMutation, readHudSettingsJson } from "../../../core/hudSettingsHttp.ts";
-import { browserAllowlistPath, parseBrowserAllowlist, type BrowserSite } from "../../../core/integrations/browser.ts";
+import { browserAllowlistPath, newSite, parseBrowserAllowlist, readRawSites, readSitesForEdit, writeSites, type BrowserSite } from "../../../core/integrations/browser.ts";
 import { authorizeRuntimeRequest } from "../../../core/localHttp.ts";
 import { getBakshiRuntime, type BakshiRuntime } from "../../../core/runtime.ts";
 
@@ -19,47 +16,6 @@ function browserState(bakshi: BakshiRuntime) {
     sites,
     isOpen: bakshi.ownBrowser.isOpen,
   };
-}
-
-function readRawSites(file: string): unknown {
-  let text: string;
-  try { text = readFileSync(file, "utf8"); }
-  catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { sites: [] };
-    throw error;
-  }
-  return JSON.parse(text.replace(/^\uFEFF/, ""));
-}
-
-function readSitesForEdit(file: string): BrowserSite[] {
-  const raw = readRawSites(file) as { sites?: unknown } | null;
-  const sites = parseBrowserAllowlist(raw);
-  if (!Array.isArray(raw?.sites) || sites.length !== raw.sites.length) {
-    throw new Error("The existing browser allowlist needs repair.");
-  }
-  return sites;
-}
-
-// Keep the read/modify/replace synchronous, so two HUD requests in the same
-// runtime cannot overwrite each other's edits. The old file stays intact until rename.
-function writeSites(file: string, sites: BrowserSite[]) {
-  mkdirSync(path.dirname(file), { recursive: true });
-  const temporary = `${file}.${randomUUID()}.tmp`;
-  try {
-    writeFileSync(temporary, JSON.stringify({ sites }, null, 2) + "\n", { encoding: "utf8", flag: "wx" });
-    renameSync(temporary, file);
-  } finally {
-    rmSync(temporary, { force: true });
-  }
-}
-
-function newSite(domain: string, label: string, sites: BrowserSite[]): BrowserSite | undefined {
-  const normalized = domain.trim().toLowerCase();
-  if (/\.(?:localhost|local|localdomain|internal)$|(?:^|\.)home\.arpa$/.test(normalized)) return;
-  const base = `site-${normalized.replace(/^\*\./, "").replaceAll(".", "-")}`.slice(0, 36);
-  let id = base;
-  for (let suffix = 2; sites.some(site => site.id === id); suffix++) id = `${base}-${suffix}`;
-  return parseBrowserAllowlist({ sites: [{ id, label: label.trim() || normalized, domains: [normalized] }] })[0];
 }
 
 export async function GET(request: Request) {
