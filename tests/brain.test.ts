@@ -6,7 +6,7 @@ import path from "node:path";
 import { loadConfig } from "../core/config.ts";
 import { ConversationMemory } from "../core/conversationMemory.ts";
 import { GeminiGenerateProvider, ModelProviderError, OpenAIResponsesProvider, type LanguageModelProvider, type LanguageModelRequest } from "../core/llm.ts";
-import { ConversationBrain, replyLanguageNote } from "../core/brain.ts";
+import { ConversationBrain, replyLanguage, replyLanguageNote } from "../core/brain.ts";
 import { BakshiRuntime } from "../core/runtime.ts";
 import { MarkdownVault } from "../core/vault.ts";
 import { MemoryLogger } from "../core/observability.ts";
@@ -234,12 +234,52 @@ test("a quick Gemini reply, a quick failure and a search are asked only once", a
   assert.equal(calls, 3);
 });
 
-test("the reply language follows the latest message, not the older ones", () => {
-  assert.match(replyLanguageNote("आज मौसम कैसा है"), /reply in Hindi, .*only Devanagari/);
-  assert.match(replyLanguageNote("এখন কয়টা বাজে?"), /reply in Bengali, .*only Bengali/);
-  assert.match(replyLanguageNote("Yeah"), /reply in English/);
-  assert.match(replyLanguageNote("play हमनवा मेरे on YouTube"), /reply in Hindi/);
-  assert.equal(replyLanguageNote("42?"), "");
+test("the reply language follows the latest message, and a filler word keeps the one before", () => {
+  assert.equal(replyLanguage("आज मौसम कैसा है"), "hi");
+  assert.equal(replyLanguage("এখন কয়টা বাজে?"), "bn");
+  assert.equal(replyLanguage("How is the weather?"), "en");
+  assert.equal(replyLanguage("aap kaise hai"), "hi");
+  assert.equal(replyLanguage("tumi kemon achho"), "bn");
+  assert.equal(replyLanguage("42?"), null);
+  assert.equal(replyLanguage("Okay bro", "auto", ["What time is it?", "आज मौसम कैसा है"]), "hi");
+  assert.equal(replyLanguage("How is the weather?", "auto", ["आज मौसम कैसा है"]), "en");
+  assert.equal(replyLanguage("How is the weather?", "hi"), "hi");
+  assert.match(replyLanguageNote("hi", "voice"), /Reply in Hindi, .*only Devanagari.*never write Hindi or Bengali in Latin letters/);
+  assert.match(replyLanguageNote("hi", "text"), /or in Latin letters if the user typed it that way/);
+  assert.equal(replyLanguageNote(null, "voice"), "");
+});
+
+test("a spoken turn carries the language rule beside the question; a fixed language wins; typed text is untouched", async () => {
+  const requests: LanguageModelRequest[] = [];
+  const provider: LanguageModelProvider = { id: "mock", async generate(request) { requests.push(request); return { text: "ok", model: "mock" }; } };
+  let choice = "auto";
+  const brain = new ConversationBrain(provider, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), { talkLanguage: () => choice });
+  const ask = async (source: "text" | "voice") => {
+    await brain.reply("s", [{ role: "user", content: "How is the weather?" }], { requestId: "r", sessionId: "s", message: "How is the weather?" } as never, source);
+    return requests.at(-1)!.messages.at(-1)!.content;
+  };
+  assert.match(await ask("voice"), /^How is the weather\?\n\n\(Reply in English/);
+  choice = "bn";
+  assert.match(await ask("voice"), /\(Reply in Bengali, whatever language the user speaks/);
+  assert.equal(await ask("text"), "How is the weather?");
+});
+
+test("a reminder in Hindi, Bengali or misheard English is really set, and a switched-off browser is said plainly", async () => {
+  const set: unknown[][] = [];
+  const provider: LanguageModelProvider = { id: "mock", async generate(request) {
+    if (request.continuation?.length) return { text: "Done.", model: "mock" };
+    assert.ok(request.tools?.some(({ name }) => name === "set_reminder"));
+    const args = JSON.stringify({ minutes: 10, text: "stretch" });
+    return { text: "", model: "mock", output: [{ type: "function_call", call_id: "a", name: "set_reminder", arguments: args }], toolCalls: [{ callId: "a", name: "set_reminder", arguments: args }] };
+  } };
+  const brain = new ConversationBrain(provider, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), {
+    setReminder: async (...args) => { set.push(args); return { succeeded: true }; },
+    catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false, ownBrowserEnabled: false }),
+  });
+  const say = (message: string) => brain.reply("s", [{ role: "user", content: message }], { requestId: "r", sessionId: "s", message } as never, "voice");
+  for (const message of ["दस मिनट बाद रिमाइंड करना", "দশ মিনিট পরে মনে করিয়ে দিও", "he minded for 10 minutes to stretch"]) assert.equal(await say(message), "Done.");
+  assert.deepEqual(set, Array.from({ length: 3 }, () => [10, "stretch"]));
+  assert.match(await say("Can you open your browser?") + await say("open the library website"), /switched off.*switched off/);
 });
 
 test("own browser and app requests reach the model with what it may open", async () => {
@@ -256,9 +296,6 @@ test("own browser and app requests reach the model with what it may open", async
     assert.match(tool?.description ?? "", /City library \(library\.example\.org\)/, message);
   }
   assert.match((await ask("open Chrome")).tools?.find(({ name }) => name === "open_computer_app")?.description ?? "", /do not say you cannot open apps/);
-  const off = await ask("Open your own browser", { ownBrowserEnabled: false });
-  assert.match(off.system, /has his own browser, but it is switched off/);
-  assert.doesNotMatch(off.system, /computer-allowlist\.json/);
 });
 
 test("Gemini credential errors show fixed instructions without leaking upstream text", async () => {

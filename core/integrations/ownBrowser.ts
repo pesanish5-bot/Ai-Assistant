@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { ActionLog, ActionLogEntry } from "../actionLog.ts";
@@ -108,7 +108,25 @@ export class OwnBrowser {
   }
 
   get enabled(): boolean {
-    return this.options.enabled?.() ?? process.env.BAKSHI_OWN_BROWSER === "on";
+    if (this.options.enabled) return this.options.enabled();
+    const setting = process.env.BAKSHI_OWN_BROWSER;
+    if (setting === "off") return false;
+    // The HUD switch lives with the owner's data: an update replaced the .env.local that had it on (2026-12-23).
+    try {
+      const saved = JSON.parse(readFileSync(this.switchFile, "utf8")) as { enabled?: unknown };
+      if (typeof saved?.enabled === "boolean") return saved.enabled;
+    } catch { /* Never switched in the HUD, or damaged: the setting decides. */ }
+    return setting === "on";
+  }
+
+  private get switchFile(): string {
+    return path.join(this.dataDir, "state", "own-browser.json");
+  }
+
+  /** Only the owner's own click in the HUD reaches this. */
+  setEnabled(enabled: boolean): void {
+    mkdirSync(path.dirname(this.switchFile), { recursive: true });
+    writeFileSync(this.switchFile, `${JSON.stringify({ enabled })}\n`, "utf8");
   }
 
   async allowsMusic(): Promise<boolean> {
@@ -125,7 +143,7 @@ export class OwnBrowser {
 
   private checkRunning(): void {
     if (this.stopRequested) throw new Error("The browser job was stopped.");
-    if (!this.enabled) throw new Error("Bakshi's own browser is off. Set BAKSHI_OWN_BROWSER=on to enable it.");
+    if (!this.enabled) throw new Error("Bakshi's own browser is off. Turn it on in the HUD's Browser panel.");
   }
 
   private exclusive<T>(work: () => Promise<T>): Promise<T> {

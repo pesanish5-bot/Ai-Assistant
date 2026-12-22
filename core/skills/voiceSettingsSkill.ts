@@ -6,11 +6,12 @@ import {
   readVoiceTuning,
   voiceTuningPath,
   writeVoiceTuning,
+  type TalkLanguage,
   type TtsVoiceId,
 } from "../voiceTuning.ts";
 
 export interface VoiceSettingsData {
-  changed: "speed" | "wait" | "voice" | null;
+  changed: "speed" | "wait" | "voice" | "language" | null;
   ttsSpeed: number;
   endSilenceMs: number;
   ttsVoice: TtsVoiceId;
@@ -26,6 +27,24 @@ const VOICE = ["change your voice", "change voice", "switch your voice", "switch
   "use the british voice", "use an american voice", "next voice", "different voice", "another voice"];
 const WAIT_LONGER = ["wait longer", "don't cut me off", "dont cut me off", "give me more time", "wait a bit longer"];
 const WAIT_SHORTER = ["answer quicker", "answer faster", "wait less", "don't wait so long", "dont wait so long"];
+
+/** "Talk to me in Hindi" fixes the language for listening and answering until "auto language". */
+const LANGUAGES: Record<TalkLanguage, { phrases: string[]; reply: string }> = {
+  hi: { reply: "ठीक है, अब से मैं हिंदी में ही बात करूँगा।", phrases: [
+    ...["Hindi"].flatMap((name) => [`speak ${name}`, `speak in ${name}`, `talk in ${name}`, `talk to me in ${name}`, `speak to me in ${name}`, `let's talk in ${name}`, `answer me in ${name}`]),
+    "hindi mein baat karo", "hindi me baat karo", "mujhse hindi mein baat karo", "हिंदी में बात करो", "हिन्दी में बात करो",
+    "मुझसे हिंदी में बात करो", "मुझसे हिन्दी में बात करो", "तुम मुझसे हिंदी में बात करो", "हिंदी में बोलो", "हिन्दी में बोलो", "হিন্দিতে কথা বলো", "হিন্দিতে বলো"] },
+  bn: { reply: "ঠিক আছে, এখন থেকে আমি বাংলাতেই কথা বলব।", phrases: [
+    ...["Bengali", "Bangla"].flatMap((name) => [`speak ${name}`, `speak in ${name}`, `talk in ${name}`, `talk to me in ${name}`, `speak to me in ${name}`, `let's talk in ${name}`, `answer me in ${name}`]),
+    "banglay kotha bolo", "বাংলায় কথা বলো", "বাংলাতে কথা বলো", "আমার সাথে বাংলায় কথা বলো", "বাংলায় বলো", "बंगाली में बात करो", "बांग्ला में बात करो", "बंगाली में बोलो"] },
+  en: { reply: "Okay, I'll stick to English from now on.", phrases: [
+    "speak english", "speak in english", "talk in english", "talk to me in english", "speak to me in english", "let's talk in english", "answer me in english",
+    "english mein baat karo", "अंग्रेजी में बात करो", "अंग्रेज़ी में बात करो", "इंग्लिश में बात करो", "ইংরেজিতে কথা বলো", "ইংলিশে কথা বলো"] },
+  auto: { reply: "Okay, I'll follow whichever language you speak.", phrases: [
+    "auto language", "automatic language", "follow my language", "any language", "ऑटो लैंग्वेज", "ऑटो भाषा", "অটো ল্যাঙ্গুয়েজ", "অটো ভাষা"] },
+};
+
+const withEnding = (phrase: string) => ["", " please", " now", " only", " from now on", " bro", " ना", " না"].map((ending) => phrase + ending);
 
 /**
  * Lower-case, NFC, punctuation to spaces. Keeps combining marks (\p{M}):
@@ -55,7 +74,9 @@ export function createVoiceSettingsSkill(path: () => string = () => voiceTuningP
     name: "Voice settings",
     description: "Change Bakshi's speaking speed, voice, or how long it waits after you stop.",
     priority: 9,
-    routes: [{ phrases: [...FASTER, ...SLOWER, ...NORMAL_SPEED, ...VOICE, ...WAIT_LONGER, ...WAIT_SHORTER], weight: 14 }],
+    routes: [{ phrases: [...FASTER, ...SLOWER, ...NORMAL_SPEED, ...VOICE, ...WAIT_LONGER, ...WAIT_SHORTER], weight: 14 },
+      // Whole sentences only: "speak Hindi words for hello" is a question, not a setting.
+      { phrases: Object.values(LANGUAGES).flatMap((language) => language.phrases.flatMap(withEnding)), weight: 14, exact: true }],
     async execute(context): Promise<SkillResult<VoiceSettingsData>> {
       const file = path();
       const text = normalizeCommand(context.message);
@@ -67,7 +88,13 @@ export function createVoiceSettingsSkill(path: () => string = () => voiceTuningP
       let changed: VoiceSettingsData["changed"] = null;
       let next = { ttsSpeed: speed, endSilenceMs: wait, ttsVoice: voice };
 
-      if (includesAny(text, FASTER) || includesAny(text, SLOWER) || includesAny(text, NORMAL_SPEED)) {
+      const language = (Object.keys(LANGUAGES) as TalkLanguage[]).find((id) =>
+        LANGUAGES[id].phrases.flatMap(withEnding).some((phrase) => text === normalizeCommand(phrase)));
+      if (language) {
+        writeVoiceTuning({ talkLanguage: language === "auto" ? null : language }, file);
+        changed = "language";
+        summary = LANGUAGES[language].reply;
+      } else if (includesAny(text, FASTER) || includesAny(text, SLOWER) || includesAny(text, NORMAL_SPEED)) {
         const target = includesAny(text, NORMAL_SPEED) ? TTS_SPEED.default
           : Math.round(Math.min(TTS_SPEED.max, Math.max(TTS_SPEED.min, speed + (includesAny(text, FASTER) ? SPEED_STEP : -SPEED_STEP))) * 100) / 100;
         if (target === speed && !includesAny(text, NORMAL_SPEED)) {

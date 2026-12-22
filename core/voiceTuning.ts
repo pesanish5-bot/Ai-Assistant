@@ -58,6 +58,13 @@ export const TTS_BENGALI_VOICES = Array.from({ length: 16 }, (_, index) => ({
 export type TtsBengaliVoiceId = string;
 export const DEFAULT_TTS_BENGALI_VOICE: TtsBengaliVoiceId = "bn1";
 
+/** What Bakshi listens for and answers in. "auto" follows the language just spoken. */
+export const TALK_LANGUAGES = [
+  { id: "auto", label: "Auto" }, { id: "hi", label: "Hindi" },
+  { id: "bn", label: "Bengali" }, { id: "en", label: "English" },
+] as const;
+export type TalkLanguage = (typeof TALK_LANGUAGES)[number]["id"];
+
 export interface VoiceTuning {
   /** null = use the configured default. */
   endSilenceMs: number | null;
@@ -65,6 +72,7 @@ export interface VoiceTuning {
   ttsVoice: TtsVoiceId | null;
   ttsHindiVoice: TtsHindiVoiceId | null;
   ttsBengaliVoice: TtsBengaliVoiceId | null;
+  talkLanguage: TalkLanguage | null;
   updatedAt: string;
 }
 
@@ -95,6 +103,10 @@ export function isTtsBengaliVoice(value: unknown): value is TtsBengaliVoiceId {
   return typeof value === "string" && TTS_BENGALI_VOICES.some((voice) => voice.id === value);
 }
 
+export function isTalkLanguage(value: unknown): value is TalkLanguage {
+  return typeof value === "string" && TALK_LANGUAGES.some((language) => language.id === value);
+}
+
 /** Missing or damaged file = defaults (tuning is a preference, never a safety switch). */
 export function readVoiceTuning(path = voiceTuningPath()): VoiceTuning {
   try {
@@ -107,10 +119,11 @@ export function readVoiceTuning(path = voiceTuningPath()): VoiceTuning {
       ttsVoice: isTtsVoice(record.ttsVoice) ? record.ttsVoice : null,
       ttsHindiVoice: isTtsHindiVoice(record.ttsHindiVoice) ? record.ttsHindiVoice : null,
       ttsBengaliVoice: isTtsBengaliVoice(record.ttsBengaliVoice) ? record.ttsBengaliVoice : null,
+      talkLanguage: isTalkLanguage(record.talkLanguage) ? record.talkLanguage : null,
       updatedAt: typeof record.updatedAt === "string" ? record.updatedAt : new Date(0).toISOString(),
     };
   } catch {
-    return { endSilenceMs: null, ttsSpeed: null, ttsVoice: null, ttsHindiVoice: null, ttsBengaliVoice: null, updatedAt: new Date(0).toISOString() };
+    return { endSilenceMs: null, ttsSpeed: null, ttsVoice: null, ttsHindiVoice: null, ttsBengaliVoice: null, talkLanguage: null, updatedAt: new Date(0).toISOString() };
   }
 }
 
@@ -129,6 +142,9 @@ export function writeVoiceTuning(
   if (patch.ttsBengaliVoice !== undefined && patch.ttsBengaliVoice !== null && !isTtsBengaliVoice(patch.ttsBengaliVoice)) {
     throw new RangeError("ttsBengaliVoice must be one of: bn1 to bn16.");
   }
+  if (patch.talkLanguage !== undefined && patch.talkLanguage !== null && !isTalkLanguage(patch.talkLanguage)) {
+    throw new RangeError("talkLanguage must be auto, hi, bn or en.");
+  }
   if (patch.endSilenceMs !== undefined && patch.endSilenceMs !== null && !validEndSilence(patch.endSilenceMs)) {
     throw new RangeError(`endSilenceMs must be an integer from ${END_SILENCE_MS.min} to ${END_SILENCE_MS.max}.`);
   }
@@ -143,6 +159,7 @@ export function writeVoiceTuning(
     ttsVoice: patch.ttsVoice === undefined ? current.ttsVoice : patch.ttsVoice,
     ttsHindiVoice: patch.ttsHindiVoice === undefined ? current.ttsHindiVoice : patch.ttsHindiVoice,
     ttsBengaliVoice: patch.ttsBengaliVoice === undefined ? current.ttsBengaliVoice : patch.ttsBengaliVoice,
+    talkLanguage: patch.talkLanguage === undefined ? current.talkLanguage : patch.talkLanguage,
     updatedAt: now.toISOString(),
   };
   mkdirSync(dirname(path), { recursive: true });
@@ -155,6 +172,7 @@ export function writeVoiceTuning(
     if (next.ttsVoice !== null) stored.ttsVoice = next.ttsVoice;
     if (next.ttsHindiVoice !== null) stored.ttsHindiVoice = next.ttsHindiVoice;
     if (next.ttsBengaliVoice !== null) stored.ttsBengaliVoice = next.ttsBengaliVoice;
+    if (next.talkLanguage !== null) stored.talkLanguage = next.talkLanguage;
     writeFileSync(temporary, `${JSON.stringify(stored, null, 2)}\n`, "utf8");
     renameSync(temporary, path);
   } finally {

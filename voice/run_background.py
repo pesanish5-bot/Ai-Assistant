@@ -328,9 +328,9 @@ def build_activation_host(
         return transcript
 
     # Wake words stay on the fast model; conversation turns pick en/hi/bn (V4).
-    routed_recognizer = conversation_stt(shared_stt, settings, model_root)
-    # A Grok voice picked in the HUD: Grok also hears the question (local on any failure).
     hud_tuning = VoiceTuningFile()
+    routed_recognizer = conversation_stt(shared_stt, settings, model_root, hud_tuning.talk_language)
+    # A Grok voice picked in the HUD: Grok also hears the question (local on any failure).
     conversation_recognizer = PremiumHearing(
         routed_recognizer, use_grok=lambda: str(hud_tuning.tts_voice("michael")).startswith("grok-"),
     )

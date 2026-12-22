@@ -790,6 +790,15 @@ BENGALI_SHARE = 0.2
 #: -0.73 or better; Bengali taken for English at -0.76 or worse, share 0.55-0.83.
 ENGLISH_TOP_BENGALI_SHARE = 0.5
 ENGLISH_CONFIDENT = -0.75
+#: After Hindi was just spoken, a short Hindi turn often looks like English or Bengali
+#: ("कैसे हो?" came back as "How are you?" and as Bengali letters, 2026-12-23).
+#: Owner's clips: 19 of 20 English ones have a Hindi share below this.
+RECENT_HINDI_SHARE = 0.3
+RECENT_LANGUAGE_SECONDS = 180.0
+#: With a fixed Hindi or Bengali, only unmistakable English is written as English.
+CLEAR_ENGLISH_SCORE, CLEAR_ENGLISH_OTHER_SHARE = 0.6, 0.1
+#: Whisper writes these over noise and unclear speech, and is very sure of itself.
+VIDEO_BOILERPLATE = re.compile(r"\bthanks? (?:you )?for watching\b|\bsubscribe\b.*\blike\b|\blike\b.*\bsubscribe\b", re.IGNORECASE)
 # Hindi gets the same confidence-first check (reliability sprint P1-7: hi 0.80 /
 # bn 0.17 went to the Bengali-only model). shortcut: the English bar is reused,
 # not calibrated on Hindi clips; tune it from voice-timings routes (_lp) once
@@ -816,9 +825,13 @@ class LanguageRoutedStt:
         self, primary: FasterWhisperSmallAdapter, languages: tuple[str, ...],
         indic: FasterWhisperSmallAdapter | None = None,
         bengali: FasterWhisperSmallAdapter | None = None,
+        choice: Callable[[], str] | None = None,
     ) -> None:
         if not languages:
             raise ValueError("at least one language is required")
+        #: The owner's language choice ("auto", "en", "hi", "bn"), read every turn.
+        self.choice = choice
+        self._hindi_heard_at: float | None = None
         self.primary = primary
         self.languages = languages
         self.indic = indic
@@ -852,6 +865,9 @@ class LanguageRoutedStt:
             # The GPU failed (a browser video filled it, 2026-12-21): the big models are never used
             # on the CPU, so give their memory back instead of holding ~8 GB for nothing.
             self.indic = self.bengali = None
+        chosen = self._chosen()
+        if chosen is not None:
+            return self._fixed(audio_path, chosen)
         text = self._routed(audio_path)
         # Indian-accented English is often taken for Hindi ("play Arijit Singh songs" came out
         # as Devanagari nonsense, owner 2026-12-21): a weak Hindi decode is checked against English.
@@ -862,11 +878,48 @@ class LanguageRoutedStt:
             if confidence is not None and confidence < ENGLISH_CONFIDENT:
                 english = self.primary.transcribe_as(audio_path, "en")
                 english_confidence = getattr(self.primary, "last_confidence", None)
-                if english_confidence is not None and english_confidence > confidence:
+                if english_confidence is not None and english_confidence > confidence and not VIDEO_BOILERPLATE.search(english):
                     self.last_language = "en"
                     self.last_route = (self.last_route or "") + "_en"
                     return english
+        if self.last_language == "hi":
+            self._hindi_heard_at = time.monotonic()
+        elif self.last_language == "bn":
+            self._hindi_heard_at = None
         return text
+
+    def _chosen(self) -> str | None:
+        try:
+            choice = self.choice() if self.choice is not None else "auto"
+        except Exception:
+            return None
+        return choice if choice in self.languages else None
+
+    def _fixed(self, audio_path: Path, language: str) -> str:
+        """The owner fixed one language: no guessing between Hindi and Bengali."""
+        if language != "en":
+            try:
+                scores = self.primary.language_scores(audio_path, self.languages)
+            except Exception:
+                scores = {}
+            english = scores.get("en", 0.0)
+            if english >= CLEAR_ENGLISH_SCORE and scores.get(language, 0.0) < CLEAR_ENGLISH_OTHER_SHARE * english:
+                language = "en"
+        self.last_language, self.last_route = language, f"{language}_fixed"
+        if self.primary.active_device == "cuda" and language != "en":
+            for name in ("bengali", "indic") if language == "bn" else ("indic",):
+                model = getattr(self, name)
+                if model is None:
+                    continue
+                try:
+                    text = model.transcribe(audio_path) if name == "bengali" else model.transcribe_as(audio_path, language)
+                    self.last_route += f"_d{name}"
+                    return text
+                except Exception:
+                    _LOGGER.warning("The %s speech model failed; using another model from now on", name)
+                    setattr(self, name, None)
+        self.last_route += "_dfast"
+        return self.primary.transcribe_as(audio_path, language)
 
     def _routed(self, audio_path: Path) -> str:
         try:
@@ -881,6 +934,12 @@ class LanguageRoutedStt:
         top = max(scores.values(), default=0.0)
         share = scores.get("bn", 0.0) / top if top > 0 else 0.0
         self.last_route = f"{language}_bn{share:.2f}"
+        if self._hindi_heard_at is not None and time.monotonic() - self._hindi_heard_at < RECENT_LANGUAGE_SECONDS:
+            hindi = scores.get("hi", 0.0) / top if top > 0 else 0.0
+            self.last_route += f"_hi{hindi:.2f}"
+            if language == "hi" or (language == "en" and hindi >= RECENT_HINDI_SHARE):
+                self.last_language = language = "hi"
+                share = 0.0  # Hindi goes on: no Bengali model for this turn
         if self.bengali is not None and self.primary.active_device == "cuda" and share >= BENGALI_SHARE:
             if language == "en" or (language == "hi" and share < ENGLISH_TOP_BENGALI_SHARE):
                 # English or Hindi first; the Bengali-only model only for a weak decode. A big
@@ -923,7 +982,9 @@ class LanguageRoutedStt:
         return self.primary.transcribe_as(audio_path, language)
 
 
-def conversation_stt(primary: FasterWhisperSmallAdapter, settings: object, model_root: Path) -> object:
+def conversation_stt(
+    primary: FasterWhisperSmallAdapter, settings: object, model_root: Path, choice: Callable[[], str] | None = None,
+) -> object:
     """The recogniser for conversation turns: language-routed unless a language is forced or routing is off."""
 
     languages = tuple(getattr(settings, "stt_languages", ()) or ())
@@ -948,7 +1009,7 @@ def conversation_stt(primary: FasterWhisperSmallAdapter, settings: object, model
     for big in (indic, bengali):
         if big is not None:
             big.cuda_compute_type = "int8_float16"
-    return LanguageRoutedStt(primary, languages, indic, bengali)
+    return LanguageRoutedStt(primary, languages, indic, bengali, choice)
 
 
 class KokoroMichaelAdapter:

@@ -68,6 +68,46 @@ class LanguageRoutingTests(unittest.TestCase):
         self.assertEqual(router.transcribe(PATH), "small:bn")
         self.assertIsNone(router.indic)
 
+    def test_after_hindi_an_unsure_turn_stays_hindi_but_clear_english_and_bengali_switch(self) -> None:
+        def router(scores: dict[str, float]) -> LanguageRoutedStt:
+            return LanguageRoutedStt(FakeWhisper("small", scores=scores, confidence=-0.3), ("en", "hi", "bn"),
+                                     FakeWhisper("turbo", confidence=-0.8), FakeWhisper("bangla"))  # type: ignore[arg-type]
+        unsure = {"hi": 0.5, "bn": 0.25}
+        cold = router(unsure)
+        cold.transcribe(PATH)
+        self.assertEqual(cold.last_language, "bn", "without earlier Hindi the measured rule stays")
+        stt = router({"hi": 0.9})
+        stt.indic.confidence = -0.3  # type: ignore[union-attr]
+        for scores, heard in ((None, "hi"), (unsure, "hi"), ({"en": 0.5, "hi": 0.2}, "hi"), ({"en": 0.9, "hi": 0.1}, "en"),
+                              ({"bn": 0.8, "hi": 0.1}, "bn"), (unsure, "bn")):
+            stt.primary.scores = scores or stt.primary.scores  # type: ignore[attr-defined]
+            stt.transcribe(PATH)
+            self.assertEqual(stt.last_language, heard, scores)
+
+    def test_a_fixed_language_is_never_guessed_except_clear_english(self) -> None:
+        choice = ["hi"]
+        small = FakeWhisper("small", scores={"bn": 0.9, "hi": 0.1})
+        stt = LanguageRoutedStt(small, ("en", "hi", "bn"), FakeWhisper("turbo"), FakeWhisper("bangla"), lambda: choice[0])  # type: ignore[arg-type]
+        self.assertEqual(stt.transcribe(PATH), "turbo:hi")
+        small.scores = {"en": 0.6, "hi": 0.25}
+        self.assertEqual(stt.transcribe(PATH), "turbo:hi")
+        small.scores = {"en": 0.9, "hi": 0.02}
+        self.assertEqual(stt.transcribe(PATH), "small:en")
+        choice[0], small.scores = "bn", {"hi": 0.9}
+        self.assertEqual(stt.transcribe(PATH), "bangla:auto")
+        choice[0] = "en"
+        self.assertEqual(stt.transcribe(PATH), "small:en")
+        choice[0] = "auto"
+        self.assertEqual(stt.transcribe(PATH), "turbo:hi")
+
+    def test_video_boilerplate_never_replaces_unclear_hindi(self) -> None:
+        small = FakeWhisper("small", scores={"hi": 0.9}, confidence=-0.1)
+        small.transcribe_as = lambda _path, _language: "Thanks for watching, please subscribe!"  # type: ignore[method-assign]
+        small.last_confidence = -0.1
+        stt = LanguageRoutedStt(small, ("en", "hi", "bn"), FakeWhisper("turbo", confidence=-0.9))
+        self.assertEqual(stt.transcribe(PATH), "turbo:hi")
+        self.assertEqual(stt.last_language, "hi")
+
     def test_a_failed_language_check_falls_back_to_the_normal_decode(self) -> None:
         router = LanguageRoutedStt(FakeWhisper("small", detect_fails=True), ("en", "bn"), FakeWhisper("turbo"))
         self.assertEqual(router.transcribe(PATH), "small:auto")

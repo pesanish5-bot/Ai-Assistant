@@ -9,13 +9,15 @@ type BrowserAction =
   | { action: "add"; domain: string; label: string }
   | { action: "remove"; id: string }
   | { action: "sign-in"; id: string; domain: string }
-  | { action: "stop" };
+  | { action: "stop" }
+  | { action: "switch"; enabled: boolean };
 
 const FAILURE = {
   add: "Could not add that site. Check the domain and whether it is already listed.",
   remove: "Could not remove that site. Please try again.",
   "sign-in": "Could not open the window to sign in. Check the site and try again.",
   stop: "Could not stop the browser. Please try again.",
+  switch: "Could not change the switch. Please try again.",
 };
 
 export default function OwnBrowserPanel() {
@@ -89,7 +91,13 @@ export default function OwnBrowserPanel() {
       <h2>Bakshi&apos;s browser</h2>
       <p className={s.panelHint}>Bakshi&apos;s own browser. You sign in yourself; Bakshi never sees your passwords. It can&apos;t pay, buy or change security settings.</p>
       {state === null && <p className={s.panelHint}>{unavailable ? "Browser settings unavailable. Retrying…" : "Checking browser settings…"}</p>}
-      {state && !state.enabled && <p className={s.panelHint}>Off. Set BAKSHI_OWN_BROWSER=on in your settings and restart Bakshi to turn it on.</p>}
+      {state && !state.enabled && <p className={s.panelHint}>Off, so Bakshi can't open websites. Tap to turn it on. He still asks before opening a new site.</p>}
+      {state && (
+        <div className={s.brainField}>
+          <button type="button" className={s.smallBtn} aria-pressed={state.enabled} disabled={!!pending || unavailable}
+            onClick={() => void change({ action: "switch", enabled: !state.enabled })}>Browser: {state.enabled ? "On" : "Off"}</button>
+        </div>
+      )}
       {state?.enabled && (
         <>
           <p className={s.panelHint} aria-live="polite">{pending === "sign-in" ? "Opening the browser…" : state.isOpen ? "Window open" : "Window closed"}</p>

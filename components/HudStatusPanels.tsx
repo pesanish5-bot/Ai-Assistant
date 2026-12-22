@@ -87,13 +87,14 @@ function two(n: number) {
 }
 
 interface Tuning {
-  effective: { endSilenceMs: number; ttsSpeed: number; ttsVoice?: string; ttsHindiVoice?: string; ttsBengaliVoice?: string };
+  effective: { endSilenceMs: number; ttsSpeed: number; ttsVoice?: string; ttsHindiVoice?: string; ttsBengaliVoice?: string; talkLanguage?: string };
   limits: {
     endSilenceMs: { min: number; max: number };
     ttsSpeed: { min: number; max: number };
     ttsVoice?: ReadonlyArray<{ id: string; label: string }>;
     ttsHindiVoice?: ReadonlyArray<{ id: string; label: string }>;
     ttsBengaliVoice?: ReadonlyArray<{ id: string; label: string }>;
+    talkLanguage?: ReadonlyArray<{ id: string; label: string }>;
   };
 }
 
@@ -147,7 +148,7 @@ export default function HudStatusPanels() {
   const [recentApprovals, setRecentApprovals] = useState<RecentApproval[] | "unavailable" | null>(null);
   const firstVersion = useRef<string | null>(null);
 
-  const changeTuning = (patch: { endSilenceMs?: number; ttsSpeed?: number; ttsVoice?: string; ttsHindiVoice?: string; ttsBengaliVoice?: string }) => {
+  const changeTuning = (patch: { endSilenceMs?: number; ttsSpeed?: number; ttsVoice?: string; ttsHindiVoice?: string; ttsBengaliVoice?: string; talkLanguage?: string }) => {
     setTuningBusy(true);
     void fetch("/api/voice/tuning", {
       method: "POST",
@@ -383,8 +384,26 @@ export default function HudStatusPanels() {
             const bengali = tuning.limits.ttsBengaliVoice ?? [];
             const bengaliIndex = Math.max(0, bengali.findIndex((voice) => voice.id === tuning.effective.ttsBengaliVoice));
             const bengaliAt = (step: number) => bengali[(bengaliIndex + step + bengali.length) % bengali.length].id;
+            const languages = tuning.limits.talkLanguage ?? [];
+            const languageIndex = Math.max(0, languages.findIndex((language) => language.id === tuning.effective.talkLanguage));
+            const languageAt = (step: number) => languages[(languageIndex + step + languages.length) % languages.length].id;
             return (
               <>
+                {languages.length > 0 && (
+                  <Stepper
+                    label="Talk in"
+                    short="Language"
+                    hint="Auto follows the language you just spoke. Hindi, Bengali or English: Bakshi listens for that one and always answers in it."
+                    value={languages[languageIndex].label}
+                    canDown
+                    canUp
+                    onDown={() => changeTuning({ talkLanguage: languageAt(-1) })}
+                    onUp={() => changeTuning({ talkLanguage: languageAt(1) })}
+                    busy={tuningBusy}
+                    glyphs={["‹", "›"]}
+                    directions={["previous", "next"]}
+                  />
+                )}
                 <Stepper
                   label="Bakshi's voice"
                   short="Voice"

@@ -5,6 +5,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { readVoiceTuning, TTS_VOICES, writeVoiceTuning } from "../core/voiceTuning.ts";
 import { GET, POST } from "../app/api/voice/tuning/route.ts";
+import { SkillRegistry } from "../core/skills/registry.ts";
+import { IntentRouter } from "../core/skills/router.ts";
+import { createVoiceSettingsSkill } from "../core/skills/voiceSettingsSkill.ts";
 
 test("voice tuning falls back to defaults and validates every write", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "bakshi-tuning-"));
@@ -132,4 +135,27 @@ test("tuning API: voice choice is validated and reported with its options", asyn
     if (oldDir === undefined) delete process.env.BAKSHI_DATA_DIR; else process.env.BAKSHI_DATA_DIR = oldDir;
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("a talk language is saved by a whole spoken sentence only, and Auto clears it", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "bakshi-talk-"));
+  const file = path.join(dir, "voice-tuning.json");
+  try {
+    const skill = createVoiceSettingsSkill(() => file);
+    const skills = new SkillRegistry();
+    skills.register(skill);
+    const router = new IntentRouter(skills);
+    const say = async (message: string) => {
+      if (!router.route(message)) return "not a setting";
+      await skill.execute({ message, now: new Date() } as never);
+      return readVoiceTuning(file).talkLanguage;
+    };
+    assert.equal(await say("Talk to me in Hindi, please."), "hi");
+    assert.equal(await say("বাংলায় কথা বলো"), "bn");
+    assert.equal(await say("मुझसे हिंदी में बात करो"), "hi");
+    assert.equal(await say("speak Hindi words for hello"), "not a setting");
+    assert.equal(await say("ऑटो लैंग्वेज"), null);
+    assert.equal(await say("speak English"), "en");
+    assert.throws(() => writeVoiceTuning({ talkLanguage: "fr" as never }, file), RangeError);
+  } finally { await rm(dir, { recursive: true, force: true }); }
 });

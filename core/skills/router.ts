@@ -54,7 +54,7 @@ function scoreDefinition(input: string, definition: RouteDefinition): RouteDecis
       if (!phrase) continue;
       const exact = input === phrase;
       const prefixed = input.startsWith(`${phrase} `);
-      if (!exact && !prefixed) continue;
+      if (!exact && (rule.exact || !prefixed)) continue;
 
       const score = rule.weight + phrase.split(" ").length + (exact ? 12 : 0);
       if (score > bestScore) {

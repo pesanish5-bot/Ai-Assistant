@@ -10,6 +10,8 @@ import {
   TTS_VOICES,
   TTS_HINDI_VOICES,
   TTS_BENGALI_VOICES,
+  TALK_LANGUAGES,
+  isTalkLanguage,
   isTtsHindiVoice,
   isTtsBengaliVoice,
   readVoiceTuning,
@@ -30,10 +32,11 @@ function body(tuning: ReturnType<typeof readVoiceTuning>) {
       ttsVoice: tuning.ttsVoice ?? DEFAULT_TTS_VOICE,
       ttsHindiVoice: tuning.ttsHindiVoice ?? DEFAULT_TTS_HINDI_VOICE,
       ttsBengaliVoice: tuning.ttsBengaliVoice ?? DEFAULT_TTS_BENGALI_VOICE,
+      talkLanguage: tuning.talkLanguage ?? "auto",
     },
     limits: {
       endSilenceMs: END_SILENCE_MS, ttsSpeed: TTS_SPEED, ttsVoice: TTS_VOICES,
-      ttsHindiVoice: TTS_HINDI_VOICES, ttsBengaliVoice: TTS_BENGALI_VOICES,
+      ttsHindiVoice: TTS_HINDI_VOICES, ttsBengaliVoice: TTS_BENGALI_VOICES, talkLanguage: TALK_LANGUAGES,
     },
   };
 }
@@ -59,13 +62,18 @@ export async function POST(request: Request) {
   }
   const record = input as Record<string, unknown>;
   const keys = Object.keys(record);
-  const allowed = ["endSilenceMs", "ttsSpeed", "ttsVoice", "ttsHindiVoice", "ttsBengaliVoice"];
+  const allowed = ["endSilenceMs", "ttsSpeed", "ttsVoice", "ttsHindiVoice", "ttsBengaliVoice", "talkLanguage"];
   if (!keys.length || keys.some((key) => !allowed.includes(key))) {
-    return Response.json({ error: "Only endSilenceMs, ttsSpeed, ttsVoice, ttsHindiVoice and ttsBengaliVoice can be changed." }, { status: 400 });
+    return Response.json({ error: "Only endSilenceMs, ttsSpeed, ttsVoice, ttsHindiVoice, ttsBengaliVoice and talkLanguage can be changed." }, { status: 400 });
   }
   const patch: Parameters<typeof writeVoiceTuning>[0] = {};
   for (const key of keys as Array<keyof typeof patch>) {
     const value = record[key];
+    if (key === "talkLanguage") {
+      if (value !== null && !isTalkLanguage(value)) return Response.json({ error: "talkLanguage must be auto, hi, bn, en or null." }, { status: 400 });
+      patch.talkLanguage = value;
+      continue;
+    }
     if (key === "ttsBengaliVoice") {
       if (value !== null && !isTtsBengaliVoice(value)) return Response.json({ error: "ttsBengaliVoice must be bn1 to bn16 or null." }, { status: 400 });
       patch.ttsBengaliVoice = value;

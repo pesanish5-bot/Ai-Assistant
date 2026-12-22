@@ -82,6 +82,11 @@ class VoiceTuningFile:
             return value
         return default
 
+    def talk_language(self) -> str:
+        """"en", "hi" or "bn" when the owner fixed one in the HUD or by voice; else "auto"."""
+        value = self._current().get("talkLanguage")
+        return value if type(value) is str and value in ("en", "hi", "bn") else "auto"
+
     def tts_hindi_voice(self) -> str:
         value = self._current().get("ttsHindiVoice")
         return value if type(value) is str and value in KOKORO_HINDI_VOICES else "omega"

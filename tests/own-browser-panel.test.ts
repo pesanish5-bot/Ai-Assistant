@@ -250,3 +250,22 @@ test("panel state projects only allowed site metadata and booleans, and suggesti
   assert.equal(parseOwnBrowserState({ enabled: true, isOpen: "PRIVATE_PAGE_TEXT", sites: [] }), null);
   assert.equal(parseOwnBrowserState({ enabled: true, isOpen: true, sites: [{ ...EXISTING, domains: [42] }] }), null);
 });
+
+test("the HUD switch turns the browser on and off, survives a new start, and the off setting still wins", async t => {
+  const f = await fixture(t);
+  const previous = process.env.BAKSHI_OWN_BROWSER;
+  const fresh = () => new OwnBrowser({ dataDir: f.dir, logger: new MemoryLogger(), actionLog: { append: async () => undefined } as never });
+  t.after(() => { if (previous === undefined) delete process.env.BAKSHI_OWN_BROWSER; else process.env.BAKSHI_OWN_BROWSER = previous; });
+  delete process.env.BAKSHI_OWN_BROWSER;
+  assert.equal(fresh().enabled, false);
+  assert.equal((await f.post({ action: "switch", enabled: true }, {})).status, 401);
+  assert.equal((await f.post({ action: "switch", enabled: "yes" })).status, 400);
+  assert.equal(fresh().enabled, false);
+  assert.equal((await f.post({ action: "switch", enabled: true })).status, 200);
+  assert.equal(fresh().enabled, true);
+  process.env.BAKSHI_OWN_BROWSER = "off";
+  assert.equal(fresh().enabled, false);
+  process.env.BAKSHI_OWN_BROWSER = "on";
+  assert.equal((await f.post({ action: "switch", enabled: false })).status, 200);
+  assert.equal(fresh().enabled, false);
+});

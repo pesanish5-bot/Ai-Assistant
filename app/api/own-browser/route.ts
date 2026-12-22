@@ -43,8 +43,20 @@ export async function POST(request: Request) {
   const input = body as Record<string, unknown>;
   const keys = Object.keys(input).sort().join();
   const bakshi = getBakshiRuntime();
+  if (input.action === "switch" && keys === "action,enabled" && typeof input.enabled === "boolean") {
+    try {
+      if (!input.enabled && bakshi.ownBrowser.isOpen) {
+        if (bakshi.ownBrowser.isRunningPlanStep) bakshi.pcPlans.stop();
+        await bakshi.ownBrowser.close();
+      }
+      bakshi.ownBrowser.setEnabled(input.enabled);
+      return hudSettingsResponse(browserState(bakshi));
+    } catch {
+      return hudSettingsResponse({ error: "The browser switch could not be saved." }, 503);
+    }
+  }
   if (!bakshi.ownBrowser.enabled) {
-    return hudSettingsResponse({ error: "Set BAKSHI_OWN_BROWSER=on to enable Bakshi's own browser." }, 409);
+    return hudSettingsResponse({ error: "Turn on Bakshi's own browser first." }, 409);
   }
   const file = browserAllowlistPath(bakshi.config.dataDir);
   try {

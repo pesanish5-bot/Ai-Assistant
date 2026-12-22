@@ -33,6 +33,8 @@ export interface SkillExecutionContext {
 export interface RouteRule {
   phrases: string[];
   weight: number;
+  /** Match the whole message only, not just its start. */
+  exact?: boolean;
 }
 
 export interface SkillDefinition<TData = Record<string, unknown>> {

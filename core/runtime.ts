@@ -1,3 +1,4 @@
+import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { apiKeyVariable, loadConfig, type BakshiConfig } from "./config.ts";
 import { BrainChangedError, ConversationBrain, type BrainToolCatalog } from "./brain.ts";
@@ -42,8 +43,10 @@ import { createWindowTextShare } from "./integrations/windowText.ts";
 import { createUiActionShare } from "./integrations/uiAction.ts";
 import { createClipboardShare } from "./integrations/clipboard.ts";
 import { warmWindowsHelper } from "./integrations/windowsHelper.ts";
+import { createFileReminderStore } from "./reminders.ts";
 import { createReminderSkill } from "./skills/reminderSkill.ts";
 import { createVoiceSettingsSkill } from "./skills/voiceSettingsSkill.ts";
+import { readVoiceTuning } from "./voiceTuning.ts";
 import { ConsoleLogger, type Logger } from "./observability.ts";
 import { AppendOnlyActionLog, type ActionLog } from "./actionLog.ts";
 import { getInteractionStateProjector } from "./interactionState.ts";
@@ -309,6 +312,12 @@ export class BakshiRuntime {
         // Offered only once <dataDir>/config/file-folders.json lists allowed folders (D-123).
         files: createFileTools(this.config.dataDir),
         openKnownSite: (url) => this.ownBrowser.openKnown(url),
+        talkLanguage: () => readVoiceTuning(path.join(this.config.dataDir, "state", "voice-tuning.json")).talkLanguage ?? "auto",
+        setReminder: async (minutes, text) => {
+          const { fireAt } = await createFileReminderStore(this.config.dataDir)
+            .create({ kind: "reminder", text, fireAt: new Date(Date.now() + minutes * 60_000) });
+          return { succeeded: true, minutes, text, fireAt, note: "Spoken while Bakshi is running, Voice is on and the PC is unlocked." };
+        },
         // D-134: offered once the own browser is on and music.youtube.com is allowed.
         youtubeMusic: createYoutubeMusic({ plans: this.pcPlans, browser: this.ownBrowser, plansEnabled: () => this.config.pcPlansEnabled === true && this.ownBrowser.enabled }),
       });
