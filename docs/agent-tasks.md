@@ -136,12 +136,12 @@ git switch -c deepseek/<card-id>
 | D-116 | PC control: three browser safety fixes | TypeScript + tests | done (T-104 `ad367e2`) |
 | D-117 | Brain menu: unknown prices are never shown as free | TypeScript + tests | done (T-105 `1b8530f`) |
 | D-123 | PC control: files — find, read, create and edit with a preview, undo | TypeScript + tests | done (T-108 `fba3e52`, connected in v0.2.29 `b3c07f7`) |
-| D-124 | PC control: files — move, rename, copy, delete to the Recycle Bin | TypeScript + tests | todo |
-| D-125 | PC control: media basics — pause, next, volume, what's playing | TypeScript + PowerShell + tests | todo |
-| D-131 | PC control: settings basics — brightness, dark mode, focus, battery and disk, lock | TypeScript + PowerShell + tests | todo |
-| D-132 | PC control: Wi-Fi, Bluetooth, sleep, restart and shut down, with a click | TypeScript + PowerShell + tests | todo |
-| D-133 | PC control: write a letter and save it as Word or PDF | TypeScript + tests | todo |
-| D-134 | YouTube Music: play a song in Bakshi's own browser | TypeScript + tests | todo |
+| D-124 | PC control: files — move, rename, copy, delete to the Recycle Bin | TypeScript + tests | done (T-109 `c204bf2`) |
+| D-125 | PC control: media basics — pause, next, volume, what's playing | TypeScript + PowerShell + tests | done (T-110 `2c607e2`) |
+| D-131 | PC control: settings basics — brightness, dark mode, focus, battery and disk, lock | TypeScript + PowerShell + tests | done (T-111 `38adc59`) |
+| D-132 | PC control: Wi-Fi, Bluetooth, sleep, restart and shut down, with a click | TypeScript + PowerShell + tests | done (T-112 `2a85397`) |
+| D-133 | PC control: write a letter and save it as Word or PDF | TypeScript + tests | done (T-113 `808fa57`) |
+| D-134 | YouTube Music: play a song in Bakshi's own browser | TypeScript + tests | done (T-116 `56a33a4`, connected in v0.2.30) |
 | D-135 | HUD: say when the paid voice fell back to the local voice, and why | Voice + HUD + tests | todo |
 | D-136 | Gmail: read my important emails | TypeScript + tests | blocked (owner: Google sign-in and privacy choice, plan decisions 4 and 6) |
 | D-137 | WhatsApp Web: read my unread chats in Bakshi's browser | TypeScript + tests | blocked (owner: WhatsApp choice, plan decision 5) |

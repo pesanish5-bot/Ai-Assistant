@@ -8,6 +8,8 @@ import { openConversation } from "../core/conversationStore.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
 import { BakshiRuntime } from "../core/runtime.ts";
+import { MemoryActionLog } from "../core/actionLog.ts";
+import { OwnBrowser } from "../core/integrations/ownBrowser.ts";
 import { calendarDate, MarkdownVault } from "../core/vault.ts";
 
 test("initial skills route, cooperate, persist, and degrade gracefully", async () => {
@@ -287,6 +289,26 @@ test("production runtime does not register unsafe early computer and web actions
     for (const disabled of ["web.fetch", "computer.media.analyze", "computer.text.type"]) {
       assert.equal(names.includes(disabled), false, disabled);
     }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("the runtime's plan runner can use Bakshi's own browser (T-115: it was never passed in)", async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), "bakshi-runtime-browser-plan-"));
+  try {
+    const config: BakshiConfig = {
+      dataDir: directory, vaultDir: path.join(directory, "vault"), timezone: "UTC", github: { repositories: [] }, pcPlansEnabled: true,
+    };
+    const logger = new MemoryLogger();
+    const ownBrowser = new OwnBrowser({ dataDir: directory, actionLog: new MemoryActionLog(), logger, enabled: () => true });
+    const runtime = new BakshiRuntime({
+      config, vault: new MarkdownVault(config.vaultDir), permissions: new PermissionService(new MemoryPermissionGrantStore()), logger, ownBrowser,
+    });
+    const refusal = await runtime.pcPlans.propose({ steps: [{ kind: "browser_snapshot", host: "music.youtube.com" }] })
+      .then(() => null, (error: Error & { status?: number }) => error);
+    assert.notEqual(refusal?.message, "This PC plan needs a feature that is off.");
+    runtime.pcPlans.stop();
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
