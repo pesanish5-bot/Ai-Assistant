@@ -26,17 +26,16 @@ float noise(vec3 p) {
 }
 mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 vec4 light(vec3 c) { return vec4(c, max(c.r, max(c.g, c.b))); }
+vec3 touchDir() {
+  float d = length(uTouch.xy);
+  return d < 1.0 ? vec3(uTouch.xy, sqrt(1.0 - d * d)) : vec3(uTouch.xy / d, 0.0);
+}
 `;
 
 // ——— Skin ———
 export const SKIN_VERTEX = /* glsl */ `${COMMON}
 varying vec3 vNormal, vView;
 varying float vGlow, vFilm;
-
-vec3 touchDir() {
-  float d = length(uTouch.xy);
-  return d < 1.0 ? vec3(uTouch.xy, sqrt(1.0 - d * d)) : vec3(uTouch.xy / d, 0.0);
-}
 
 /** How far the skin stands out along direction n. */
 float swell(vec3 n) {
@@ -160,6 +159,47 @@ void main() {
   gl_FragColor = light(c * (1.0 - vSide * vSide) * uLight * smoothstep(0.0, 0.12, vAlong));
 }`;
 
+// ——— Silk: one folded sheet of tiny lights, wrapped around the heart ———
+export const SILK_VERTEX = /* glsl */ `${COMMON}
+varying vec3 vColor;
+void main() {
+  float a = position.x, b = position.y, seed = position.z, t = uTime * 0.7;
+  float open = uForm.y, coil = uForm.z, sing = uForm.w;
+
+  // Listening smooths the folds, thinking winds them up, speaking throws them wider.
+  float fold = (sin(a * 3.0 + b * 3.0 + t * 0.9) + 0.45 * sin(a * 5.0 - b * 3.0 - t * 0.6)) * (1.0 - open * 0.6 + sing * 0.25);
+  float v = b + 0.34 * sin(b) * fold;
+  float w = a + 0.42 * sin(b * 3.0 + t * 0.5) + 0.5 * b + coil * (b * 1.6 + uTime * 0.55);
+  float r = 0.72 + 0.11 * sin(a * 2.0 + b * 4.0 + t) + 0.05 * cos(v * 6.0 - t) + 0.07 * fold;
+  r = mix(r, 0.9 + 0.02 * fold, open * 0.8);
+  r = mix(r, 0.6 + 0.09 * fold, coil * 0.75);
+  r += sin(b * 9.0 - uTime * 5.0) * uLevel * mix(0.05, 0.12, sing);
+  vec3 p = uSpin * (vec3(cos(w) * sin(v), cos(v), sin(w) * sin(v)) * r);
+
+  // It gives way under a finger, together with the skin, and carries the ripple.
+  vec3 n = normalize(p);
+  float facing = dot(n, touchDir()) - 1.0;
+  float near = exp(facing * 8.0) * uHover;
+  p *= 1.0 + near * 0.12 - uPress * 0.38 * exp(facing * 11.0);
+  float wave = 0.0;
+  for (int i = 0; i < 4; i++) {
+    float age = uTime - uRipple[i].w;
+    if (age > 4.0) continue;
+    float front = acos(clamp(dot(n, uRipple[i].xyz), -1.0, 1.0)) - age * 1.7;
+    wave += exp(-front * front * 22.0 - age);
+  }
+  p *= 1.0 + wave * 0.07;
+
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  float flare = pow(max(0.0, cos(b * 14.0 + a * 2.0 + t)), 6.0);
+  float spark = step(0.985, seed);
+  gl_PointSize = clamp(uPx * (0.0095 + flare * 0.004 + spark * 0.012 + wave * 0.004), 1.0, 14.0);
+  // One side of the sheet leans to a cooler shade of whatever mood it is in.
+  vec3 tone = mix(uSkin * vec3(0.45, 0.62, 1.25) + vec3(0.0, 0.02, 0.1), uSkin, smoothstep(-0.7, 0.7, p.y - p.x * 0.6 + fold * 0.2));
+  tone = mix(tone, uSpark, flare * 0.55 + spark * 0.6);
+  vColor = tone * (0.36 + 0.7 * flare + spark * 0.9 + near * 0.35 + wave * 0.8 + uLevel * 0.25) * (0.42 + 0.58 * smoothstep(-0.9, 0.8, p.z)) * uLight;
+}`;
+
 // ——— Plankton ———
 export const PLANKTON_VERTEX = /* glsl */ `${COMMON}
 attribute vec4 aSeed;
@@ -206,6 +246,7 @@ void main() {
   float depth = 0.55 + 0.45 * p.z;
   gl_PointSize = clamp(uPx * (0.007 + aSeed.w * aSeed.w * 0.018) * (1.0 + near * 1.6), 1.0, 40.0);
   vColor = mix(uSkin, uSpark, aSeed.w) * (0.3 + twinkle * 0.5) * mix(depth, 1.0, uForm.y) * (1.0 - gathered * 0.25);
+  vColor *= 1.0 - uForm.x * 0.55; // Drifting, it leaves the stage to the silk.
   vColor = (vColor + uSpark * near * 1.1 + uSpark * uLevel * 0.35) * uLight;
 }`;
 
@@ -256,14 +297,23 @@ void main() {
   float folds = noise(vec3(at * vec2(2.4, 1.1) + vec2(uTime * 0.02, 0.0), uTime * 0.07));
   folds += 0.5 * noise(vec3(at * vec2(6.0, 2.2) - vec2(uTime * 0.03, 0.0), uTime * 0.1 + 7.0));
 
-  vec3 deep = vec3(0.012, 0.075, 0.105);
-  vec3 shallow = vec3(0.035, 0.225, 0.255);
+  vec3 deep = vec3(0.006, 0.038, 0.062);
+  vec3 shallow = vec3(0.02, 0.135, 0.17);
   vec3 c = mix(shallow, deep, smoothstep(-0.1, 0.95, p.y + folds * 0.32));
   // The creature lights its own surroundings.
   c += uSkin * (0.2 * exp(-d * 0.95) + 0.05 * exp(-d * 0.35)) * uLight * (0.92 + uBeat * 0.08);
   c += uHeart * 0.1 * exp(-d * d * 0.5) * uLight;
   c *= 1.0 - lens * 0.32;
   c += mix(uSkin, uSpark, 0.4) * max(bend, 0.0) * 0.22;
+
+  // Currents: fine threads that gather at the creature and swell when it speaks.
+  float side = abs(toOrb.x);
+  float spread = 0.05 + (0.5 + uLevel * 0.35) * abs(sin(side * 0.85 - 1.15 + 0.12 * sin(uTime * 0.25)));
+  float across = (toOrb.y - 0.12 * sin(toOrb.x * 1.3 + uTime * 0.35) + bend * 0.05) / spread;
+  float lane = across * 9.0;
+  float thread = 1.0 - smoothstep(0.0, 1.0, abs(fract(lane) - 0.5) / max(fwidth(lane), 0.0001) * 0.9);
+  float there = smoothstep(1.15, 2.1, side) * (1.0 - smoothstep(0.75, 1.0, abs(across)));
+  c += uSkin * thread * there * (0.1 + uLevel * 0.25) * uLight;
   c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 160.0; // No banding.
   gl_FragColor = vec4(c, 1.0);
 }`;

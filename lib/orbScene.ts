@@ -17,6 +17,7 @@ import {
   PLANKTON_VERTEX,
   SEA_FRAGMENT,
   SEA_VERTEX,
+  SILK_VERTEX,
   SKIN_FRAGMENT,
   SKIN_VERTEX,
   SPARK_VERTEX,
@@ -24,8 +25,9 @@ import {
 
 /**
  * Bakshi's body: a small sea creature made of light. A warm heart that looks
- * where you point, nerves that carry pulses, a skin that dents and ripples
- * under a finger, and plankton that lights up when it is disturbed.
+ * where you point, nerves that carry pulses, a folded silk of tiny lights, a
+ * skin that dents and ripples under a finger, and plankton that lights up when
+ * it is disturbed.
  */
 export interface OrbSceneApi {
   setState(state: FaceState): void;
@@ -232,6 +234,25 @@ export function createOrbScene(container: HTMLElement, options: OrbSceneOptions 
     add(orb, new THREE.Mesh(geometry, lightMaterial(NERVE_VERTEX, NERVE_FRAGMENT, THREE.DoubleSide)), 2);
   }
 
+  // ——— Silk ———
+  const silkRows = small ? 84 : 132;
+  const silkColumns = small ? 190 : 300;
+  const silkCount = silkRows * silkColumns;
+  const silk = new THREE.BufferGeometry();
+  {
+    const position = new Float32Array(silkCount * 3); // longitude, latitude, seed
+    let at = 0;
+    // Every other row first, so a slow device can draw half the sheet and still show all of it.
+    for (const first of [0, 1]) for (let row = first; row < silkRows; row += 2) {
+      for (let column = 0; column < silkColumns; column++) {
+        position.set([(column / silkColumns) * Math.PI * 2, ((row + 0.5) / silkRows) * Math.PI, Math.random()], at);
+        at += 3;
+      }
+    }
+    silk.setAttribute("position", new THREE.BufferAttribute(position, 3));
+    add(orb, new THREE.Points(silk, lightMaterial(SILK_VERTEX, PLANKTON_FRAGMENT)), 3);
+  }
+
   // ——— Plankton inside the orb ———
   const planktonCount = small ? 2400 : inWater ? 5200 : 3200;
   const plankton = new THREE.BufferGeometry();
@@ -429,7 +450,7 @@ export function createOrbScene(container: HTMLElement, options: OrbSceneOptions 
     zoom += (zoomTarget - zoom) * ease(8, dt);
   }
 
-  // Drops resolution, then plankton, when a device cannot keep up.
+  // Drops resolution, then half the silk, then plankton, when a device cannot keep up.
   let slowSum = 0;
   let slowFrames = 0;
   function watchSpeed(dt: number) {
@@ -442,6 +463,8 @@ export function createOrbScene(container: HTMLElement, options: OrbSceneOptions 
     if (ratio > 0.75) {
       ratio = Math.max(0.75, ratio * 0.8);
       renderer.setPixelRatio(ratio);
+    } else if (silk.drawRange.count > silkCount / 2) {
+      silk.setDrawRange(0, silkCount / 2);
     } else {
       plankton.setDrawRange(0, Math.max(900, Math.min(planktonCount, plankton.drawRange.count) * 0.6 | 0));
     }
