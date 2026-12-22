@@ -147,7 +147,7 @@ git switch -c deepseek/<card-id>
 | D-137 | WhatsApp Web: read my unread chats in Bakshi's browser | TypeScript + tests | blocked (owner: WhatsApp choice, plan decision 5) |
 | D-138 | Calendar: what's on tomorrow, add an event | TypeScript + tests | blocked (owner: Google sign-in, plan decision 4) |
 | D-118 | Brain: an approval stays with the brain it was shown for | TypeScript + tests | done (T-106 `09c936b`) |
-| D-119 | Student Mode: maths shows correctly in more answers | Web app + tests | todo |
+| D-119 | Student Mode: maths shows correctly in more answers | Web app + tests | done (T-107 `14e8773`) |
 | D-120 | HUD: the mini panel says when Stop didn't work | HUD | todo |
 | D-121 | Voice: a brain race that times and scores each model | Voice | dropped (owner 2026-12-21: Gemini only for now) |
 | D-122 | Brain menu: only a short, tested list of brains | HUD | dropped (owner 2026-12-21: OpenRouter list removed in v0.2.23) |
