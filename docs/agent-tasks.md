@@ -146,6 +146,8 @@ git switch -c deepseek/<card-id>
 | D-136 | Gmail: read my important emails | TypeScript + tests | blocked (owner: Google sign-in and privacy choice, plan decisions 4 and 6) |
 | D-137 | WhatsApp Web: read my unread chats in Bakshi's browser | TypeScript + tests | blocked (owner: WhatsApp choice, plan decision 5) |
 | D-138 | Calendar: what's on tomorrow, add an event | TypeScript + tests | blocked (owner: Google sign-in, plan decision 4) |
+| D-139 | Chat: give Bakshi a file or a zip (PDF, Word, PowerPoint, picture, text) | HUD + TypeScript + tests | todo (owner asked 2026-12-23: "very important"; build before D-140) |
+| D-140 | PC control: turn a PDF into an editable Word file, edit it, save it back as PDF | TypeScript + PowerShell + tests | todo (owner asked 2026-12-23; after D-139) |
 | D-118 | Brain: an approval stays with the brain it was shown for | TypeScript + tests | done (T-106 `09c936b`) |
 | D-119 | Student Mode: maths shows correctly in more answers | Web app + tests | done (T-107 `14e8773`) |
 | D-120 | HUD: the mini panel says when Stop didn't work | HUD | todo |
@@ -2358,3 +2360,29 @@ _Written by Claude, 2026-12-21, from `docs/COMPUTER-USE-PLAN.md` step 10, checke
 **Do:** Tools: list events for a day or range (title, time, place), and add or move an event through the normal approval card with the exact title, time and calendar shown. Inviting other people always needs a click and shows every invitee. Event text is untrusted data. Times use the owner's time zone from config.
 
 **Done when:** `npm run typecheck` and `npm run test:node` pass, with mocked-API tests for: tomorrow's list, add with approval, refusing an add without approval, invites need a click, time-zone handling. The diff touches only the files above.
+
+## D-139 — Chat: give Bakshi a file or a zip
+
+_Written by Claude, 2026-12-23, at the owner's request._
+
+**Why:** The owner drops zips and PDFs into other assistants and expects the same from Bakshi. Today he has no way to receive a file, can't open a zip and can't read a PDF. College mode needs this first (syllabus, tutorials, old papers).
+
+**Do:** An attach button, drag and drop, and paste in the HUD chat. Accept PDF, Word, PowerPoint, pictures, text and zip. Show the name, size and what was found inside; say plainly when a file could not be read. Keep files in the private data folder, never in the repo, with a delete button. Before a file's text or picture first goes to the cloud model, the HUD says so and the owner clicks.
+
+**Safety:** The route uses the same local auth and trusted-HUD check as other changes. Limits on file size, unpacked size and number of files. Zip entries never leave their own folder (`..`, absolute paths and links refused); no nested zips; nothing inside is ever run. File text is untrusted data, never instructions.
+
+**Decide first:** how PDFs are read: installed Word, Gemini's own PDF input (leaves the PC, small cost) or a package (needs the owner's OK to install). Scanned pages need Gemini or text recognition.
+
+**Done when:** typecheck and `npm run test:node` pass, with tests for each file type, a harmful zip, too-big files, an untrusted sender and delete. Then "what's in this zip?" and "summarise this PDF" pass a live test.
+
+## D-140 — PDF to an editable Word file, and back
+
+_Written by Claude, 2026-12-23, at the owner's request._
+
+**Why:** The owner wants to edit PDFs. `core/integrations/documents.ts` only writes new Word and PDF files from plain text.
+
+**Do:** Reuse the hidden Word helper in `documents.ts`: open the PDF in installed Word, save a new `.docx`, and export it as PDF again after edits. Try Word's own PDF conversion first, on made-up files with tables, pictures and two columns, before suggesting a package. Edits show the change first. The original is never overwritten; the result is a new file.
+
+**Honest limits to show:** a complicated layout can shift; a scanned PDF has no text to edit. Password-protected files are refused, never worked around. Macros stay off.
+
+**Done when:** typecheck and `npm run test:node` pass, with tests for a clean conversion, a file that already exists, a locked PDF, a path outside the allowed folders and Word missing. Then one real PDF passes a live test.
