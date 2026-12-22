@@ -158,6 +158,10 @@ export function createOrbScene(container: HTMLElement, options: OrbSceneOptions 
     uTouch: { value: new THREE.Vector3(9, 9, 0) },
     uHover: { value: 0 },
     uPress: { value: 0 },
+    /** Waiting for approval. */
+    uAsk: { value: 0 },
+    /** Half the silk's threads, so neighbours can swing apart. */
+    uWeave: { value: 1 },
     uRipple: { value: Array.from({ length: RIPPLES }, () => new THREE.Vector4(0, 0, 1, -99)) },
     uSize: { value: new THREE.Vector2(1, 1) },
     uOrb: { value: new THREE.Vector3(0, 0, 100) },
@@ -238,6 +242,7 @@ export function createOrbScene(container: HTMLElement, options: OrbSceneOptions 
   const silkRows = small ? 84 : 132;
   const silkColumns = small ? 190 : 300;
   const silkCount = silkRows * silkColumns;
+  u.uWeave.value = silkColumns / 2;
   const silk = new THREE.BufferGeometry();
   {
     const position = new Float32Array(silkCount * 3); // longitude, latitude, seed
@@ -541,6 +546,7 @@ export function createOrbScene(container: HTMLElement, options: OrbSceneOptions 
       form.z + (mood.form[2] - form.z) * k,
       form.w + (mood.form[3] - form.w) * k,
     );
+    u.uAsk.value += ((faceState === "authenticating" ? 1 : 0) - u.uAsk.value) * k;
     u.uLight.value += (mood.light * (0.85 + intensity * 0.3) + visuals.signalEnergy * 0.25 - u.uLight.value) * k;
     u.uAmp.value += ((calm ? 0.35 : visuals.pulseAmplitude) - u.uAmp.value) * k;
 

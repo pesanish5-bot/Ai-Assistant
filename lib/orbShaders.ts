@@ -3,7 +3,7 @@
 const COMMON = /* glsl */ `
 precision highp float;
 #define TAU 6.2831853
-uniform float uTime, uLevel, uBeat, uLight, uAmp, uPx, uRatio, uHover, uPress;
+uniform float uTime, uLevel, uBeat, uLight, uAmp, uPx, uRatio, uHover, uPress, uAsk, uWeave;
 uniform vec3 uHeart, uSkin, uSpark, uGaze, uTouch, uOrb;
 uniform vec4 uForm;
 uniform mat3 uSpin;
@@ -24,6 +24,8 @@ float noise(vec3 p) {
         mix(dot(hash3(i + vec3(0, 1, 1)), f - vec3(0, 1, 1)), dot(hash3(i + vec3(1, 1, 1)), f - vec3(1, 1, 1)), w.x), w.y),
     w.z);
 }
+/** The line the silk is hung on; it leans forward to listen and faces you to ask. */
+float lean() { return 0.42 + 0.5 * uForm.y + 1.15 * uAsk; }
 mat2 turn(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 vec4 light(vec3 c) { return vec4(c, max(c.r, max(c.g, c.b))); }
 vec3 touchDir() {
@@ -42,6 +44,9 @@ float swell(vec3 n) {
   vec3 q = n * uSpin; // The body turns under the finger, the finger stays put.
   float h = noise(q * 1.5 + vec3(0.0, uTime * 0.32, 0.0)) * 0.15 * uAmp;
   h += noise(q * 3.4 - vec3(uTime * 0.45)) * (0.035 + uLevel * 0.24);
+  // Thinking draws the skin in around the hourglass.
+  float along = dot(q, vec3(0.0, cos(lean()), sin(lean())));
+  h -= uForm.z * 0.2 * exp(-along * along * 5.0);
   float facing = dot(n, touchDir());
   h += uHover * 0.13 * exp((facing - 1.0) * 7.0);
   h -= uPress * 0.42 * exp((facing - 1.0) * 13.0);
@@ -91,7 +96,7 @@ void main() {
   c += uHeart * pow(max(dot(reflect(-v, n), normalize(vec3(0.55, -0.7, 0.45))), 0.0), 18.0) * 0.2;
   c += mix(uSkin, uSpark, 0.6) * vGlow * (0.16 + rim * 0.6);
   if (!gl_FrontFacing) c *= 0.4;
-  gl_FragColor = light(c * uLight);
+  gl_FragColor = light(c * uLight * (1.0 - uAsk * 0.72));
 }`;
 
 // ——— Heart ———
@@ -156,7 +161,7 @@ void main() {
   float pulse = exp(-pow((along - 0.5) * 11.0, 2.0));
   vec3 c = mix(uHeart, uSkin, smoothstep(0.05, 0.75, vAlong)) * (0.15 + vNear * 0.7);
   c += mix(uHeart, uSpark, vAlong) * pulse * (0.5 + uLevel * 1.4);
-  gl_FragColor = light(c * (1.0 - vSide * vSide) * uLight * smoothstep(0.0, 0.12, vAlong));
+  gl_FragColor = light(c * (1.0 - vSide * vSide) * uLight * smoothstep(0.0, 0.12, vAlong) * (1.0 - uAsk * 0.8));
 }`;
 
 // ——— Silk: one folded sheet of tiny lights, wrapped around the heart ———
@@ -174,7 +179,29 @@ void main() {
   r = mix(r, 0.9 + 0.02 * fold, open * 0.8);
   r = mix(r, 0.6 + 0.09 * fold, coil * 0.75);
   r += sin(b * 9.0 - uTime * 5.0) * uLevel * mix(0.05, 0.12, sing);
-  vec3 p = uSpin * (vec3(cos(w) * sin(v), cos(v), sin(w) * sin(v)) * r);
+  vec3 sheet = vec3(cos(w) * sin(v), cos(v), sin(w) * sin(v)) * r;
+
+  // The same sheet takes a shape for each job: a bowl that listens,
+  // an hourglass that thinks, waves that speak, a ring that asks.
+  float y = cos(b), s = sin(b);
+  float round = a + coil * (y * 2.4 * sin(uTime * 1.1) + 1.2 * sin(uTime * 0.7));
+  float out_ = mix(s, 0.24 + 0.52 * y * y, coil) * (1.0 - 0.16 * open * smoothstep(0.0, 0.25, y));
+  out_ *= 1.0 + open * uLevel * 0.14 * sin(abs(y) * 18.0 - uTime * 9.0);
+  float up = y * (1.0 - 0.12 * coil);
+  up = mix(up, mix(up, -0.8 * up, step(0.0, up)), open);
+  up *= 1.0 - 0.97 * uAsk;
+  out_ = mix(out_, 0.7 + 0.3 * s, uAsk);
+  vec3 shape = vec3(cos(round) * out_, up, sin(round) * out_) * (0.88 + 0.03 * fold * (1.0 - uAsk) + uAsk * (0.12 + 0.05 * sin(uTime * 3.2)));
+  // Neighbouring threads swing in opposite directions with Bakshi's voice.
+  shape *= 1.0 + sing * (0.04 + uLevel * 0.24) * sin(b * 6.0 - uTime * 5.0) * mix(1.0, cos(a * uWeave), 0.6) * s;
+  shape.yz = turn(-lean()) * shape.yz;
+  float shaped = clamp(open * 1.1 + coil + sing * 0.95 + uAsk, 0.0, 1.0);
+  vec3 p = mix(uSpin * mix(sheet, shape, shaped), shape, uAsk);
+
+  // Threads part around the pointer.
+  vec2 away = p.xy - uTouch.xy;
+  float parting = exp(-dot(away, away) * 9.0) * uHover * smoothstep(-0.3, 0.3, p.z);
+  p.xy += normalize(away + 1e-4) * parting * 0.12;
 
   // It gives way under a finger, together with the skin, and carries the ripple.
   vec3 n = normalize(p);
@@ -193,11 +220,14 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
   float flare = pow(max(0.0, cos(b * 14.0 + a * 2.0 + t)), 6.0);
   float spark = step(0.985, seed);
-  gl_PointSize = clamp(uPx * (0.0095 + flare * 0.004 + spark * 0.012 + wave * 0.004), 1.0, 14.0);
+  gl_PointSize = clamp(uPx * (0.0095 + flare * 0.004 + spark * 0.012 + wave * 0.004) * (190.0 / uWeave * 0.25 + 0.68 + uAsk * 0.5), 1.0, 14.0);
   // One side of the sheet leans to a cooler shade of whatever mood it is in.
   vec3 tone = mix(uSkin * vec3(0.45, 0.62, 1.25) + vec3(0.0, 0.02, 0.1), uSkin, smoothstep(-0.7, 0.7, p.y - p.x * 0.6 + fold * 0.2));
   tone = mix(tone, uSpark, flare * 0.55 + spark * 0.6);
-  vColor = tone * (0.36 + 0.7 * flare + spark * 0.9 + near * 0.35 + wave * 0.8 + uLevel * 0.25) * (0.42 + 0.58 * smoothstep(-0.9, 0.8, p.z)) * uLight;
+  tone = mix(tone, uSkin * vec3(1.15, 1.0, 0.7), uAsk * 0.75);
+  float rim = open * exp(-pow(y * 5.0, 2.0)); // The lip of the bowl.
+  float beacon = uAsk * pow(0.5 + 0.5 * sin(a - uTime * 2.0), 4.0);
+  vColor = tone * (0.36 + 0.7 * flare + shaped * 0.2 + open * 0.2 + rim * 0.9 + beacon * 0.8 + spark * 0.9 * (1.0 - uAsk * 0.7) + near * 0.35 + wave * 0.8 + uLevel * 0.25) * (0.42 + 0.58 * smoothstep(-0.9, 0.8, p.z)) * uLight;
 }`;
 
 // ——— Plankton ———
@@ -246,7 +276,7 @@ void main() {
   float depth = 0.55 + 0.45 * p.z;
   gl_PointSize = clamp(uPx * (0.007 + aSeed.w * aSeed.w * 0.018) * (1.0 + near * 1.6), 1.0, 40.0);
   vColor = mix(uSkin, uSpark, aSeed.w) * (0.3 + twinkle * 0.5) * mix(depth, 1.0, uForm.y) * (1.0 - gathered * 0.25);
-  vColor *= 1.0 - uForm.x * 0.55; // Drifting, it leaves the stage to the silk.
+  vColor *= (1.0 - uForm.x * 0.55) * (1.0 - uAsk * 0.7) * (1.0 - uForm.y * 0.6) * (1.0 - uForm.w * 0.55); // Drifting, it leaves the stage to the silk.
   vColor = (vColor + uSpark * near * 1.1 + uSpark * uLevel * 0.35) * uLight;
 }`;
 
@@ -313,6 +343,8 @@ void main() {
   float lane = across * 9.0;
   float thread = 1.0 - smoothstep(0.0, 1.0, abs(fract(lane) - 0.5) / max(fwidth(lane), 0.0001) * 0.9);
   float there = smoothstep(1.15, 2.1, side) * (1.0 - smoothstep(0.75, 1.0, abs(across)));
+  // Rings spread through the water while it waits for you.
+  c += uSkin * smoothstep(0.88, 1.0, sin(d * 6.0 - uTime * 2.5)) * uAsk * 0.09 * exp(-d * 0.4) * smoothstep(1.0, 1.4, d);
   c += uSkin * thread * there * (0.1 + uLevel * 0.25) * uLight;
   c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 160.0; // No banding.
   gl_FragColor = vec4(c, 1.0);
