@@ -142,7 +142,7 @@ git switch -c deepseek/<card-id>
 | D-132 | PC control: Wi-Fi, Bluetooth, sleep, restart and shut down, with a click | TypeScript + PowerShell + tests | done (T-112 `2a85397`) |
 | D-133 | PC control: write a letter and save it as Word or PDF | TypeScript + tests | done (T-113 `808fa57`) |
 | D-134 | YouTube Music: play a song in Bakshi's own browser | TypeScript + tests | done (T-116 `56a33a4`, connected in v0.2.30) |
-| D-135 | HUD: say when the paid voice fell back to the local voice, and why | Voice + HUD + tests | todo |
+| D-135 | HUD: say when the paid voice fell back to the local voice, and why | Voice + HUD + tests | done (T-117 `7d74f7b`) |
 | D-136 | Gmail: read my important emails | TypeScript + tests | blocked (owner: Google sign-in and privacy choice, plan decisions 4 and 6) |
 | D-137 | WhatsApp Web: read my unread chats in Bakshi's browser | TypeScript + tests | blocked (owner: WhatsApp choice, plan decision 5) |
 | D-138 | Calendar: what's on tomorrow, add an event | TypeScript + tests | blocked (owner: Google sign-in, plan decision 4) |
