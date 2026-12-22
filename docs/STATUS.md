@@ -1,10 +1,11 @@
 # Bakshi status — where we are
 
-Updated 2026-12-19. Keep this to one page; replace old lines instead of
+Updated 2026-12-22. Keep this to one page; replace old lines instead of
 adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
 
+- **New look, not shipped** (2026-12-22, branch `claude/hud-future`): the HUD is now one living 3D orb with the last answer and the message box; Today, Voice, Brain, Features, Browser and Checks open from a ring around the orb, and the chat has its own button. UI only: `components/hud/HudShell.tsx` shows and hides the same panels, `lib/orbScene.ts` + `lib/orbShaders.ts` draw the orb, `components/hud/Hud.module.css` places everything. Plain CSS orb without WebGL. Checked with sample data in Edge on this PC, not on a real phone or with live voice.
 - **v0.2.31** (2026-12-22, `7d74f7b`): the Paid voices panel says when a paid voice fell back to the local voice and why (T-117 / D-135), e.g. Fish's 403; merged after typecheck, test:node and test:voice passed in the room. One shared notice for speaking and hearing fallbacks; logs keep only known server messages.
 - **v0.2.30** (2026-12-22, `1dda7e9`): the room's overnight PC-control batch, auto-merged: files move/rename/copy/Recycle Bin (T-109), media keys and what's playing (T-110), settings basics (T-111), Wi-Fi/Bluetooth/sleep/restart/shut down with a click (T-112), letters saved as Word or PDF (T-113), YouTube Music play in Bakshi's browser (T-116, two plan approvals: search, then the exact Play click). Fixed: the runtime's plan runner never got the own browser, so every browser plan step was refused (T-115 finding); YouTube Music connected (needs `BAKSHI_PC_PLANS=on` plus the own browser). T-117 (paid voice fallback in the HUD) held: FIX FIRST, typecheck not run by Codex. Not tried live yet. test:node 658/658.
 - **v0.2.29** (2026-12-21, `b3c07f7`): Bakshi works with the owner's files (T-108 / D-123, merged `fba3e52`): find, read, create, edit with a diff preview and approval, undo; only in Documents\Bakshi, Downloads and Desktop (`D:\bakshi\data\config\file-folders.json`); `.env`, key and credential files, links and junctions refused. Also in: T-106 / D-118 (an approval stays with the brain it was shown for, `09c936b`). Room restarted (its tmux server had stopped); computer-use cards first; D-126 to D-128 dropped; D-134 to D-138 added (Gmail, WhatsApp, Calendar blocked on plan decisions 4 to 6). Not tried live yet. test:node 561/561.

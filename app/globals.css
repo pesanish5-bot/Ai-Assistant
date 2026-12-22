@@ -21,5 +21,12 @@ html {
 body {
   background: #000;
   overflow: hidden;
-  font-family: "Courier New", monospace;
+  font-family: "Segoe UI Variable Text", "Segoe UI", "Nirmala UI", system-ui, sans-serif;
+}
+
+/* The colour of Bakshi's current state; registered so it can fade between states. */
+@property --mood {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #35d6c2;
 }

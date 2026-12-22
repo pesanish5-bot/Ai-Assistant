@@ -16,3 +16,6 @@ export function handlePcPlanEscape(
   event.preventDefault();
   stop();
 }
+
+/** The orb was pressed, not dragged: open or close the menu around it. */
+export const ORB_TAP_EVENT = "bakshi:orb-tap";

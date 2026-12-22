@@ -317,8 +317,17 @@ export default function HudStatusPanels() {
   else mic = { text: sentence(host.state) || "Ready", tone: undefined };
 
   return (
-    <aside className={s.instruments} aria-label="Status">
-      <section className={s.panel}>
+    <>
+    {/* What you may need at a glance; everything else waits in the menu. */}
+    <p className={s.glance}>
+      <time>{now ? `${two(now.getHours())}:${two(now.getMinutes())}` : "--:--"}</time>
+      {core === "offline" ? <span data-tone="bad">Bakshi is offline</span>
+        : mic.tone === "bad" ? <span data-tone="bad">{mic.text}</span>
+          : timer && timerLeft !== null ? <span data-tone="live">{timerLeft > 0 ? `Timer ${countdown(timerLeft)}` : "Timer done"}</span>
+            : next && now ? <span>{when(new Date(next.fireAt), now)}, {next.text}</span> : null}
+    </p>
+    <aside className={s.instruments} id="bakshi-sheet" aria-label="Status">
+      <section className={s.panel} data-cell="today">
         <h2>Today</h2>
         <p className={s.clock}>
           {now ? `${two(now.getHours())}:${two(now.getMinutes())}` : "--:--"}
@@ -347,7 +356,7 @@ export default function HudStatusPanels() {
         </dl>
       </section>
 
-      <section className={s.panel}>
+      <section className={s.panel} data-cell="voice">
         <h2>Voice</h2>
         <dl>
           <Row label="Mic" value={mic.text} tone={mic.tone} />
@@ -461,7 +470,7 @@ export default function HudStatusPanels() {
       </section>
 
 
-      <section className={s.panel}>
+      <section className={s.panel} data-cell="brain">
         <h2>Brain</h2>
         <dl>
           <Row
@@ -485,6 +494,12 @@ export default function HudStatusPanels() {
             <Row label="Setup" value={`${warnings} warning${warnings > 1 ? "s" : ""}`} tone="warn" />
           )}
         </dl>
+      </section>
+      <div data-cell="brain"><BrainPanel /></div>
+      <div data-cell="browser"><OwnBrowserPanel /></div>
+      <div data-cell="features"><FeaturesPanel /></div>
+      <section className={s.panel} data-cell="checks">
+        <h2>Checks</h2>
         <details>
           <summary>Recent approvals</summary>
           <dl>
@@ -501,10 +516,8 @@ export default function HudStatusPanels() {
           </dl>
         </details>
       </section>
-      <BrainPanel />
-      <OwnBrowserPanel />
-      <FeaturesPanel />
-      <TestChecklistPanel />
+      <div data-cell="checks"><TestChecklistPanel /></div>
     </aside>
+    </>
   );
 }
