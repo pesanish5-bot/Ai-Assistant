@@ -12,7 +12,7 @@ import type { FaceState } from "@/lib/faceState";
 import { createOrbScene, type OrbSceneApi } from "@/lib/orbScene";
 import { HandTracker, type TrackerStatus } from "@/lib/handTracker";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
-import { APPROVAL_EVENT } from "@/lib/hudEvents";
+import { APPROVAL_EVENT, ORB_TAP_EVENT } from "@/lib/hudEvents";
 import s from "./hud/Hud.module.css";
 
 const MODE_LABEL: Record<TrackerStatus["mode"], string> = {
@@ -50,6 +50,7 @@ const STAGE_ANNOUNCEMENT: Record<StageState, string> = {
 
 export default function AssistantOrb() {
   const containerRef = useRef<HTMLDivElement>(null);
+  const anchorRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const sceneRef = useRef<OrbSceneApi | null>(null);
@@ -58,7 +59,7 @@ export default function AssistantOrb() {
   const [camera, setCamera] = useState<CameraState>("disabled");
   const [status, setStatus] = useState<TrackerStatus>({ hands: 0, mode: "idle" });
   const [error, setError] = useState<string | null>(null);
-  const [rendererError, setRendererError] = useState<string | null>(null);
+  const [flatOrb, setFlatOrb] = useState(false);
   const [autoWake, setAutoWake] = useState<boolean | null>(null);
   const [switchBusy, setSwitchBusy] = useState(false);
   const [switchError, setSwitchError] = useState<string | null>(null);
@@ -110,6 +111,7 @@ export default function AssistantOrb() {
         if (payload.active) clearMicError();
       }),
       interactionEventBus.on("quiet.changed", ({ payload }) => setQuiet(payload.enabled)),
+      interactionEventBus.on("face.renderer_status", ({ payload }) => setFlatOrb(payload.status === "lost" || payload.status === "error")),
     ];
     const onApproval = (event: Event) => {
       setApprovalWaiting(Boolean((event as CustomEvent<{ pending: boolean }>).detail?.pending));
@@ -120,6 +122,11 @@ export default function AssistantOrb() {
       window.removeEventListener(APPROVAL_EVENT, onApproval);
     };
   }, [clearMicError]);
+
+  // The orb turns amber while it waits for your approval.
+  useEffect(() => {
+    sceneRef.current?.setState(approvalWaiting ? "authenticating" : faceController.getState());
+  }, [approvalWaiting]);
 
   // Elapsed time while Bakshi is thinking.
   useEffect(() => {
@@ -229,18 +236,21 @@ export default function AssistantOrb() {
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!container) return;
+    const anchor = anchorRef.current;
+    if (!container || !anchor) return;
     let scene: OrbSceneApi;
     let unbindFace: () => void = () => {};
     try {
-      // See-through render so the warm haze behind the orb shows.
-      scene = createOrbScene(container, { transparentBackground: true });
+      // The orb fills the window with water and swims to wherever the layout puts its anchor.
+      scene = createOrbScene(container, {
+        anchor,
+        onTap: () => window.dispatchEvent(new Event(ORB_TAP_EVENT)),
+      });
       sceneRef.current = scene;
       unbindFace = bindFaceRenderer(scene);
-      setRendererError(null);
+      setFlatOrb(false);
     } catch {
-      setRendererError("The orb can't be drawn on this device. Voice and typing still work.");
-      faceController.setState("error");
+      setFlatOrb(true); // No WebGL: the CSS orb takes over and everything else works as usual.
       return;
     }
     return () => {
@@ -362,24 +372,29 @@ export default function AssistantOrb() {
       <>Checking the microphone…</>
     ) : !autoWake ? (
       <>
-        Voice is off. Press <Key>Alt</Key>+<Key>Space</Key> to talk, or type in the console
+        Voice is off. Type below
+        <span className={s.keys}>or press <Key>Alt</Key>+<Key>Space</Key> to talk</span>
       </>
     ) : quiet ? (
       <>
-        Quiet mode: the wake word is paused. Press <Key>Alt</Key>+<Key>Space</Key> to talk
+        Quiet mode: the wake word is paused
+        <span className={s.keys}>press <Key>Alt</Key>+<Key>Space</Key> to talk</span>
       </>
     ) : (
       <>
-        Say &ldquo;Hey Bakshi&rdquo;, clap twice, or press <Key>Alt</Key>+<Key>Space</Key>
+        Say &ldquo;Hey Bakshi&rdquo; or clap twice
+        <span className={s.keys}>or press <Key>Alt</Key>+<Key>Space</Key></span>
       </>
     );
 
   return (
     <>
-      <div className={s.atmosphere} aria-hidden="true" />
-      <div ref={containerRef} className={s.orb} aria-hidden="true" />
-      <div className={s.vignette} aria-hidden="true" />
-      <div className={s.scanlines} aria-hidden="true" />
+      <div ref={containerRef} className={s.water} aria-hidden="true" />
+      <div className={s.orbSpace} aria-hidden="true">
+        <div ref={anchorRef} className={s.orbAnchor}>
+          {flatOrb && <div className={s.flatOrb} onClick={() => window.dispatchEvent(new Event(ORB_TAP_EVENT))} />}
+        </div>
+      </div>
 
       {/* ——— Stage: what Bakshi is doing right now ——— */}
       <section className={s.stage} aria-label="Bakshi status">
@@ -389,7 +404,7 @@ export default function AssistantOrb() {
           {stage === "idle" && (
             <>
               <p className={s.stateWord}>Ready</p>
-              <p className={s.stateDetail}>{rendererError ?? idleDetail}</p>
+              <p className={s.stateDetail}>{idleDetail}</p>
             </>
           )}
           {stage === "listening" && (
@@ -430,13 +445,13 @@ export default function AssistantOrb() {
           {stage === "approval" && (
             <>
               <p className={s.stateWord}>Waiting for you</p>
-              <p className={s.stateDetail}>Bakshi needs your approval. Choose in the console.</p>
+              <p className={s.stateDetail}>Bakshi needs your approval.</p>
             </>
           )}
           {stage === "error" && (
             <>
               <p className={s.stateWord}>Something went wrong</p>
-              <p className={s.stateDetail}>{rendererError ?? "That didn't work. Try again, or check the console."}</p>
+              <p className={s.stateDetail}>That didn&rsquo;t work. Try again.</p>
             </>
           )}
           {stage === "micError" && (
@@ -452,80 +467,79 @@ export default function AssistantOrb() {
             </>
           )}
           {stopError && <p className={s.dockError}>Couldn&rsquo;t stop the reply. Press Esc again.</p>}
+          {(switchError ?? error) && <p className={s.dockError} role="status">{switchError ?? error}</p>}
         </div>
-
-        <div className={s.dock} role="toolbar" aria-label="Bakshi controls">
-          <button
-            type="button"
-            className={s.voiceToggle}
-            aria-pressed={autoWake === true}
-            aria-label={`Bakshi background voice ${autoWake ? "on" : "off"}. Toggle wake word and clap detection.`}
-            onClick={() => void toggleAutoWake()}
-            disabled={autoWake === null || switchBusy}
-          >
-            <span className={s.toggleTrack}>
-              <span />
-            </span>
-            <span className={s.toggleText}>
-              <strong>{autoWake === null ? "Voice…" : autoWake ? "Voice on" : "Voice off"}</strong>
-              <small>{autoWake ? "Wake word and 2 claps" : "Mic paused, typing works"}</small>
-            </span>
-          </button>
-          <button
-            type="button"
-            className={s.chip}
-            aria-pressed={quiet}
-            onClick={() => void toggleQuiet()}
-            title="Mute the wake word and proactive study checks"
-          >
-            Quiet
-          </button>
-          <button
-            type="button"
-            className={s.chip}
-            aria-pressed={cameraOn}
-            onClick={toggleGestures}
-            disabled={camera === "starting"}
-            title="Control the orb with your hands (G)"
-          >
-            {camera === "starting" ? "Starting…" : camera === "error" ? "Retry gestures" : "Gestures"}
-          </button>
-          <span className={s.dockGap} />
-          <button type="button" className={s.iconBtn} aria-label="Zoom out" onClick={() => sceneRef.current?.zoomOut()}>
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M4 8h8" />
-            </svg>
-          </button>
-          <button type="button" className={s.iconBtn} aria-label="Zoom in" onClick={() => sceneRef.current?.zoomIn()}>
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M4 8h8M8 4v8" />
-            </svg>
-          </button>
-          <button type="button" className={s.iconBtn} aria-label="Reset view" onClick={() => sceneRef.current?.resetView()}>
-            <svg viewBox="0 0 16 16" aria-hidden="true">
-              <path d="M3.5 8a4.5 4.5 0 1 0 1.4-3.3M3.5 2.5v2.5H6" />
-            </svg>
-          </button>
-        </div>
-
-        {(switchError ?? error) && <p className={s.dockError} role="status">{switchError ?? error}</p>}
-
-        <p className={s.hint}>
-          {cameraOn ? (
-            <>
-              <span><Key>Pinch</Key> and move to spin</span>
-              <span><Key>Both hands</Key> spread to zoom</span>
-            </>
-          ) : (
-            <>
-              <span><Key>Drag</Key> spin</span>
-              <span><Key>Scroll</Key> zoom</span>
-              <span><Key>G</Key> gestures</span>
-              <span><Key>R</Key> reset</span>
-            </>
-          )}
-        </p>
       </section>
+
+      <div className={s.dock} role="toolbar" aria-label="Bakshi controls">
+        <button
+          type="button"
+          className={s.voiceToggle}
+          aria-pressed={autoWake === true}
+          aria-label={`Bakshi background voice ${autoWake ? "on" : "off"}. Toggle wake word and clap detection.`}
+          onClick={() => void toggleAutoWake()}
+          disabled={autoWake === null || switchBusy}
+        >
+          <span className={s.toggleTrack}>
+            <span />
+          </span>
+          <span className={s.toggleText}>
+            <strong>{autoWake === null ? "Voice…" : autoWake ? "Voice on" : "Voice off"}</strong>
+            <small>{autoWake ? "Wake word and 2 claps" : "Mic paused, typing works"}</small>
+          </span>
+        </button>
+        <button
+          type="button"
+          className={s.chip}
+          aria-pressed={quiet}
+          onClick={() => void toggleQuiet()}
+          title="Mute the wake word and proactive study checks"
+        >
+          Quiet
+        </button>
+        <button
+          type="button"
+          className={s.chip}
+          aria-pressed={cameraOn}
+          onClick={toggleGestures}
+          disabled={camera === "starting"}
+          title="Control the orb with your hands (G)"
+        >
+          {camera === "starting" ? "Starting…" : camera === "error" ? "Retry gestures" : "Gestures"}
+        </button>
+        <span className={s.dockGap} />
+        <button type="button" className={s.iconBtn} aria-label="Zoom out" onClick={() => sceneRef.current?.zoomOut()}>
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M4 8h8" />
+          </svg>
+        </button>
+        <button type="button" className={s.iconBtn} aria-label="Zoom in" onClick={() => sceneRef.current?.zoomIn()}>
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M4 8h8M8 4v8" />
+          </svg>
+        </button>
+        <button type="button" className={s.iconBtn} aria-label="Reset view" onClick={() => sceneRef.current?.resetView()}>
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3.5 8a4.5 4.5 0 1 0 1.4-3.3M3.5 2.5v2.5H6" />
+          </svg>
+        </button>
+      </div>
+
+      <p className={s.hint}>
+        {cameraOn ? (
+          <>
+            <span><Key>Pinch</Key> and move to spin</span>
+            <span><Key>Both hands</Key> spread to zoom</span>
+          </>
+        ) : (
+          <>
+            <span><Key>Drag</Key> spin</span>
+            <span><Key>Scroll</Key> zoom</span>
+            <span><Key>G</Key> gestures</span>
+            <span><Key>R</Key> reset</span>
+          </>
+        )}
+      </p>
 
       <div className={s.cameraPanel} data-visible={cameraOn} aria-hidden={!cameraOn}>
         {/* Mirrored preview so it behaves like a mirror */}

@@ -18,7 +18,7 @@
   flex-direction: column;
   align-items: center;
   background: #000;
-  color: #ffe2b0;
+  color: #ecfffb;
   font-family: Bahnschrift, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   overflow: hidden;
 }
@@ -76,9 +76,9 @@
   padding: 6px 14px;
   border-radius: 18px;
   background:
-    linear-gradient(180deg, rgba(255, 236, 210, 0.07), transparent 45%),
-    #1a0f07;
-  box-shadow: inset 0 0 0 1px rgba(255, 170, 72, 0.32);
+    linear-gradient(180deg, rgba(53, 214, 194, 0.12), transparent 60%),
+    #06222a;
+  box-shadow: inset 0 0 0 1px rgba(159, 214, 208, 0.4);
 }
 
 .caption {
@@ -88,8 +88,7 @@
   line-height: 1.3;
   text-align: center;
   letter-spacing: 0.01em;
-  color: #ffd896;
-  text-shadow: 0 0 10px rgba(255, 150, 40, 0.75), 0 0 2px rgba(255, 190, 90, 0.9);
+  color: #ecfffb;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -106,7 +105,7 @@
   font-size: 12px;
   line-height: 1.25;
   text-align: center;
-  color: #f6e6cf;
+  color: #ecfffb;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -129,15 +128,15 @@
 }
 
 .button {
-  color: #1a0d03;
-  background: linear-gradient(180deg, #ffd08a, #ff8a1f);
+  color: #2b1500;
+  background: #ffc46b;
   border: 0;
 }
 
 .quiet {
-  color: #f6e6cf;
-  background: rgba(255, 240, 220, 0.08);
-  border: 1px solid rgba(255, 196, 107, 0.4);
+  color: #ecfffb;
+  background: #0b323b;
+  border: 1px solid rgba(159, 214, 208, 0.5);
 }
 
 .button:focus-visible,
@@ -183,10 +182,10 @@
 
 .overlay .caption,
 .overlay .request {
-  color: #ffe6bd;
+  color: #ecfffb;
   /* A soft dark edge keeps the text readable on light wallpapers too. */
   text-shadow:
-    0 0 2px rgba(20, 8, 0, 0.95),
-    0 0 6px rgba(20, 8, 0, 0.7),
-    0 0 14px rgba(255, 140, 30, 0.85);
+    0 0 2px rgba(2, 18, 24, 0.95),
+    0 0 6px rgba(2, 18, 24, 0.8),
+    0 0 14px rgba(2, 18, 24, 0.7);
 }

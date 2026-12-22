@@ -560,7 +560,7 @@ export default function AssistantConsole() {
 
       <ol className={s.messages} aria-live="polite">
         {messages.map((message) => (
-          <li key={message.id} className={s.message} data-role={message.role === "user" ? "user" : "bakshi"}>
+          <li key={message.id} className={s.message} data-role={message.role === "user" ? "user" : "bakshi"} data-starter={message.id === 0 || undefined}>
             <p className={s.meta}>
               <span>{message.role === "user" ? "You" : "Bakshi"}</span>
               {message.temporary && <span>Temporary · not saved</span>}
@@ -571,7 +571,7 @@ export default function AssistantConsole() {
                 </svg>
               )}
             </p>
-            <p className={s.body}>{message.text}</p>
+            <p className={s.body} data-long={message.text.length > 180 || undefined}>{message.text}</p>
             {message.role === "assistant" && message.id !== 0 && !message.temporary && (
               <button type="button" className={s.copy} onClick={() => void copyMessage(message)}>
                 {copied === message.id ? "Copied" : "Copy"}
