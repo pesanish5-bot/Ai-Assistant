@@ -13,6 +13,7 @@ import { createActivityRecallTool } from "./integrations/memory.ts";
 import { createProjectCommandTool, createProjectStatusTool } from "./integrations/developer.ts";
 import { createPatchTools } from "./integrations/patches.ts";
 import { createFileTools } from "./integrations/files.ts";
+import { createYoutubeMusic } from "./integrations/youtubeMusic.ts";
 import { loadComputerAllowlist } from "./integrations/allowlist.ts";
 import { TurnMetrics, type TurnMetric } from "./metrics.ts";
 import { readVoiceStatus } from "./voiceStatus.ts";
@@ -123,7 +124,8 @@ interface RuntimeDependencies {
 class BrowserPcPlanApproval extends PcPlanApproval {
   private readonly browser: OwnBrowser;
   constructor(config: BakshiConfig, logger: Logger, actionLog: ActionLog, browser: OwnBrowser) {
-    super(config, logger, actionLog);
+    // Pass the browser on: without it every browser step in an approved plan is refused (T-115).
+    super(config, logger, actionLog, undefined, browser);
     this.browser = browser;
   }
 
@@ -306,6 +308,8 @@ export class BakshiRuntime {
         ...(clipboard ? { clipboard } : {}),
         // Offered only once <dataDir>/config/file-folders.json lists allowed folders (D-123).
         files: createFileTools(this.config.dataDir),
+        // D-134: offered once the own browser is on and music.youtube.com is allowed.
+        youtubeMusic: createYoutubeMusic({ plans: this.pcPlans, browser: this.ownBrowser, plansEnabled: () => this.config.pcPlansEnabled === true && this.ownBrowser.enabled }),
       });
     }
 
