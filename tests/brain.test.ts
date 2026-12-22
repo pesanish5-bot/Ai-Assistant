@@ -223,6 +223,27 @@ test("a Gemini reply that does not start is asked once more, and the slow reques
   assert.equal(signals[0].aborted, true);
 });
 
+test("a slow tool choice is asked again, at most three times; quick, plain and search ones are not", async () => {
+  let calls = 0;
+  const reply = () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Ok." }] } }] }), { status: 200 });
+  const slowUntil = (nth: number) => slowGemini((async (_url, init) => {
+    if (++calls >= nth) return reply();
+    return new Promise((_resolve, reject) => init!.signal!.addEventListener("abort", () => reject(new DOMException("x", "AbortError"))));
+  }) as typeof fetch);
+  const tools = [{ type: "function" as const, name: "open_site", description: "Open.", parameters: { type: "object", properties: {} } }] as never;
+  for (const nth of [1, 2, 3]) {
+    calls = 0;
+    assert.equal((await slowUntil(nth).generate({ ...prompt, tools })).text, "Ok.");
+    assert.equal(calls, nth);
+  }
+  const late = slowGemini((async () => { calls++; await new Promise((resolve) => setTimeout(resolve, 90)); return reply(); }) as typeof fetch);
+  for (const [request, asked] of [[{ ...prompt, tools }, 3], [prompt, 1], [{ ...prompt, tools, geminiSearch: true as const }, 1]] as const) {
+    calls = 0;
+    assert.equal((await late.generate(request)).text, "Ok.");
+    assert.equal(calls, asked);
+  }
+});
+
 test("a quick Gemini reply, a quick failure and a search are asked only once", async () => {
   let calls = 0;
   assert.deepEqual(await Array.fromAsync(slowGemini((async () => { calls++; return geminiSse("Hi."); }) as typeof fetch).streamText(prompt)), ["Hi."]);
@@ -280,6 +301,33 @@ test("a reminder in Hindi, Bengali or misheard English is really set, and a swit
   for (const message of ["दस मिनट बाद रिमाइंड करना", "দশ মিনিট পরে মনে করিয়ে দিও", "he minded for 10 minutes to stretch"]) assert.equal(await say(message), "Done.");
   assert.deepEqual(set, Array.from({ length: 3 }, () => [10, "stretch"]));
   assert.match(await say("Can you open your browser?") + await say("open the library website"), /switched off.*switched off/);
+});
+
+test("a finished reminder or opened site is confirmed at once in the user's language; a pasted link is opened, not read", async () => {
+  let asked = 0;
+  let offered: string[] = [];
+  const provider: LanguageModelProvider = { id: "mock", async generate(request) {
+    asked++;
+    if (request.continuation?.length) return { text: "From the model.", model: "mock" };
+    offered = request.tools?.map(({ name }) => name) ?? [];
+    const name = offered.includes("set_reminder") ? "set_reminder" : "open_own_browser";
+    const args = JSON.stringify(name === "set_reminder" ? { minutes: 10, text: "stretch" } : { url: "https://www.example.org/", name: "Example" });
+    return { text: "", model: "mock", output: [{ type: "function_call", call_id: "a", name, arguments: args }], toolCalls: [{ callId: "a", name, arguments: args }] };
+  } };
+  const brain = new ConversationBrain(provider, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), {
+    setReminder: async (minutes, text) => ({ succeeded: true, minutes, text }),
+    openKnownSite: async () => ({ succeeded: true, host: "www.example.org", manual: false }),
+    catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false, ownBrowserEnabled: true, browserSites: [{ id: "docs", label: "Docs" }] }) as never,
+  });
+  const say = async (message: string) => {
+    asked = 0;
+    return [await brain.reply("s", [{ role: "user", content: message }], { requestId: "r", sessionId: "s", message } as never, "voice"), asked];
+  };
+  assert.deepEqual(await say("दस मिनट बाद रिमाइंड करना"), ["ठीक है, 10 मिनट में याद दिलाऊँगा: stretch।", 1]);
+  assert.deepEqual(await say("Can you open the example website?"), ["Opened example.org.", 1]);
+  assert.deepEqual(await say("Open the example website and tell me a joke"), ["From the model.", 2]);
+  assert.deepEqual(await say("https://www.example.org/start.htm"), ["Opened example.org.", 1]);
+  assert.deepEqual(offered.includes("read_web_page"), false);
 });
 
 test("own browser and app requests reach the model with what it may open", async () => {

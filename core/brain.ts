@@ -159,6 +159,9 @@ export function needsPageRead(message: string): boolean {
     || /\b(?:read|summari[sz]e|open|check|look\s+at|what\s+does)\b.{0,40}\b(?:page|article|site|website|docs?|documentation|link|post)\b/i.test(message);
 }
 
+/** Only a pasted address: open it, like clicking a link, rather than offer to read it. */
+const BARE_LINK = /^\s*https:\/\/\S+\s*$/i;
+
 function needsOwnBrowser(message: string): boolean {
   return /\b(?:own browser|bakshi['’]s browser|your browser)\b/i.test(message);
 }
@@ -170,7 +173,7 @@ function needsSiteOpen(message: string): boolean {
 
 /** "Open Flipkart" names no site word at all, so any "open ..." may mean a website; the model picks. */
 function mayOpenSite(message: string): boolean {
-  return needsSiteOpen(message) || needsOpenApp(message) || /\b(?:open|visit)\s+\S/i.test(message);
+  return BARE_LINK.test(message) || needsSiteOpen(message) || needsOpenApp(message) || /\b(?:open|visit)\s+\S/i.test(message);
 }
 
 type ReplyLanguage = "en" | "hi" | "bn";
@@ -202,6 +205,31 @@ function withNote(messages: LanguageModelRequest["messages"], source: "text" | "
   const last = messages.at(-1);
   if (source !== "voice" || !note || last?.role !== "user") return messages;
   return [...messages.slice(0, -1), { ...last, content: `${last.content}\n\n(${note})` }];
+}
+
+/**
+ * One finished job is confirmed in fixed words: asking Gemini to say "done" took up to 7 s more, and
+ * answered an English request in Hindi (2026-12-23). A request with more in it still goes back to Gemini.
+ */
+function finishedReply(tool: string, output: string, message: string, language: ReplyLanguage | null): string | undefined {
+  if (tool !== "set_reminder" && tool !== "open_own_browser") return undefined;
+  if (/[,;?]\s*\S|\b(?:and|then|also|aur|phir)\b|और|फिर|এবং|আর|তারপর/iu.test(message)) return undefined;
+  let result: Record<string, unknown>;
+  try { result = JSON.parse(output) as Record<string, unknown>; } catch { return undefined; }
+  if (result?.succeeded !== true) return undefined;
+  const key = language ?? "en";
+  if (tool === "set_reminder") {
+    const { minutes, text } = result;
+    if (typeof minutes !== "number" || typeof text !== "string") return undefined;
+    return {
+      en: `Okay, in ${minutes} ${minutes === 1 ? "minute" : "minutes"} I'll remind you: ${text}.`,
+      hi: `ठीक है, ${minutes} मिनट में याद दिलाऊँगा: ${text}।`,
+      bn: `ঠিক আছে, ${minutes} মিনিট পরে মনে করিয়ে দেব: ${text}।`,
+    }[key];
+  }
+  if (typeof result.host !== "string") return undefined;
+  const host = result.host.replace(/^www\./, "");
+  return { en: `Opened ${host}.`, hi: `${host} खोल दिया।`, bn: `${host} খুলে দিয়েছি।` }[key];
 }
 
 /** Fixed words: told only in the system text, the model still said it has no browser (2026-12-23). */
@@ -1233,6 +1261,7 @@ export class ConversationBrain {
       if (binding.name === "play_media_search" && catalog.youtubeMusicEnabled && needsYoutubeMusicPlay(message)) continue;
       if (binding.name === "play_on_youtube_music" && !catalog.youtubeMusicEnabled) continue;
       if (binding.name === "set_reminder" && !this.setReminder) continue;
+      if (binding.name === "read_web_page" && catalog.ownBrowserEnabled && BARE_LINK.test(message)) continue;
       if (binding.name === "open_own_browser" && !catalog.ownBrowserEnabled && !needsOwnBrowser(message) && !needsSiteOpen(message)) continue;
       if (PATCH_NAMES.has(binding.name) && catalog.patchToolsEnabled !== true) continue;
       if (binding.name === "look_at_screen" && (catalog.screenShare !== true || !this.screen)) continue;
@@ -1404,7 +1433,8 @@ export class ConversationBrain {
         : undefined;
       const output = await this.runTool(previous.call, invocation, sessionId);
       if (previous.call.name === "pc_settings") return output;
-      const localReply = confirmedActionReply(previous.call.name, output, actionPreview);
+      const localReply = confirmedActionReply(previous.call.name, output, actionPreview)
+        ?? finishedReply(previous.call.name, output, invocation.message, this.language(invocation.message, messages, source).language);
       if (localReply) return localReply;
       continuation.push({
         type: "function_call_output",
@@ -1471,6 +1501,8 @@ export class ConversationBrain {
         // Media and settings are terminal local replies. The model cannot
         // repeat a change or use local information to trigger more tools.
         if (call.name === "pc_media" || call.name === "pc_settings" || call.name === "play_on_youtube_music") return result;
+        const finished = continuation.length === response.output.length ? finishedReply(call.name, result, invocation.message, language) : undefined;
+        if (finished) return finished;
         clipboardTerminal = call.name === "read_clipboard";
         continuation.push({ type: "function_call_output", call_id: call.callId, output: result });
       } catch (error) {

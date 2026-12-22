@@ -314,16 +314,22 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
 
   async generate(request: LanguageModelRequest): Promise<LanguageModelResponse> {
     if (!this.options.apiKey) throw new ModelProviderError("configuration");
+    const body = this.requestBody(request);
+    // Choosing a tool only returns text, so asking again cannot run anything twice. A search may be
+    // billed, and a long answer without tools is slow for a good reason: those are asked once.
+    if (!request.tools?.length || request.geminiSearch) return this.generateOnce(body, new AbortController().signal);
+    return (await firstAnswer((signal) => this.generateOnce(body, signal), this.options.slowStartMs ?? SLOW_START_MS)).value;
+  }
+
+  private async generateOnce(body: Record<string, unknown>, signal: AbortSignal): Promise<LanguageModelResponse> {
     let response: Response;
-    let body: Record<string, unknown>;
     try {
-      body = this.requestBody(request);
       response = await this.fetcher(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(this.options.model)}:generateContent`,
         {
           method: "POST",
           redirect: "error",
-          signal: AbortSignal.timeout(this.options.timeoutMs),
+          signal: AbortSignal.any([signal, AbortSignal.timeout(this.options.timeoutMs)]),
           headers: { "x-goog-api-key": this.options.apiKey, "Content-Type": "application/json" },
           body: JSON.stringify(body),
         },
@@ -344,7 +350,7 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
     const open = (signal: AbortSignal) => this.openStream(request, signal);
     // A search is slow for a good reason and may be billed, so it is never asked twice.
     if (request.geminiSearch) yield* open(new AbortController().signal);
-    else yield* firstToStart(open, this.options.slowStartMs ?? 3_000);
+    else yield* firstToStart(open, this.options.slowStartMs ?? SLOW_START_MS);
   }
 
   private async *openStream(request: LanguageModelRequest, signal: AbortSignal): AsyncGenerator<string> {
@@ -398,33 +404,49 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
 }
 
 /**
- * Gemini sometimes sits 7-9 s before its first word (3 of 17 spoken turns, 2026-12-22; usually
- * 1.3 s). After `slowMs` without a word, ask once more and use whichever answer starts first.
+ * Gemini often starts in 1.3 s but sometimes sits 4-9 s, twice in a row too (owner's talk,
+ * 2026-12-23). Every `slowMs` without an answer, ask once more, at most three requests in all,
+ * and use whichever answers first.
  */
-async function* firstToStart(open: (signal: AbortSignal) => AsyncGenerator<string>, slowMs: number): AsyncGenerator<string> {
-  const start = () => {
-    const abort = new AbortController();
-    const stream = open(abort.signal);
-    return { abort, first: stream.next().then((result) => ({ stream, result })) };
-  };
-  const runs = [start()];
+const SLOW_START_MS = 1_800;
+const MAX_ASKS = 3;
+
+async function firstAnswer<T>(ask: (signal: AbortSignal) => Promise<T>, slowMs: number): Promise<{ value: T; stop: () => void }> {
+  const aborts: AbortController[] = [];
+  const runs: Array<Promise<{ value: T; index: number }>> = [];
+  const stop = (keep = -1) => aborts.forEach((abort, index) => { if (index !== keep) abort.abort(); });
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const slow = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), slowMs); });
-    let winner = await Promise.race([runs[0].first, slow]);
-    if (!winner) {
-      runs.push(start());
-      winner = await Promise.any(runs.map((run) => run.first)).catch((error: AggregateError) => { throw error.errors[0]; });
+    while (true) {
+      const index = aborts.push(new AbortController()) - 1;
+      const run = ask(aborts[index].signal).then((value) => ({ value, index }));
+      run.catch(() => {}); // a loser's abort is expected
+      runs.push(run);
+      const slow = new Promise<null>((resolve) => { if (runs.length < MAX_ASKS) timer = setTimeout(() => resolve(null), slowMs); });
+      const winner = await Promise.race([Promise.any(runs), slow]);
+      clearTimeout(timer);
+      if (!winner) continue;
+      stop(winner.index);
+      return { value: winner.value, stop: () => stop() };
     }
-    if (winner.result.done) return;
-    yield winner.result.value;
-    yield* winner.stream;
-  } finally {
+  } catch (error) {
     clearTimeout(timer);
-    for (const run of runs) {
-      run.first.catch(() => {}); // the loser's abort is expected
-      run.abort.abort();
-    }
+    stop();
+    throw error instanceof AggregateError ? error.errors[0] : error;
+  }
+}
+
+async function* firstToStart(open: (signal: AbortSignal) => AsyncGenerator<string>, slowMs: number): AsyncGenerator<string> {
+  const { value: { stream, result }, stop } = await firstAnswer(async (signal) => {
+    const stream = open(signal);
+    return { stream, result: await stream.next() };
+  }, slowMs);
+  try {
+    if (result.done) return;
+    yield result.value;
+    yield* stream;
+  } finally {
+    stop();
   }
 }
 
