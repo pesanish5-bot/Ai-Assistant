@@ -70,26 +70,45 @@ export default function AssistantOrb() {
   const [thinkingSince, setThinkingSince] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const faceRef = useRef<FaceState>("idle");
+  // Native events can arrive together before React renders the updated state.
+  const micErrorRef = useRef(false);
+
+  const clearMicError = useCallback(() => {
+    if (!micErrorRef.current) return;
+    micErrorRef.current = false;
+    setMicError(false);
+    if (faceRef.current === "error") faceController.setState("idle");
+  }, []);
 
   useEffect(() => interactionEventBus.on("face.state_changed", ({ payload }) => {
     faceRef.current = payload.state;
     setFaceMode(payload.state);
-    if (payload.state === "listening") setMicError(false);
+    if (payload.state === "listening" || payload.state === "transcribing") clearMicError();
     if (payload.state === "thinking" || payload.state === "working" || payload.state === "transcribing") {
       setThinkingSince((since) => since ?? Date.now());
     } else {
       setThinkingSince(null);
     }
-  }), []);
+  }), [clearMicError]);
 
   useEffect(() => {
     const offs = [
       interactionEventBus.on("activation.rejected", ({ payload }) => {
         if (payload.reason === "microphone_unavailable" || payload.reason === "voice_pipeline_unavailable") {
+          micErrorRef.current = true;
           setMicError(true);
         }
       }),
-      interactionEventBus.on("activation.changed", ({ payload }) => setAutoWake(payload.enabled)),
+      interactionEventBus.on("activation.changed", ({ payload }) => {
+        setAutoWake(payload.enabled);
+        if (payload.enabled) clearMicError();
+      }),
+      interactionEventBus.on("voice.listening", ({ payload }) => {
+        if (payload.active) clearMicError();
+      }),
+      interactionEventBus.on("voice.transcribing", ({ payload }) => {
+        if (payload.active) clearMicError();
+      }),
       interactionEventBus.on("quiet.changed", ({ payload }) => setQuiet(payload.enabled)),
     ];
     const onApproval = (event: Event) => {
@@ -100,7 +119,7 @@ export default function AssistantOrb() {
       offs.forEach((off) => off());
       window.removeEventListener(APPROVAL_EVENT, onApproval);
     };
-  }, []);
+  }, [clearMicError]);
 
   // Elapsed time while Bakshi is thinking.
   useEffect(() => {
@@ -426,7 +445,8 @@ export default function AssistantOrb() {
               <p className={s.stateDetail}>
                 No working microphone. Plug one in or pick it in Windows sound settings, then try again.
               </p>
-              <button type="button" className={s.inlineAction} onClick={() => setMicError(false)}>
+              <p className={s.stateDetail}>Another app may be using the microphone (a Grok or Fish talk, a call).</p>
+              <button type="button" className={s.inlineAction} onClick={clearMicError}>
                 Dismiss
               </button>
             </>
