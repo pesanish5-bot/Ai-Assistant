@@ -525,6 +525,7 @@ class LocalConversationalVoicePipeline:
             monitor = self._barge_in_monitor(self._on_barge_in)
             monitor.detector.margin = policy.margin
             self.tts.on_playback_level = monitor.note_playback  # type: ignore[attr-defined]
+            self.tts.playback_scale = getattr(monitor, "playback_scale", None)  # type: ignore[attr-defined]
             monitor.start()
         except Exception:
             return None
@@ -540,6 +541,7 @@ class LocalConversationalVoicePipeline:
             return
         try:
             self.tts.on_playback_level = None  # type: ignore[attr-defined]
+            self.tts.playback_scale = None  # type: ignore[attr-defined]
         except Exception:
             pass
         if monitor.triggered:

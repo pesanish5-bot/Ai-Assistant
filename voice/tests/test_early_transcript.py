@@ -405,6 +405,20 @@ class CaptureHoldTests(unittest.TestCase):
         self.assertEqual(snapshot, "utterance.early1.wav")
         self.assertEqual(len(written["utterance.wav"]), 12 * BLOCK)
 
+    def test_an_unclear_ending_waits_a_little_longer_but_not_the_whole_hold(self) -> None:
+        unsure: list[int] = []
+        unfinished: list[int] = []
+        self.run_capture(self.ONE_PAUSE, hold_seconds=2.0, consumed=unsure, turn_end=lambda _name: "unsure")
+        self.run_capture(self.ONE_PAUSE, hold_seconds=2.0, consumed=unfinished, turn_end=lambda _name: "unfinished")
+        self.assertGreater(unsure[0], 31)
+        self.assertLess(unsure[0], unfinished[0])
+
+    def test_a_pause_in_a_long_turn_gets_the_same_extra_wait(self) -> None:
+        consumed: list[int] = []
+        with patch("voice.local_conversation_audio.LONG_TURN_SECONDS", 0.1):
+            self.run_capture(self.ONE_PAUSE, hold_seconds=2.0, consumed=consumed, turn_end=lambda _name: "finished")
+        self.assertGreater(consumed[0], 31)
+
     def test_text_not_ready_holds_and_a_finished_verdict_then_answers_at_once(self) -> None:
         verdicts = iter([None, None, "finished"])
         consumed: list[int] = []

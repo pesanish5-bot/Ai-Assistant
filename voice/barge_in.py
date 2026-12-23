@@ -3,8 +3,14 @@
 The hard part is that the microphone also hears Bakshi's own voice coming out
 of the speaker, and there is no echo canceller in this pipeline. Instead of
 trying to subtract the echo, the detector learns how loud the echo is relative
-to what is being played (the echo gain) and only reacts to microphone energy
+to what is being played (the echo gain) and reacts at once to microphone energy
 that is clearly louder than that for long enough to be a person talking.
+
+That alone misses a normal voice, so the detector also learns how late the echo
+arrives and follows its loudness from moment to moment. Sound that does not fit
+may be the user: Bakshi turns its own voice down and listens. Its echo fades
+with it, a person does not. A canceller would not do here: the owner's speaker
+is on Bluetooth, which adds delay and changes the sound.
 
 Design rules:
 
@@ -20,6 +26,8 @@ Design rules:
 
 from __future__ import annotations
 
+import bisect
+import math
 import queue
 import re
 import threading
@@ -103,6 +111,95 @@ def looks_like_echo(transcript: str, spoken_reply: str, *, allow_short_answers: 
     return matched / len(heard_pairs) >= 0.6
 
 
+class EchoModel:
+    """What Bakshi's own voice should sound like at the microphone right now.
+
+    Learns the delay (sound buffer, Bluetooth, room) and the gain by comparing
+    the loudness contour played with the one heard. Loudness only: it survives
+    the speaker's own processing, which a waveform canceller does not.
+    """
+
+    MAX_LAG = 0.7
+    STEP = 0.032
+    #: Neighbouring moments that also count, for a delay that is a little off.
+    SPREAD = (-0.064, -0.032, 0.0, 0.032)
+
+    def __init__(self, minimum_level: float) -> None:
+        self.minimum_level = minimum_level
+        self.lag: float | None = None
+        self.gain = 0.0
+        self.reset()
+
+    def reset(self) -> None:
+        """A new reply. The delay and gain are kept: the speaker is the same."""
+
+        self._starts: list[float] = []
+        self._levels: list[tuple[float, bool]] = []
+        self._ends_at = 0.0
+        self._heard: deque[tuple[float, float]] = deque(maxlen=round(4.0 / self.STEP))
+        self._tail = 0.0
+        self._fit_at = 0.0
+
+    def note(self, level: float, now: float, scale: float, seconds: float) -> None:
+        # The speaker buffer takes several blocks at once; each plays when the one before it ends.
+        start = max(now, self._ends_at)
+        self._ends_at = start + seconds
+        self._starts.append(start)
+        self._levels.append((level * scale, scale < 1.0))
+        if len(self._starts) > 400:
+            del self._starts[:200], self._levels[:200]
+
+    def _played(self, at: float) -> tuple[float, bool]:
+        index = bisect.bisect_right(self._starts, at) - 1
+        if index < 0 or (index == len(self._starts) - 1 and at >= self._ends_at):
+            return 0.0, False
+        return self._levels[index]
+
+    def expected(self, now: float) -> tuple[float, bool]:
+        """The echo's level now, and whether it is already the turned-down voice."""
+
+        assert self.lag is not None
+        near = [self._played(now - self.lag + offset) for offset in self.SPREAD]
+        self._tail = max(self._tail * 0.7, max(level for level, _ in near))  # the room rings on
+        return self.gain * self._tail, near[0][1]
+
+    def hear(self, rms: float, now: float) -> None:
+        self._heard.append((now, rms))
+        if now < self._fit_at or len(self._heard) < 40:
+            return
+        self._fit_at = now + 0.5
+        best = 0.0
+        found: tuple[float, list[float]] | None = None
+        heard = [level for _, level in self._heard]
+        for step in range(round(self.MAX_LAG / self.STEP) + 1):
+            lag = step * self.STEP
+            played = [self._played(at - lag)[0] for at, _ in self._heard]
+            match = _correlation(played, heard)
+            if match > best:
+                best, found = match, (lag, played)
+        if found is None or best < 0.6:
+            return  # someone else is talking, or too little was played
+        lag, played = found
+        ratios = sorted(level / reference for level, reference in zip(heard, played) if reference >= self.minimum_level)
+        if len(ratios) < 20:
+            return
+        gain = ratios[int(len(ratios) * 0.75)]
+        # Rises slowly: the user's own voice in the mix must not be learned as echo.
+        self.gain = gain if self.lag is None else min(0.6 * self.gain + 0.4 * gain, 1.05 * self.gain)
+        self.lag = lag
+
+
+def _correlation(first: list[float], second: list[float]) -> float:
+    count = len(first)
+    mean_first, mean_second = sum(first) / count, sum(second) / count
+    spread_first = sum((value - mean_first) ** 2 for value in first)
+    spread_second = sum((value - mean_second) ** 2 for value in second)
+    if spread_first <= 0 or spread_second <= 0:
+        return 0.0
+    both = sum((a - mean_first) * (c - mean_second) for a, c in zip(first, second))
+    return both / math.sqrt(spread_first * spread_second)
+
+
 class BargeInDetector:
     """Decide, block by block, whether the user is talking over the playback.
 
@@ -122,6 +219,12 @@ class BargeInDetector:
         minimum_floor: float = 0.006,
         ambient_multiplier: float = 4.0,
         minimum_reference: float = 0.004,
+        duck_level: float = 0.25,
+        duck_margin: float = 1.25,
+        sure_margin: float = 2.3,
+        duck_hold_ms: int = 100,
+        duck_verify_ms: int = 900,
+        duck_confirm_ms: int = 160,
     ) -> None:
         if margin < 1.0:
             raise ValueError("margin must be at least 1.0")
@@ -135,6 +238,14 @@ class BargeInDetector:
         self.minimum_floor = minimum_floor
         self.ambient_multiplier = ambient_multiplier
         self.minimum_reference = minimum_reference
+        self.duck_level = duck_level
+        #: Raised after every false alarm, so a speaker that keeps fooling it is ducked less.
+        self.duck_margin = duck_margin
+        self.sure_margin = sure_margin
+        self.duck_hold_seconds = duck_hold_ms / 1000
+        self.duck_verify_seconds = duck_verify_ms / 1000
+        self.duck_confirm_seconds = duck_confirm_ms / 1000
+        self.echo = EchoModel(minimum_reference)
         self._lock = threading.Lock()
         #: Echo gain remembered across replies so later replies are interruptible from the start.
         self.learned_gain: float | None = None
@@ -149,6 +260,14 @@ class BargeInDetector:
         self._calibrated = False
         self._gain: float | None = self.learned_gain
         self._absorb_limit = 0.0
+        self._maybe: deque[tuple[float, float]] = deque()
+        self._sure: deque[tuple[float, float]] = deque()
+        self._runs: dict[str, int] = {}
+        self.echo.reset()
+        self._ducked_at: float | None = None
+        self._quiet_since: float | None = None
+        self._duck_heard = 0.0
+        self._duck_again_at = 0.0
 
     def reset(self) -> None:
         """Start a new playback. The learned echo gain is kept."""
@@ -161,9 +280,68 @@ class BargeInDetector:
         with self._lock:
             return self._gain
 
-    def note_playback(self, rms: float, now: float) -> None:
+    @property
+    def playback_scale(self) -> float:
+        """How loud Bakshi should speak right now: 1.0, or lower while it checks for the user."""
+
+        with self._lock:
+            return 1.0 if self._ducked_at is None else self.duck_level
+
+    @property
+    def ducked_at(self) -> float | None:
+        with self._lock:
+            return self._ducked_at
+
+    def _sustained(self, name: str, loud: bool, block_seconds: float) -> float:
+        """Seconds to count for this block: a syllable lasts three blocks (0.1 s), a key click does not."""
+
+        run = self._runs[name] = self._runs.get(name, 0) + 1 if loud else 0
+        return 0.0 if run < 3 else 3 * block_seconds if run == 3 else block_seconds
+
+    def _check_quietly(self, mic_rms: float, now: float, block_seconds: float) -> bool:
+        """Turn the voice down on a possible interruption; True when a person is still heard then."""
+
+        if self.echo.lag is None:
+            return False
+        echo, turned_down = self.echo.expected(now)
+        odd = mic_rms > max(self._floor(), self.duck_margin * echo)
+        odd_seconds = self._sustained("odd", odd, block_seconds)
+        # Far above the echo there is nothing to check.
+        sure_seconds = self._sustained("sure", mic_rms > max(1.5 * self._floor(), self.sure_margin * echo), block_seconds)
+        if sure_seconds:
+            self._sure.append((now, sure_seconds))
+        while self._sure and self._sure[0][0] < now - self.window_seconds:
+            self._sure.popleft()
+        if sum(duration for _, duration in self._sure) >= self.hold_seconds:
+            return True
+        if self._ducked_at is None:
+            if odd_seconds and now >= self._duck_again_at:
+                self._maybe.append((now, odd_seconds))
+            while self._maybe and self._maybe[0][0] < now - self.window_seconds:
+                self._maybe.popleft()
+            if sum(duration for _, duration in self._maybe) >= self.duck_hold_seconds:
+                self._maybe.clear()
+                self._ducked_at, self._quiet_since, self._duck_heard = now, None, 0.0
+            return False
+        if self._quiet_since is None and turned_down:
+            self._quiet_since = now
+        if self._quiet_since is not None and odd_seconds:
+            self._duck_heard += odd_seconds
+            if self._duck_heard >= self.duck_confirm_seconds:
+                return True
+        waited = now - (self._quiet_since if self._quiet_since is not None else self._ducked_at + self.echo.MAX_LAG)
+        if waited >= self.duck_verify_seconds:
+            self._ducked_at = None
+            self._duck_again_at = now + 1.5
+            self.duck_margin = min(3.0, self.duck_margin * 1.15)
+        return False
+
+    def note_playback(self, rms: float, now: float, seconds: float = 0.05) -> None:
+        """``rms`` is the level before any ducking."""
+
         with self._lock:
             self._playback.append((now, max(0.0, rms)))
+            self.echo.note(max(0.0, rms), now, 1.0 if self._ducked_at is None else self.duck_level, seconds)
             if self._playback_started_at is None and rms >= self.minimum_reference:
                 self._playback_started_at = now
 
@@ -187,6 +365,8 @@ class BargeInDetector:
                 self._ambient.append(mic_rms)
                 return False
 
+            if self._ducked_at is None:
+                self.echo.hear(mic_rms, now)
             reference = self._reference(now)
             ratio = mic_rms / reference if reference >= self.minimum_reference else None
             calibrating = now - self._playback_started_at < self.calibration_seconds
@@ -217,7 +397,9 @@ class BargeInDetector:
             while self._hot and self._hot[0][0] < cutoff:
                 self._hot.popleft()
             hot_seconds = sum(duration for _, duration, is_hot in self._hot if is_hot)
-            return hot and hot_seconds >= self.hold_seconds
+            if hot and hot_seconds >= self.hold_seconds:
+                return True
+            return self._check_quietly(mic_rms, now, block_seconds)
 
 
 @dataclass(slots=True)
@@ -316,7 +498,9 @@ class BargeInMonitor:
         self.open_stream = open_stream
         self.clock = clock
         block_seconds = BLOCK_SIZE / SAMPLE_RATE
-        self._preroll: deque[object] = deque(maxlen=max(1, round(preroll_seconds / block_seconds)))
+        self.preroll_seconds = preroll_seconds
+        quiet_check = EchoModel.MAX_LAG + detector.duck_verify_seconds
+        self._preroll: deque[tuple[float, object]] = deque(maxlen=max(1, round((preroll_seconds + quiet_check) / block_seconds)))
         self._queue: queue.Queue[object | None] = queue.Queue(maxsize=max(8, round(max_handoff_seconds / block_seconds)))
         self._stop = threading.Event()
         self._triggered = threading.Event()
@@ -336,6 +520,11 @@ class BargeInMonitor:
         """Called by the TTS adapter for every block it writes to the speaker."""
 
         self.detector.note_playback(rms, self.clock())
+
+    def playback_scale(self) -> float:
+        """Asked by the TTS adapter before every block it writes."""
+
+        return self.detector.playback_scale
 
     def _allowed(self) -> bool:
         if self.capture_allowed is None:
@@ -364,10 +553,15 @@ class BargeInMonitor:
                     except queue.Full:
                         break
                     continue
-                self._preroll.append(samples)
+                now = self.clock()
+                self._preroll.append((now, samples))
                 rms = float(np.sqrt(np.mean(samples * samples))) if len(samples) else 0.0
-                if self.detector.observe(rms, self.clock(), block_seconds):
-                    for earlier in self._preroll:
+                if self.detector.observe(rms, now, block_seconds):
+                    # The user's first words came before the quiet check, not after it.
+                    since = (self.detector.ducked_at or now) - self.preroll_seconds
+                    for at, earlier in self._preroll:
+                        if at < since:
+                            continue
                         self._queue.put_nowait(earlier)
                     self._preroll.clear()
                     self._triggered.set()

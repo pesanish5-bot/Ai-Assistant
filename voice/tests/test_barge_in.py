@@ -168,6 +168,54 @@ class BargeInDetectorTests(unittest.TestCase):
             BargeInDetector(hold_ms=500, window_ms=300)
 
 
+class QuietCheckTests(unittest.TestCase):
+    """Bakshi lowers its voice on a doubtful sound; only a sound that stays is a person."""
+
+    def run_reply(self, detector: BargeInDetector, user=lambda t: 0.0, seconds: float = 12.0):
+        """Echo as loud as speech at the microphone, following the volume Bakshi really uses."""
+
+        detector.reset()
+        blocks: list[tuple[float, float]] = []  # (when it is heard, level heard)
+        dips, lowest, down = [], 1.0, False
+        for index in range(round(seconds / BLOCK_SECONDS)):
+            now = index * BLOCK_SECONDS
+            while 0.4 + len(blocks) * 0.05 <= now:
+                at = len(blocks) * 0.05
+                level = speech_envelope(at, 0.2)
+                detector.note_playback(level, now)
+                scale = detector.playback_scale
+                if scale < 1.0 and (not blocks or not down):
+                    dips.append(now)
+                down = scale < 1.0
+                lowest = min(lowest, scale)
+                blocks.append((0.7 + at, level * scale))
+            heard = next((level for at, level in reversed(blocks) if at <= now < at + 0.05), 0.0)
+            if detector.observe(math.sqrt(heard ** 2 + 0.0008 ** 2 + user(now) ** 2), now, BLOCK_SECONDS):
+                return now, dips, lowest
+        return None, dips, detector.playback_scale
+
+    def test_a_user_a_little_louder_than_the_echo_is_heard_after_the_voice_goes_down(self) -> None:
+        detector = BargeInDetector()
+        self.assertEqual(self.run_reply(detector), (None, [], 1.0), "his own echo never even lowers the voice")
+        at, dips, lowest = self.run_reply(detector, lambda t: speech_envelope(t * 0.8 + 0.4, 0.3) if 5.0 <= t < 8.0 else 0.0)
+        self.assertIsNotNone(at)
+        self.assertGreater(at, 5.0)
+        self.assertLess(at, 7.5)
+        self.assertEqual((len(dips), lowest), (1, 0.25))
+
+    def test_a_noise_that_stops_brings_the_voice_back(self) -> None:
+        detector = BargeInDetector()
+        self.run_reply(detector)
+        at, dips, scale = self.run_reply(detector, lambda t: 0.3 if 5.0 <= t < 5.2 else 0.0)
+        self.assertIsNone(at)
+        self.assertEqual((len(dips), scale), (1, 1.0))
+
+    def test_key_clicks_do_nothing(self) -> None:
+        detector = BargeInDetector()
+        self.run_reply(detector)
+        self.assertEqual(self.run_reply(detector, lambda t: 0.5 if t % 0.5 < 0.05 else 0.0), (None, [], 1.0))
+
+
 class BargeInPolicyTests(unittest.TestCase):
     def test_auto_mode_raises_margin_and_disables_after_two_false_triggers_in_a_row(self) -> None:
         policy = BargeInPolicy(mode="auto", margin=2.0)

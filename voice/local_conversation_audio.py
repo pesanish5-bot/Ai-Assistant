@@ -25,13 +25,16 @@ from .audio_devices import preferred_input_device, selected_output_device
 from .backchannel import HOLD_ACK_SECONDS
 from .config import is_model_repo_id
 from .early_transcript import snapshot_covers
-from .turn_end import UNFINISHED
+from .turn_end import FINISHED, UNFINISHED, UNSURE
 from .premium_speech import PremiumSpeechEngine
 from .tuning import KOKORO_HINDI_VOICES, KOKORO_V1_VOICES, KOKORO_VOICES, PREMIUM_VOICE_IDS
 
 
 SAMPLE_RATE = 16_000
 #: How far an early snapshot may end before the final utterance and still count.
+#: Extra wait when the text neither sounds finished nor unfinished (the owner was cut off mid-thought, 2026-12-23).
+UNSURE_HOLD_SECONDS = 0.6
+LONG_TURN_SECONDS = 8.0
 EARLY_SNAPSHOT_TOLERANCE_SAMPLES = int(0.12 * SAMPLE_RATE)
 MICHAEL_SPEAKER_ID = 6
 #: Michael, Adam, George, Lewis (see voice/tuning.py KOKORO_VOICES).
@@ -264,9 +267,11 @@ class SileroVadMicrophoneCapture:
             ):
                 return ""  # no text is coming: answer as before
             try:
-                return turn_end(snapshot[0])  # type: ignore[misc]
+                ending = turn_end(snapshot[0])  # type: ignore[misc]
             except Exception:
                 return ""
+            # Someone telling a longer story pauses between whole sentences too.
+            return UNSURE if ending == FINISHED and len(samples) >= LONG_TURN_SECONDS * SAMPLE_RATE else ending  # type: ignore[arg-type]
 
         def final_segment(segment: tuple[int, object]) -> object:
             start, samples = segment
@@ -339,7 +344,7 @@ class SileroVadMicrophoneCapture:
                         end = segment[0] + len(segment[1])  # type: ignore[arg-type]
                         segment = (held[0], np.concatenate(recorded)[held[0]:end])
                         held = None
-                    if not holding or verdict(segment) not in (None, UNFINISHED):
+                    if not holding or verdict(segment) not in (None, UNFINISHED, UNSURE):
                         return finish(segment)
                     # Sounds unfinished, or not recognised yet: keep listening, up to the hold limit.
                     held, hold_deadline = segment, self.clock() + hold_extra
@@ -348,7 +353,9 @@ class SileroVadMicrophoneCapture:
                     if self._speech_active(vad):
                         hold_deadline = None  # the user carries on; the next segment joins this one
                     elif hold_deadline is not None and (
-                        self.clock() >= hold_deadline or verdict(held) not in (None, UNFINISHED)
+                        self.clock() >= hold_deadline
+                        or (ending := verdict(held)) not in (None, UNFINISHED, UNSURE)
+                        or (ending == UNSURE and self.clock() - held_at >= UNSURE_HOLD_SECONDS)
                     ):
                         return finish(held)
                     elif (
@@ -1063,6 +1070,9 @@ class KokoroMichaelAdapter:
         #: Receives the RMS level of every block written to the speaker. The
         #: barge-in detector uses it as the reference for the expected echo.
         self.on_playback_level: Callable[[float], None] | None = None
+        #: Asked before every block: below 1.0 while the barge-in detector checks for the user.
+        self.playback_scale: Callable[[], float] | None = None
+        self._last_scale = 1.0
         #: Receives Bakshi's own speaking level (0..1) for the HUD orb.
         self.on_speaker_meter: Callable[[float], None] | None = None
         self._tts: object | None = None
@@ -1381,7 +1391,7 @@ class KokoroMichaelAdapter:
                             stopped = True
                             break
                         block = data[offset : offset + block_size]  # type: ignore[index]
-                        self._report_playback_level(np, block)
+                        block = self._audible_block(np, block)
                         # sounddevice returns True when the speaker ran dry before this block.
                         if stream.write(block.reshape(-1, 1)) is True:  # type: ignore[attr-defined]
                             underflows += 1
@@ -1411,6 +1421,19 @@ class KokoroMichaelAdapter:
             )
         if not played_any:
             raise RuntimeError("Kokoro generated no audio")
+
+    def _audible_block(self, np: object, block: object) -> object:
+        """Report the block's level, then turn it down while the detector checks for the user."""
+
+        self._report_playback_level(np, block)
+        try:
+            wanted = min(1.0, max(0.0, float(self.playback_scale()))) if self.playback_scale is not None else 1.0
+        except Exception:
+            wanted = 1.0  # a detector problem must never silence the reply
+        before, self._last_scale = self._last_scale, wanted
+        if wanted == before == 1.0:
+            return block
+        return block * np.linspace(before, wanted, len(block), dtype=np.float32)  # type: ignore[attr-defined]  # no click
 
     def play_backchannel(self, text: str) -> float:
         """Start a short, soft listening sound ("mm-hmm") without waiting; returns its length in seconds.
@@ -1510,7 +1533,7 @@ class KokoroMichaelAdapter:
                 for start in range(0, len(samples), block_size):  # type: ignore[arg-type]
                     self._require_playback_allowed()
                     block = samples[start : start + block_size]  # type: ignore[index]
-                    self._report_playback_level(np, block)
+                    block = self._audible_block(np, block)
                     stream.write(block.reshape(-1, 1))
         except VoicePipelineError:
             raise
@@ -1595,7 +1618,7 @@ class KokoroMichaelAdapter:
                         stopped = True
                         return 0
                     block = data[offset : offset + block_size]
-                    self._report_playback_level(np, block)
+                    block = self._audible_block(np, block)
                     stream.write(block.reshape(-1, 1))
                     if first_write:
                         first_write = False
