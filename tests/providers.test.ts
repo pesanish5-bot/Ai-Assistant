@@ -241,6 +241,12 @@ test("model tier selection is deterministic and keeps voice on the fast model", 
   assert.deepEqual(selectModelTier("Compare the trade-offs of these two plans", "text", all), { tier: "reasoning", reason: "analysis_request" });
   assert.deepEqual(selectModelTier("Compare the trade-offs of these two plans", "voice", all), { tier: "fast", reason: "voice_latency" });
   assert.deepEqual(selectModelTier("Think hard about this one", "voice", all), { tier: "reasoning", reason: "explicit_depth_request" });
+  for (const hard of ["Prove that the square root of 2 is irrational", "इस समीकरण को हल करो", "এই সমীকরণটা বুঝিয়ে দাও"]) {
+    assert.deepEqual(selectModelTier(hard, "voice", all), { tier: "reasoning", reason: "hard_question" });
+  }
+  assert.equal(selectModelTier("सोच के बताओ क्या करूँ", "voice", all).reason, "explicit_depth_request");
+  assert.equal(selectModelTier("ভেবে বলো কোনটা ভালো", "voice", all).reason, "explicit_depth_request");
+  assert.equal(selectModelTier("play some music", "voice", all).tier, "fast");
   assert.equal(selectModelTier("x".repeat(701), "text", all).tier, "reasoning");
   // A code question uses the reasoning model when no coding model exists, and the fast model when neither does.
   assert.equal(selectModelTier("Debug this Python traceback", "text", { reasoning: true, coding: false }).tier, "reasoning");

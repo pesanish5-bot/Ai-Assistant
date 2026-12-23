@@ -156,7 +156,7 @@ git switch -c deepseek/<card-id>
 | D-126 | Voice: Alt+Space also starts and stops Grok and Fish | Voice + HUD | dropped (v0.2.24: Grok and Fish are only the speaking voice now; Alt+Space stops answers since v0.2.26) |
 | D-127 | Voice: Grok and Fish approvals show in the main approval card | HUD | dropped (v0.2.24: Grok and Fish are only the speaking voice now; Alt+Space stops answers since v0.2.26) |
 | D-128 | Voice: the local voice comes back after a cut Grok or Fish talk | HUD + tests | dropped (v0.2.24: Grok and Fish are only the speaking voice now; Alt+Space stops answers since v0.2.26) |
-| D-129 | HUD: "Can't hear you" clears itself and says why | HUD | todo |
+| D-129 | HUD: "Can't hear you" clears itself and says why | HUD | done (T-119, v0.2.32) |
 | D-130 | Brain: the API refuses OpenRouter picks too | TypeScript + tests | todo |
 | D-105 | Brain: choose the brain from inside Bakshi | TypeScript + HUD + tests | done (Claude, v0.2.7; any OpenRouter model, owner's request) |
 
