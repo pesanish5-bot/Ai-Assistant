@@ -6,6 +6,7 @@ import { test, type TestContext } from "node:test";
 import { AppendOnlyActionLog } from "../core/actionLog.ts";
 import { loadConfig } from "../core/config.ts";
 import { OWN_BROWSER_POLICY, OwnBrowser } from "../core/integrations/ownBrowser.ts";
+import type { BrowserView } from "../core/integrations/browserView.ts";
 import type { AgentBrowserRunner } from "../core/integrations/browser.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { BakshiRuntime, stopPcPlanFromVoice } from "../core/runtime.ts";
@@ -69,6 +70,7 @@ async function fixture(t: TestContext, settings: { enabled?: boolean; empty?: bo
       await afterAction?.();
       return ok();
     }
+    if (command.join(" ") === "stream status") return ok({ port: 4567 });
     if (command[0] === "close") return closeFails ? { success: false, error: "PRIVATE_PAGE_TEXT" } : ok();
     assert.fail(`Unexpected browser command: ${command[0]}`);
   };
@@ -163,10 +165,10 @@ test("open, navigate and read use the dedicated persistent profile and deny-by-d
   assert.doesNotMatch(profile, /Microsoft[\\/]Edge[\\/]User Data|Google[\\/]Chrome[\\/]User Data/i);
   assert.equal(flag(first, "--executable-path"), f.edge);
   assert.ok(first.includes("--headed"));
-  assert.equal(flag(first, "--args"), "--disable-extensions");
+  assert.equal(flag(first, "--args"), "--disable-extensions\n--restore-last-session");
   assert.deepEqual(await readdir(flag(first, "--download-path")), []);
   assert.deepEqual(JSON.parse(await readFile(flag(first, "--action-policy"), "utf8")), OWN_BROWSER_POLICY);
-  assert.deepEqual(OWN_BROWSER_POLICY, { default: "deny", allow: ["launch", "navigate", "gettext", "url", "title", "wait", "close", "snapshot", "getattribute", "getvalue", "boundingbox", "click", "type", "press", "scroll"] });
+  assert.deepEqual(OWN_BROWSER_POLICY, { default: "deny", allow: ["launch", "navigate", "gettext", "url", "title", "wait", "close", "snapshot", "getattribute", "getvalue", "boundingbox", "click", "type", "press", "scroll", "stream_status"] });
   for (const args of f.calls) {
     assert.equal(flag(args, "--session"), flag(first, "--session"));
     assert.equal(flag(args, "--profile"), profile);
@@ -179,6 +181,53 @@ test("open, navigate and read use the dedicated persistent profile and deny-by-d
     ["browser.own.close", "music.example.com", "done"],
   ]);
   assert.doesNotMatch(JSON.stringify(entries), /https:|secret-path|private-fragment|another-private-path|PRIVATE_PAGE/);
+});
+
+test("with the HUD on screen the page opens inside it; signing in moves it to a real window", async t => {
+  const f = await fixture(t);
+  const inputs: unknown[] = [];
+  const frame = { seq: 1, jpeg: Buffer.from("x"), host: "music.example.com", width: 1280, height: 720 };
+  const view = { closed: false, lastSeq: 1, next: async () => frame, send: (input: unknown) => { inputs.push(input); return true; }, close() {} } as unknown as BrowserView;
+  const browser = new OwnBrowser({ ...f.options, view: port => { assert.equal(port, 4567); return view; } });
+  t.after(() => browser.close());
+  const never = new AbortController().signal;
+  const click = { action: "click", x: 0, y: 0 } as const;
+  assert.deepEqual(await browser.viewFrame(0, never), { showing: false, frame: null });
+  assert.equal(browser.viewInput(click), false);
+  await browser.open({ url: HOME });
+  assert.match(flag(f.calls[0], "--args"), /--window-position=-32000,-32000/);
+  assert.deepEqual(await browser.viewFrame(0, never), { showing: true, frame });
+  assert.equal(browser.viewInput(click), true);
+  f.holdOpen(async () => { assert.equal(browser.viewInput(click), false, "no clicks while Bakshi is working"); });
+  await browser.open({ url: HOME });
+  assert.deepEqual(inputs, [click]);
+  await browser.showWindow();
+  const signIn = f.calls.findLast(args => args.includes("open"))!;
+  assert.equal(signIn.at(-1), "https://music.example.com/");
+  assert.equal(flag(signIn, "--args"), "--disable-extensions\n--restore-last-session");
+  assert.notEqual(flag(signIn, "--session"), flag(f.calls[0], "--session"));
+  assert.equal(flag(signIn, "--profile"), flag(f.calls[0], "--profile"));
+  assert.deepEqual(await browser.viewFrame(0, never), { showing: false, frame: null });
+  await assert.rejects(browser.read({}), /manual sign-in/);
+});
+
+test("a browser that vanished closes after one reconnect instead of leaving a frozen picture", async t => {
+  const f = await fixture(t);
+  const made: boolean[] = [];
+  const browser = new OwnBrowser({ ...f.options, view: () => {
+    made.push(true);
+    return { closed: true, hasPicture: made.length === 1, lastSeq: 1, next: async () => null, close() {} } as unknown as BrowserView;
+  } });
+  t.after(() => browser.close());
+  const never = new AbortController().signal;
+  await browser.viewFrame(0, never);
+  await browser.open({ url: HOME });
+  assert.equal((await browser.viewFrame(0, never)).showing, true);
+  assert.equal((await browser.viewFrame(0, never)).showing, true);
+  assert.equal((await browser.viewFrame(0, never)).showing, false);
+  await browser.close();
+  assert.equal(made.length, 2);
+  assert.equal(browser.isOpen, false);
 });
 
 test("manual sign-in leaves the window open and refuses all automated reads and navigation until Stop", async t => {

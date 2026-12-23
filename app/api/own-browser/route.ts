@@ -83,6 +83,8 @@ export async function POST(request: Request) {
       if (!site?.domains.includes(input.domain)) return hudSettingsResponse({ error: "Choose a listed domain to sign in." }, 400);
       if (bakshi.ownBrowser.isOpen) return hudSettingsResponse({ error: "Stop the current browser window first." }, 409);
       await bakshi.ownBrowser.open({ url: `https://${input.domain.replace(/^\*\./, "")}/` }, true);
+    } else if (input.action === "window" && keys === "action") {
+      await bakshi.ownBrowser.showWindow();
     } else if (input.action === "stop" && keys === "action") {
       // Abort a browser step even if it is waiting for click approval. Manual
       // sign-in and standalone browser tools do not own the current PC plan.

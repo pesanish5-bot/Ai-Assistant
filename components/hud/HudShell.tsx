@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { ORB_TAP_EVENT } from "@/lib/hudEvents";
+import BrowserView from "./BrowserView";
 import s from "./Hud.module.css";
 
 /** The menu cells that bud out of the orb, clockwise from the upper left. */
@@ -23,6 +24,7 @@ type View = "home" | "menu" | "chat" | (typeof CELLS)[number]["id"];
 export default function HudShell({ children }: { children: ReactNode }) {
   const [view, setView] = useState<View>("home");
   const toggle = useCallback((next: View) => setView((now) => (now === next ? "home" : next)), []);
+  const showHome = useCallback(() => setView("home"), []);
   const sheet = view !== "home" && view !== "menu" && view !== "chat";
   const ringOpen = view === "menu" || sheet;
 
@@ -48,6 +50,7 @@ export default function HudShell({ children }: { children: ReactNode }) {
   return (
     <main className={s.shell} data-view={view} data-sheet={sheet || undefined} data-ring={ringOpen || undefined}>
       {children}
+      <BrowserView onOpen={showHome} />
 
       <nav className={s.ring} id="bakshi-menu" aria-label="Bakshi menu">
         {CELLS.map(({ id, label, icon }, i) => (

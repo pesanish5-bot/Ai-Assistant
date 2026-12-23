@@ -714,6 +714,52 @@
   background: #11525c;
 }
 
+/* ——— Bakshi's browser, beside the orb ——— */
+.browserView {
+  grid-area: browser;
+  z-index: 5;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  max-height: 100%;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 34px 34px 12px 34px;
+  background: rgba(5, 30, 38, 0.94);
+}
+
+.browserView header { display: flex; align-items: center; gap: 10px; }
+
+.browserView strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font: 400 20px/1.2 var(--display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.browserView img { width: 100%; min-height: 0; border-radius: 14px; cursor: pointer; }
+.browserView [role="status"]:empty { display: none; }
+
+.shell[data-sheet] .browserView,
+.shell[data-view="chat"] .browserView { display: none; }
+
+.shell:has(.browserView):not([data-sheet]):not([data-view="chat"]) {
+  grid-template: "browser orb" minmax(0, 1fr) "browser stage" auto "browser console" auto "browser dock" auto "browser hint" auto / minmax(0, 2.4fr) minmax(300px, 1fr);
+  column-gap: 24px;
+}
+
+@media (max-width: 900px) {
+  .shell:has(.browserView):not([data-sheet]):not([data-view="chat"]) {
+    grid-template: "browser" auto "orb" minmax(0, 1fr) "stage" auto "console" auto "dock" auto "hint" auto / minmax(0, 1fr);
+  }
+
+  .browserView { margin-top: 52px; padding: 12px; }
+}
+
 /* ——— Sheets, cards and approvals ——— */
 .instruments {
   grid-area: sheet;

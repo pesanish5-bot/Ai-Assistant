@@ -100,7 +100,7 @@ export default function OwnBrowserPanel() {
       )}
       {state?.enabled && (
         <>
-          <p className={s.panelHint} aria-live="polite">{pending === "sign-in" ? "Opening the browser…" : state.isOpen ? "Window open" : "Window closed"}</p>
+          <p className={s.panelHint} aria-live="polite">{pending === "sign-in" ? "Opening the browser…" : state.isOpen ? "Browser open" : "Browser closed"}</p>
           {(state.isOpen || pending === "sign-in" || pending === "stop") && (
             <div className={s.brainField}>
               <button type="button" className={s.stopBtn} disabled={pending === "stop"} onClick={() => void change({ action: "stop" })}>

@@ -836,7 +836,7 @@ const BINDINGS: BrainToolBinding[] = [
     },
   },
   ...([
-    ["open_own_browser", "browser.own.open", /\b(?:open|navigate|visit)\b/i, "Open a website in Bakshi's own Edge window."],
+    ["open_own_browser", "browser.own.open", /\b(?:open|navigate|visit)\b/i, "Open a website in Bakshi's own browser."],
     ["sign_in_own_browser", "browser.own.sign_in", MANUAL_BROWSER_SIGN_IN, "After trusted approval, open a website for the owner to sign in by hand. Never ask for credentials. Stop the session when the owner is done."],
   ] as const).map(([name, tool, intent, description]): BrainToolBinding => ({
     name,
