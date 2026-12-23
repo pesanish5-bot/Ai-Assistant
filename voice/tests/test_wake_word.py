@@ -478,6 +478,27 @@ class CompositeWakeDetectorTests(unittest.TestCase):
         self.assertEqual(parser.nearest_edits("bak shee please"), 2)
         self.assertGreaterEqual(parser.nearest_edits("the weather is lovely"), 3)
 
+    def test_wake_check_picks_only_among_the_owners_languages(self) -> None:
+        class Scored(QueueWakeStt):
+            used: list[str] = []
+
+            def language_scores(self, _path, allowed):
+                return {code: {"en": 0.1, "hi": 0.3}.get(code, 0.0) for code in allowed}
+
+            def transcribe_as(self, path, language):
+                self.used.append(language)
+                return self.transcribe(path)
+
+        for languages, used in ((("en", "hi", "bn"), ["hi"]), ((), [])):
+            stt = Scored("हे बख्शी")
+            stt.used = []
+            worker = BoundedWakeTranscriber(stt, languages=languages)
+            worker.submit([0.1] * 1600, 16_000, 1.0, 0)
+            deadline = time.monotonic() + 1.0
+            while worker.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.005)
+            self.assertEqual(stt.used, used)
+
     def test_debug_switch_adds_heard_text_only_when_enabled(self) -> None:
         lines: list[str] = []
         worker = BoundedWakeTranscriber(QueueWakeStt("hello there"), report=lines.append, debug_transcripts=True)

@@ -287,6 +287,7 @@ def build_activation_host(
     )
     wake_worker = BoundedWakeTranscriber(
         shared_stt,
+        languages=settings.stt_languages if settings.stt_language is None else (),
     )
     wake_silence_ms = settings.wake_silence_ms
     activation_detector = CompositeActivationDetector(

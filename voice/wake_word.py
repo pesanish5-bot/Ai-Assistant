@@ -157,7 +157,11 @@ class BoundedWakeTranscriber:
         wave_writer: Callable[[Path, Sequence[float], int], None] = write_temporary_pcm16_wave,
         report: Callable[[str], None] | None = None,
         debug_transcripts: bool | None = None,
+        languages: tuple[str, ...] = (),
     ) -> None:
+        #: "Hey Bakshi" is too short for Whisper to guess among all languages: it wrote Japanese,
+        #: Korean and Russian (2026-12-23). With these set, it picks among the owner's own.
+        self.languages = languages
         self.stt = stt
         self.parser = parser or WakeWordParser()
         self.wave_writer = wave_writer
@@ -252,6 +256,12 @@ class BoundedWakeTranscriber:
                 return transcript
         return transcript
 
+    def _recognize(self, path: Path) -> str:
+        if len(self.languages) < 2 or not hasattr(self.stt, "language_scores"):
+            return self.stt.transcribe(path)
+        scores = self.stt.language_scores(path, self.languages)
+        return self.stt.transcribe_as(path, max(self.languages, key=lambda code: scores.get(code, 0.0)))  # type: ignore[attr-defined]
+
     def _transcribe(
         self,
         samples: tuple[float, ...],
@@ -268,7 +278,7 @@ class BoundedWakeTranscriber:
             with tempfile.TemporaryDirectory(prefix="bakshi-wake-") as temporary:
                 path = Path(temporary) / "candidate.wav"
                 self.wave_writer(path, boosted, sample_rate)
-                transcript = self.stt.transcribe(path)
+                transcript = self._recognize(path)
                 confidence = getattr(self.stt, "last_confidence", None)
             if self.parser.detected(transcript):
                 outcome = "wake"

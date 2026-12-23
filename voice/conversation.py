@@ -190,11 +190,21 @@ _GREETINGS = frozenset({
     "hey", "hi", "hello", "ok", "okay", "yo", "hay", "hai", "heya", "hiya", "arey", "arre",
     "हे", "अरे", "ओ", "हाय", "हेलो", "हैलो", "এই", "ওহে", "হ্যালো", "হাই",
 })
+# "Hey" as recognizers write it before the name ("Em Bakshi", "Head Bakshi", "है बक्षी", "यह बक्षी";
+# seen on test clips with Hindi voices, 2026-12-23).
+_MISHEARD_HEY = frozenset({
+    "em", "head", "here", "hell", "hei", "eh",
+    "है", "हैं", "भी", "ही", "रे", "यह", "ये", "ए", "के", "में", "रेज",
+})
 # Hesitations that may come first in a captured clip ("Uh, hey Bakshi").
-_LEADING_FILLERS = _GREETINGS | frozenset({"uh", "um", "erm", "so", "oh", "a", "ah", "and"})
+_LEADING_FILLERS = _GREETINGS | _MISHEARD_HEY | frozenset({"uh", "um", "erm", "so", "oh", "a", "ah", "and"})
 # The name in Hindi and Bengali script, as Whisper writes it when it hears
 # Hindi or Bengali. Matched exactly; edit distance is only used for Latin text.
 _SCRIPT_NAMES = frozenset({"बख्शी", "बक्शी", "बख़्शी", "बकशी", "बक्षी", "বকশী", "বখশী", "বক্সী", "বকসী", "বক্সি"})
+# The same name with the vowel, "kh" and "sh" the recognizer happened to pick (बाख्शी, बाक्षी, বাকশি).
+_SCRIPT_NAME = re.compile(r"^(?:ब{1,2}ा?[कख]़?्?[शषस]ी|ব{1,2}া?[কখ]্?[শষস][ীি])$")
+# "Hey" and the name written as one word ("Hibakshi", "हैबाक्षी").
+_JOINED_NAME = re.compile(r"^(?:(?:h[aeiy]{1,2}|re)bakshi|(?:हे|है|भे|ऐ|वें|रे)ब{1,2}ा?[कख]़?्?[शषस]ी)$")
 # Real words close to the wake word. Alone they never wake Bakshi ("Baxi
 # boilers", "buckshee"); directly after a greeting ("Hey Baxi") they are
 # accepted, because that is how recognizers most often mishear "Hey Bakshi".
@@ -233,7 +243,9 @@ class WakeWordParser:
         target = self.wake_word.casefold()
         if not candidate:
             return False
-        if candidate == target or candidate in _SCRIPT_NAMES:
+        if candidate == target or candidate in _SCRIPT_NAMES or _SCRIPT_NAME.match(candidate):
+            return True
+        if target == "bakshi" and _JOINED_NAME.match(candidate):
             return True
         if not candidate.isascii():
             return False
@@ -264,6 +276,9 @@ class WakeWordParser:
         """Find the wake word near the start; return (wake word, following command, greeted)."""
         text = transcript.strip()
         words = list(_WORD.finditer(text))
+        # The recognizer knows the name as a hint and repeats it over unclear sound: nobody said it.
+        if len(words) >= 3 and len({word.group(0).casefold() for word in words}) == 1:
+            return None
         for index, word in enumerate(words[: _MAX_LEADING_WORDS + 1]):
             before = [item.group(0).strip("'").casefold() for item in words[:index]]
             # Everything before the wake word must be greetings/hesitations, so
@@ -280,7 +295,7 @@ class WakeWordParser:
                 following = words[index + 1]
                 gap = text[end:following.start()]
                 joined = token + following.group(0)
-                if gap.isspace() and len(token) <= 3 and self.is_wake_token(joined) and joined.casefold() not in _WAKE_LOOKALIKES:
+                if gap.isspace() and len(token) <= 3 and not self.is_wake_token(following.group(0)) and self.is_wake_token(joined) and joined.casefold() not in _WAKE_LOOKALIKES:
                     matched, token, end = True, joined, following.end()
             if matched:
                 command = re.sub(r"^[\s,.:;!?।-]+", "", text[end:]).strip()

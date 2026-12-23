@@ -1084,6 +1084,16 @@ class ConversationalVoiceTests(unittest.TestCase):
             with self.subTest(heard=heard):
                 self.assertFalse(parser.detected(heard))
 
+    def test_wake_word_misheard_on_short_hindi_clips(self) -> None:
+        # Made-up voices with room noise, 2026-12-23: he was called, but the parser missed it.
+        parser = WakeWordParser()
+        for heard in ("Em Bakshi", "Head Bakshi", "Hibakshi", "है, बाख्शी!", "यह बक्षी आज क्या करना है?", "हैबाक्षी", "বাকশি", "Bakshi Bakshi"):
+            with self.subTest(heard=heard):
+                self.assertTrue(parser.detected(heard))
+        for heard in ("Bakshi Bakshi Bakshi Bakshi", "पक्षी उड़ गया", "है ना", "बाकी सब ठीक है", "यह बात सही है", "heading back"):
+            with self.subTest(heard=heard):
+                self.assertFalse(parser.detected(heard))
+
     def test_unclear_speech_asks_to_repeat_instead_of_ending_session(self) -> None:
         from voice.conversation import UnclearSpeechError
 
