@@ -2,6 +2,7 @@ import { authorizeRuntimeRequest } from "../../../../core/localHttp.ts";
 import { isAuthorizedInteractionToken } from "../../../../core/interactionState.ts";
 import { createFileReminderStore } from "../../../../core/reminders.ts";
 import { loadConfig } from "../../../../core/config.ts";
+import { getBakshiRuntime } from "../../../../core/runtime.ts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,6 +33,8 @@ export async function POST(request: Request) {
     && typeof input.deliveryId === "string" && uuid.test(input.deliveryId)
     && typeof input.spoken === "boolean";
   if (!claim && !finish) return Response.json({ error: "Invalid delivery request." }, { status: 400 });
+  // Never awaited: a slow website must not hold up a due reminder.
+  if (claim) void getBakshiRuntime().siteWatch?.tick().catch(() => getBakshiRuntime().logger.log("error", "site_watch.failed"));
   try {
     const store = createFileReminderStore(loadConfig().dataDir);
     const reminder = claim ? await store.claimDue()

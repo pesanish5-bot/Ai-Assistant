@@ -595,3 +595,19 @@ test("overlapping voice and text requests cannot overwrite a pending turn", asyn
     assert.equal(data.runtime.conversation.snapshot("local").messages.length, 2);
   } finally { release({ text: "cleanup", model: "mock" }); await data.cleanup(); }
 });
+
+test("the account check is offered only for account questions and only where the owner allowed the login", async () => {
+  const requests: LanguageModelRequest[] = [];
+  const provider: LanguageModelProvider = { id: "mock", async generate(request) { requests.push(request); return { text: "Okay.", model: "mock" }; } };
+  const offered = async (message: string, loginSites?: Array<{ id: string; label: string }>) => {
+    const brain = new ConversationBrain(provider, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), {
+      catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false, ownBrowserEnabled: true, ...(loginSites ? { loginSites } : {}) }) });
+    await brain.reply("s", [{ role: "user", content: message }], { requestId: "r", sessionId: "s", message } as never, "voice");
+    return requests.at(-1)!.tools?.some(({ name }) => name === "check_my_account") ?? false;
+  };
+  const sites = [{ id: "portal", label: "Student portal" }];
+  assert.equal(await offered("What is my attendance?", sites), true);
+  assert.equal(await offered("मेरी अटेंडेंस कितनी है", sites), true);
+  assert.equal(await offered("What is my attendance?"), false);
+  assert.equal(await offered("Tell me a joke", sites), false);
+});

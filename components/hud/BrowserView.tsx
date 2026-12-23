@@ -16,6 +16,7 @@ export default function BrowserView({ onOpen }: { onOpen: () => void }) {
   const [host, setHost] = useState("");
   const [picture, setPicture] = useState("");
   const [notice, setNotice] = useState("");
+  const [ask, setAsk] = useState<{ id: string; host: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const image = useRef<HTMLImageElement>(null);
 
@@ -37,6 +38,8 @@ export default function BrowserView({ onOpen }: { onOpen: () => void }) {
       try {
         const response = await fetch(`/api/own-browser/view?after=${seq}`, { cache: "no-store", headers: deviceAuthHeaders(), signal: mine.signal });
         const open = response.headers.get("X-Bakshi-Showing") === "1";
+        const [id, site] = (response.headers.get("X-Bakshi-Ask-Login") ?? "").split(" ");
+        setAsk(current => !site ? null : current?.id === id ? current : { id, host: site });
         if (response.status === 200 && open) {
           const next = URL.createObjectURL(await response.blob());
           if (mine.signal.aborted) { URL.revokeObjectURL(next); return; }
@@ -92,6 +95,28 @@ export default function BrowserView({ onOpen }: { onOpen: () => void }) {
     return () => { target.removeEventListener("wheel", onWheel); clearTimeout(timer); };
   }, [showing, picture === ""]);
 
+  async function answer(allowed: boolean, daily: boolean) {
+    if (!ask) return;
+    setBusy(true);
+    const saved = await post("/api/own-browser", { action: "login", id: ask.id, allowed, daily });
+    setBusy(false);
+    if (saved) setAsk(null);
+    setNotice(saved ? "" : "Your answer was not saved. Please try again.");
+  }
+
+  if (!showing && ask) return (
+    <section className={s.browserView} role="dialog" aria-label={`May Bakshi use your login at ${ask.host}?`}>
+      <h2>May Bakshi use your login at {ask.host}?</h2>
+      <p>He could open your pages there and read things like attendance and tasks, to answer you or remind you. What he reads goes to his AI model. He never sees your password, can&apos;t pay there, and sends nothing without your click.</p>
+      <div className={s.approvalActions}>
+        <button type="button" disabled={busy} onClick={() => void answer(true, true)}>Yes, and check it every day</button>
+        <button type="button" disabled={busy} onClick={() => void answer(true, false)}>Yes, only when I ask</button>
+        <button type="button" disabled={busy} onClick={() => void answer(false, false)}>No</button>
+      </div>
+      <p className={s.panelHint}>You can change this any time in the Browser panel.</p>
+      <p className={s.panelHint} role="status">{notice}</p>
+    </section>
+  );
   if (!showing) return null;
 
   async function click(event: MouseEvent<HTMLImageElement>) {

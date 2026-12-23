@@ -17,7 +17,8 @@ export function parseOwnBrowserState(value: unknown): OwnBrowserState | null {
     const site = entry as Record<string, unknown>;
     if (typeof site.id !== "string" || typeof site.label !== "string" || !Array.isArray(site.domains)
       || !site.domains.every(domain => typeof domain === "string")) return null;
-    sites.push({ id: site.id, label: site.label, domains: site.domains });
+    sites.push({ id: site.id, label: site.label, domains: site.domains,
+      ...(typeof site.login === "boolean" ? { login: site.login } : {}), ...(site.daily === true ? { daily: true } : {}) });
   }
   return { enabled: body.enabled, isOpen: body.isOpen, sites };
 }

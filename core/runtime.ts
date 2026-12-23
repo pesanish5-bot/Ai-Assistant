@@ -37,6 +37,7 @@ import {
 import { createWebSearchTool } from "./integrations/web.ts";
 import { createBrowserReadTool, loadBrowserAllowlist } from "./integrations/browser.ts";
 import { OwnBrowser } from "./integrations/ownBrowser.ts";
+import { SiteWatch } from "./siteWatch.ts";
 import { captureScreenJpeg, createScreenShare, geminiScreenDescriber, prewarmScreenCapture } from "./integrations/vision.ts";
 import { bakshiVersion } from "./version.ts";
 import { createWindowTextShare } from "./integrations/windowText.ts";
@@ -195,6 +196,7 @@ export class BakshiRuntime {
   readonly metrics = new TurnMetrics();
   readonly pcPlans: PcPlanApproval;
   readonly ownBrowser: OwnBrowser;
+  readonly siteWatch?: SiteWatch;
   private readonly brain?: ConversationBrain;
   private providerStack?: BrainProviderStack;
   private readonly switchable?: SwitchableProvider;
@@ -293,6 +295,8 @@ export class BakshiRuntime {
       coding: Boolean(this.config.brainTiers?.coding),
     };
     if (provider) {
+      this.siteWatch = new SiteWatch({ dataDir: this.config.dataDir, browser: this.ownBrowser, model: () => this.switchable?.current ?? provider,
+        remind: text => createFileReminderStore(this.config.dataDir).create({ kind: "reminder", text, fireAt: new Date(Date.now() + 2_000) }) });
       this.brain = new ConversationBrain(() => this.switchable?.current ?? provider, this.tools, {
         maxToolSteps: this.config.agent?.maxToolSteps ?? 4,
         timezone: this.config.timezone,
@@ -467,6 +471,7 @@ export class BakshiRuntime {
     return {
       browserSites: browserSites.map((site) => site.id),
       ownBrowserEnabled: this.ownBrowser.enabled,
+      loginSites: browserSites.filter((site) => site.login).map(({ id, label }) => ({ id, label })),
       ownBrowserSites: browserSites.map((site) => `${site.label} (${site.domains[0]})`),
       apps: allowlist.apps.map((app) => app.id),
       projectApps: allowlist.apps.filter((app) => app.acceptsProjectPath).map((app) => app.id),

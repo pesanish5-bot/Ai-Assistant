@@ -25,6 +25,10 @@ export interface BrowserSite {
   label: string;
   /** Exact hosts or "*.example.com" (which also matches example.com). */
   domains: string[];
+  /** The owner's own answer in the HUD: may Bakshi read pages here with their login? Missing means not asked yet. */
+  login?: boolean;
+  /** With `login`: look once a day and tell the owner what is new. */
+  daily?: boolean;
 }
 
 export interface BrowserReadOutput {
@@ -66,7 +70,9 @@ export function parseBrowserAllowlist(value: unknown): BrowserSite[] {
       : [];
     if (!domains.length) continue;
     const label = typeof record.label === "string" && record.label.trim() ? record.label.trim().slice(0, 80) : id;
-    sites.push({ id, label, domains: [...new Set(domains)] });
+    sites.push({ id, label, domains: [...new Set(domains)],
+      ...(typeof record.login === "boolean" ? { login: record.login } : {}),
+      ...(record.login === true && record.daily === true ? { daily: true } : {}) });
   }
   return sites;
 }

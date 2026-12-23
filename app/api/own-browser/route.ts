@@ -77,6 +77,13 @@ export async function POST(request: Request) {
       const sites = readSitesForEdit(file);
       if (!sites.some(site => site.id === input.id)) return hudSettingsResponse({ error: "That site is not listed." }, 404);
       writeSites(file, sites.filter(site => site.id !== input.id));
+    } else if (input.action === "login" && keys === "action,allowed,daily,id" && typeof input.id === "string"
+      && typeof input.allowed === "boolean" && typeof input.daily === "boolean") {
+      // The owner's own click only; no tool of Bakshi's can reach this.
+      const sites = readSitesForEdit(file);
+      if (!sites.some(site => site.id === input.id)) return hudSettingsResponse({ error: "That site is not listed." }, 404);
+      const { allowed, daily } = input;
+      writeSites(file, sites.map(site => site.id === input.id ? { ...site, login: allowed, daily: allowed && daily } : site));
     } else if (input.action === "sign-in" && keys === "action,domain,id" && typeof input.id === "string" && typeof input.domain === "string") {
       const sites = readSitesForEdit(file);
       const site = sites.find(site => site.id === input.id);
