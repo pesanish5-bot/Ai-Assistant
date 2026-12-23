@@ -241,6 +241,7 @@ class BargeInDetector:
         self.duck_level = duck_level
         #: Raised after every false alarm, so a speaker that keeps fooling it is ducked less.
         self.duck_margin = duck_margin
+        self._first_margin = margin
         self.sure_margin = sure_margin
         self.duck_hold_seconds = duck_hold_ms / 1000
         self.duck_verify_seconds = duck_verify_ms / 1000
@@ -304,10 +305,12 @@ class BargeInDetector:
         if self.echo.lag is None:
             return False
         echo, turned_down = self.echo.expected(now)
-        odd = mic_rms > max(self._floor(), self.duck_margin * echo)
+        # The policy raises ``margin`` after a false stop; these two follow it.
+        strict = max(1.0, self.margin / self._first_margin)
+        odd = mic_rms > max(self._floor(), strict * self.duck_margin * echo)
         odd_seconds = self._sustained("odd", odd, block_seconds)
         # Far above the echo there is nothing to check.
-        sure_seconds = self._sustained("sure", mic_rms > max(1.5 * self._floor(), self.sure_margin * echo), block_seconds)
+        sure_seconds = self._sustained("sure", mic_rms > max(1.5 * self._floor(), strict * self.sure_margin * echo), block_seconds)
         if sure_seconds:
             self._sure.append((now, sure_seconds))
         while self._sure and self._sure[0][0] < now - self.window_seconds:
@@ -414,6 +417,10 @@ class BargeInPolicy:
     total_triggers: int = field(default=0, init=False)
     total_false: int = field(default=0, init=False)
     disabled_reason: str | None = field(default=None, init=False)
+    #: A noisy moment must not cost the user the whole session.
+    pause_seconds: float = 300.0
+    clock: Callable[[], float] = time.monotonic
+    _paused_until: float = field(default=0.0, init=False)
 
     def __post_init__(self) -> None:
         if self.mode not in {"auto", "on", "off"}:
@@ -423,6 +430,9 @@ class BargeInPolicy:
 
     @property
     def enabled(self) -> bool:
+        if self.disabled_reason == "repeated_false_triggers" and self.clock() >= self._paused_until:
+            self.disabled_reason = None
+            self.consecutive_false = 0
         return self.disabled_reason is None
 
     def record(self, *, genuine: bool) -> None:
@@ -435,6 +445,7 @@ class BargeInPolicy:
         self.margin = min(self.max_margin, self.margin * 1.3)
         if self.mode == "auto" and self.consecutive_false >= self.disable_after:
             self.disabled_reason = "repeated_false_triggers"
+            self._paused_until = self.clock() + self.pause_seconds
 
     def describe(self) -> dict[str, object]:
         return {

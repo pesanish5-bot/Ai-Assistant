@@ -230,6 +230,18 @@ class BargeInPolicyTests(unittest.TestCase):
         self.assertEqual(policy.describe()["disabledReason"], "repeated_false_triggers")
         self.assertEqual(policy.describe()["falseTriggers"], 3)
 
+    def test_the_switch_off_lasts_minutes_not_the_whole_session(self) -> None:
+        now = {"t": 100.0}
+        policy = BargeInPolicy(mode="auto", clock=lambda: now["t"])
+        policy.record(genuine=False)
+        policy.record(genuine=False)
+        now["t"] += 299
+        self.assertFalse(policy.enabled)
+        now["t"] += 2
+        self.assertTrue(policy.enabled)
+        policy.record(genuine=False)
+        self.assertTrue(policy.enabled, "it starts counting again from zero")
+
     def test_on_mode_never_disables_and_off_mode_never_runs(self) -> None:
         forced = BargeInPolicy(mode="on")
         for _ in range(10):
