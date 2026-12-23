@@ -1061,8 +1061,9 @@
 
 /* ——— Composer ——— */
 .composer {
+  position: relative;
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: end;
   padding: 6px;
   border: 1px solid var(--line-strong);
@@ -1106,6 +1107,47 @@
 
 .send:hover:not(:disabled) { background: var(--gold-hover); }
 .send:active:not(:disabled) { scale: 0.9; }
+
+.attach {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+}
+
+.attach:hover, .attach[aria-expanded="true"] { color: var(--gold); }
+
+.attach svg {
+  width: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.studyCard {
+  position: absolute;
+  z-index: 5;
+  right: 0;
+  bottom: calc(100% + 10px);
+  left: 0;
+  max-height: min(48vh, 460px);
+  overflow-y: auto;
+  padding: 20px 22px;
+  border: 1px solid var(--line-strong);
+  border-radius: 24px;
+  background: rgb(3, 22, 28);
+}
+
+.studyCard h2 { margin-bottom: 8px; font: 400 22px/1.3 var(--display); }
+
+.studyCard .approvalActions { position: static; padding: 0; background: none; }
+.studyCard summary { min-height: 32px; cursor: pointer; }
 
 .composerHint {
   grid-column: 1 / -1;

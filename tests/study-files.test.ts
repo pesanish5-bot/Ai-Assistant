@@ -1,0 +1,219 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test, type TestContext } from "node:test";
+import { deflateRawSync } from "node:zlib";
+import { ConversationBrain } from "../core/brain.ts";
+import { readStudyFile, readZip, rowsFromLines } from "../core/integrations/studyReader.ts";
+import type { LanguageModelProvider } from "../core/llm.ts";
+import { MemoryLogger } from "../core/observability.ts";
+import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
+import { StudyFiles, type StudyRequest } from "../core/studyFiles.ts";
+import { ToolRegistry } from "../core/tools.ts";
+
+/** A small zip; `claim` lies about the unpacked size, `link` marks a symbolic link. */
+function zip(entries: Array<{ name: string; data: string; claim?: number; link?: true }>): Buffer {
+  const locals: Buffer[] = [];
+  const central: Buffer[] = [];
+  let offset = 0;
+  for (const { name, data, claim, link } of entries) {
+    const body = deflateRawSync(Buffer.from(data));
+    const title = Buffer.from(name);
+    const size = claim ?? Buffer.byteLength(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(8, 8); local.writeUInt32LE(body.length, 18); local.writeUInt32LE(size, 22); local.writeUInt16LE(title.length, 26);
+    const entry = Buffer.alloc(46);
+    entry.writeUInt32LE(0x02014b50, 0); entry.writeUInt16LE(8, 10); entry.writeUInt32LE(body.length, 20); entry.writeUInt32LE(size, 24); entry.writeUInt16LE(title.length, 28);
+    if (link) entry.writeUInt32LE(0xa1ff0000, 38);
+    entry.writeUInt32LE(offset, 42);
+    locals.push(local, title, body);
+    central.push(entry, title);
+    offset += 30 + title.length + body.length;
+  }
+  const directory = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 10); end.writeUInt32LE(directory.length, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, directory, end]);
+}
+
+const body = (data: Buffer | string) => new Blob([typeof data === "string" ? data : new Uint8Array(data)]).stream();
+
+async function fixture(t: TestContext, options: ConstructorParameters<typeof StudyFiles>[0] | object = {}) {
+  const home = await realpath(await mkdtemp(path.join(tmpdir(), "bakshi-study-")));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const dataDir = path.join(home, "data");
+  const course = path.join(home, "Semester");
+  const put = async (name: string, text: string) => {
+    await mkdir(path.dirname(path.join(course, name)), { recursive: true });
+    await writeFile(path.join(course, name), text);
+  };
+  await put("sem/Rivers/unit 1.txt", "Meanders form where a river bends. Oxbow lakes are cut-off meanders.");
+  await put("sem/Rivers/papers/SEE 2025.txt", "1 a. Explain how an oxbow lake forms. 5 marks");
+  await put("sem/Rivers/papers/TT1-2026.txt", "1. Draw a meander. 4 marks");
+  await put("sem/Cooking/bread.md", "Yeast makes the dough rise.");
+  await put("sem/Cooking/setup.exe", "not read");
+  return { dataDir, course, put, home, files: new StudyFiles({ dataDir, ...options }) };
+}
+
+test("a course folder becomes subjects, a truthful list, searchable pages and old papers", async t => {
+  const { files, course, dataDir, put } = await fixture(t);
+  await files.addFolder(course);
+  await files.settled();
+  assert.deepEqual(files.subjects, ["Cooking", "Rivers"]);
+  const list = await files.answer({ action: "list", subject: "" });
+  assert.equal(list.total, 4);
+  assert.doesNotMatch(JSON.stringify(list), /setup\.exe/);
+
+  const { results } = await files.answer({ action: "search", subject: "", query: "oxbow lakes" }) as { results: Array<{ name: string; page: number; file: string }> };
+  assert.deepEqual(new Set(results.map(({ name }) => name)), new Set(["unit 1.txt", "SEE 2025.txt"]));
+  assert.equal(results[0]!.page, 1);
+  const read = await files.answer({ action: "read", file: results[0]!.file, page: 9 }) as { pages: Array<{ text: string }> };
+  assert.match(read.pages[0]!.text, /oxbow/i);
+
+  const old = await files.answer({ action: "old_papers", subject: "rivers" }) as { papers: Array<{ name: string }> };
+  assert.deepEqual(old.papers.map(({ name }) => name).sort(), ["SEE 2025.txt", "TT1-2026.txt"]);
+  assert.match(String((await files.answer({ action: "old_papers", subject: "Cooking" })).error), /No old papers/);
+  assert.match(String((await files.answer({ action: "list", subject: "Astronomy" })).error), /No files for that subject/);
+
+  // Kept over a restart; only a changed file is read again.
+  let reads = 0;
+  const again = new StudyFiles({ dataDir, read: async file => { reads++; return readStudyFile(file); } });
+  await put("sem/Cooking/bread.md", "Yeast makes the dough rise. Salt slows it.");
+  await again.rescan();
+  await again.settled();
+  assert.equal(reads, 1);
+  assert.equal(((await again.answer({ action: "search", subject: "Cooking", query: "salt" })).results as unknown[]).length, 1);
+
+  // Forgetting never touches the owner's folder.
+  assert.equal(await again.remove(again.view().sources[0]!.id), true);
+  assert.deepEqual(again.subjects, []);
+  assert.equal(existsSync(path.join(course, "sem/Rivers/unit 1.txt")), true);
+  assert.deepEqual((await readdir(path.join(dataDir, "study"))), ["sources.json"]);
+});
+
+test("whole drives and Bakshi's private data are refused", async t => {
+  const { files, dataDir } = await fixture(t);
+  await mkdir(path.join(dataDir, "logs"), { recursive: true });
+  await assert.rejects(files.addFolder(path.parse(dataDir).root), /not a whole drive/);
+  await assert.rejects(files.addFolder(path.join(dataDir, "logs")), /private data/);
+  await assert.rejects(files.addFolder("Semester"), /folder on this PC|no such file/i);
+});
+
+test("a zip from the chat stays in its own folder, and harmful or useless entries are left out", async t => {
+  const { files, dataDir, home } = await fixture(t);
+  const result = await files.addFile("My notes.zip", body(zip([
+    { name: "Physics/light.txt", data: "Snell's law relates the angles." },
+    { name: "../../escape.txt", data: "out" },
+    { name: "C:/windows.txt", data: "out" },
+    { name: "Physics/run.exe", data: "no" },
+    { name: "Physics/inner.zip", data: "no" },
+    { name: "Physics/link.txt", data: "C:/secret", link: true },
+    { name: "Physics/bomb.txt", data: "x".repeat(50_000), claim: 10 },
+  ])));
+  assert.equal(result.added, 1);
+  await files.settled();
+  assert.equal(existsSync(path.join(home, "escape.txt")) || existsSync(path.join(dataDir, "escape.txt")) || existsSync(path.join(dataDir, "study", "escape.txt")), false);
+  assert.deepEqual(await readdir(path.join(dataDir, "study", "added", "My notes", "Physics")), ["light.txt"]);
+  assert.equal(((await files.answer({ action: "search", subject: "", query: "snell" })).results as unknown[]).length, 1);
+  // The same name again is kept next to the first one.
+  await files.addFile("..\\..\\light.txt", body("one"));
+  await files.addFile("light.txt", body("two"));
+  assert.deepEqual((await readdir(path.join(dataDir, "study", "added"))).sort(), ["My notes", "light (2).txt", "light.txt"]);
+  await files.settled();
+  await files.remove(files.view().sources[0]!.id);
+  assert.equal(existsSync(path.join(dataDir, "study", "added")), false);
+});
+
+test("files that cannot be read are refused or named", async t => {
+  const { files, dataDir } = await fixture(t);
+  await assert.rejects(files.addFile("game.exe", body("x")), /can read PDF/);
+  await assert.rejects(files.addFile("con.txt", body("x")), /name cannot be used/);
+  await assert.rejects(files.addFile("broken.zip", body("not a zip")), /not a readable zip/);
+  assert.deepEqual(await readdir(path.join(dataDir, "study", "added")), []);
+  await files.addFile("broken.docx", body("not a document"));
+  await files.settled();
+  assert.deepEqual(files.view().sources[0]!.problems, [{ name: "broken.docx", problem: "This is not a readable zip file." }]);
+});
+
+test("Word and PowerPoint text keeps its slide number", async t => {
+  const { home } = await fixture(t);
+  const slide = (text: string) => `<p:sld><a:p><a:r><a:t>${text}</a:t></a:r></a:p><a:p><a:r><a:t>a &lt; b &amp;amp; c</a:t></a:r></a:p></p:sld>`;
+  await writeFile(path.join(home, "deck.pptx"), zip([
+    { name: "ppt/slides/slide10.xml", data: slide("ten") }, { name: "ppt/slides/slide2.xml", data: slide("two") }, { name: "ppt/slides/slide1.xml", data: slide("one") },
+  ]));
+  assert.deepEqual((await readStudyFile(path.join(home, "deck.pptx"))).map(({ text }) => text), ["one\na < b &amp; c", "two\na < b &amp; c", "ten\na < b &amp; c"]);
+  await writeFile(path.join(home, "essay.docx"), zip([{ name: "word/document.xml", data: '<w:p><w:r><w:t xml:space="preserve">Hello </w:t></w:r><w:r><w:t>there</w:t></w:r></w:p>' }]));
+  assert.equal((await readStudyFile(path.join(home, "essay.docx")))[0]!.text.trim(), "Hello there");
+  assert.equal(readZip(zip([{ name: "a.txt", data: "a" }])).length, 1);
+});
+
+test("a table read column by column is put back in rows", () => {
+  assert.equal(rowsFromLines([[10, 100, 20, "1"], [10, 200, 20, "2"], [60, 102, 20, "Explain tides."], [60, 199, 22, "Draw a map."], [900, 101, 18, "5"], [900, 203, 18, "4"]]),
+    "1  Explain tides.  5\n2  Draw a map.  4");
+});
+
+test("a scanned page is looked at once; without the model the scan's own text is used", async t => {
+  let looks = 0;
+  let online = false;
+  const scan = async () => { await new Promise(resolve => setTimeout(resolve, 20)); return [{ text: "1. Prove n < 2n", how: "scan" as const }]; };
+  const { files, course } = await fixture(t, {
+    read: scan, pictures: async (_file: string, pages: number[]) => new Map(pages.map(page => [page, Buffer.from("jpeg")])),
+    describe: () => async () => { looks++; if (!online) throw new Error("offline"); return "1. Prove n < 2^n"; },
+  });
+  await files.addFolder(course);
+  assert.equal(files.view().waiting, 4); // The HUD counts the ones being read, too.
+  await files.settled();
+  assert.equal(files.view().waiting, 0);
+  const papers = async () => JSON.stringify(await files.answer({ action: "old_papers", subject: "Rivers" }));
+  assert.match(await papers(), /"scan":true,"text":"1\. Prove n < 2n"/);
+  online = true;
+  looks = 0;
+  assert.match(await papers(), /2\^n/);
+  assert.doesNotMatch(await papers(), /"scan"/);
+  assert.equal(looks, 2);
+});
+
+test("the brain offers course files for study questions and their follow-ups, not for small talk", async () => {
+  const asked: StudyRequest[] = [];
+  let offered: string[] = [];
+  let calls = 0;
+  const provider: LanguageModelProvider = { id: "mock", async generate(request) {
+    offered = request.tools?.map(tool => tool.name) ?? [];
+    if (offered.includes("study_files") && !request.continuation?.length && calls++ === 0) {
+      return { text: "", model: "mock", output: [{}], toolCalls: [{ name: "study_files", callId: "s", arguments: JSON.stringify({ action: "old_papers", subject: "Rivers", query: "", file: "", page: 1 }) }] };
+    }
+    return { text: "Done", model: "mock" };
+  } };
+  const make = (studySubjects: string[]) => new ConversationBrain(provider, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), {
+    catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false, studySubjects }),
+    studyFiles: async request => { asked.push(request); return { papers: [] }; },
+  });
+  const say = (brain: ConversationBrain, message: string) => brain.reply("local", [{ role: "user", content: message }], { requestId: message, message });
+  const brain = make(["Rivers"]);
+  await say(brain, "Good morning, how are you?");
+  assert.ok(!offered.includes("study_files"));
+  assert.equal(await say(brain, "What comes back in the old papers for rivers?"), "Done");
+  assert.deepEqual(asked, [{ action: "old_papers", subject: "Rivers" }]);
+  await say(brain, "Okay, the next one");
+  assert.ok(offered.includes("study_files"));
+  await say(make([]), "Quiz me for my exam");
+  assert.ok(!offered.includes("study_files"));
+});
+
+test("only the HUD may add or remove course files", async t => {
+  const { dataDir } = await fixture(t);
+  const before = process.env.BAKSHI_DATA_DIR;
+  process.env.BAKSHI_DATA_DIR = dataDir;
+  t.after(() => { if (before === undefined) delete process.env.BAKSHI_DATA_DIR; else process.env.BAKSHI_DATA_DIR = before; });
+  const study = await import("../app/api/study/route.ts");
+  const upload = await import("../app/api/study/upload/route.ts");
+  for (const origin of [undefined, "https://evil.example"]) {
+    const headers = { host: "localhost:3000", "x-bakshi-file-name": "a.txt", ...(origin ? { origin, "sec-fetch-site": "cross-site" } : {}) };
+    const add = await upload.POST(new Request("http://localhost:3000/api/study/upload", { method: "POST", headers, body: "x" }));
+    const folder = await study.POST(new Request("http://localhost:3000/api/study", { method: "POST", headers, body: JSON.stringify({ action: "folder" }) }));
+    assert.ok([401, 403].includes(add.status) && [401, 403].includes(folder.status), `${add.status} ${folder.status}`);
+  }
+  assert.equal(existsSync(path.join(dataDir, "study")), false);
+});

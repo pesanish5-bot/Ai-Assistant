@@ -1,0 +1,135 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { deviceAuthHeaders } from "@/lib/deviceToken";
+import s from "./Hud.module.css";
+
+interface StudyView {
+  sources: Array<{ id: string; label: string; folder?: string; files: number; pages: number; problems: Array<{ name: string; problem: string }> }>;
+  waiting: number;
+}
+
+const ACCEPT = ".pdf,.docx,.pptx,.txt,.md,.csv,.c,.h,.cpp,.py,.java,.js,.png,.jpg,.jpeg,.zip";
+
+/** The Files button and card in the chat. Dropped and pasted files arrive as `incoming`. */
+export default function StudyFiles({ incoming, onTaken }: { incoming: File[]; onTaken: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [view, setView] = useState<StudyView | null>(null);
+  const [held, setHeld] = useState<File[]>([]);
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+
+  const load = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const response = await fetch("/api/study", { cache: "no-store", headers: deviceAuthHeaders(), signal });
+      if (response.ok) setView(await response.json() as StudyView);
+      else setNotice("Course files are unavailable. Reload the HUD to try again.");
+    } catch { if (!signal?.aborted) setNotice("Course files are unavailable. Reload the HUD to try again."); }
+  }, []);
+
+  useEffect(() => {
+    if (!incoming.length) return;
+    setHeld(incoming);
+    setOpen(true);
+    onTaken();
+  }, [incoming, onTaken]);
+
+  const waiting = view?.waiting ?? 0;
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    void load(controller.signal);
+    const timer = waiting ? setInterval(() => void load(controller.signal), 3_000) : undefined;
+    return () => { controller.abort(); clearInterval(timer); };
+  }, [open, waiting, load]);
+
+  async function change(body: { action: "folder" } | { action: "remove"; id: string }) {
+    setBusy(true);
+    setNotice(body.action === "folder" ? "Choose the folder in the Windows window that opened." : "");
+    try {
+      const response = await fetch("/api/study", { method: "POST", headers: { "Content-Type": "application/json", ...deviceAuthHeaders() }, body: JSON.stringify(body) });
+      const result = await response.json() as StudyView & { error?: string };
+      if (response.ok) setView(result);
+      setNotice(response.ok ? "" : result.error ?? "That did not work. Please try again.");
+    } catch { setNotice("That did not work. Please try again."); }
+    setBusy(false);
+  }
+
+  async function upload(files: File[]) {
+    setBusy(true);
+    setHeld([]);
+    const problems: string[] = [];
+    let added = 0;
+    let skipped = 0;
+    for (const [i, file] of files.entries()) {
+      setNotice(`Adding ${file.name} (${i + 1} of ${files.length})…`);
+      try {
+        const response = await fetch("/api/study/upload", { method: "POST", body: file,
+          headers: { "Content-Type": "application/octet-stream", "X-Bakshi-File-Name": encodeURIComponent(file.name), ...deviceAuthHeaders() } });
+        const result = await response.json() as StudyView & { added: number; skipped: number; error?: string };
+        if (!response.ok) { problems.push(`${file.name}: ${result.error ?? "not added."}`); continue; }
+        setView(result);
+        added += result.added;
+        skipped += result.skipped;
+      } catch { problems.push(`${file.name}: not added.`); }
+    }
+    setNotice([added ? `Added ${added} file${added === 1 ? "" : "s"}.` : "", skipped ? `${skipped} inside the zip can't be read by Bakshi.` : "", ...problems].filter(Boolean).join(" "));
+    setBusy(false);
+  }
+
+  const isNew = !view?.sources.length;
+  return (
+    <>
+      {open && (
+        <section className={s.studyCard} aria-label="Course files">
+          <h2>Course files</h2>
+          {(isNew || held.length > 0) && (
+            <p>Give Bakshi your notes, slides and old papers. He reads them on this PC. When you ask about them, the pages that match go to Gemini to write the answer.</p>
+          )}
+          {held.length > 0 && (
+            <div className={s.approvalActions}>
+              <button type="button" className={s.primary} disabled={busy} onClick={() => void upload(held)}>
+                Add {held.length === 1 ? held[0].name : `${held.length} files`}
+              </button>
+              <button type="button" disabled={busy} onClick={() => setHeld([])}>Cancel</button>
+            </div>
+          )}
+          {view && view.sources.length > 0 && (
+            <ul className={s.list}>
+              {view.sources.map(source => (
+                <li key={source.id}>
+                  <span title={source.folder}>
+                    {source.label}: {source.files} {source.files === 1 ? "file" : "files"}, {source.pages} {source.pages === 1 ? "page" : "pages"}
+                    {source.problems.length > 0 && (
+                      <details><summary>{source.problems.length} could not be read</summary>
+                        {source.problems.map(({ name, problem }) => <p key={name}>{name}: {problem}</p>)}
+                      </details>
+                    )}
+                  </span>
+                  <button type="button" className={s.smallBtn} disabled={busy} onClick={() => void change({ action: "remove", id: source.id })}>
+                    {source.folder ? "Forget" : "Delete"}<span className={s.srOnly}> {source.label}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {held.length === 0 && (
+            <div className={s.approvalActions}>
+              <button type="button" className={isNew ? s.primary : undefined} disabled={busy} onClick={() => void change({ action: "folder" })}>Add a folder</button>
+              <button type="button" disabled={busy} onClick={() => picker.current?.click()}>Add files or a zip</button>
+            </div>
+          )}
+          <p className={s.fine} role="status">
+            {notice || (waiting ? `Reading… ${waiting} left. You can already ask; scanned pages take longest.` : isNew ? "" : "Try: “Which topics come back in the old papers?”")}
+          </p>
+        </section>
+      )}
+      <input ref={picker} type="file" multiple accept={ACCEPT} hidden
+        onChange={event => { const files = [...event.target.files ?? []]; event.target.value = ""; if (files.length) void upload(files); }} />
+      <button type="button" className={s.attach} aria-label="Course files" title="Course files" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5 12 19.4a5 5 0 0 1-7.1-7.1l8.3-8.2a3.4 3.4 0 0 1 4.8 4.8l-8.2 8.2a1.7 1.7 0 0 1-2.4-2.4l7.4-7.4" /></svg>
+      </button>
+    </>
+  );
+}

@@ -38,7 +38,8 @@ import { createWebSearchTool } from "./integrations/web.ts";
 import { createBrowserReadTool, loadBrowserAllowlist } from "./integrations/browser.ts";
 import { OwnBrowser } from "./integrations/ownBrowser.ts";
 import { SiteWatch } from "./siteWatch.ts";
-import { captureScreenJpeg, createScreenShare, geminiScreenDescriber, prewarmScreenCapture } from "./integrations/vision.ts";
+import { StudyFiles } from "./studyFiles.ts";
+import { captureScreenJpeg, createScreenShare, geminiScreenDescriber, STUDY_PAGE_PROMPT, prewarmScreenCapture } from "./integrations/vision.ts";
 import { bakshiVersion } from "./version.ts";
 import { createWindowTextShare } from "./integrations/windowText.ts";
 import { createUiActionShare } from "./integrations/uiAction.ts";
@@ -196,6 +197,7 @@ export class BakshiRuntime {
   readonly metrics = new TurnMetrics();
   readonly pcPlans: PcPlanApproval;
   readonly ownBrowser: OwnBrowser;
+  readonly studyFiles: StudyFiles;
   readonly siteWatch?: SiteWatch;
   private readonly brain?: ConversationBrain;
   private providerStack?: BrainProviderStack;
@@ -253,6 +255,9 @@ export class BakshiRuntime {
     this.ownBrowser.registerTools(this.tools);
     // Computer use step 1: one screenshot per request, trusted approval every
     // time (see core/integrations/vision.ts).
+    const vision = this.config.screenShare;
+    const pageDescriber = vision && geminiScreenDescriber(vision.apiKey, vision.model, STUDY_PAGE_PROMPT, 4_096);
+    this.studyFiles = new StudyFiles({ dataDir: this.config.dataDir, describe: () => pageDescriber && (jpeg => pageDescriber(jpeg, "")) });
     const screenShare = this.config.screenShare
       ? createScreenShare({
           capture: captureScreenJpeg,
@@ -325,6 +330,7 @@ export class BakshiRuntime {
         // D-134: offered once the own browser is on and music.youtube.com is allowed.
         youtubeMusic: createYoutubeMusic(this.ownBrowser),
         checkAccount: (input) => this.ownBrowser.checkSite(input),
+        studyFiles: (request) => this.studyFiles.answer(request),
       });
     }
 
@@ -472,6 +478,7 @@ export class BakshiRuntime {
     return {
       browserSites: browserSites.map((site) => site.id),
       ownBrowserEnabled: this.ownBrowser.enabled,
+      studySubjects: this.studyFiles.subjects,
       loginSites: browserSites.filter((site) => site.login).map(({ id, label }) => ({ id, label })),
       ownBrowserSites: browserSites.map((site) => `${site.label} (${site.domains[0]})`),
       apps: allowlist.apps.map((app) => app.id),
