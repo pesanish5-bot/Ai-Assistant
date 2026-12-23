@@ -39,6 +39,7 @@ import { createBrowserReadTool, loadBrowserAllowlist } from "./integrations/brow
 import { OwnBrowser } from "./integrations/ownBrowser.ts";
 import { SiteWatch } from "./siteWatch.ts";
 import { StudyFiles } from "./studyFiles.ts";
+import { Heart } from "./heart.ts";
 import { StudyPlan } from "./studyPlan.ts";
 import { captureScreenJpeg, createScreenShare, geminiScreenDescriber, STUDY_PAGE_PROMPT, prewarmScreenCapture } from "./integrations/vision.ts";
 import { bakshiVersion } from "./version.ts";
@@ -201,6 +202,7 @@ export class BakshiRuntime {
   readonly studyFiles: StudyFiles;
   readonly studyPlan: StudyPlan;
   readonly siteWatch?: SiteWatch;
+  readonly heart?: Heart;
   private readonly brain?: ConversationBrain;
   private providerStack?: BrainProviderStack;
   private readonly switchable?: SwitchableProvider;
@@ -305,6 +307,9 @@ export class BakshiRuntime {
     if (provider) {
       this.siteWatch = new SiteWatch({ dataDir: this.config.dataDir, browser: this.ownBrowser, model: () => this.switchable?.current ?? provider,
         remind: text => createFileReminderStore(this.config.dataDir).create({ kind: "reminder", text, fireAt: new Date(Date.now() + 2_000) }) });
+      const reminders = createFileReminderStore(this.config.dataDir);
+      this.heart = new Heart({ dataDir: this.config.dataDir, model: () => this.switchable?.current ?? provider,
+        remind: { create: (text, fireAt) => reminders.create({ kind: "reminder", text, fireAt }), cancel: id => reminders.cancel(id) } });
       this.brain = new ConversationBrain(() => this.switchable?.current ?? provider, this.tools, {
         maxToolSteps: this.config.agent?.maxToolSteps ?? 4,
         timezone: this.config.timezone,
@@ -335,6 +340,7 @@ export class BakshiRuntime {
         checkAccount: (input) => this.ownBrowser.checkSite(input),
         studyFiles: (request) => this.studyFiles.answer(request),
         studyPlan: this.studyPlan,
+        heart: this.heart,
         courseFile: (name) => this.studyFiles.path(name),
       });
     }
@@ -823,6 +829,8 @@ export class BakshiRuntime {
       (response.output.skill === "teacher" && typeof response.output.data === "object" && response.output.data !== null && "cloudUsed" in response.output.data && response.output.data.cloudUsed === true)
     );
     if (cloud) this.conversation.approveForCloud(sessionId);
+    // An approved answer can hold a file or a page: his notebook only gets what the owner said.
+    if (cloud && response.output.skill === "conversation") this.heart?.heard(request.message, request.confirmationId ? "" : response.human);
     this.conversation.add(sessionId, "assistant", response.human, source, cloud, request.confirmationId);
   }
 

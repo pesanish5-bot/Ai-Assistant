@@ -930,7 +930,7 @@
 }
 
 .clock {
-  font: 300 92px/1 var(--display);
+  font: 300 min(92px, 20vw)/1 var(--display);
   font-variant-numeric: tabular-nums;
 }
 

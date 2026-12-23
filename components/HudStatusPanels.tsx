@@ -9,6 +9,7 @@ import type { VoiceLatencySummary } from "../core/voiceLatency";
 import type { RecentApproval } from "../core/recentApprovals";
 import s from "./hud/Hud.module.css";
 import FeaturesPanel from "./hud/FeaturesPanel";
+import HeartPanel from "./hud/HeartPanel";
 import BrainPanel from "./hud/BrainPanel";
 import PaidVoiceSwitch from "./hud/PaidVoiceSwitch";
 import OwnBrowserPanel from "./hud/OwnBrowserPanel";
@@ -357,6 +358,7 @@ export default function HudStatusPanels() {
         </dl>
       </section>
 
+      <div data-cell="today"><HeartPanel /></div>
       <section className={s.panel} data-cell="voice">
         <h2>Voice</h2>
         <dl>

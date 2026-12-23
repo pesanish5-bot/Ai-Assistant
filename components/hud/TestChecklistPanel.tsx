@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
-import { TEST_CHECKS, TEST_CHECK_NOTE_LIMIT, type TestCheckId, type TestCheckRecords } from "@/lib/testChecklist";
+import { TEST_CHECKS, TEST_CHECK_NOTE_LIMIT, WORKSHEET, WORKSHEET_TITLE, type TestCheckId, type TestCheckRecords } from "@/lib/testChecklist";
 import s from "./Hud.module.css";
 
 export default function TestChecklistPanel() {
@@ -47,14 +47,8 @@ export default function TestChecklistPanel() {
     }
   }
 
-  return (
-    <section className={s.panel} aria-label="Test checklist">
-      <details className={s.checklist}>
-        <summary>Test checklist</summary>
-        <p className={s.panelHint}>Mark Pass or Fail after trying each step. Optional notes stay local and are not printed in the beta report.</p>
-        <p className={s.panelHint} role="status">{notice || (!checks ? "Loading checklist…" : "")}</p>
-        {checks && <ol aria-busy={busy}>
-          {TEST_CHECKS.map(({ id, label }) => {
+  const steps = (list: ReadonlyArray<(typeof TEST_CHECKS)[number]>) => checks && <ol aria-busy={busy}>
+          {list.map(({ id, label }) => {
             const row = checks[id];
             const value = drafts[id] ?? row?.note ?? "";
             return (
@@ -74,7 +68,19 @@ export default function TestChecklistPanel() {
               </li>
             );
           })}
-        </ol>}
+        </ol>;
+
+  return (
+    <section className={s.panel} aria-label="Test checklist">
+      <details className={s.checklist} open>
+        <summary>{WORKSHEET_TITLE}</summary>
+        <p className={s.panelHint}>Everything built since 22 December. Mark Pass or Fail after trying each step, and write what went wrong. Notes stay on this PC and are not printed in the beta report.</p>
+        <p className={s.panelHint} role="status">{checks ? `${WORKSHEET.filter(({ id }) => checks[id]).length} of ${WORKSHEET.length} done. ${notice}` : notice || "Loading checklist…"}</p>
+        {steps(WORKSHEET)}
+      </details>
+      <details className={s.checklist}>
+        <summary>Earlier checks</summary>
+        {steps(TEST_CHECKS.slice(WORKSHEET.length))}
       </details>
     </section>
   );

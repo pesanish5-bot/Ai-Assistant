@@ -1,6 +1,7 @@
 # The heart layer: plan
 
-Drafted by Claude with Anish on 2026-12-15. **Not approved yet, nothing built.**
+Drafted by Claude with Anish on 2026-12-15. **PC version (H7) built 2026-12-23
+on Anish's word, v0.2.41; the website steps (H3 to H5c) are not built.**
 Roadmap Phase 5, moved into the 2027 Student Mode beta. **This is what
 should set Bakshi apart from every other product.** The research and
 debate behind it: `docs/HUMAN-AGENCY-RESEARCH.md`.
@@ -181,7 +182,7 @@ is to make you need it less.*
 | H5b | Reflection notes and functional emotions (worry, pride), visible in the care memory | Room + Claude | Tests pass |
 | H5c | Corrections: tell every student taught a pack mistake, then re-check | Room + Claude | Tests pass |
 | H6 | Yes-man test and a with/without comparison | Akshyat | Scores posted |
-| H7 | The same layer for PC Bakshi | Room + Claude | Live test |
+| H7 | The same layer for PC Bakshi (one adult, no parent view) | Claude | Built 2026-12-23; live test C31 open |
 
 H2 to H5 are needed for the beta; H7 can follow.
 

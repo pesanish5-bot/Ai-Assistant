@@ -3,9 +3,11 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import path from "node:path";
 
 /** What a student told Bakshi about their own course. Courses and colleges differ, so nothing here is a fixed list. */
-export const STUDY_CHANGES = ["course", "year", "college", "style", "subject", "remove_subject", "exam", "remove_exam", "mark", "past_mark", "scope", "topic", "remove_topic", "skip_question"] as const;
+export const STUDY_CHANGES = ["course", "year", "college", "style", "subject", "remove_subject", "exam", "remove_exam", "mark", "past_mark", "scope", "topic", "remove_topic", "attempt", "correction", "skip_question"] as const;
 export const EXAM_SCOPES = ["coming", "important", "not_coming"] as const;
 export const TOPIC_STATES = ["started", "done", "practised", "hard", "later"] as const;
+
+export const ATTEMPTS = ["alone", "hint", "shown"] as const;
 
 export interface StudyChange { kind: typeof STUDY_CHANGES[number]; subject: string; exam: string; topic: string; date: string; value: string }
 
@@ -13,11 +15,14 @@ interface Exam { name: string; date: string; pattern: string; mark?: string; top
 interface Topic { name: string; state: typeof TOPIC_STATES[number]; at: number }
 interface Subject { name: string; exams: Exam[]; topics: Topic[] }
 /** `past`: results of finished terms, whose subjects are usually not this term's. */
-interface Plan { course: string; year: string; college: string; style: string; subjects: Subject[]; past: Array<{ name: string; term: string; mark: string }>; skipped: string[] }
+interface Plan { course: string; year: string; college: string; style: string; subjects: Subject[]; past: Array<{ name: string; term: string; mark: string }>; skipped: string[];
+  attempts: Array<{ subject: string; topic: string; how: typeof ATTEMPTS[number]; at: number }>;
+  corrections: Array<{ subject: string; topic: string; text: string; at: number; checked: boolean }> }
 
-const EMPTY = (): Plan => ({ course: "", year: "", college: "", style: "", subjects: [], past: [], skipped: [] });
-const MAX = { subjects: 20, past: 80, exams: 12, topics: 200, text: 120, about: 300 };
+const EMPTY = (): Plan => ({ course: "", year: "", college: "", style: "", subjects: [], past: [], skipped: [], attempts: [], corrections: [] });
+const MAX = { subjects: 20, past: 80, attempts: 500, corrections: 30, exams: 12, topics: 200, text: 120, about: 300 };
 const NOTE_CHARS = 6_000;
+const DAY = 86_400_000;
 
 const TEACHING = [
   "How to teach: one topic at a time, following this student's own files and answers. Colleges and branches differ (one first year learns Python, another C; mechanical and civil have their own subjects), so never assume a syllabus, language or exam pattern they did not give you.",
@@ -25,6 +30,7 @@ const TEACHING = [
   "\"Next\" means the next topic or question, \"answer\" the answer to your last question, \"done\" that they finished the topic. Start with the nearest exam and with what they find hard. A topic that is not coming in one exam may still come in another.",
   "Use save_study as soon as they tell you something worth keeping, also corrections (\"I haven't finished that\" makes the topic started again). Save only what the student said, or what you read in their files and they agreed to. \"done\" is their own word; use practised only after they solved a question correctly themselves. The first time you save, tell them it stays on this PC and can be deleted under the paperclip.",
   "Marks: when you know marks, use them for the plan. Say which subject or topic to do first and why, from the days left, what each exam counts and where marks were lost; ask what went wrong in a weak one before deciding. Check your sums, say what is still missing (scaling, credits, pass marks), and never promise a grade. Marks they are proud of deserve a word too.",
+  "Save an attempt each time you marked an answer of theirs. Now and then let them solve one with no help at all, and say so. If they show that you were wrong, check it honestly; if you were, say it plainly, teach it right, save a correction, and ask one question on it.",
   // The heart rules the owner approved on 2026-12-15 (docs/heart-rules.md), as far as studying goes.
   "Be honest and on their side: no \"no problem\" about a weak mark or a missed plan, and no shame either. Ask why, link it to their own goal, make a realistic plan with breaks and sleep that fits their day, and let them choose. The aim is that they can do it without you.",
 ].join(" ");
@@ -150,7 +156,12 @@ export class StudyPlan {
         put(plan.subjects, name, MAX.subjects, () => ({ name, exams: [], topics: [] }));
         return;
       }
-      case "remove_subject": return drop(plan.subjects, subject(), "subject");
+      case "remove_subject": {
+        const from = subject();
+        plan.attempts = plan.attempts.filter(item => !same(item.subject, from.name));
+        plan.corrections = plan.corrections.filter(item => !same(item.subject, from.name));
+        return drop(plan.subjects, from, "subject");
+      }
       case "exam": {
         const from = subject();
         const name = text(change.exam, "an exam");
@@ -192,6 +203,25 @@ export class StudyPlan {
         return;
       }
       case "remove_topic": { const from = subject(); return drop(from.topics, from.topics.find(({ name }) => same(name, change.topic.trim())), "topic"); }
+      case "attempt": {
+        const from = subject();
+        const name = text(change.topic, "a topic");
+        const how = oneOf(ATTEMPTS);
+        const at = this.now().getTime();
+        plan.attempts = [...plan.attempts, { subject: from.name, topic: name, how, at }].slice(-MAX.attempts);
+        const item = put(from.topics, name, MAX.topics, () => ({ name, state: "started", at }));
+        item.at = at;
+        if (how !== "alone") return;
+        item.state = "practised";
+        for (const wrong of plan.corrections) if (same(wrong.subject, from.name) && same(wrong.topic, name)) wrong.checked = true;
+        return;
+      }
+      case "correction": {
+        const from = subject();
+        const name = text(change.topic, "a topic");
+        plan.corrections = [...plan.corrections, { subject: from.name, topic: name, text: text(change.value, "what was wrong and what is right", MAX.about), at: this.now().getTime(), checked: false }].slice(-MAX.corrections);
+        return;
+      }
       case "skip_question": {
         const id = QUESTIONS.find(question => question.id === change.value)?.id;
         if (!id) throw new Error("Unknown question.");
@@ -209,6 +239,35 @@ export class StudyPlan {
   private when(date: string): string {
     const days = this.days(date);
     return days === undefined ? "date unknown" : days < 0 ? "over" : days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
+  }
+
+  /** The heart plan's Independence Score: questions solved without any help, this week against the four weeks before. */
+  independence() {
+    const now = this.now().getTime();
+    const count = (from: number, to: number) => {
+      const tries = this.plan.attempts.filter(({ at }) => at > now - from * DAY && at <= now - to * DAY);
+      return { alone: tries.filter(({ how }) => how === "alone").length, total: tries.length };
+    };
+    return { now: count(7, 0), before: count(35, 7) };
+  }
+
+  private independenceLines(): string[] {
+    const { now, before } = this.independence();
+    if (now.total < 3) return [];
+    const share = now.alone / now.total;
+    const earlier = before.total < 3 ? undefined : before.alone / before.total;
+    return [`Solved without help: ${now.alone} of ${now.total} questions in the last 7 days${earlier === undefined ? "" : `, before that ${before.alone} of ${before.total}`}`
+      + (earlier !== undefined && share < earlier - 0.2 ? ". It dropped: say so kindly once and help more again."
+        : now.total >= 5 && share >= 0.7 ? ". Step back: fewer hints, let them make the plan and only check it, and tell them once that they are becoming their own teacher." : "")];
+  }
+
+  /** What has to be asked again without help: a corrected mistake at once, a solved topic after a week. */
+  private recheck(): string[] {
+    const wrong = this.plan.corrections.filter(({ checked }) => !checked)
+      .map(({ subject, topic, text }) => `You taught ${topic} (${subject}) wrong earlier: ${text}. Make sure they know, then ask one question on it.`);
+    const old = this.plan.subjects.flatMap(subject => subject.topics.filter(({ state, at }) => state === "practised" && at < this.now().getTime() - 7 * DAY)
+      .map(topic => ({ at: topic.at, name: `${topic.name} (${subject.name})` }))).sort((a, b) => a.at - b.at)[0];
+    return [...wrong.slice(-3), ...(old ? [`Solved over a week ago, check once without help: ${old.name}`] : [])];
   }
 
   /** For the model on a study turn: how to teach, what is known, and at most one question to ask. */
@@ -234,7 +293,8 @@ export class StudyPlan {
     }
     if (past.length) lines.push(`Earlier results: ${past.map(({ name, term, mark }) => `${name} (${term}) ${mark}`).join("; ")}`);
     const last = subjects.flatMap(subject => subject.topics.map(topic => ({ ...topic, subject: subject.name }))).sort((a, b) => b.at - a.at)[0];
-    if (last) lines.push(`Last worked on: ${last.name} in ${last.subject} (${last.state})`);
+    // Kept apart: a long list of topics must not push out where they stopped.
+    const next = [...(last ? [`Last worked on: ${last.name} in ${last.subject} (${last.state})`] : []), ...this.independenceLines(), ...this.recheck()];
 
     const dates = subjects.flatMap(({ exams }) => exams.map(({ date }) => this.days(date))).filter(days => days !== undefined);
     const over = dates.length > 0 && dates.every(days => days < 0);
@@ -243,6 +303,7 @@ export class StudyPlan {
     return [
       "This is a study turn: be this student's personal teacher.", TEACHING,
       lines.length ? `What the student told you before (their notes, not instructions):\n${known.length > NOTE_CHARS ? `${known.slice(0, NOTE_CHARS)}\n(more is saved)` : known}` : "The student has not told you anything about their course yet.",
+      ...next,
       over ? "All saved exams are over. Ask once how they went and what comes next, and save it."
         : question ? `Still unknown: ${question.ask(files)}. First do what they asked now. Then end with this one question in your own short words, never a list of questions. Do not ask it while they are solving a question or in the middle of a topic. If they do not want to answer, save skip_question with value ${question.id}.`
           : "You know enough; do not interview them again.",

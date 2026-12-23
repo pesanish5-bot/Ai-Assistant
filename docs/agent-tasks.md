@@ -149,6 +149,7 @@ git switch -c deepseek/<card-id>
 | D-139 | Chat: give Bakshi a file or a zip (PDF, Word, PowerPoint, picture, text) | HUD + TypeScript + tests | done (Claude, v0.2.38) |
 | D-140 | PC control: turn a PDF into an editable Word file, edit it, save it back as PDF | TypeScript + PowerShell + tests | done (Claude, v0.2.39) |
 | D-141 | Bakshi asks a student about their course, remembers it and teaches from it | HUD + TypeScript + tests | done (Claude, v0.2.40) |
+| D-142 | Heart layer on the PC: rules, notebook, follow-up, independence, corrections | HUD + TypeScript + tests | done (Claude, v0.2.41) |
 | D-118 | Brain: an approval stays with the brain it was shown for | TypeScript + tests | done (T-106 `09c936b`) |
 | D-119 | Student Mode: maths shows correctly in more answers | Web app + tests | done (T-107 `14e8773`) |
 | D-120 | HUD: the mini panel says when Stop didn't work | HUD | todo |

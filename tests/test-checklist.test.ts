@@ -54,13 +54,13 @@ test("checklist writes require HUD trust, allow only known checks, and save or r
 });
 
 test("HUD checklist has keyboard controls, a bounded note, and the live test steps", async () => {
-  assert.equal(new Set(TEST_CHECKS.map(check => check.id)).size, 13);
+  assert.equal(new Set(TEST_CHECKS.map(check => check.id)).size, TEST_CHECKS.length);
   const prompts = TEST_CHECKS.map(check => check.label).join("\n");
   for (const words of [/One moment/, /Okay, cancelled/, /Onyx/, /Hindi/, /repeat/i, /clipboard/i]) assert.match(prompts, words);
   const panel = await readFile(new URL("../components/hud/TestChecklistPanel.tsx", import.meta.url), "utf8");
   const hud = await readFile(new URL("../components/HudStatusPanels.tsx", import.meta.url), "utf8");
   assert.match(hud, /<TestChecklistPanel\s*\/>/);
-  assert.match(panel, /<summary>Test checklist<\/summary>/);
+  assert.match(panel, /<summary>\{WORKSHEET_TITLE\}<\/summary>[\s\S]*<summary>Earlier checks<\/summary>/);
   assert.match(panel, /maxLength=\{TEST_CHECK_NOTE_LIMIT\}/);
   assert.match(panel, /aria-pressed/);
   assert.match(panel, /✓ Pass/);
