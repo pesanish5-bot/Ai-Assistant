@@ -323,7 +323,8 @@ export class BakshiRuntime {
           return { succeeded: true, minutes, text, fireAt, note: "Spoken while Bakshi is running, Voice is on and the PC is unlocked." };
         },
         // D-134: offered once the own browser is on and music.youtube.com is allowed.
-        youtubeMusic: createYoutubeMusic({ plans: this.pcPlans, browser: this.ownBrowser, plansEnabled: () => this.config.pcPlansEnabled === true && this.ownBrowser.enabled }),
+        youtubeMusic: createYoutubeMusic(this.ownBrowser),
+        checkAccount: (input) => this.ownBrowser.checkSite(input),
       });
     }
 

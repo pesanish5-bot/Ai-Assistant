@@ -601,7 +601,7 @@ test("the account check is offered only for account questions and only where the
   const provider: LanguageModelProvider = { id: "mock", async generate(request) { requests.push(request); return { text: "Okay.", model: "mock" }; } };
   const offered = async (message: string, loginSites?: Array<{ id: string; label: string }>) => {
     const brain = new ConversationBrain(provider, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), {
-      catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false, ownBrowserEnabled: true, ...(loginSites ? { loginSites } : {}) }) });
+      catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false, ownBrowserEnabled: true, ...(loginSites ? { loginSites } : {}) }), checkAccount: async () => ({}) });
     await brain.reply("s", [{ role: "user", content: message }], { requestId: "r", sessionId: "s", message } as never, "voice");
     return requests.at(-1)!.tools?.some(({ name }) => name === "check_my_account") ?? false;
   };

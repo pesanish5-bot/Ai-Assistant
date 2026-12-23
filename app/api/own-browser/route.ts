@@ -84,6 +84,14 @@ export async function POST(request: Request) {
       if (!sites.some(site => site.id === input.id)) return hudSettingsResponse({ error: "That site is not listed." }, 404);
       const { allowed, daily } = input;
       writeSites(file, sites.map(site => site.id === input.id ? { ...site, login: allowed, daily: allowed && daily } : site));
+    } else if (input.action === "play" && keys === "action,allowed,id" && typeof input.id === "string" && typeof input.allowed === "boolean") {
+      const sites = readSitesForEdit(file);
+      if (!sites.some(site => site.id === input.id)) return hudSettingsResponse({ error: "That site is not listed." }, 404);
+      const { allowed } = input;
+      writeSites(file, sites.map(site => site.id === input.id ? { ...site, play: allowed } : site));
+      const song = bakshi.ownBrowser.takeWaitingSong();
+      // The song they had asked for; it shows in the HUD, so the click does not wait for it.
+      if (allowed && song) void bakshi.ownBrowser.playMusic(song).catch(() => bakshi.logger.log("error", "youtube_music.play_failed"));
     } else if (input.action === "sign-in" && keys === "action,domain,id" && typeof input.id === "string" && typeof input.domain === "string") {
       const sites = readSitesForEdit(file);
       const site = sites.find(site => site.id === input.id);

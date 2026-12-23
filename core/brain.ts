@@ -876,7 +876,7 @@ const BINDINGS: BrainToolBinding[] = [
     bind(input) {
       const record = exactObject(input, ["site", "url"], "Malformed account check input.");
       if (typeof record.url !== "string" || record.url.length > 2_000) throw new Error("Malformed account check input.");
-      return { tool: "browser.own.check", input: { site: boundedText(record.site, "Malformed site id.", 40), url: record.url.trim() } };
+      return { tool: "check_my_account", input: { site: boundedText(record.site, "Malformed site id.", 40), url: record.url.trim() } };
     },
   },
   ...([
@@ -997,7 +997,7 @@ const BINDINGS: BrainToolBinding[] = [
     offered: needsYoutubeMusicPlay,
     schema: catalog => catalog.ownBrowserEnabled && catalog.youtubeMusicEnabled ? functionTool(
       "play_on_youtube_music",
-      "Propose a trusted PC plan to search YouTube Music in Bakshi's own browser, then play the first result after approval. Playback is checked locally.",
+      "Play a song on YouTube Music in Bakshi's own browser. The first result is started and checked.",
       { query: { type: "string", description: "Song, artist, playlist or mood, 1–200 characters.", maxLength: 200 } },
     ) : null,
     bind(input) {
@@ -1164,6 +1164,8 @@ export interface ConversationBrainOptions {
   youtubeMusic?: YoutubeMusicSource;
   /** Opens a site the owner already allowed; null means the usual approval is needed. */
   openKnownSite?: (url: string) => Promise<unknown>;
+  /** Reads a page behind the owner's login, only on sites where they said yes in the HUD. */
+  checkAccount?: (input: { site: string; url: string }) => Promise<unknown>;
   /** The owner's fixed language for spoken turns, read every turn. */
   talkLanguage?: () => string;
   setReminder?: (minutes: number, text: string) => Promise<unknown>;
@@ -1219,6 +1221,7 @@ export class ConversationBrain {
   private readonly tierFor?: ConversationBrainOptions["tierFor"];
   private readonly catalog?: ConversationBrainOptions["catalog"];
   private readonly openKnownSite?: ConversationBrainOptions["openKnownSite"];
+  private readonly checkAccount?: ConversationBrainOptions["checkAccount"];
   private readonly talkLanguage?: ConversationBrainOptions["talkLanguage"];
   private readonly setReminder?: ConversationBrainOptions["setReminder"];
 
@@ -1239,6 +1242,7 @@ export class ConversationBrain {
     this.pcMedia = options.pcMedia ?? createPcMediaTool();
     this.youtubeMusic = options.youtubeMusic;
     this.openKnownSite = options.openKnownSite;
+    this.checkAccount = options.checkAccount;
     this.talkLanguage = options.talkLanguage;
     this.setReminder = options.setReminder;
     this.pcSettings = options.pcSettings ?? createPcSettingsTool();
@@ -1282,7 +1286,7 @@ export class ConversationBrain {
     for (const binding of wanted) {
       if (binding.name === "play_media_search" && catalog.youtubeMusicEnabled && needsYoutubeMusicPlay(message)) continue;
       if (binding.name === "play_on_youtube_music" && !catalog.youtubeMusicEnabled) continue;
-      if (binding.name === "check_my_account" && !catalog.loginSites?.length) continue;
+      if (binding.name === "check_my_account" && (!catalog.loginSites?.length || !this.checkAccount)) continue;
       if (binding.name === "set_reminder" && !this.setReminder) continue;
       if (binding.name === "read_web_page" && catalog.ownBrowserEnabled && BARE_LINK.test(message)) continue;
       if (binding.name === "open_own_browser" && !catalog.ownBrowserEnabled && !needsOwnBrowser(message) && !needsSiteOpen(message)) continue;
@@ -1568,8 +1572,14 @@ export class ConversationBrain {
     const bound = binding.bind(input);
     if (call.name === "play_on_youtube_music") {
       if (!this.youtubeMusic || !binding.schema(await this.loadCatalog())) throw new Error("Unknown or unavailable conversation tool.");
-      try { return await this.youtubeMusic.play((bound.input as { query: string }).query); }
-      catch (error) { return "YouTube Music could not complete the plan. " + safeToolError(error); }
+      try { return await this.youtubeMusic.play((bound.input as { query: string }).query, replyLanguage(invocation.message, this.talkLanguage?.() ?? "auto") ?? "en"); }
+      catch (error) { return "I could not start the song. " + safeToolError(error); }
+    }
+    if (call.name === "check_my_account") {
+      // The owner's yes for this site in the HUD is the approval; the browser checks it again.
+      if (!this.checkAccount || !binding.schema(await this.loadCatalog())) throw new Error("Unknown or unavailable conversation tool.");
+      try { return JSON.stringify(await this.checkAccount(bound.input as { site: string; url: string })); }
+      catch (error) { return JSON.stringify({ ok: false, succeeded: false, error: safeToolError(error) }); }
     }
     if (call.name === "play_media_search" && needsYoutubeMusicPlay(invocation.message) && (await this.loadCatalog()).youtubeMusicEnabled) {
       throw new Error("Use play_on_youtube_music for this request.");

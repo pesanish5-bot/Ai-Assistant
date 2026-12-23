@@ -29,6 +29,8 @@ export interface BrowserSite {
   login?: boolean;
   /** With `login`: look once a day and tell the owner what is new. */
   daily?: boolean;
+  /** YouTube Music only, the owner's own answer in the HUD: may Bakshi start songs there when asked? */
+  play?: boolean;
 }
 
 export interface BrowserReadOutput {
@@ -72,6 +74,7 @@ export function parseBrowserAllowlist(value: unknown): BrowserSite[] {
     const label = typeof record.label === "string" && record.label.trim() ? record.label.trim().slice(0, 80) : id;
     sites.push({ id, label, domains: [...new Set(domains)],
       ...(typeof record.login === "boolean" ? { login: record.login } : {}),
+      ...(typeof record.play === "boolean" ? { play: record.play } : {}),
       ...(record.login === true && record.daily === true ? { daily: true } : {}) });
   }
   return sites;

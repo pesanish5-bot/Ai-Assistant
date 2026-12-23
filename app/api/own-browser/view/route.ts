@@ -18,8 +18,8 @@ export async function GET(request: Request) {
   if (!Number.isSafeInteger(after) || after < 0) return hudSettingsResponse({ error: "Invalid picture number." }, 400);
   const { showing, frame } = await getBakshiRuntime().ownBrowser.viewFrame(after, request.signal);
   const headers = new Headers({ "Cache-Control": "no-store", "Cross-Origin-Resource-Policy": "same-origin", "X-Bakshi-Showing": showing ? "1" : "0" });
-  const ask = showing ? null : await getBakshiRuntime().ownBrowser.askLogin();
-  if (ask) headers.set("X-Bakshi-Ask-Login", `${ask.id} ${ask.host}`);
+  const ask = showing ? null : await getBakshiRuntime().ownBrowser.question();
+  if (ask) headers.set("X-Bakshi-Ask", `${ask.about} ${ask.id} ${ask.host}`);
   if (!frame) return new Response(null, { status: 204, headers });
   headers.set("Content-Type", "image/jpeg");
   headers.set("X-Bakshi-Seq", String(frame.seq));

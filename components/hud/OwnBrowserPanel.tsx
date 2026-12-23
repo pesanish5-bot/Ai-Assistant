@@ -10,6 +10,7 @@ type BrowserAction =
   | { action: "remove"; id: string }
   | { action: "sign-in"; id: string; domain: string }
   | { action: "login"; id: string; allowed: boolean; daily: boolean }
+  | { action: "play"; id: string; allowed: boolean }
   | { action: "stop" }
   | { action: "switch"; enabled: boolean };
 
@@ -18,6 +19,7 @@ const FAILURE = {
   remove: "Could not remove that site. Please try again.",
   "sign-in": "Could not open the window to sign in. Check the site and try again.",
   login: "Could not save your answer. Please try again.",
+  play: "Could not save your answer. Please try again.",
   stop: "Could not stop the browser. Please try again.",
   switch: "Could not change the switch. Please try again.",
 };
@@ -123,6 +125,10 @@ export default function OwnBrowserPanel() {
               ))}
               <button type="button" className={s.smallBtn} aria-pressed={site.login === true} disabled={!!pending || unavailable}
                 onClick={() => void change({ action: "login", id: site.id, allowed: !site.login, daily: false })}>Bakshi may use my login: {site.login ? "Yes" : "No"}</button>
+              {site.domains.includes("music.youtube.com") && (
+                <button type="button" className={s.smallBtn} aria-pressed={site.play === true} disabled={!!pending || unavailable}
+                  onClick={() => void change({ action: "play", id: site.id, allowed: !site.play })}>Bakshi may play songs: {site.play ? "Yes" : "No"}</button>
+              )}
               {site.login && (
                 <button type="button" className={s.smallBtn} aria-pressed={site.daily === true} disabled={!!pending || unavailable}
                   onClick={() => void change({ action: "login", id: site.id, allowed: true, daily: !site.daily })}>Check every day: {site.daily ? "On" : "Off"}</button>

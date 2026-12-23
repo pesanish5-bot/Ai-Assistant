@@ -705,11 +705,11 @@ test("after a sign-in by hand the owner is asked once whether Bakshi may use tha
   const f = await fixture(t);
   await f.browser.open({ url: "https://music.example.com/" });
   await f.browser.close();
-  assert.equal(await f.browser.askLogin(), null, "an ordinary page is not a sign-in");
+  assert.equal(await f.browser.question(), null, "an ordinary page is not a sign-in");
   await f.browser.open({ url: "https://music.example.com/" }, true);
-  assert.equal(await f.browser.askLogin(), null, "not while the owner is still signing in");
+  assert.equal(await f.browser.question(), null, "not while the owner is still signing in");
   await f.browser.close();
-  assert.deepEqual(await f.browser.askLogin(), { id: "music", host: "music.example.com" });
+  assert.deepEqual(await f.browser.question(), { about: "login", id: "music", host: "music.example.com" });
   await f.allowLogin(false);
-  assert.equal(await f.browser.askLogin(), null, "a no is an answer too");
+  assert.equal(await f.browser.question(), null, "a no is an answer too");
 });
