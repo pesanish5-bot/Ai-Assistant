@@ -331,6 +331,7 @@ export class BakshiRuntime {
         youtubeMusic: createYoutubeMusic(this.ownBrowser),
         checkAccount: (input) => this.ownBrowser.checkSite(input),
         studyFiles: (request) => this.studyFiles.answer(request),
+        courseFile: (name) => this.studyFiles.path(name),
       });
     }
 

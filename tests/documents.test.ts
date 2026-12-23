@@ -233,3 +233,122 @@ test("unavailable Word, failed Word writes, and missing output are reported as f
   } finally { await f.cleanup(); }
 });
 
+
+/** A file Word would accept, as far as our own checks go. */
+const PDF = "%PDF-1.7\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n";
+
+function changer(dataDir: string, options: { writer?: DocumentWriter; text?: string; courseFile?: (name: string) => string | undefined } = {}) {
+  const jobs: Array<{ target: string; source: string; edits: unknown; copy: string }> = [];
+  const permissions = new PermissionService(new MemoryPermissionGrantStore(), undefined, { enableTrustedWrites: true });
+  const registry = new ToolRegistry(permissions, new MemoryLogger());
+  const documents = createDocumentTool(createFileTools(dataDir), options.writer ?? ((target, _content, change) => {
+    jobs.push({ target, source: change!.source, edits: change!.edits, copy: readFileSync(change!.source, "utf8") });
+    writeFileSync(target, WORD_OUTPUT, { flag: "wx" });
+    return 2;
+  }), { read: async () => [{ text: options.text ?? "Name: Riya\nLeave on\n3 January", how: "text" }], courseFile: options.courseFile });
+  documents.register(registry);
+  async function save(id: string) {
+    const ask = (confirmationId?: string) => registry.invoke("change_document", { id }, { requestId: "t", message: "change", confirmationId });
+    const challenge = await challengeOf(ask());
+    await permissions.decideWrite({ challengeId: challenge.id, approve: true, method: "authenticated_ui" });
+    return ask(challenge.id);
+  }
+  return { documents, jobs, save, registry, permissions };
+}
+
+test("a PDF becomes a Word copy; Word gets its own copy and the original stays", async () => {
+  const f = await fixture();
+  try {
+    const source = path.join(f.root, "Notes.pdf");
+    await writeFile(source, PDF);
+    await writeFile(path.join(f.root, "Notes.docx"), "already here");
+    const h = changer(f.dataDir);
+    const ready = await h.documents.prepareChange({ source: "notes.PDF", target: path.join(f.root, "Notes.docx"), edits: [] });
+    const made = path.join(f.root, "Notes (2).docx");
+    assert.equal(ready.preview.file, made);
+    assert.match(ready.preview.diff, /Copy of .*Notes\.pdf[\s\S]*original file stays/);
+    assert.deepEqual(await h.save(ready.id), { succeeded: true, path: made });
+    assert.equal(path.basename(h.jobs[0]!.source), "source.pdf");
+    assert.equal(h.jobs[0]!.copy, PDF);
+    assert.equal(readFileSync(source, "utf8"), PDF);
+    assert.equal(readFileSync(path.join(f.root, "Notes.docx"), "utf8"), "already here");
+    assert.equal(readdirSync(f.root).some((name) => name.startsWith(".bakshi-document-")), false);
+  } finally { await f.cleanup(); }
+});
+
+test("changed words are shown first, must be in the file, and the count is reported", async () => {
+  const f = await fixture();
+  try {
+    await writeFile(path.join(f.root, "leave.pdf"), PDF);
+    const h = changer(f.dataDir);
+    const change = (edits: Array<{ find: string; replace: string }>, target = path.join(f.root, "leave.pdf")) => h.documents.prepareChange({ source: "leave.pdf", target, edits });
+    const ready = await change([{ find: "Leave on 3 January", replace: "Leave on 5 January" }, { find: "Riya", replace: "" }]);
+    assert.match(ready.preview.diff, /Change: Leave on 3 January\n\+ +to: Leave on 5 January\n\+ +in 1 place:\n.*\n\+Change: Riya\n\+ +to: \(nothing/);
+    const marks = changer(f.dataDir, { text: "Rivers 41\nLine 41 of the text" });
+    const both = await marks.documents.prepareChange({ source: "leave.pdf", target: path.join(f.root, "marks.docx"), edits: [{ find: "41", replace: "45" }] });
+    assert.match(both.preview.diff, /in 2 places:\n.*Rivers \[41\] Line.*\n.*Line \[41\] of the text/);
+    assert.deepEqual(await h.save(ready.id), { succeeded: true, path: path.join(f.root, "leave (2).pdf"), replaced: 2 });
+    await assert.rejects(change([{ find: "Asha", replace: "Riya" }]), /"Asha" is not in leave\.pdf/);
+    await assert.rejects(change([{ find: "a\nb", replace: "c" }]), /one line/);
+    await assert.rejects(change([{ find: "x".repeat(256), replace: "c" }]), /255/);
+    await assert.rejects(change([]), /Nothing would change/);
+
+    // The owner approved one version of the file; another one is not used.
+    const old = await change([], path.join(f.root, "late.docx"));
+    await writeFile(path.join(f.root, "leave.pdf"), PDF + "changed");
+    await assert.rejects(h.save(old.id), /changed after you saw the preview/);
+    assert.equal(existsSync(path.join(f.root, "late.docx")), false);
+    assert.equal(readdirSync(f.root).some((name) => name.startsWith(".bakshi-document-")), false);
+  } finally { await f.cleanup(); }
+});
+
+test("locked, false, outside and linked documents are refused; a course file is found by name", async () => {
+  const f = await fixture();
+  try {
+    const target = path.join(f.root, "out.docx");
+    const course = path.join(f.outside, "Unit 1.pdf");
+    await writeFile(course, PDF);
+    await writeFile(path.join(f.root, "locked.pdf"), PDF + "/Encrypt 5 0 R");
+    await writeFile(path.join(f.root, "fake.pdf"), "hello");
+    await writeFile(path.join(f.root, "locked.docx"), Buffer.from("d0cf11e0a1b11ae1", "hex"));
+    await symlink(f.outside, path.join(f.root, "linked"), "junction");
+    const h = changer(f.dataDir, { courseFile: (name) => name === "Unit 1.pdf" ? course : undefined });
+    const change = (source: string) => h.documents.prepareChange({ source, target, edits: [] });
+    await assert.rejects(change("locked.pdf"), /locked/);
+    await assert.rejects(change("locked.docx"), /locked|Nothing/);
+    await assert.rejects(change("fake.pdf"), /not a real PDF/);
+    await assert.rejects(change(course), /outside/);
+    await assert.rejects(change(path.join(f.root, "linked", "Unit 1.pdf")), /[Ll]inked/);
+    await assert.rejects(change("..\\outside\\Unit 1.pdf"), /name alone/);
+    await assert.rejects(change("missing.pdf"), /No file called/);
+    await assert.rejects(change("notes.txt"), /\.pdf and \.docx/);
+    const ready = await change("Unit 1.pdf");
+    assert.deepEqual(await h.save(ready.id), { succeeded: true, path: target });
+    assert.equal(readFileSync(course, "utf8"), PDF);
+  } finally { await f.cleanup(); }
+});
+
+test("the brain offers document changes for a document, and for the request right after it", async () => {
+  const f = await fixture();
+  try {
+    await writeFile(path.join(f.root, "leave.pdf"), PDF);
+    const offered: string[][] = [];
+    const provider: LanguageModelProvider = { id: "fixture", async generate(request) {
+      offered.push(request.tools?.map(({ name }) => name) ?? []);
+      if (request.continuation?.length || !offered.at(-1)!.includes("change_document")) return { model: "fixture", text: "ok" };
+      return { model: "fixture", text: "", output: [{}], toolCalls: [{ name: "change_document", callId: "c", arguments: JSON.stringify({ source: "leave.pdf", target: path.join(f.root, "leave.docx"), edits: [] }) }] };
+    } };
+    const permissions = new PermissionService(new MemoryPermissionGrantStore(), undefined, { enableTrustedWrites: true });
+    const brain = new ConversationBrain(provider, new ToolRegistry(permissions, new MemoryLogger()), { files: createFileTools(f.dataDir), documentWriter: () => assert.fail("not approved") });
+    const say = (message: string) => brain.reply("s", [{ role: "user", content: message }], { message, requestId: message });
+    const target = path.join(f.root, "leave.docx");
+    await say("Make the date 5 January");
+    assert.ok(!offered.at(-1)!.includes("change_document"));
+    const challenge = await challengeOf(say("Turn leave.pdf into an editable Word file"));
+    assert.equal(challenge.toolName, "change_document");
+    assert.ok(challenge.approvalSummary?.includes(target));
+    await challengeOf(say("Now make the date 5 January"));
+    await say("How are you?");
+    assert.ok(!offered.at(-1)!.includes("change_document"));
+  } finally { await f.cleanup(); }
+});

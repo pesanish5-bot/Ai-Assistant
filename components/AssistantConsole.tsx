@@ -667,7 +667,7 @@ export default function AssistantConsole() {
                     : pending.scope.startsWith("computer:ui:") ? "Let Bakshi do this?" : "Approve this change?"}
             </h2>
             <p>{pending.description}</p>
-            {pending.preview && "diff" in pending.preview && pending.scope === "dev:patch:apply" && pending.risk === "consequential_write" && (
+            {pending.preview && "diff" in pending.preview && (pending.scope === "dev:patch:apply" || /^(?:documents|files):/.test(pending.scope)) && pending.risk === "consequential_write" && (
               <>
                 <DiffView preview={pending.preview} />
                 <p>Approve in the Windows dialog after checking this diff</p>

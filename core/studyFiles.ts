@@ -203,6 +203,12 @@ export class StudyFiles {
     if (files) this.save(`${id}.json`, files);
   }
 
+  /** The newest course file with this name, for turning it into Word or PDF. */
+  path(name: string): string | undefined {
+    return this.all().filter(({ file }) => path.basename(file.rel).toLowerCase() === name.toLowerCase())
+      .sort((a, b) => b.file.changed - a.file.changed).map(({ source, file }) => path.join(source.folder, file.rel))[0];
+  }
+
   private all(): Array<{ source: StudySource; file: StudyFile; subject: string }> {
     return this.sources.flatMap(source => {
       const files = this.files.get(source.id) ?? [];

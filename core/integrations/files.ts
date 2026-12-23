@@ -575,6 +575,7 @@ export function createFileTools(dataDir: string, operations: FileOperations = de
       return { id, pathDigest: changeDigest(item.change) };
     },
     discard: (id: string) => prepared.delete(id),
+    folders,
     enabled: () => { try { return folders().length > 0; } catch { return false; } },
   };
 }
