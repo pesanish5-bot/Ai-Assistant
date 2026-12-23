@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test, type TestContext } from "node:test";
+import { ConversationBrain } from "../core/brain.ts";
+import type { LanguageModelProvider, LanguageModelRequest } from "../core/llm.ts";
+import { MemoryLogger } from "../core/observability.ts";
+import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
+import { StudyPlan, type StudyChange } from "../core/studyPlan.ts";
+import { ToolRegistry } from "../core/tools.ts";
+
+const change = (kind: StudyChange["kind"], rest: Partial<StudyChange> = {}): StudyChange => ({ kind, subject: "", exam: "", topic: "", date: "", value: "", ...rest });
+
+async function fixture(t: TestContext, day = "2027-03-01T10:00:00Z") {
+  const dataDir = await mkdtemp(path.join(tmpdir(), "bakshi-plan-"));
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  const clock = { now: new Date(day) };
+  const open = () => new StudyPlan({ dataDir, timezone: "Asia/Kolkata", now: () => clock.now });
+  return { dataDir, clock, open, plan: open() };
+}
+
+const asked = (plan: StudyPlan, files: string[] = []) => /Still unknown: ([^.]*)\./.exec(plan.note(files))?.[1];
+
+test("a mechanical student without files is asked one thing at a time, and never twice", async t => {
+  const { plan } = await fixture(t);
+  assert.equal(plan.started, false);
+  assert.match(asked(plan)!, /what they are studying/);
+  plan.save([change("course", { value: "Diploma, mechanical" }), change("year", { value: "second year" })]);
+  assert.match(asked(plan)!, /which subjects/);
+  plan.save([change("subject", { subject: "Thermodynamics" }), change("subject", { subject: "thermodynamics" })]);
+  assert.deepEqual(plan.subjects, ["Thermodynamics"]);
+  assert.match(asked(plan)!, /when their exams are/);
+  plan.save([change("exam", { subject: "thermodynamics", exam: "Final", date: "2027-03-11", value: "80 marks, 3 hours" })]);
+  assert.match(asked(plan)!, /what their college gave them/);
+  plan.save([change("skip_question", { value: "material" })]);
+  assert.match(asked(plan)!, /which marks/);
+  plan.save([change("past_mark", { subject: "Maths 1", exam: "first year", value: "C" })]);
+  assert.match(asked(plan)!, /important or not coming/);
+  plan.save([change("scope", { subject: "Thermodynamics", exam: "Final", topic: "Entropy", value: "important" })]);
+  assert.match(asked(plan)!, /finished, and what feels hard/);
+  plan.save([change("topic", { subject: "Thermodynamics", topic: "Gas laws", value: "done" })]);
+  assert.match(asked(plan)!, /how they like to be taught/);
+  plan.save([change("style", { value: "small steps, Hindi and English" })]);
+  assert.equal(asked(plan), undefined);
+  assert.match(plan.note([]), /do not interview them again/);
+  assert.match(plan.note([]), /Exam Final: 2027-03-11 \(in 10 days\), 80 marks, 3 hours\n {4}important: Entropy\n {2}done: Gas laws\nEarlier results: Maths 1 \(first year\) C\nLast worked on: Gas laws in Thermodynamics/);
+});
+
+test("with files the subjects are only checked, and material is not asked", async t => {
+  const { plan } = await fixture(t);
+  plan.save([change("course", { value: "BE civil" })]);
+  assert.match(asked(plan, ["Surveying", "Hydraulics"])!, /whether these subjects from their files .*Surveying, Hydraulics/);
+  plan.save([change("subject", { subject: "Surveying" }), change("exam", { subject: "Surveying", exam: "Test 1" })]);
+  assert.match(asked(plan, ["Surveying"])!, /which marks/);
+});
+
+test("it is remembered over a restart, corrected, put in exam order, and forgotten completely", async t => {
+  const { plan, open, clock, dataDir } = await fixture(t);
+  plan.save([
+    change("subject", { subject: "Late" }), change("subject", { subject: "Soon" }),
+    change("exam", { subject: "Late", exam: "End", date: "2027-04-20" }), change("exam", { subject: "Soon", exam: "End", date: "2027-03-02" }),
+    change("mark", { subject: "Soon", exam: "Test 1", value: "18 / 25" }),
+    change("topic", { subject: "Soon", topic: "Trees", value: "done" }), change("topic", { subject: "Soon", topic: "trees", value: "started" }),
+  ]);
+  const again = open();
+  const note = again.note([]);
+  assert.ok(note.indexOf("Subject: Soon") < note.indexOf("Subject: Late"));
+  assert.match(note, /\(tomorrow\)/);
+  assert.match(note, /Test 1: no date \(date unknown\), got 18\/25/);
+  assert.match(note, /started: Trees/);
+  assert.doesNotMatch(note, /done: Trees/);
+  clock.now = new Date("2027-05-01T10:00:00Z");
+  assert.match(again.note([]), /All saved exams are over/);
+  assert.deepEqual(again.view().subjects[1]!.exams.map(({ when }) => when), ["over", "date unknown"]);
+  again.forget();
+  assert.equal(existsSync(path.join(dataDir, "study", "plan.json")), false);
+  assert.equal(open().started, false);
+});
+
+test("wrong notes are refused by name and the right ones are still kept", async t => {
+  const { plan } = await fixture(t);
+  const { saved, problems } = plan.save([
+    change("subject", { subject: "Statics" }),
+    change("exam", { subject: "Static", exam: "Final" }),
+    change("exam", { subject: "Statics", exam: "Final", date: "2027-02-30" }),
+    change("mark", { subject: "Statics", exam: "Test 1", value: "30/25" }),
+    change("scope", { subject: "Statics", exam: "Final", topic: "Beams", value: "coming" }),
+    change("topic", { subject: "Statics", topic: "Beams", value: "mastered" }),
+    change("skip_question", { value: "constructor" }),
+  ]);
+  assert.equal(saved, 1);
+  assert.match(problems.join("\n"), /No subject "Static" is saved\. Saved: Statics[\s\S]*real day[\s\S]*out of[\s\S]*No exam "Final"[\s\S]*started, done, practised[\s\S]*Unknown question/);
+});
+
+test("the brain becomes a teacher when asked, saves the answers, and small talk stays small talk", async t => {
+  const { plan } = await fixture(t);
+  const requests: LanguageModelRequest[] = [];
+  let answer: StudyChange[] | undefined;
+  const provider: LanguageModelProvider = { id: "mock", async generate(request) {
+    requests.push(request);
+    if (answer && !request.continuation?.length) {
+      return { text: "", model: "mock", output: [{}], toolCalls: [{ name: "save_study", callId: "s", arguments: JSON.stringify({ changes: answer }) }] };
+    }
+    return { text: request.continuation?.length ? String((request.continuation.at(-1) as { output?: unknown }).output) : "ok", model: "mock" };
+  } };
+  const make = () => new ConversationBrain(provider, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), {
+    catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false }), studyPlan: plan,
+    pcMedia: { execute: async () => "Sent the next track key." } as never,
+  });
+  const say = (brain: ConversationBrain, message: string) => brain.reply("s", [{ role: "user", content: message }], { requestId: message, message });
+  const teaching = () => requests.at(-1)!.system!.includes("personal teacher.");
+  const brain = make();
+  await say(brain, "Tell me a joke");
+  assert.equal(teaching(), false);
+  await say(brain, "Help me study for my exams");
+  assert.equal(teaching(), true);
+  assert.match(requests.at(-1)!.system!, /Still unknown: what they are studying/);
+  answer = [change("course", { value: "Civil engineering" }), change("subject", { subject: "Surveying" })];
+  assert.equal(await say(brain, "Civil, second year"), '{"succeeded":true,"saved":2}');
+  assert.deepEqual(plan.subjects, ["Surveying"]);
+  answer = undefined;
+  assert.equal(await say(brain, "Next"), "ok");
+  assert.equal(teaching(), true);
+  assert.equal(await say(brain, "Next song"), "Sent the next track key.");
+
+  // The next day: a fresh start knows the course, but only study talk brings it up.
+  const tomorrow = make();
+  await say(tomorrow, "Tell me a joke");
+  assert.equal(teaching(), false);
+  await say(tomorrow, "What's left?");
+  assert.match(requests.at(-1)!.system!, /Course: Civil engineering/);
+  assert.equal(await say(make(), "Next"), "Sent the next track key.");
+});

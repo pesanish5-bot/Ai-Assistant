@@ -39,6 +39,7 @@ import { createBrowserReadTool, loadBrowserAllowlist } from "./integrations/brow
 import { OwnBrowser } from "./integrations/ownBrowser.ts";
 import { SiteWatch } from "./siteWatch.ts";
 import { StudyFiles } from "./studyFiles.ts";
+import { StudyPlan } from "./studyPlan.ts";
 import { captureScreenJpeg, createScreenShare, geminiScreenDescriber, STUDY_PAGE_PROMPT, prewarmScreenCapture } from "./integrations/vision.ts";
 import { bakshiVersion } from "./version.ts";
 import { createWindowTextShare } from "./integrations/windowText.ts";
@@ -198,6 +199,7 @@ export class BakshiRuntime {
   readonly pcPlans: PcPlanApproval;
   readonly ownBrowser: OwnBrowser;
   readonly studyFiles: StudyFiles;
+  readonly studyPlan: StudyPlan;
   readonly siteWatch?: SiteWatch;
   private readonly brain?: ConversationBrain;
   private providerStack?: BrainProviderStack;
@@ -257,6 +259,7 @@ export class BakshiRuntime {
     // time (see core/integrations/vision.ts).
     const vision = this.config.screenShare;
     const pageDescriber = vision && geminiScreenDescriber(vision.apiKey, vision.model, STUDY_PAGE_PROMPT, 4_096);
+    this.studyPlan = new StudyPlan({ dataDir: this.config.dataDir, timezone: this.config.timezone });
     this.studyFiles = new StudyFiles({ dataDir: this.config.dataDir, describe: () => pageDescriber && (jpeg => pageDescriber(jpeg, "")) });
     const screenShare = this.config.screenShare
       ? createScreenShare({
@@ -331,6 +334,7 @@ export class BakshiRuntime {
         youtubeMusic: createYoutubeMusic(this.ownBrowser),
         checkAccount: (input) => this.ownBrowser.checkSite(input),
         studyFiles: (request) => this.studyFiles.answer(request),
+        studyPlan: this.studyPlan,
         courseFile: (name) => this.studyFiles.path(name),
       });
     }

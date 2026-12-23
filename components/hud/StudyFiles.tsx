@@ -7,6 +7,11 @@ import s from "./Hud.module.css";
 interface StudyView {
   sources: Array<{ id: string; label: string; folder?: string; files: number; pages: number; problems: Array<{ name: string; problem: string }> }>;
   waiting: number;
+  /** What the student told Bakshi; null until they do. */
+  plan: {
+    about: string; style: string;
+    subjects: Array<{ name: string; exams: Array<{ name: string; date: string; when: string; mark?: string }>; done: number; hard: string[] }>;
+  } | null;
 }
 
 const ACCEPT = ".pdf,.docx,.pptx,.txt,.md,.csv,.c,.h,.cpp,.py,.java,.js,.png,.jpg,.jpeg,.zip";
@@ -44,7 +49,7 @@ export default function StudyFiles({ incoming, onTaken }: { incoming: File[]; on
     return () => { controller.abort(); clearInterval(timer); };
   }, [open, waiting, load]);
 
-  async function change(body: { action: "folder" } | { action: "remove"; id: string }) {
+  async function change(body: { action: "folder" | "forget-plan" } | { action: "remove"; id: string }) {
     setBusy(true);
     setNotice(body.action === "folder" ? "Choose the folder in the Windows window that opened." : "");
     try {
@@ -114,6 +119,27 @@ export default function StudyFiles({ incoming, onTaken }: { incoming: File[]; on
               ))}
             </ul>
           )}
+          {view?.plan && (
+            <details>
+              <summary>What Bakshi knows about your studies</summary>
+              {view.plan.about && <p>{view.plan.about}</p>}
+              <ul className={s.list}>
+                {view.plan.subjects.map(({ name, exams, done, hard }) => (
+                  <li key={name}>
+                    <span>
+                      {[name, ...exams.map(exam => `${exam.name}: ${exam.mark ?? exam.when}`)].join(", ")}
+                      {done > 0 && `, ${done} ${done === 1 ? "topic" : "topics"} done`}
+                      {hard.length > 0 && `, hard: ${hard.join(", ")}`}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className={s.fine}>To correct something, just tell him. This stays on this PC and goes to Gemini only when you study with him.</p>
+              <button type="button" className={s.smallBtn} disabled={busy} onClick={() => { if (window.confirm("Forget your course, exams, marks and progress? Your files stay.")) void change({ action: "forget-plan" }); }}>
+                Forget all of it
+              </button>
+            </details>
+          )}
           {held.length === 0 && (
             <div className={s.approvalActions}>
               <button type="button" className={isNew ? s.primary : undefined} disabled={busy} onClick={() => void change({ action: "folder" })}>Add a folder</button>
@@ -121,7 +147,7 @@ export default function StudyFiles({ incoming, onTaken }: { incoming: File[]; on
             </div>
           )}
           <p className={s.fine} role="status">
-            {notice || (waiting ? `Reading… ${waiting} left. You can already ask; scanned pages take longest.` : isNew ? "" : "Try: “Which topics come back in the old papers?”")}
+            {notice || (waiting ? `Reading… ${waiting} left. You can already ask; scanned pages take longest.` : isNew ? (view?.plan ? "" : "Or just say “Help me study for my exams”, and he asks what he needs.") : "Try: “Which topics come back in the old papers?”")}
           </p>
         </section>
       )}

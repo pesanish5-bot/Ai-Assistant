@@ -16,12 +16,12 @@ export async function POST(request: Request) {
   if (!(await isTrustedHudMutation(request, auth.remote, loadConfig().dataDir))) {
     return hudSettingsResponse({ error: "Add files from the Bakshi HUD or an authorized device." }, 401);
   }
-  const files = getBakshiRuntime().studyFiles;
+  const { studyFiles: files, studyPlan } = getBakshiRuntime();
   try {
     const name = decodeURIComponent(request.headers.get("x-bakshi-file-name") ?? "");
     if (!name || name.length > 300 || !request.body) return hudSettingsResponse({ error: "Expected a file." }, 400);
     const result = await files.addFile(name, request.body);
-    return hudSettingsResponse({ ...result, ...files.view() });
+    return hudSettingsResponse({ ...result, ...files.view(), plan: studyPlan.started ? studyPlan.view() : null });
   } catch (error) {
     return hudSettingsResponse({ error: error instanceof Error && !("code" in error) ? error.message : "The file could not be saved." }, 400);
   }

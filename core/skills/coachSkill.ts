@@ -62,13 +62,14 @@ export function createCoachSkill(): SkillDefinition<CoachSkillData> {
           "create study agreement",
           "check my agreements",
           "check study agreements",
-          "i studied",
           "log study",
           "pause agreement",
           "study check-in",
         ],
         weight: 13,
       },
+      // Alone it logs the day; "I studied entropy, it is done" belongs to the lesson.
+      { phrases: ["i studied", "i studied today"], weight: 13, exact: true },
     ],
     async execute(context): Promise<SkillResult<CoachSkillData>> {
       const message = context.message.trim();

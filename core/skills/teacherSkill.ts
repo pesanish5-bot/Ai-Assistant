@@ -115,7 +115,6 @@ export function createTeacherSkill(provider?: LanguageModelProvider): SkillDefin
           "learning progress",
           "mark lesson done",
           "lesson complete",
-          "teach me",
         ],
         weight: 13,
       },
@@ -240,7 +239,7 @@ export function createTeacherSkill(provider?: LanguageModelProvider): SkillDefin
         };
       }
 
-      if (/^(?:start lesson|next lesson|teach me)\b/i.test(message)) {
+      if (/^(?:start lesson|next lesson)\b/i.test(message)) {
         if (!topics.length) {
           return {
             skill: "teacher",

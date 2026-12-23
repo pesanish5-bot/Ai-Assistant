@@ -18,6 +18,11 @@ $owner.Close()
 `;
 let picking = false;
 
+function view() {
+  const { studyFiles, studyPlan } = getBakshiRuntime();
+  return { ...studyFiles.view(), plan: studyPlan.started ? studyPlan.view() : null };
+}
+
 /** The normal Windows folder window, on this PC. Empty when the owner cancels. */
 async function pickFolder(): Promise<string> {
   const child = spawn("powershell.exe", ["-NoProfile", "-STA", "-EncodedCommand", Buffer.from(PICK_FOLDER, "utf16le").toString("base64")],
@@ -34,7 +39,7 @@ export async function GET(request: Request) {
     auth.response.headers.set("Cache-Control", "no-store");
     return auth.response;
   }
-  return hudSettingsResponse(getBakshiRuntime().studyFiles.view());
+  return hudSettingsResponse(view());
 }
 
 export async function POST(request: Request) {
@@ -49,7 +54,11 @@ export async function POST(request: Request) {
   const input = await readHudSettingsJson(request, 512) as Record<string, unknown> | null;
   const files = getBakshiRuntime().studyFiles;
   if (input?.action === "remove" && typeof input.id === "string") {
-    return await files.remove(input.id) ? hudSettingsResponse(files.view()) : hudSettingsResponse({ error: "That is not in the list." }, 404);
+    return await files.remove(input.id) ? hudSettingsResponse(view()) : hudSettingsResponse({ error: "That is not in the list." }, 404);
+  }
+  if (input?.action === "forget-plan") {
+    getBakshiRuntime().studyPlan.forget();
+    return hudSettingsResponse(view());
   }
   if (input?.action === "folder") {
     // The path only ever comes from the Windows folder window, never from the request.
@@ -59,7 +68,7 @@ export async function POST(request: Request) {
     try {
       const folder = await pickFolder();
       if (folder) await files.addFolder(folder);
-      return hudSettingsResponse(files.view());
+      return hudSettingsResponse(view());
     } catch (error) {
       return hudSettingsResponse({ error: error instanceof Error && !("code" in error) ? error.message : "The folder could not be added." }, 400);
     } finally { picking = false; }

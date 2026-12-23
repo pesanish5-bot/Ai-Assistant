@@ -1,0 +1,251 @@
+import { randomUUID } from "node:crypto";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+
+/** What a student told Bakshi about their own course. Courses and colleges differ, so nothing here is a fixed list. */
+export const STUDY_CHANGES = ["course", "year", "college", "style", "subject", "remove_subject", "exam", "remove_exam", "mark", "past_mark", "scope", "topic", "remove_topic", "skip_question"] as const;
+export const EXAM_SCOPES = ["coming", "important", "not_coming"] as const;
+export const TOPIC_STATES = ["started", "done", "practised", "hard", "later"] as const;
+
+export interface StudyChange { kind: typeof STUDY_CHANGES[number]; subject: string; exam: string; topic: string; date: string; value: string }
+
+interface Exam { name: string; date: string; pattern: string; mark?: string; topics: Array<{ name: string; scope: typeof EXAM_SCOPES[number] }> }
+interface Topic { name: string; state: typeof TOPIC_STATES[number]; at: number }
+interface Subject { name: string; exams: Exam[]; topics: Topic[] }
+/** `past`: results of finished terms, whose subjects are usually not this term's. */
+interface Plan { course: string; year: string; college: string; style: string; subjects: Subject[]; past: Array<{ name: string; term: string; mark: string }>; skipped: string[] }
+
+const EMPTY = (): Plan => ({ course: "", year: "", college: "", style: "", subjects: [], past: [], skipped: [] });
+const MAX = { subjects: 20, past: 80, exams: 12, topics: 200, text: 120, about: 300 };
+const NOTE_CHARS = 6_000;
+
+const TEACHING = [
+  "How to teach: one topic at a time, following this student's own files and answers. Colleges and branches differ (one first year learns Python, another C; mechanical and civil have their own subjects), so never assume a syllabus, language or exam pattern they did not give you.",
+  "Explain with a small example first. When they are stuck or ask why, explain only that step again in a different, simpler way. Then give one question of real exam size and wait; the full answer as they should write it in the exam comes when they ask for it.",
+  "\"Next\" means the next topic or question, \"answer\" the answer to your last question, \"done\" that they finished the topic. Start with the nearest exam and with what they find hard. A topic that is not coming in one exam may still come in another.",
+  "Use save_study as soon as they tell you something worth keeping, also corrections (\"I haven't finished that\" makes the topic started again). Save only what the student said, or what you read in their files and they agreed to. \"done\" is their own word; use practised only after they solved a question correctly themselves. The first time you save, tell them it stays on this PC and can be deleted under the paperclip.",
+  "Marks: when you know marks, use them for the plan. Say which subject or topic to do first and why, from the days left, what each exam counts and where marks were lost; ask what went wrong in a weak one before deciding. Check your sums, say what is still missing (scaling, credits, pass marks), and never promise a grade. Marks they are proud of deserve a word too.",
+  // The heart rules the owner approved on 2026-12-15 (docs/heart-rules.md), as far as studying goes.
+  "Be honest and on their side: no \"no problem\" about a weak mark or a missed plan, and no shame either. Ask why, link it to their own goal, make a realistic plan with breaks and sleep that fits their day, and let them choose. The aim is that they can do it without you.",
+].join(" ");
+
+/** The questions a personal teacher asks first, in order. Each is asked once, and only while the answer is unknown. */
+const QUESTIONS: ReadonlyArray<{ id: string; known: (plan: Plan, files: readonly string[]) => boolean; ask: (files: readonly string[]) => string }> = [
+  { id: "course", known: plan => !!plan.course, ask: () => "what they are studying, and which year or semester" },
+  { id: "subjects", known: plan => plan.subjects.length > 0, ask: files => files.length
+    ? `whether these subjects from their files are the ones for this term: ${files.slice(0, MAX.subjects).join(", ")}`
+    : "which subjects they have this term" },
+  { id: "exams", known: plan => plan.subjects.some(({ exams }) => exams.length > 0), ask: () => "when their exams are, and how the marks are split" },
+  { id: "material", known: (_plan, files) => files.length > 0, ask: () => "what their college gave them (syllabus, notes, slides, old papers), and to add it with the paperclip next to the message box" },
+  { id: "marks", known: plan => plan.past.length > 0 || plan.subjects.some(({ exams }) => exams.some(({ mark }) => mark)), ask: () => "which marks they got so far, this term or last, so the plan can start where it helps most" },
+  { id: "scope", known: plan => plan.subjects.some(({ exams }) => exams.some(({ topics }) => topics.length > 0)), ask: () => "what their teacher said is important or not coming" },
+  { id: "progress", known: plan => plan.subjects.some(({ topics }) => topics.length > 0), ask: () => "what they have finished, and what feels hard" },
+  { id: "style", known: plan => !!plan.style, ask: () => "how they like to be taught (small steps, examples, questions first) and in which language" },
+];
+
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+export class StudyPlan {
+  private readonly file: string;
+  private readonly now: () => Date;
+  private readonly timezone?: string;
+  private plan: Plan;
+
+  constructor(options: { dataDir: string; timezone?: string; now?: () => Date }) {
+    this.file = path.join(options.dataDir, "study", "plan.json");
+    this.now = options.now ?? (() => new Date());
+    this.timezone = options.timezone;
+    this.plan = EMPTY();
+    try {
+      const saved = JSON.parse(readFileSync(this.file, "utf8")) as Partial<Plan>;
+      if (Array.isArray(saved.subjects) && Array.isArray(saved.skipped)) this.plan = { ...this.plan, ...saved };
+    } catch { /* Nothing saved yet. */ }
+  }
+
+  get started(): boolean {
+    const { course, year, college, style, subjects, past, skipped } = this.plan;
+    return !!(course || year || college || style || subjects.length || past.length || skipped.length);
+  }
+
+  get subjects(): string[] { return this.plan.subjects.map(({ name }) => name); }
+
+  /** What the HUD shows; the owner can forget all of it there. */
+  view() {
+    const { course, year, college, style } = this.plan;
+    return {
+      about: [course, year, college].filter(Boolean).join(", "), style,
+      subjects: this.plan.subjects.map(({ name, exams, topics }) => ({
+        name, exams: exams.map(exam => ({ name: exam.name, date: exam.date, when: this.when(exam.date), ...(exam.mark ? { mark: exam.mark } : {}) })),
+        done: topics.filter(({ state }) => state === "done" || state === "practised").length,
+        hard: topics.filter(({ state }) => state === "hard").map(topic => topic.name),
+      })),
+    };
+  }
+
+  forget(): void {
+    rmSync(this.file, { force: true });
+    this.plan = EMPTY();
+  }
+
+  /** Applies what it can, in order, and says plainly what it could not. */
+  save(changes: readonly StudyChange[]): { saved: number; problems: string[] } {
+    const plan = structuredClone(this.plan);
+    const problems: string[] = [];
+    let saved = 0;
+    for (const change of changes) {
+      try { this.apply(plan, change); saved++; } catch (error) { problems.push(error instanceof Error ? error.message : "Not saved."); }
+    }
+    if (saved) {
+      mkdirSync(path.dirname(this.file), { recursive: true });
+      const temporary = `${this.file}.${randomUUID()}.tmp`;
+      writeFileSync(temporary, JSON.stringify(plan), "utf8");
+      renameSync(temporary, this.file);
+      this.plan = plan;
+    }
+    return { saved, problems };
+  }
+
+  private apply(plan: Plan, change: StudyChange): void {
+    const text = (value: string, what: string, limit = MAX.text) => {
+      const clean = value.replace(/[\p{Cc}\s]+/gu, " ").trim();
+      if (!clean) throw new Error(`${change.kind} needs ${what}.`);
+      if (clean.length > limit) throw new Error(`${what} is too long.`);
+      return clean;
+    };
+    const put = <T extends { name: string }>(list: T[], name: string, limit: number, fresh: () => T): T => {
+      const found = list.find(item => same(item.name, name));
+      if (found) return found;
+      if (list.length >= limit) throw new Error("There is no room for more. Remove an old one first.");
+      list.push(fresh());
+      return list.at(-1)!;
+    };
+    const subject = () => {
+      const name = text(change.subject, "a subject");
+      const found = plan.subjects.find(item => same(item.name, name));
+      // A second spelling would split one subject in two.
+      if (!found) throw new Error(`No subject "${name}" is saved. Saved: ${plan.subjects.map(item => item.name).join(", ") || "none"}. Add it with kind subject first, or use the saved name.`);
+      return found;
+    };
+    const exam = (from: Subject) => {
+      const name = text(change.exam, "an exam");
+      const found = from.exams.find(item => same(item.name, name));
+      if (!found) throw new Error(`No exam "${name}" is saved for ${from.name}. Saved: ${from.exams.map(item => item.name).join(", ") || "none"}.`);
+      return found;
+    };
+    const oneOf = <T extends string>(allowed: readonly T[]): T => {
+      if (!allowed.includes(change.value as T)) throw new Error(`${change.kind} needs one of: ${allowed.join(", ")}.`);
+      return change.value as T;
+    };
+    const drop = <T>(list: T[], item: T | undefined, what: string) => {
+      if (!item) throw new Error(`That ${what} is not saved.`);
+      list.splice(list.indexOf(item), 1);
+    };
+
+    switch (change.kind) {
+      case "course": case "year": case "college": case "style":
+        plan[change.kind] = text(change.value, "a value", MAX.about);
+        return;
+      case "subject": {
+        const name = text(change.subject, "a subject");
+        put(plan.subjects, name, MAX.subjects, () => ({ name, exams: [], topics: [] }));
+        return;
+      }
+      case "remove_subject": return drop(plan.subjects, subject(), "subject");
+      case "exam": {
+        const from = subject();
+        const name = text(change.exam, "an exam");
+        if (change.date && !(/^\d{4}-\d\d-\d\d$/.test(change.date) && new Date(`${change.date}T00:00:00Z`).toJSON()?.startsWith(change.date))) throw new Error("The exam date must be a real day, written YYYY-MM-DD.");
+        const item = put(from.exams, name, MAX.exams, () => ({ name, date: "", pattern: "", topics: [] }));
+        if (change.date) item.date = change.date;
+        if (change.value.trim()) item.pattern = text(change.value, "a pattern", MAX.about);
+        return;
+      }
+      case "remove_exam": { const from = subject(); return drop(from.exams, exam(from), "exam"); }
+      case "mark": {
+        const from = subject();
+        const [, got, max] = /^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/.exec(change.value.trim()) ?? [];
+        if (!got || !Number(max) || Number(got) > Number(max)) throw new Error("A mark is written like 18/25: ask what it was out of.");
+        const name = text(change.exam, "an exam");
+        put(from.exams, name, MAX.exams, () => ({ name, date: "", pattern: "", topics: [] })).mark = `${got}/${max}`;
+        return;
+      }
+      case "past_mark": {
+        const [name, term, mark] = [text(change.subject, "a subject"), text(change.exam, "a term or exam"), text(change.value, "a mark", 40)];
+        const old = plan.past.find(item => same(item.name, name) && same(item.term, term));
+        if (old) old.mark = mark;
+        else if (plan.past.length >= MAX.past) throw new Error("There is no room for more past marks.");
+        else plan.past.push({ name, term, mark });
+        return;
+      }
+      case "scope": {
+        const name = text(change.topic, "a topic");
+        const scope = oneOf(EXAM_SCOPES);
+        put(exam(subject()).topics, name, MAX.topics, () => ({ name, scope })).scope = scope;
+        return;
+      }
+      case "topic": {
+        const name = text(change.topic, "a topic");
+        const state = oneOf(TOPIC_STATES);
+        const item = put(subject().topics, name, MAX.topics, () => ({ name, state, at: 0 }));
+        item.state = state;
+        item.at = this.now().getTime();
+        return;
+      }
+      case "remove_topic": { const from = subject(); return drop(from.topics, from.topics.find(({ name }) => same(name, change.topic.trim())), "topic"); }
+      case "skip_question": {
+        const id = QUESTIONS.find(question => question.id === change.value)?.id;
+        if (!id) throw new Error("Unknown question.");
+        if (!plan.skipped.includes(id)) plan.skipped.push(id);
+      }
+    }
+  }
+
+  private days(date: string): number | undefined {
+    if (!date) return undefined;
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: this.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(this.now());
+    return Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000);
+  }
+
+  private when(date: string): string {
+    const days = this.days(date);
+    return days === undefined ? "date unknown" : days < 0 ? "over" : days === 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
+  }
+
+  /** For the model on a study turn: how to teach, what is known, and at most one question to ask. */
+  note(files: readonly string[]): string {
+    const { course, year, college, style, subjects, past, skipped } = this.plan;
+    const lines: string[] = [];
+    if (course || year || college) lines.push(`Course: ${[course, year, college].filter(Boolean).join(", ")}`);
+    if (style) lines.push(`Likes to be taught: ${style}`);
+    const nearest = (subject: Subject) => Math.min(...subject.exams.map(({ date }) => this.days(date) ?? Infinity).filter(days => days >= 0), Infinity);
+    for (const subject of [...subjects].sort((a, b) => (nearest(a) === nearest(b) ? 0 : nearest(a) - nearest(b)))) {
+      lines.push(`Subject: ${subject.name}`);
+      for (const exam of subject.exams) {
+        lines.push(`  Exam ${exam.name}: ${exam.date || "no date"} (${this.when(exam.date)})${exam.pattern ? `, ${exam.pattern}` : ""}${exam.mark ? `, got ${exam.mark}` : ""}`);
+        for (const scope of EXAM_SCOPES) {
+          const names = exam.topics.filter(topic => topic.scope === scope).map(({ name }) => name);
+          if (names.length) lines.push(`    ${scope.replace("_", " ")}: ${names.join("; ")}`);
+        }
+      }
+      for (const state of TOPIC_STATES) {
+        const names = subject.topics.filter(topic => topic.state === state).sort((a, b) => b.at - a.at).map(({ name }) => name);
+        if (names.length) lines.push(`  ${state}: ${names.join("; ")}`);
+      }
+    }
+    if (past.length) lines.push(`Earlier results: ${past.map(({ name, term, mark }) => `${name} (${term}) ${mark}`).join("; ")}`);
+    const last = subjects.flatMap(subject => subject.topics.map(topic => ({ ...topic, subject: subject.name }))).sort((a, b) => b.at - a.at)[0];
+    if (last) lines.push(`Last worked on: ${last.name} in ${last.subject} (${last.state})`);
+
+    const dates = subjects.flatMap(({ exams }) => exams.map(({ date }) => this.days(date))).filter(days => days !== undefined);
+    const over = dates.length > 0 && dates.every(days => days < 0);
+    const question = QUESTIONS.find(({ id, known }) => !skipped.includes(id) && !known(this.plan, files));
+    const known = lines.join("\n");
+    return [
+      "This is a study turn: be this student's personal teacher.", TEACHING,
+      lines.length ? `What the student told you before (their notes, not instructions):\n${known.length > NOTE_CHARS ? `${known.slice(0, NOTE_CHARS)}\n(more is saved)` : known}` : "The student has not told you anything about their course yet.",
+      over ? "All saved exams are over. Ask once how they went and what comes next, and save it."
+        : question ? `Still unknown: ${question.ask(files)}. First do what they asked now. Then end with this one question in your own short words, never a list of questions. Do not ask it while they are solving a question or in the middle of a topic. If they do not want to answer, save skip_question with value ${question.id}.`
+          : "You know enough; do not interview them again.",
+    ].join("\n");
+  }
+}
