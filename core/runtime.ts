@@ -36,6 +36,7 @@ import {
 } from "./integrations/computerActions.ts";
 import { createWebSearchTool } from "./integrations/web.ts";
 import { createBrowserReadTool, loadBrowserAllowlist } from "./integrations/browser.ts";
+import { BrowserJob } from "./browserJob.ts";
 import { OwnBrowser } from "./integrations/ownBrowser.ts";
 import { SiteWatch } from "./siteWatch.ts";
 import { StudyFiles } from "./studyFiles.ts";
@@ -199,6 +200,7 @@ export class BakshiRuntime {
   readonly metrics = new TurnMetrics();
   readonly pcPlans: PcPlanApproval;
   readonly ownBrowser: OwnBrowser;
+  readonly browserJob?: BrowserJob;
   readonly studyFiles: StudyFiles;
   readonly studyPlan: StudyPlan;
   readonly siteWatch?: SiteWatch;
@@ -310,6 +312,12 @@ export class BakshiRuntime {
       const reminders = createFileReminderStore(this.config.dataDir);
       this.heart = new Heart({ dataDir: this.config.dataDir, model: () => this.switchable?.current ?? provider,
         remind: { create: (text, fireAt) => reminders.create({ kind: "reminder", text, fireAt }), cancel: id => reminders.cancel(id) } });
+      this.browserJob = new BrowserJob({ browser: this.ownBrowser, model: () => this.switchable?.current ?? provider,
+        tell: async text => {
+          this.conversation.add("local", "assistant", text, "text", true);
+          await reminders.create({ kind: "reminder", text, fireAt: new Date(Date.now() + 2_000) });
+        } });
+      this.browserJob.registerTool(this.tools);
       this.brain = new ConversationBrain(() => this.switchable?.current ?? provider, this.tools, {
         maxToolSteps: this.config.agent?.maxToolSteps ?? 4,
         timezone: this.config.timezone,
@@ -329,6 +337,7 @@ export class BakshiRuntime {
         // Offered only once <dataDir>/config/file-folders.json lists allowed folders (D-123).
         files: createFileTools(this.config.dataDir),
         openKnownSite: (url) => this.ownBrowser.openKnown(url),
+        siteJob: (input) => this.browserJob!.startKnown(input),
         talkLanguage: () => readVoiceTuning(path.join(this.config.dataDir, "state", "voice-tuning.json")).talkLanguage ?? "auto",
         setReminder: async (minutes, text) => {
           const { fireAt } = await createFileReminderStore(this.config.dataDir)

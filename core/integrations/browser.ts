@@ -29,6 +29,8 @@ export interface BrowserSite {
   login?: boolean;
   /** With `login`: look once a day and tell the owner what is new. */
   daily?: boolean;
+  /** The owner's own Allow click: may Bakshi do jobs here when asked (read, click, fill in)? */
+  jobs?: boolean;
   /** YouTube Music only, the owner's own answer in the HUD: may Bakshi start songs there when asked? */
   play?: boolean;
 }
@@ -75,6 +77,7 @@ export function parseBrowserAllowlist(value: unknown): BrowserSite[] {
     sites.push({ id, label, domains: [...new Set(domains)],
       ...(typeof record.login === "boolean" ? { login: record.login } : {}),
       ...(typeof record.play === "boolean" ? { play: record.play } : {}),
+      ...(typeof record.jobs === "boolean" ? { jobs: record.jobs } : {}),
       ...(record.login === true && record.daily === true ? { daily: true } : {}) });
   }
   return sites;
@@ -147,6 +150,12 @@ export function rememberSite(dataDir: string, host: string, label: string): void
     throw new Error("The list of allowed sites is full. Remove one in the HUD's Browser panel.");
   }
   writeSites(file, updated);
+}
+
+/** After the owner's own Allow click for jobs on this site, which is already on the list. */
+export function allowJobs(dataDir: string, host: string): void {
+  const file = browserAllowlistPath(dataDir);
+  writeSites(file, readSitesForEdit(file).map(site => hostMatches(host, site.domains) ? { ...site, jobs: true } : site));
 }
 
 export function hostMatches(host: string, domains: readonly string[]): boolean {

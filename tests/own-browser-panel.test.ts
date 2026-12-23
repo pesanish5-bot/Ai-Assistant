@@ -247,8 +247,20 @@ test("panel state projects only allowed site metadata and booleans, and suggesti
   const added = { id: "gmail", label: "Gmail", domains: ["mail.google.com"] };
   assert.deepEqual(suggestedBrowserSites({ ...state, sites: [...state.sites, added] }).map(site => site.domain),
     ["music.youtube.com", "web.whatsapp.com"]);
+  const allowed = { ...EXISTING, login: true, play: false, jobs: true, daily: true };
+  assert.deepEqual(parseOwnBrowserState({ enabled: true, isOpen: false, sites: [allowed] })?.sites, [allowed], "every answer the owner gave shows");
   assert.equal(parseOwnBrowserState({ enabled: true, isOpen: "PRIVATE_PAGE_TEXT", sites: [] }), null);
   assert.equal(parseOwnBrowserState({ enabled: true, isOpen: true, sites: [{ ...EXISTING, domains: [42] }] }), null);
+});
+
+test("only the owner's own click in the HUD changes whether Bakshi may do jobs on a site", async t => {
+  const f = await fixture(t);
+  assert.equal((await f.post({ action: "jobs", id: "music", allowed: true }, {})).status, 401);
+  assert.equal((await f.post({ action: "jobs", id: "nowhere", allowed: true })).status, 404);
+  for (const jobs of [true, false]) {
+    assert.equal((await f.post({ action: "jobs", id: "music", allowed: jobs })).status, 200);
+    assert.equal((await loadBrowserAllowlist(f.dir)).find(({ id }) => id === "music")?.jobs, jobs);
+  }
 });
 
 test("the HUD switch turns the browser on and off, survives a new start, and the off setting still wins", async t => {

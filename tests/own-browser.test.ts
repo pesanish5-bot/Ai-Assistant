@@ -175,7 +175,7 @@ test("open, navigate and read use the dedicated persistent profile and deny-by-d
   assert.equal(flag(first, "--args"), "--disable-extensions\n--restore-last-session");
   assert.deepEqual(await readdir(flag(first, "--download-path")), []);
   assert.deepEqual(JSON.parse(await readFile(flag(first, "--action-policy"), "utf8")), OWN_BROWSER_POLICY);
-  assert.deepEqual(OWN_BROWSER_POLICY, { default: "deny", allow: ["launch", "navigate", "gettext", "url", "title", "wait", "close", "snapshot", "getattribute", "getvalue", "boundingbox", "click", "type", "press", "scroll", "stream_status", "count"] });
+  assert.deepEqual(OWN_BROWSER_POLICY, { default: "deny", allow: ["launch", "navigate", "gettext", "url", "title", "wait", "close", "snapshot", "getattribute", "inputvalue", "boundingbox", "click", "type", "fill", "select", "back", "press", "scroll", "stream_status", "count"] });
   for (const args of f.calls) {
     assert.equal(flag(args, "--session"), flag(first, "--session"));
     assert.equal(flag(args, "--profile"), profile);

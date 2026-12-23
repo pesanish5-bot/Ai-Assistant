@@ -30,7 +30,7 @@ export const ASK_BAKSHI_TOOL: LiveVoiceTool = {
   type: "function",
   name: "ask_bakshi",
   description:
-    "Hand a request to Bakshi's own brain, which can use the user's PC, files, apps, reminders, memory, study packs, the student's own course, exams, marks and files, and the web, "
+    "Hand a request to Bakshi's own brain, which can use the user's PC, files, apps, reminders, memory, study packs, the student's own course, exams, marks and files, the web, and jobs on websites (finding, searching, filling in), "
     + "and which is stronger at maths and careful reasoning. Returns the answer or the outcome to speak.",
   parameters: {
     type: "object",

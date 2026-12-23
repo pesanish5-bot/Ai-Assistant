@@ -18,7 +18,7 @@ export function parseOwnBrowserState(value: unknown): OwnBrowserState | null {
     if (typeof site.id !== "string" || typeof site.label !== "string" || !Array.isArray(site.domains)
       || !site.domains.every(domain => typeof domain === "string")) return null;
     sites.push({ id: site.id, label: site.label, domains: site.domains,
-      ...(typeof site.login === "boolean" ? { login: site.login } : {}), ...(typeof site.play === "boolean" ? { play: site.play } : {}),
+      ...(typeof site.login === "boolean" ? { login: site.login } : {}), ...(typeof site.play === "boolean" ? { play: site.play } : {}), ...(typeof site.jobs === "boolean" ? { jobs: site.jobs } : {}),
       ...(site.daily === true ? { daily: true } : {}) });
   }
   return { enabled: body.enabled, isOpen: body.isOpen, sites };

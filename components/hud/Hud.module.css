@@ -744,6 +744,15 @@
 .browserView img { width: 100%; min-height: 0; border-radius: 14px; cursor: pointer; }
 .browserView [role="status"]:empty { display: none; }
 
+.browserView:has(.jobCard) { align-self: end; max-height: calc(100% - 52px); }
+.browserView:has(.jobCard) img { align-self: center; width: auto; max-width: 100%; max-height: 42dvh; }
+.jobCard { flex: 0 1 auto; min-height: 120px; overflow-y: auto; }
+.jobCard h2 { overflow-wrap: anywhere; }
+.jobCard dl { display: grid; gap: 6px; margin: 12px 0; }
+.jobCard dl div { display: flex; gap: 12px; }
+.jobCard dt { flex: 0 1 40%; color: var(--muted); }
+.jobCard dd { flex: 1; margin: 0; overflow-wrap: anywhere; }
+
 .shell[data-sheet] .browserView,
 .shell[data-view="chat"] .browserView { display: none; }
 

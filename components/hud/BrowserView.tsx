@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
+import BrowserJobCard, { useBrowserJob } from "./BrowserJobCard";
 import s from "./Hud.module.css";
 
 const post = (url: string, body: object) => fetch(url, {
@@ -18,7 +19,13 @@ export default function BrowserView({ onOpen }: { onOpen: () => void }) {
   const [notice, setNotice] = useState("");
   const [ask, setAsk] = useState<{ about: string; id: string; host: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [job, setJob] = useBrowserJob();
+  const running = job?.phase === "working" || job?.phase === "asking";
+  const questionId = job?.question?.id;
   const image = useRef<HTMLImageElement>(null);
+
+  // His question must be seen, also from the chat.
+  useEffect(() => { if (questionId) onOpen(); }, [questionId, onOpen]);
 
   useEffect(() => {
     if (showing) onOpen();
@@ -129,7 +136,9 @@ export default function BrowserView({ onOpen }: { onOpen: () => void }) {
       <p className={s.panelHint} role="status">{notice}</p>
     </section>
   );
-  if (!showing) return null;
+  if (!showing) return job && (
+    <section className={s.browserView} aria-label="Bakshi's browser job"><BrowserJobCard job={job} onChange={setJob} /></section>
+  );
 
   async function click(event: MouseEvent<HTMLImageElement>) {
     const box = event.currentTarget.getBoundingClientRect();
@@ -148,13 +157,14 @@ export default function BrowserView({ onOpen }: { onOpen: () => void }) {
     <section className={s.browserView} aria-label="Bakshi's browser, live">
       <header>
         <strong>{host || "Opening…"}</strong>
-        <button type="button" className={s.smallBtn} disabled={busy} title="Opens a normal window, so Bakshi never sees your password" onClick={() => void act("window")}>Sign in myself</button>
-        <button type="button" className={s.smallBtn} disabled={busy} onClick={() => void act("stop")}>Close</button>
+        {!running && <button type="button" className={s.smallBtn} disabled={busy} title="Opens a normal window, so Bakshi never sees your password" onClick={() => void act("window")}>Sign in myself</button>}
+        <button type="button" className={s.smallBtn} disabled={busy} onClick={() => void act("stop")}>{running ? "Stop" : "Close"}</button>
       </header>
       {picture
         // eslint-disable-next-line @next/next/no-img-element -- a live picture from memory, nothing to optimise
         ? <img ref={image} src={picture} alt={`Live picture of ${host || "the page"}`} draggable={false} onClick={click} />
         : <p className={s.panelHint}>Loading the page…</p>}
+      {job && <BrowserJobCard job={job} onChange={setJob} />}
       <p className={s.panelHint} role="status">{notice}</p>
     </section>
   );

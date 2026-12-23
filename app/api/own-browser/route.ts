@@ -84,6 +84,11 @@ export async function POST(request: Request) {
       if (!sites.some(site => site.id === input.id)) return hudSettingsResponse({ error: "That site is not listed." }, 404);
       const { allowed, daily } = input;
       writeSites(file, sites.map(site => site.id === input.id ? { ...site, login: allowed, daily: allowed && daily } : site));
+    } else if (input.action === "jobs" && keys === "action,allowed,id" && typeof input.id === "string" && typeof input.allowed === "boolean") {
+      const sites = readSitesForEdit(file);
+      if (!sites.some(site => site.id === input.id)) return hudSettingsResponse({ error: "That site is not listed." }, 404);
+      const { allowed } = input;
+      writeSites(file, sites.map(site => site.id === input.id ? { ...site, jobs: allowed } : site));
     } else if (input.action === "play" && keys === "action,allowed,id" && typeof input.id === "string" && typeof input.allowed === "boolean") {
       const sites = readSitesForEdit(file);
       if (!sites.some(site => site.id === input.id)) return hudSettingsResponse({ error: "That site is not listed." }, 404);
