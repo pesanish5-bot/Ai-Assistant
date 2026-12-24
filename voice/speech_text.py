@@ -328,9 +328,16 @@ _EMOJI = re.compile(f"{_EMOJI_CHAR}{_EMOJI_TAIL}(?:\U0000200D{_EMOJI_CHAR}{_EMOJ
 _KEYCAP = re.compile("([0-9#*])\U0000FE0F?\U000020E3")
 
 
+_POINTS_TO_SCREEN = re.compile(r"\b(?:board|screen)\b|बोर्ड|स्क्रीन|বোর্ড|স্ক্রিন", re.I)
+
+
 def without_board(chunks: Iterator[str]) -> Iterator[str]:
-    """Leave out what stands between ``` lines: in a lesson that is the board, shown and not read."""
+    """Leave out what stands between ``` lines: in a lesson that is the board, shown and not read.
+
+    When nothing is said after it and nothing pointed to it, a few words say where it is.
+    """
     buffer, writing = "", False
+    said, after = "", True
     for chunk in chunks:
         if chunk is IDLE_TICK:
             yield chunk
@@ -338,15 +345,20 @@ def without_board(chunks: Iterator[str]) -> Iterator[str]:
         buffer += chunk
         while (at := buffer.find("```")) != -1:
             if not writing and buffer[:at]:
+                said += buffer[:at]
                 yield buffer[:at] + "\n"
+            after = False
             buffer, writing = buffer[at + 3 :], not writing
         # The last characters may be the start of the next ```.
         keep = len(buffer) - len(buffer.rstrip("`"))
         ready, buffer = buffer[: len(buffer) - keep], buffer[len(buffer) - keep :]
         if ready and not writing:
+            said, after = said + ready, after or bool(ready.strip())
             yield ready
     if buffer and not writing:
         yield buffer
+    elif not after and not _POINTS_TO_SCREEN.search(said):
+        yield "\n" + ("স্ক্রিনে দেখুন।" if re.search(r"[\u0980-\u09FF]", said) else "स्क्रीन पर देखिए।" if re.search(r"[\u0900-\u097F]", said) else "It is on your screen.")
 
 
 #: Signs a voice skips or misreads; only for text in Latin letters.
@@ -357,14 +369,15 @@ _SIGNS = {"=": " equals ", "≤": " is at most ", "≥": " is at least ", "≠":
 def _signs_in_words(text: str) -> str:
     if re.search(r"[\u0900-\u09FF]", text):
         return text
-    text = re.sub(r"(?<![\d/])(\d{1,4})/(\d{1,4})(?![\d/])", r"\1 over \2", text)
+    # Not 24/7, 50/50 or a date ("on 5/1"; "on 3/4 of them" is a fraction).
+    text = re.sub(r"(?<![\d/])(?:(?<!\bon )(?<!\buntil )(?<!\bbefore )|(?=\d+/\d+ of\b))(?!24/7\b)(\d{1,4})/(?!\1\b)(\d{1,4})(?![\d/])", r"\1 over \2", text, flags=re.I)
     return re.sub("[" + "".join(_SIGNS) + "]", lambda sign: _SIGNS[sign.group()], text)
 
 
 def for_speech(text: str, *, max_characters: int = 900) -> str:
     if max_characters < 80:
         raise ValueError("speech limit is too small")
-    spoken = re.sub(r"```[\s\S]*?```", " Code is shown on screen. ", text)
+    spoken = re.sub(r"```[\s\S]*?(?:```|$)", " Code is shown on screen. ", text)
     spoken = re.sub(r"`([^`]+)`", r"\1", spoken)
     spoken = re.sub(r"!\[([^\]]*)\]\([^)]+\)", r"\1", spoken)
     spoken = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", spoken)

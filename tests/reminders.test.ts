@@ -201,3 +201,19 @@ test('"after"/"of" only right after the command, and spoken numbers after "after
   assert.deepEqual(minutes('remind me to drink water after 5 minutes'), [5, 'drink water']);
   assert.deepEqual(minutes('remind me to drink water after twenty minutes'), [20, 'drink water']);
 });
+
+test('a call-back that is too late is not spoken or listed any more', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'bakshi-reminders-'));
+  try {
+    let now = new Date('2026-11-19T04:00:00Z');
+    const store = createFileReminderStore(dir, () => now);
+    const later = (ms: number) => new Date(now.getTime() + ms);
+    await store.create({ kind: 'reminder', text: 'YouTube is open', fireAt: later(1_000), expiresAt: later(90_000) });
+    await store.create({ kind: 'reminder', text: 'call home', fireAt: later(1_000) });
+    assert.equal((await store.list()).length, 2);
+    now = later(5 * 3_600_000);
+    assert.deepEqual((await store.list()).map(({ text }) => text), ['call home']);
+    assert.equal((await store.claimDue(now))?.text, 'call home');
+    assert.equal(await store.claimDue(now), null);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});

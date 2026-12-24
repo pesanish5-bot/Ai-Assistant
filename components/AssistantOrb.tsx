@@ -78,6 +78,7 @@ export default function AssistantOrb() {
   const [voiceLoading, setVoiceLoading] = useState(false);
   const [voiceFailed, setVoiceFailed] = useState(false);
   const loadStartRef = useRef(0);
+  const voiceReadyRef = useRef(false);
   /** 0 to 1, by the clock: the voice program does not report how far it is. */
   const [loaded, setLoaded] = useState({ progress: 0, secondsLeft: 0 });
   const faceRef = useRef<FaceState>("idle");
@@ -128,9 +129,10 @@ export default function AssistantOrb() {
       setApprovalWaiting(Boolean((event as CustomEvent<{ pending: boolean }>).detail?.pending));
     };
     const onVoiceLoad = (event: Event) => {
-      const { loading, failed } = (event as CustomEvent<{ loading: boolean; failed: boolean }>).detail;
+      const { loading, failed, ready } = (event as CustomEvent<{ loading: boolean; failed: boolean; ready: boolean }>).detail;
       setVoiceLoading(loading);
       setVoiceFailed(failed);
+      voiceReadyRef.current = ready;
     };
     window.addEventListener(APPROVAL_EVENT, onApproval);
     window.addEventListener(VOICE_LOAD_EVENT, onVoiceLoad);
@@ -151,8 +153,8 @@ export default function AssistantOrb() {
     if (rest !== "waking") {
       sceneRef.current?.setRest(rest);
       const took = Date.now() - loadStartRef.current;
-      // Not when it failed or was switched off half way.
-      if (rest === null && !voiceFailed && took > 2_000 && took < 180_000) localStorage.setItem(LOAD_MS_KEY, String(took));
+      // Not when it failed, stopped or was switched off half way.
+      if (rest === null && voiceReadyRef.current && took > 2_000 && took < 180_000) localStorage.setItem(LOAD_MS_KEY, String(took));
       loadStartRef.current = 0;
       return;
     }
@@ -167,7 +169,7 @@ export default function AssistantOrb() {
     tick();
     const id = window.setInterval(tick, 250);
     return () => window.clearInterval(id);
-  }, [rest, voiceFailed]);
+  }, [rest]);
 
   // Elapsed time while Bakshi is thinking.
   useEffect(() => {

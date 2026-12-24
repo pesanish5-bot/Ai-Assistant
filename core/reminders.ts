@@ -16,11 +16,13 @@ export interface Reminder {
   deliveryId?: string;
   leaseUntil?: string;
   repeat?: ReminderRepeat;
+  /** Not worth saying after this ("YouTube is open"). */
+  expiresAt?: string;
 }
 
 export interface ReminderStore {
   list(options?: { includeCancelled?: boolean; includePast?: boolean }): Promise<Reminder[]>;
-  create(input: { kind: ReminderKind; text: string; fireAt: Date; repeat?: ReminderRepeat }): Promise<Reminder>;
+  create(input: { kind: ReminderKind; text: string; fireAt: Date; repeat?: ReminderRepeat; expiresAt?: Date }): Promise<Reminder>;
   cancel(id: string): Promise<Reminder | null>;
   due(now?: Date): Promise<Reminder[]>;
   markSpoken(id: string): Promise<Reminder | null>;
@@ -63,6 +65,7 @@ async function readAll(filePath: string): Promise<Reminder[]> {
         && (row.deliveryId === undefined || typeof row.deliveryId === "string")
         && (row.leaseUntil === undefined || Number.isFinite(Date.parse(row.leaseUntil)))
         && (row.repeat === undefined || isReminderRepeat(row.repeat))
+        && (row.expiresAt === undefined || Number.isFinite(Date.parse(row.expiresAt)))
         && typeof row.spoken === "boolean"
         && typeof row.cancelled === "boolean";
     });
@@ -81,6 +84,8 @@ async function writeAll(filePath: string, reminders: Reminder[]): Promise<void> 
   await rename(temporary, filePath);
 }
 
+const expired = (item: Reminder, now: Date) => item.expiresAt !== undefined && Date.parse(item.expiresAt) <= now.getTime();
+
 /** Local durable reminders/timers; the activation host speaks due ones. */
 export function createFileReminderStore(dataDir: string, clock = () => new Date()): ReminderStore {
   const filePath = remindersPath(dataDir);
@@ -98,7 +103,7 @@ export function createFileReminderStore(dataDir: string, clock = () => new Date(
     async list(options = {}) {
       const all = await readAll(filePath);
       return all.filter((item) => {
-        if (!options.includeCancelled && item.cancelled) return false;
+        if (!options.includeCancelled && (item.cancelled || expired(item, clock()))) return false;
         if (!options.includePast && item.spoken) return false;
         return true;
       });
@@ -121,9 +126,10 @@ export function createFileReminderStore(dataDir: string, clock = () => new Date(
         spoken: false,
         cancelled: false,
         ...(input.repeat ? { repeat: input.repeat } : {}),
+        ...(input.expiresAt ? { expiresAt: input.expiresAt.toISOString() } : {}),
       };
       const all = await readAll(filePath);
-      const pending = all.filter((item) => !item.cancelled && !item.spoken);
+      const pending = all.filter((item) => !item.cancelled && !item.spoken && !expired(item, now));
       if (pending.length >= 200) throw new Error("Reminder limit reached. Cancel existing reminders first.");
       pending.push(reminder);
       await writeAll(filePath, pending);
@@ -140,7 +146,7 @@ export function createFileReminderStore(dataDir: string, clock = () => new Date(
     async due(now = clock()) {
       const stamp = now.getTime();
       const all = await readAll(filePath);
-      return all.filter((item) => !item.cancelled && !item.spoken && Date.parse(item.fireAt) <= stamp);
+      return all.filter((item) => !item.cancelled && !item.spoken && !expired(item, now) && Date.parse(item.fireAt) <= stamp);
     },
     async markSpoken(id) {
       const all = await readAll(filePath);
@@ -152,7 +158,7 @@ export function createFileReminderStore(dataDir: string, clock = () => new Date(
     },
     async claimDue(now = clock()) {
       const all = await readAll(filePath);
-      const match = all.filter((item) => !item.cancelled && !item.spoken
+      const match = all.filter((item) => !item.cancelled && !item.spoken && !expired(item, now)
         && Date.parse(item.fireAt) <= now.getTime()
         && (!item.leaseUntil || Date.parse(item.leaseUntil) <= now.getTime()))
         .sort((a, b) => Date.parse(a.fireAt) - Date.parse(b.fireAt))[0];

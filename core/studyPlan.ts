@@ -86,8 +86,10 @@ export class StudyPlan {
   next(): { subject?: string; when?: string; words: string[] } {
     const [first] = this.plan.subjects.flatMap(({ name, exams }) => exams.map(({ date }) => ({ name, date, days: this.days(date) ?? -1 })))
       .filter(({ days }) => days >= 0).sort((a, b) => a.days - b.days);
-    const names = this.plan.subjects.flatMap(({ name, topics }) => [name, ...topics.map(topic => topic.name)]);
-    return { ...(first ? { subject: first.name, when: this.when(first.date) } : {}), words: names.flatMap(name => name.match(/[\p{L}\p{M}]{5,}/gu) ?? []) };
+    // "DBMS" and "Java" count, "and" and "data" say nothing about a page.
+    const telling = (name: string) => (name.match(/[\p{L}\p{M}]+/gu) ?? []).filter(word => (word.length >= 4 || /^[A-Z]{2,}$/.test(word)) && !/^(?:unit|chapter|module|with|from|data|design|system|systems|basic|basics|introduction|engineering)$/i.test(word));
+    const words = this.plan.subjects.flatMap(({ name, topics }) => [...telling(name), ...topics.map(topic => telling(topic.name).join(" "))]).filter(Boolean);
+    return { ...(first ? { subject: first.name, when: this.when(first.date) } : {}), words };
   }
 
   /** What the HUD shows; the owner can forget all of it there. */

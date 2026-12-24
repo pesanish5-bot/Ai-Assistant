@@ -11,6 +11,19 @@ const cases: Array<[string, string]> = [
   ["It costs $5 to $10, or $20.", "It costs $5 to $10, or $20."],
   [String.raw`C:\Users\frame and \n stay`, String.raw`C:\Users\frame and \n stay`],
   ["nothing here", "nothing here"],
+  [String.raw`$P(\bar{A}) = 1 - P(A)$ and $\bar x$, $\hat{p} - p$`, "P(A\u0304) = 1 - P(A) and x\u0304, p\u0302 - p"],
+  [String.raw`$\overline{A \cup B} = \overline{A} \cap \overline{B}$`, "(A ∪ B)′ = A\u0304 ∩ B\u0304"],
+  [String.raw`$Mean = \frac{sum of values}{n}$`, "Mean = (sum of values)/n"],
+  // From the second review (2026-12-24).
+  [String.raw`$z = \frac{x-\mu}{\sigma}$`, "z = (x-μ)/σ"],
+  [String.raw`$\frac{\lambda^k e^{-\lambda}}{k!}$`, "(λ^k e^(-λ))/(k!)"],
+  [String.raw`$\sqrt{\pi}$, $e^{-\lambda t}$, $x^{\alpha+1}$, $\frac{\partial f}{\partial x}$`, "√π, e^(-λt), x^(α+1), (∂f)/(∂x)"],
+  [String.raw`$x = \frac{-b \pm \sqrt{b^2-4ac}}{2a}$`, "x = (-b ± √(b²-4ac))/(2a)"],
+  [String.raw`the $n$th term of \{1, 2\}`, String.raw`the nth term of \{1, 2\}`],
+  ["echo $HOME/$USER and ${a}${b} and $i=0;$i<5;", "echo $HOME/$USER and ${a}${b} and $i=0;$i<5;"],
+  [String.raw`re.match(r"\(\d+\)", s)`, String.raw`re.match(r"\(\d+\)", s)`],
+  ["I have $5, he has 10$.", "I have $5, he has 10$."],
+  ["The laptop costs $500 on the site. It has a good screen.", "The laptop costs $500 on the site. It has a good screen."],
 ];
 
 test("LaTeX becomes what a person writes; money and paths stay", () => {
@@ -26,4 +39,15 @@ test("a streamed answer gives the same text however it is cut, and does not wait
   const parts: string[] = [];
   for await (const part of plainMathStream((async function* () { yield "Hello "; yield "there, $x"; yield "^2$ is"; yield " done"; })())) parts.push(part);
   assert.deepEqual(parts, ["Hello ", "there, ", "x² is", " done"]);
+});
+
+test("a price does not hold up the words after it, and a failure keeps what already came", async () => {
+  const parts: string[] = [];
+  for await (const part of plainMathStream((async function* () { for (const word of "It costs $500 on the site. It has more.".split(/(?<= )/)) yield word; })())) parts.push(part);
+  assert.deepEqual(parts.slice(0, 5), ["It ", "costs ", "$500 on ", "the ", "site. "]);
+  let text = "";
+  await assert.rejects(async () => {
+    for await (const part of plainMathStream((async function* () { yield "So $x + "; throw new Error("timeout"); })())) text += part;
+  }, /timeout/);
+  assert.equal(text, "So $x + ");
 });

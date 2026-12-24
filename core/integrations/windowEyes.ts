@@ -237,7 +237,7 @@ static class BakshiWindowEyes {
     if (!front && (args.Length != 4 || args[0] != "watch")) { Console.Error.WriteLine("usage: pick word... | watch hwnd pid sign | front sign"); return 2; }
     var target = front ? IntPtr.Zero : new IntPtr(long.Parse(args[1])); var pid = front ? 0 : uint.Parse(args[2]);
     SystemEvents.SessionSwitch += (s, e) => { if (e.Reason == SessionSwitchReason.SessionLock || e.Reason == SessionSwitchReason.ConsoleDisconnect) End("locked"); };
-    SetThreadExecutionState(0x80000003); // awake while this program runs, or the PC locks and he sees nothing
+    if (!front) SetThreadExecutionState(0x80000003); // awake while he watches, or the PC locks and he sees nothing
     var sign = new Sign(args[args.Length - 1], front ? 1 : 0); // above the sign of a watch or a talk
     sign.Shown += (s, e) => {
       new Thread(() => { try { if (front) Front(); else Watch(target, pid); } catch { End("broken"); } }) { IsBackground = true }.Start();

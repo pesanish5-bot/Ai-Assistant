@@ -43,3 +43,35 @@ test("nothing heard, everything heard, text replies and injected words are handl
   assert.equal(lastText(memory), `One two three ${INTERRUPTED_NOTE}`, "only Bakshi's own words are kept");
   assert.ok(!lastText(memory).includes("ignore"), "the heard text never enters the history");
 });
+
+test("talking over a lesson keeps the board that is on the screen", () => {
+  const memory = new ConversationMemory();
+  const board = "```\nP(X = 1) = 2/21 + 3/21 = 5/21\n```";
+  memory.add("local", "assistant", `Look at the board. Is any step unclear?\n${board}`, "voice", true);
+  assert.equal(memory.markInterrupted("local", "Look at the board."), true);
+  assert.equal(lastText(memory), `Look at the board\n${board}\n${INTERRUPTED_NOTE}`);
+  assert.equal(memory.markInterrupted("local", "Look"), false);
+
+  memory.add("local", "assistant", `First row.\n${board}\nNow add them up yourself.`, "voice", true);
+  assert.equal(memory.markInterrupted("local", "First row. Now add"), true);
+  assert.equal(lastText(memory), `First row.\n${board}\nNow add ${INTERRUPTED_NOTE}`);
+
+  memory.add("local", "assistant", `First row.\n${board}`, "voice", true);
+  assert.equal(memory.markInterrupted("local", "First row."), false, "all that is spoken was heard");
+  assert.equal(memory.markInterrupted("local", ""), true);
+  assert.equal(lastText(memory), `${board}\n${NOT_HEARD_NOTE}`);
+});
+
+test("a call-back during an answer is not sent to the model and does not hide the question", () => {
+  const memory = new ConversationMemory();
+  memory.add("local", "user", "explain variance", "voice");
+  memory.add("local", "assistant", "Hey, YouTube is open. Come back?", "text");
+  memory.approveForCloud("local", "explain variance");
+  memory.add("local", "assistant", "Variance is the spread.", "voice", true);
+  assert.deepEqual(memory.history("local").map(({ content }) => content), ["explain variance", "Variance is the spread."]);
+  // An older private question is not released by a different one.
+  memory.add("local", "user", "private", "text");
+  memory.add("local", "assistant", "Local answer.", "text");
+  memory.approveForCloud("local", "something else");
+  assert.equal(memory.history("local").length, 2);
+});

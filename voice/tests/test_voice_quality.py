@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from voice.conversation import VoicePipelineError
+from voice.conversation import VoicePipelineError, capped_text
 from voice.local_conversation_audio import FasterWhisperSmallAdapter, SileroVadMicrophoneCapture
 from voice.speech_text import (
     BENGALI_NOTICE,
@@ -44,10 +44,23 @@ class VoiceQualityTests(unittest.TestCase):
             heard = " ".join("".join(without_board(iter(chunks))).split())
             self.assertEqual(heard, "Look at the board. It shows a table. Is that clear?")
         self.assertEqual(list(without_board(iter(["Hi ", IDLE_TICK, "there"]))), ["Hi ", IDLE_TICK, "there"])
-        self.assertEqual("".join(without_board(iter(["Only this.", "```\nnever closed"]))).strip(), "Only this.")
+        # Nothing pointed to it and nothing comes after it: say where it is, also when it was never closed.
+        for board in ("```\nnever closed", "```npm install```"):
+            self.assertEqual("".join(without_board(iter(["Only this. ", board]))).split("\n")[-1], "It is on your screen.")
+        self.assertEqual("".join(without_board(iter(["यह चलाओ। ", "```x```"]))).split("\n")[-1], "स्क्रीन पर देखिए।")
+        self.assertEqual("".join(without_board(iter(["এটা একটা উদাহরণ।", "```x```"]))).split("\n")[-1], "স্ক্রিনে দেখুন।")
+        self.assertEqual("".join(without_board(iter(["Look at the board.\n```x```"]))).strip(), "Look at the board.")
+        self.assertEqual("".join(without_board(iter(["```x = 1```"]))).strip(), "It is on your screen.")
+
+    def test_a_long_board_is_not_read_when_the_reply_is_spoken_in_one_piece(self) -> None:
+        board = "```\n" + "Step 0: P(X = 0) = 0/21\n" * 60 + "```"
+        self.assertEqual(for_speech(capped_text(board + "\nIs that clear?")), "Is that clear?")
+        self.assertNotIn("Step", for_speech(board[:900]))
 
     def test_signs_are_said_in_words(self) -> None:
         self.assertEqual(for_speech("P is 3/21 and x² ≤ 4."), "P is 3 over 21 and x squared is at most 4.")
+        self.assertEqual(for_speech("Open 24/7, a 50/50 chance, on 5/1."), "Open 24/7, a 50/50 chance, on 5/1.")
+        self.assertEqual(for_speech("Multiply by 1/2. It depends on 3/4 of them."), "Multiply by 1 over 2. It depends on 3 over 4 of them.")
         self.assertEqual(for_speech("On 24/12/2026 and/or later."), "On 24/12/2026 and/or later.")
         self.assertEqual(for_speech("x = 3 है"), "x = 3 है")
 

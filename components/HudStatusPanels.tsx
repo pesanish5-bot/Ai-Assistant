@@ -217,7 +217,7 @@ export default function HudStatusPanels() {
           const { running, modelsReady, reason } = body.voice;
           const waiting = running && !modelsReady;
           const failed = waiting && reason?.endsWith("_warmup_failed") === true;
-          window.dispatchEvent(new CustomEvent(VOICE_LOAD_EVENT, { detail: { loading: waiting && !failed, failed } }));
+          window.dispatchEvent(new CustomEvent(VOICE_LOAD_EVENT, { detail: { loading: waiting && !failed, failed, ready: running && modelsReady } }));
           // `bakshi:update` replaced the server: load the new page once nothing is in progress.
           if (typeof body.version === "string") {
             if (firstVersion.current !== null && body.version !== firstVersion.current) reloadWhenIdle();

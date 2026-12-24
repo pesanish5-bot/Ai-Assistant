@@ -273,7 +273,11 @@ export class BakshiRuntime {
       this.conversation.add("local", "assistant", [text, details].filter(Boolean).join(" "), "text", true);
       await createFileReminderStore(this.config.dataDir).create({ kind: "reminder", text, fireAt: new Date(Date.now() + 2_000) });
     };
-    this.studyMode = new StudyMode({ eyes: frontEyes, about: () => this.studyPlan.next(), tell: tellOwner });
+    this.studyMode = new StudyMode({ eyes: frontEyes, about: () => this.studyPlan.next(), tell: async text => {
+      // Which site was open is not sent to the model, and a late call-back helps nobody.
+      this.conversation.add("local", "assistant", text, "text");
+      await createFileReminderStore(this.config.dataDir).create({ kind: "reminder", text, fireAt: new Date(Date.now() + 1_000), expiresAt: new Date(Date.now() + 90_000) });
+    } });
     this.studyFiles = new StudyFiles({ dataDir: this.config.dataDir, describe: () => pageDescriber && (jpeg => pageDescriber(jpeg, "")) });
     const screenShare = this.config.screenShare
       ? createScreenShare({
@@ -866,7 +870,7 @@ export class BakshiRuntime {
       response.output.skill === "conversation" ||
       (response.output.skill === "teacher" && typeof response.output.data === "object" && response.output.data !== null && "cloudUsed" in response.output.data && response.output.data.cloudUsed === true)
     );
-    if (cloud) this.conversation.approveForCloud(sessionId);
+    if (cloud) this.conversation.approveForCloud(sessionId, request.message);
     // An approved answer can hold a file or a page: his notebook only gets what the owner said.
     if (cloud && response.output.skill === "conversation") this.heart?.heard(request.message, request.confirmationId ? "" : response.human);
     this.conversation.add(sessionId, "assistant", response.human, source, cloud, request.confirmationId);

@@ -637,8 +637,12 @@
   overflow-wrap: anywhere;
 }
 
+/* The columns of a table stay in line; longer sentences wrap. */
+.board span[data-row] { white-space: pre; }
+
 .board {
   display: block;
+  overflow-x: auto;
   margin: 12px 0;
   padding: 14px 18px;
   border-left: 3px solid var(--gold);

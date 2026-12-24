@@ -113,19 +113,17 @@ export class ConversationMemory {
   markInterrupted(id: string, spoken: string): boolean {
     const session = this.session(id);
     const last = session.messages[session.messages.length - 1];
-    if (!last || last.role !== "assistant" || last.source !== "voice" || last.text.endsWith(INTERRUPTED_NOTE) || last.text === NOT_HEARD_NOTE) return false;
+    if (!last || last.role !== "assistant" || last.source !== "voice" || last.text.endsWith(INTERRUPTED_NOTE) || last.text.endsWith(NOT_HEARD_NOTE)) return false;
     const heardWords = spoken.match(WORD)?.length ?? 0;
-    if (heardWords >= (last.text.match(WORD)?.length ?? 0)) return false; // Everything was heard.
-    let cut = 0;
-    if (heardWords > 0) {
-      let seen = 0;
-      for (const match of last.text.matchAll(WORD)) {
-        cut = (match.index ?? 0) + match[0].length;
-        if (++seen >= heardWords) break;
-      }
-    }
+    // What stands between ``` lines is shown, not read: it is not counted, and it stays.
+    const boards = [...last.text.matchAll(/```[\s\S]*?(?:```|$)/g)].map(match => ({ from: match.index, to: match.index + match[0].length, text: match[0] }));
+    const words = [...last.text.matchAll(WORD)].filter(match => !boards.some(board => match.index >= board.from && match.index < board.to));
+    if (heardWords >= words.length) return false; // Everything was heard.
+    const lastHeard = words[heardWords - 1];
+    const cut = lastHeard ? lastHeard.index + lastHeard[0].length : 0;
+    const shown = boards.filter(board => board.from >= cut).map(board => `${/^```[\s\S]*```$/.test(board.text) ? board.text : `${board.text}\n\`\`\``}\n`).join("");
     const heard = last.text.slice(0, cut).trim();
-    last.text = heard ? `${heard} ${INTERRUPTED_NOTE}` : NOT_HEARD_NOTE;
+    last.text = `${heard}${shown ? `${heard && "\n"}${shown}` : heard && " "}${heard ? INTERRUPTED_NOTE : NOT_HEARD_NOTE}`;
     session.updatedAt = this.clock();
     this.save();
     return true;
@@ -135,10 +133,11 @@ export class ConversationMemory {
     return this.session(id).messages.filter((item) => item.cloudEligible).map(({ role, text }) => ({ role, content: text }));
   }
 
-  approveForCloud(id: string): void {
+  /** The question just answered; a call-back or a reminder may have come in after it. */
+  approveForCloud(id: string, question?: string): void {
     const messages = this.session(id).messages;
-    const last = messages[messages.length - 1];
-    if (last?.role === "user") last.cloudEligible = true;
+    const last = messages.findLast((item) => item.role === "user");
+    if (last && (last === messages.at(-1) || last.text === question?.slice(0, 12_000))) last.cloudEligible = true;
     this.save();
   }
 

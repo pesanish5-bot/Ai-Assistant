@@ -78,7 +78,8 @@ def capped_units(units: Iterator[str], limit: int = SPOKEN_REPLY_CHARACTERS) -> 
 
 
 def capped_text(text: str, limit: int = SPOKEN_REPLY_CHARACTERS) -> str:
-    """The same cap for a reply spoken in one piece: cut at the last sentence that fits."""
+    """The same cap for a reply spoken in one piece, without its board: cut at the last sentence that fits."""
+    text = "".join(without_board(iter([text]))).strip()
     if len(text) <= limit:
         return text
     cut = max(text.rfind(mark, 0, limit) for mark in (". ", "! ", "? ", "। ", "\n"))

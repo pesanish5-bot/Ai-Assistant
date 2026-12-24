@@ -87,7 +87,9 @@ interface ConversationSnapshot {
 
 /** What Bakshi writes between ``` lines is his board: shown, not read aloud. */
 function withBoard(text: string) {
-  return text.split(/\s*```[a-z]*(?:\n|$)|\s*```\s*/i).map((part, i) => i % 2 ? <span key={i} className={s.board}>{part.trim()}</span> : part);
+  return text.split(/\s*```[a-z]*(?:\n|$)|\s*```\s*/i).map((part, i) => i % 2 ? <span key={i} className={s.board}>
+    {part.replace(/^\n+|\s+$/g, "").split("\n").map((line, n) => <span key={n} data-row={/\S {2,}\S/.test(line) || undefined}>{line}{"\n"}</span>)}
+  </span> : part);
 }
 
 export default function AssistantConsole() {

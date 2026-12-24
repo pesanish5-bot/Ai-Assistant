@@ -159,6 +159,7 @@ git switch -c deepseek/<card-id>
 | D-149 | Live talk about one window: one Yes, a fresh picture with every question | Core + brain + Windows helper + HUD card + tests | done (Claude, v0.2.48) |
 | D-150 | Teach before asking, a board for the working, plain maths, exam date repair, study mode that calls back from distractions | Core + brain + Windows helper + voice + HUD + tests | done (Claude, v0.2.49) |
 | D-151 | Voice off, loading and on shown by the orb, with the voice button in the middle | HUD + orb | done (Claude, v0.2.50) |
+| D-152 | Independent review of study mode, maths, board and voice look; 18 fixes with tests | Core + voice + HUD + tests | done (Claude, v0.2.51) |
 | D-118 | Brain: an approval stays with the brain it was shown for | TypeScript + tests | done (T-106 `09c936b`) |
 | D-119 | Student Mode: maths shows correctly in more answers | Web app + tests | done (T-107 `14e8773`) |
 | D-120 | HUD: the mini panel says when Stop didn't work | HUD | todo |
