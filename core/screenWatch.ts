@@ -28,6 +28,10 @@ export const WATCH_PROMPT = [
   "notes: new facts from this picture that the summary will need later. Write say and summary in the language of what they wait for. No web addresses, passwords or codes.",
 ].join(" ");
 
+/** Chats, mail, money and passwords. During a talk the owner opened WhatsApp and a picture of it went out (2026-12-24). */
+const PRIVATE = /whats\s?app|telegram|\bsignal\b(?!\s+(?:process|system|theor))|messenger|google\s+(?:chat|messages)|instagram.*(?:direct|chats?|messages)|(?:direct|chats?|messages).*instagram|discord|\bslack\b|microsoft\s+teams|gmail|\binbox\b|\boutlook\b|(?:proton|yahoo|zoho)\s?mail|\bnet\s?banking\b|\b(?:online|internet)\s+banking\b|\bbank\s+(?:ltd|limited|of\s)|\b(?:sbi|hdfc|icici|axis|kotak)\b|paytm|phonepe|google\s+pay|paypal|razorpay|bitwarden|1password|lastpass|password\s+manager|digilocker|\b(?:sign|log)\s?in\b/i;
+export const isPrivatePage = (title: string) => PRIVATE.test(title.normalize("NFKC"));
+
 type State = "finished" | "failed" | "waiting" | "unsure" | "busy";
 interface Watch {
   target: WatchTarget;
@@ -118,6 +122,9 @@ export class ScreenWatch {
     if (this.current !== watch) return null;
     const { app } = watch.target;
     if (!seen) return { note: `The ${app} window cannot be seen now: it is minimised, or a password box is active. Do not guess what it shows; say this if the question is about it.` };
+    if (isPrivatePage(seen.title)) {
+      return { note: `The ${app} window shows a chat, mail, bank or sign-in page now, so no picture was taken: you never look at those. Do not guess what it shows. If they ask about it, say so; otherwise just answer.` };
+    }
     watch.pictures++;
     return {
       picture: seen.jpeg,
@@ -133,7 +140,7 @@ export class ScreenWatch {
     approvalSummary: (input) => {
       const target = this.ready?.id === input?.watchId ? this.ready?.target : undefined;
       if (!target) return "Watch a window: it is no longer ready, ask again.";
-      const free = "With a free key Google may use them, so do not choose marks, mail or bank pages. Stop is on the sign at the bottom right of your screen.";
+      const free = "He skips chats, mail, bank and sign-in pages he recognises by their name. With a free key Google may use the pictures, so do not open other private pages there. Stop is on the sign at the bottom right of your screen.";
       if (input.talk) return `See this ${target.app} window while you talk: "${plainLine(target.title, 90)}". With each question, one fresh picture of this one window goes to Google Gemini, up to ${MAX_TALK_PICTURES} in 1 hour at most. ${free}`;
       return `Watch this ${target.app} window: "${plainLine(target.title, 90)}", for: "${plainLine(input.goal, 160)}". `
         + `Up to ${MAX_WATCH_PICTURES} pictures of this one window go to Google Gemini, for 2 hours at most. ${free}`;
@@ -211,7 +218,7 @@ export class ScreenWatch {
 
   private async look(watch: Watch): Promise<void> {
     const seen = await watch.eye?.picture();
-    if (this.current !== watch || !seen || seen.covered) return; // a covered window may be an old picture
+    if (this.current !== watch || !seen || seen.covered || isPrivatePage(seen.title)) return; // a covered window may be an old picture
     if (!this.options.enabled()) return this.finish(watch, "Screen sharing was turned off, so I stopped watching.");
     watch.fresh = false;
     watch.askedAt = Date.now();

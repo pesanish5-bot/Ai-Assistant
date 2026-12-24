@@ -23,7 +23,8 @@ export interface WatchTarget {
  * drawing, so its picture is an old one (tested 2026-12-24) and must not be trusted.
  */
 export type WatchNews = "same" | "changed" | "hidden" | "stopped" | "gone" | "locked" | "broken";
-export interface WindowPicture { jpeg: Buffer; covered: boolean }
+/** title: of the page in the picture; the owner may have gone to another one since the yes. */
+export interface WindowPicture { jpeg: Buffer; covered: boolean; title: string }
 export interface OpenEye {
   /**
    * The window as it is now; null while a password box has the focus, or when it is minimised or empty.
@@ -194,9 +195,10 @@ static class BakshiWindowEyes {
     while ((line = Console.In.ReadLine()) != null) {
       if (line != "picture") continue;
       if (IsIconic(target) || IsHungAppWindow(target) || PasswordInFocus(target)) { Say("picture none"); continue; }
+      var title = Title(target);
       using (var shot = Shot(target)) {
-        if (shot == null || Flat(Small(shot))) { Say("picture none"); continue; }
-        int w, h; Say("picture " + (Covered(target) ? "covered " : "now ") + Jpeg(shot, 1600, 80, out w, out h));
+        if (shot == null || Flat(Small(shot)) || Title(target) != title) { Say("picture none"); continue; }
+        int w, h; Say("picture " + (Covered(target) ? "covered " : "now ") + Jpeg(shot, 1600, 80, out w, out h) + " " + B64(title));
       }
     }
     End(null); // Bakshi is gone
@@ -298,8 +300,8 @@ export const windowsEyes: WindowEyes = {
       createInterface({ input: child.stdout! }).on("line", (line) => {
         if (ended) return;
         if (line.startsWith("picture ")) {
-          const [, kind, data] = line.split(" ");
-          waiting.shift()?.(data ? { jpeg: Buffer.from(data, "base64"), covered: kind === "covered" } : null);
+          const [, kind, data, title] = line.split(" ");
+          waiting.shift()?.(data ? { jpeg: Buffer.from(data, "base64"), covered: kind === "covered", title: text(title ?? "") } : null);
         } else if (DEAD.has(line)) end(line as WatchNews);
         else if (line === "same" || line === "changed" || line === "hidden") onNews(line);
       });

@@ -15,7 +15,7 @@ const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(
 function setup(answers: (object | string)[] = []) {
   const h = {
     news: (_: WatchNews) => {}, closed: 0, sent: [] as string[], told: [] as [string, string][], picks: [] as string[],
-    picture: Buffer.from("now") as Buffer | null, covered: false, signs: [] as string[], enabled: true,
+    picture: Buffer.from("now") as Buffer | null, covered: false, title: "Sample build", signs: [] as string[], enabled: true,
     watch: undefined as unknown as ScreenWatch,
     /** The helper reports every 2 s. */
     async run(news: WatchNews, seconds: number) { for (let s = 0; s < seconds; s += 2) { mock.timers.tick(2_000); h.news(news); await settle(); } },
@@ -27,7 +27,7 @@ function setup(answers: (object | string)[] = []) {
   h.watch = new ScreenWatch({
     eyes: {
       pick: async (words) => { h.picks.push(words); return target; },
-      open: (_target, sign, onNews) => { h.news = onNews; h.signs.push(sign); return { picture: async () => h.picture && { jpeg: h.picture, covered: h.covered }, close: () => { h.closed++; } }; },
+      open: (_target, sign, onNews) => { h.news = onNews; h.signs.push(sign); return { picture: async () => h.picture && { jpeg: h.picture, covered: h.covered, title: h.title }, close: () => { h.closed++; } }; },
     },
     judge: async (_jpeg, about) => {
       h.sent.push(about);
@@ -321,4 +321,26 @@ test("the ways to start and end a live talk, in three languages", () => {
   for (const no of ["What time is it?", "Let's have lunch together", "Open notepad", "what is live music?"]) assert.equal(needsLookTogether(no), false, no);
   for (const yes of ["stop looking", "stop sharing my screen", "don't look any more"]) assert.equal(needsWatchStop(yes), true, yes);
   for (const no of ["I don't see why this is wrong", "Look at my screen with me", "What should I look at?"]) assert.equal(needsWatchStop(no), false, no);
+});
+
+timed("a chat, mail, bank or sign-in page opened in the same window is never sent", async () => {
+  const h = setup([{ state: "busy" }]);
+  const { id } = await h.watch.prepare("Claude");
+  await h.watch.tool.execute({ watchId: id, goal: "", talk: true }, {} as never);
+  assert.ok((await h.watch.see())?.picture);
+  for (const title of ["WhatsApp - Brave", "(3) WhatsApp", "web.whatsapp.com - Brave", "Inbox (4) - riya@example.com - Gmail", "HDFC Bank NetBanking", "Sign in - Google Accounts", "Chats • Instagram"]) {
+    h.title = title;
+    const seen = await h.watch.see();
+    assert.equal(seen?.picture, undefined, title);
+    assert.match(seen!.note, /no picture was taken/);
+  }
+  for (const title of ["Unit_4_Joint Probability.pdf - Brave", "Signal processing lecture - YouTube", "Signals and Systems notes", "Blood bank management system ER diagram"]) {
+    h.title = title;
+    assert.ok((await h.watch.see())?.picture, title);
+  }
+  const waiting = setup();
+  await waiting.start("the download is done");
+  waiting.title = "WhatsApp";
+  await waiting.run("same", 400);
+  assert.equal(waiting.sent.length, 0);
 });
