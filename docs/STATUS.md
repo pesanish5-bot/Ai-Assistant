@@ -278,12 +278,21 @@ steps V0–V8, built from the owner's ChatGPT English/Bengali reference chat.
 
 ## Owner decisions waiting
 
+- **Private alpha for college friends (asked 2026-12-24).** Proposal: an
+  invite-only website for studying (chat, files, PDFs, search, history), adults
+  only, with the Windows app as an optional extra later. `student-web/` already has the
+  tutor, codes, daily limit and off switch; login, saved history, files and PDFs are
+  missing. The PDF engine can be reused; reading scans and printing need a
+  Linux version (both use Windows today). Never host it on the owner's PC. Cost sums: `founder/alpha-cost.mjs`
+  (private). Waiting for the owner's yes and the accounts.
+- **Logo:** six concepts in `D:\bakshi\design-concepts\logo-2`; Claude's pick is
+  1, "the meeting". Nothing in the app is changed until the owner chooses, then
+  a trademark check.
 - Student Mode: Anthropic chosen (2026-12-14; Haiku 5.5 first, Sonnet 5.5 if it
   fails the marking check). Account and key made 2026-12-15, no credit yet. Owner: buy $5, ask three Maths teachers.
   When the site goes online: add Upstash Redis (free plan, Mumbai) in Vercel for D-86.
 - Pair the phone again if not done since the rename (`docs/RENAME-TO-BAKSHI.md`).
 - Delete `F:\ultron-old-2026-12-09` after a week with no problems (2026-12-16 or later).
-- Push the 14+ local `production-pass` commits to GitHub.
 - Bengali voice: approve a ~76 MB offline evaluation (`docs/BENGALI_TTS.md`)?
 - Disk clean-up (~3 GB: unused Whisper large-v3-turbo, int8 Kokoro,
   `_downloads`, merged Codex worktrees)?
