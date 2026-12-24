@@ -2,11 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
+import { OPEN_PDF_EVENT } from "@/lib/hudEvents";
 import s from "./Hud.module.css";
 
 interface StudyView {
   sources: Array<{ id: string; label: string; folder?: string; files: number; pages: number; problems: Array<{ name: string; problem: string }> }>;
   waiting: number;
+  made: {
+    making?: { title: string; step: string; waiting: number };
+    papers: Array<{ id: string; title: string; pages: number; version: number }>;
+  };
   /** What the student told Bakshi; null until they do. */
   plan: {
     about: string; style: string;
@@ -59,7 +64,8 @@ export default function StudyFiles() {
     };
   }, []);
 
-  const waiting = view?.waiting ?? 0;
+  const making = view?.made.making;
+  const waiting = (view?.waiting ?? 0) + (making ? 1 : 0);
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
@@ -68,7 +74,7 @@ export default function StudyFiles() {
     return () => { controller.abort(); clearInterval(timer); };
   }, [open, waiting, load]);
 
-  async function change(body: { action: "folder" | "forget-plan" } | { action: "remove"; id: string }) {
+  async function change(body: { action: "folder" | "forget-plan" | "stop-pdf" } | { action: "remove" | "delete-pdf"; id: string }) {
     setBusy(true);
     setNotice(body.action === "folder" ? "Choose the folder in the Windows window that opened." : "");
     try {
@@ -109,7 +115,7 @@ export default function StudyFiles() {
         <section className={s.studyCard} aria-label="Course files">
           <h2>Course files</h2>
           {(isNew || held.length > 0) && (
-            <p>Give Bakshi your notes, slides and old papers. He reads them on this PC. When you ask about them, the pages that match go to Gemini to write the answer.</p>
+            <p>Give Bakshi your notes, slides and old papers. He reads them on this PC. When you ask about them or want a PDF from them, the pages it needs go to Gemini.</p>
           )}
           {held.length > 0 && (
             <div className={s.approvalActions}>
@@ -137,6 +143,30 @@ export default function StudyFiles() {
                 </li>
               ))}
             </ul>
+          )}
+          {view && (making || view.made.papers.length > 0) && (
+            <details open>
+              <summary>PDFs Bakshi made</summary>
+              <ul className={s.list}>
+                {making && (
+                  <li>
+                    <span role="status">{making.title}. {making.step}…{making.waiting > 0 && ` ${making.waiting} more after this one.`}</span>
+                    <button type="button" className={s.smallBtn} disabled={busy} onClick={() => void change({ action: "stop-pdf" })}>Stop</button>
+                  </li>
+                )}
+                {view.made.papers.map(({ id, title, pages, version }) => (
+                  <li key={id}>
+                    <span>{title}, {pages} {pages === 1 ? "page" : "pages"}{version > 1 && `, corrected ${version - 1} ${version === 2 ? "time" : "times"}`}</span>
+                    <button type="button" className={s.smallBtn} onClick={() => { setOpen(false); window.dispatchEvent(new CustomEvent(OPEN_PDF_EVENT, { detail: { id } })); }}>
+                      Open<span className={s.srOnly}> {title}</span>
+                    </button>
+                    <button type="button" className={s.smallBtn} disabled={busy} onClick={() => { if (window.confirm(`Delete “${title}” with all its versions?`)) void change({ action: "delete-pdf", id }); }}>
+                      Delete<span className={s.srOnly}> {title}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
           )}
           {view?.plan && (
             <details>
@@ -166,7 +196,7 @@ export default function StudyFiles() {
             </div>
           )}
           <p className={s.fine} role="status">
-            {notice || (waiting ? `Reading… ${waiting} left. You can already ask; scanned pages take longest.` : isNew ? (view?.plan ? "" : "Or just say “Help me study for my exams”, and he asks what he needs.") : "Try: “Which topics come back in the old papers?”")}
+            {notice || (view?.waiting ? `Reading… ${view.waiting} left. You can already ask; scanned pages take longest.` : isNew ? (view?.plan ? "" : "Or just say “Help me study for my exams”, and he asks what he needs.") : "Try: “Make a PDF of the important questions with answers.”")}
           </p>
         </section>
       )}

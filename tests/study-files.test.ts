@@ -217,3 +217,21 @@ test("only the HUD may add or remove course files", async t => {
   }
   assert.equal(existsSync(path.join(dataDir, "study")), false);
 });
+
+test("pages for a PDF: by unit, by topic, by file, or only what was just added; scans are looked at first", async t => {
+  const { put, course, files } = await fixture(t, { describe: () => async () => "seen by the model" });
+  await put("sem/Rivers/module-II.txt", "Deltas grow where a river meets the sea.");
+  await files.addFolder(course);
+  await files.settled();
+  const ask = async (more: object) => { const { pages, left } = await files.material({ subject: "Rivers", topics: [], files: [], justAdded: false, papersOnly: false, ...more }); return { names: pages.map(({ name }) => name).sort(), pages, left }; };
+  assert.deepEqual((await ask({})).names, ["SEE 2025.txt", "TT1-2026.txt", "module-II.txt", "unit 1.txt"]);
+  assert.deepEqual((await ask({ topics: ["Unit 2"] })).names, ["module-II.txt"], "unit 2 and module II are the same");
+  assert.deepEqual((await ask({ topics: ["Unit 1", "Unit 2"] })).names, ["module-II.txt", "unit 1.txt"]);
+  assert.ok((await ask({ topics: ["oxbow lake"] })).names.includes("SEE 2025.txt"));
+  assert.deepEqual((await ask({ papersOnly: true })).names, ["SEE 2025.txt", "TT1-2026.txt"]);
+  assert.deepEqual((await ask({ files: ["bread"] })).names, ["bread.md"]);
+  assert.deepEqual((await ask({ justAdded: true })).names, [], "a folder of the owner is not something that was just added");
+  await files.addFile("questions.txt", body("1. Why? 2 marks"));
+  assert.deepEqual((await ask({ justAdded: true, subject: "" })).names, ["questions.txt"]);
+  assert.deepEqual((await ask({ subject: "" })).names, [], "without a subject nothing is sent by accident");
+});

@@ -90,3 +90,20 @@ test("a live question is looked up in his own browser when Google search is off,
   const neither = await ask(question, {});
   assert.match(String(neither.system), /switched off.*Menu, Features, Live Google search/s);
 });
+
+test("while studying a live match is still looked up, but \"current\" in physics is not; \"make a PDF\" offers the PDF maker", async () => {
+  const catalog = { ownBrowserEnabled: true, studySubjects: ["Physics"] };
+  const names = async (message: string) => {
+    const requests: LanguageModelRequest[] = [];
+    const provider: LanguageModelProvider = { id: "test", async generate(request) { requests.push(request); return { model: "test", text: "Sample." }; } };
+    const brain = new ConversationBrain(provider, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), {
+      catalog: async () => ({ ...base, ...catalog }), siteJob: async () => null, studyFiles: async () => ({}), studyPapers: { start: () => ({}), change: () => ({}) },
+    });
+    await brain.reply("s", [{ role: "user", content: message }], { requestId: "r", message });
+    return requests[0]!.tools?.map(({ name }) => name) ?? [];
+  };
+  assert.ok((await names("I study physics, but when is the next Barcelona match?")).includes("do_on_website"));
+  assert.ok(!(await names("Explain the current in this physics circuit")).includes("do_on_website"));
+  for (const wish of ["Solve this question paper and make a PDF.", "Combine all these photographs into one PDF", "Give me all the important formulas in one PDF."]) assert.ok((await names(wish)).includes("make_study_pdf"), wish);
+  assert.ok(!(await names("What's the time in Tokyo?")).includes("make_study_pdf"));
+});

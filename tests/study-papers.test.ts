@@ -1,0 +1,167 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test, type TestContext } from "node:test";
+import { defaultEdgePath } from "../core/integrations/ownBrowser.ts";
+import { printPdf } from "../core/integrations/pdfPrinter.ts";
+import { ModelProviderError, type LanguageModelProvider } from "../core/llm.ts";
+import type { StudyMaterialPage } from "../core/studyFiles.ts";
+import { markdown, mathml, studyHtml } from "../core/studyPage.ts";
+import { mergeQuestions, sections, StudyPapers, type PaperRequest } from "../core/studyPapers.ts";
+
+const page = (name: string, number: number, text: string, paper = false): StudyMaterialPage => ({ name, page: number, text, paper, scan: false });
+const SHEET = [
+  page("sheet.jpg", 1, "1a. Explain how an oxbow lake forms near a slow river. 5 marks\n1b. Find the sum of 2 and 3. 2 marks"),
+  page("sheet.jpg", 2, "2. Find the sum of 2 and 4. 2 marks"),
+];
+const request = (more: Partial<PaperRequest> = {}): PaperRequest => ({ kind: "solved_questions", subject: "", topics: [], files: [], justAdded: true, separate: false, count: 0, wishes: "", ...more });
+
+/** A model that does what the prompt asks, so the whole way is tested without a key. */
+function fixture(t: TestContext, answer: (system: string, content: string, call: number) => string, pages = SHEET, print?: typeof printPdf) {
+  const told: string[] = [];
+  const asked: Array<{ system: string; content: string }> = [];
+  let call = 0;
+  const provider: LanguageModelProvider = { id: "test", async generate({ system, messages }) {
+    asked.push({ system, content: messages[0]!.content });
+    return { model: "test", text: answer(system, messages[0]!.content, call++), usage: { inputTokens: 100, outputTokens: 10 } };
+  } };
+  return mkdtemp(path.join(tmpdir(), "bakshi-papers-")).then(dataDir => {
+    t.after(() => rm(dataDir, { recursive: true, force: true }));
+    // Reads like a printed PDF: the words without the tags.
+    const words = (html: string) => html.replace(/<style>.*?<\/style>/s, "").replace(/<[^>]+>/g, " \n").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+    const papers = new StudyPapers({ dataDir, model: () => provider, material: async () => ({ pages, left: [] }), tell: async (text, details = "") => { told.push(`${text} ${details}`); },
+      pause: async () => undefined, print: print ?? (async html => ({ pdf: Buffer.from(`%PDF-${html}`), pages: [words(html)] })) });
+    return { papers, told, asked, dataDir };
+  });
+}
+const COPIED = "=== 1a | 5 | sheet.jpg | 1 | OK\nExplain how an oxbow lake forms near a slow river.\n=== 1b | 2 | sheet.jpg | 1 | OK\nFind the sum of 2 and 3.\n=== 2 | 2 | sheet.jpg | 2 | OK\nFind the sum of 2 and 4.\n=== END";
+const good = (system: string) => /Copy every/.test(system) ? COPIED
+  : /model answers a student/.test(system) ? "=== 1\nThe river **cuts** its bend.\n=== 2\n$$2+3=5$$\n=== 3\n$$2+4=6$$\n=== END"
+    : "=== 1 | WORK\nyes\n=== 1 | OK\n=== 2 | OK\n=== 3 | OK\n=== END";
+
+test("photos of questions become one checked PDF with the printed numbers, marks and sources", async t => {
+  const { papers, told, asked } = await fixture(t, good);
+  assert.equal(papers.start(request()).started, 1);
+  await papers.settled();
+  const [paper] = papers.view().papers;
+  assert.deepEqual(paper!.parts, ["1a", "1b", "2"]);
+  assert.match(told[0]!, /is ready: 1 page, 3 questions with answers\. +\[pdf:[a-f0-9]{8}\]/);
+  assert.equal(asked.length, 3, "copy, solve, check");
+  assert.deepEqual(paper!.usage, { calls: 3, input: 300, output: 30 }, "the real use is kept, so the cost is known and not guessed");
+  const html = papers.file(paper!.id)!.pdf.toString();
+  assert.match(html, /5 marks/);
+  assert.match(html, /From: sheet\.jpg, page 2/);
+  assert.equal(papers.file("../../etc"), undefined);
+});
+
+test("one answer is corrected; the others stay word for word and the old version is kept", async t => {
+  const { papers, told, asked } = await fixture(t, system => /You correct one part/.test(system) ? "=== 1\nTwo and three make **5**.\n=== END" : good(system));
+  papers.start(request());
+  await papers.settled();
+  const before = papers.view().papers[0]!;
+  assert.equal(papers.change({ paper: "", part: "9z", wish: "wrong" }).started, undefined, "an unknown question is asked for, not guessed");
+  asked.length = 0;
+  assert.equal(papers.change({ paper: "", part: "question 1(b)", wish: "say it in words" }).part, "1b");
+  await papers.settled();
+  const after = papers.view().papers[0]!;
+  assert.equal(after.version, 2);
+  assert.equal(asked.length, 2, "one correction and one check, not the whole paper again");
+  assert.match(papers.file(before.id)!.pdf.toString(), /Two and three make/);
+  assert.match(papers.file(before.id)!.pdf.toString(), /The river <strong>cuts/);
+  assert.doesNotMatch(papers.file(before.id, 1)!.pdf.toString(), /Two and three make/);
+  assert.match(told[1]!, /corrected 1b/);
+});
+
+test("a wrong answer is replaced and checked again; doubt, a gap and an invented question are said openly", async t => {
+  const { papers, told } = await fixture(t, (system, content) => {
+    if (/Copy every/.test(system)) return COPIED.replace("=== END", "=== 7 | 5 | sheet.jpg | 2 | OK\nProve the famous theorem about seven bridges.\n=== END");
+    if (/model answers a student/.test(system)) return content.includes("Question 3") ? "=== 1\nIt cuts its bend.\n=== 2\nThe sum is 6.\n=== 3\nThe sum is 6.\n=== END" : "=== 1\nEuler.\n=== END";
+    if (content.includes("bridges")) return "=== 1 | UNSURE\nLook up the theorem.\n=== END";
+    return content.includes("The sum is 5") ? "=== 2 | OK\n=== END" : "=== 1 | OK\n=== 2 | FIXED\nThe sum is 5, because 2 + 3 = 5.\n=== 3 | OK\n=== END";
+  });
+  papers.start(request());
+  await papers.settled();
+  const html = papers.file(papers.view().papers[0]!.id)!.pdf.toString();
+  assert.match(html, /The sum is 5, because/);
+  assert.match(html, /not found word for word on your pages\. Compare it with your sheet\. Check this answer: Look up the theorem/);
+  assert.match(told[0]!, /1 has a red note/);
+});
+
+test("important questions: real ones come from the papers' own words, made ones are always called practice", async t => {
+  const pages = [page("SEE 2025.pdf", 1, "1. Explain how an oxbow lake forms near a slow river. 5 marks", true), page("unit 1.pdf", 1, "Meanders bend.")];
+  const { papers } = await fixture(t, system => /Copy every/.test(system) ? "=== 1 | 5 | SEE 2025.pdf | 1 | OK\nExplain how an oxbow lake forms near a slow river.\n=== END"
+    : /prepare best/.test(system) ? "=== REAL | 1\n=== REAL | 99\n=== MADE | 3\nWhat is a meander?\n=== END"
+      : /model answers/.test(system) ? "=== 1\nIt cuts its bend.\n=== 2\nA bend.\n=== END" : "=== 1 | OK\n=== 2 | OK\n=== END", pages);
+  papers.start(request({ kind: "important_questions", subject: "Rivers", justAdded: false }));
+  await papers.settled();
+  const html = papers.file(papers.view().papers[0]!.id)!.pdf.toString();
+  assert.match(html, /From: SEE 2025\.pdf, page 1/);
+  assert.match(html, /practice questions written by Bakshi\. They are not from a real paper/);
+  assert.equal(html.match(/class="question"/g)!.length, 2, "a number that is on no list is dropped");
+});
+
+test("a mock exam keeps the answers for the end; one PDF per unit is really one per unit", async t => {
+  const { papers } = await fixture(t, system => /Set a mock/.test(system) ? "=== MADE | 5\nWhat is a meander?\n=== END" : /model answers/.test(system) ? "=== 1\nA bend.\n=== END" : "=== 1 | OK\n=== END", [page("unit 1.pdf", 1, "Meanders bend.")]);
+  assert.equal(papers.start(request({ kind: "mock_exam", subject: "Rivers", topics: ["Unit 1", "Unit 2"], separate: true, justAdded: false })).started, 2);
+  await papers.settled();
+  assert.deepEqual(papers.view().papers.map(({ title }) => title).sort(), ["Rivers, Unit 1: mock exam", "Rivers, Unit 2: mock exam"]);
+  const html = papers.file(papers.view().papers[0]!.id)!.pdf.toString();
+  assert.ok(html.indexOf("What is a meander?") < html.indexOf(">Answers<") && html.indexOf(">Answers<") < html.indexOf("A bend."));
+});
+
+test("a busy model is waited for; a dead one is told honestly and leaves no half PDF", async t => {
+  let busy = 2;
+  const patient = await fixture(t, system => { if (busy-- > 0) throw new ModelProviderError("rate_limit"); return good(system); });
+  patient.papers.start(request());
+  await patient.papers.settled();
+  assert.equal(patient.papers.view().papers.length, 1);
+  const dead = await fixture(t, () => { throw new ModelProviderError("unavailable"); });
+  dead.papers.start(request());
+  await dead.papers.settled();
+  assert.match(dead.told[0]!, /I could not make the PDF.*did not answer/);
+  assert.deepEqual(await readdir(dead.dataDir), []);
+  const empty = await fixture(t, good, []);
+  empty.papers.start(request());
+  await empty.papers.settled();
+  assert.match(empty.told[0]!, /no pages that were added/);
+  assert.equal(empty.asked.length, 0);
+});
+
+test("the same question in two papers is one; two that differ only in a number are two", () => {
+  const ask = (text: string, source: string) => ({ number: "1", marks: "", text, sources: [source] });
+  const merged = mergeQuestions([ask("Find the mean of $n = 5$ throws.", "a, page 1"), ask("find the mean of n = 5 throws", "b, page 1"), ask("Find the mean of $n = 6$ throws.", "c, page 1")]);
+  assert.deepEqual(merged.map(({ sources }) => sources), [["a, page 1", "b, page 1"], ["c, page 1"]]);
+});
+
+test("an answer that was cut off is noticed, and code with === inside stays whole", () => {
+  assert.equal(sections("=== 1\nabc").complete, false);
+  const { parts, complete } = sections("Sure!\n=== 1 | OK\n```js\nif (a\n=== b) x()\n```\n=== 2\ndone\n=== END\nbye");
+  assert.ok(complete);
+  assert.deepEqual(parts.map(({ head }) => head), [["1", "OK"], ["2"]]);
+  assert.match(parts[0]!.body, /=== b\) x\(\)/);
+});
+
+test("nothing from a file or the model can run or load in the page", () => {
+  const html = studyHtml({ title: "<img src=x>", about: "", parts: [{ title: "1", question: "<script>alert(1)</script> $\\text{<b>}$", body: "[a](javascript:x) ![](https://x.example/y.png)\n\n```\n</pre><script>\n```", sources: ["<i>"] }] });
+  assert.doesNotMatch(html, /<script|<img|<i>|<b>\s*\}|href="(?!#p)/);
+  assert.match(html, /default-src 'none'/);
+});
+
+test("formulas: fractions, bars, matrices and limits become signs; unknown code stays readable", () => {
+  assert.equal(mathml("\\frac{1}{x}"), "<math><mfrac><mrow><mn>1</mn></mrow><mrow><mi>x</mi></mrow></mfrac></math>");
+  assert.match(mathml("\\overline{A \\cdot B}"), /<mrow class="bar">/, "not (A and B) must never lose its bar");
+  assert.match(mathml("\\begin{pmatrix}1&0\\\\0&1\\end{pmatrix}"), /<mtable>(<mtr>(<mtd>.*?<\/mtd>){2}<\/mtr>){2}<\/mtable>/);
+  assert.match(mathml("\\sum_{i=1}^{n} x_i^2", true), /<munderover>.*<msubsup>/);
+  assert.match(mathml("\\strange{x}"), /strange/);
+  for (const broken of ["\\frac{1", "}}}{", "\\left(", "x^", "\\begin{cases}", "\\sqrt[3", "_", ""]) assert.match(mathml(broken), /^<math/, broken);
+  assert.match(markdown("It costs $5 and $10."), /\$5 and \$10/);
+  assert.match(markdown("| a | b |\n|---|---|\n| $|x|$ | 2 |"), /<td><math>.*<\/td><td>2<\/td>/);
+});
+
+test("the real printer: Edge makes a PDF, and its text can be read back", { skip: !defaultEdgePath() && "Edge is not installed" }, async () => {
+  const { pdf, pages } = await printPdf(studyHtml({ title: "Rivers", about: "", parts: [{ title: "1a", question: "Why do rivers bend?", marks: "2", body: "Because the **outer** bank is cut.", sources: [] }] }));
+  assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
+  assert.equal(pages.length, 1);
+  assert.match(pages[0]!, /2 marks[\s\S]*1a\s+Why do rivers bend\?[\s\S]*outer[\s\S]*1\s*\/\s*1/);
+});

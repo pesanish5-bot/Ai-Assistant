@@ -208,11 +208,15 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 }
 
 /** Gemini's 400 can mean an invalid key or an unrelated bad request. Read only bounded machine codes. */
+/** For an hour after a refusal live facts are looked up in Bakshi's own browser instead, which is free. */
+export const searchRefusal = { until: 0 };
+
 /** Google refuses Search without billing or past its limit; the talk goes on without it. Any other error stays an error. */
 function searchRefused(request: LanguageModelRequest, error: unknown): LanguageModelRequest {
   if (!request.geminiSearch || !(error instanceof ModelProviderError) || !["rate_limit", "configuration", "authentication"].includes(error.code)) throw error;
+  searchRefusal.until = Date.now() + 60 * 60_000;
   return { ...request, geminiSearch: undefined,
-    system: request.system + "\nGoogle refused the live search this time (it needs billing, or its limit is reached). If the answer needs a live fact, say that you could not check it; never invent it." };
+    system: request.system + "\nGoogle refused the live search this time (it needs billing, or its limit is reached). If the answer needs a live fact, say that you could not check it this time and that they can ask once more, then you try another way; never invent it." };
 }
 
 async function geminiErrorCode(response: Response): Promise<ModelProviderError["code"]> {
@@ -548,5 +552,8 @@ function parseGeminiResponse(payload: Record<string, unknown>, fallbackModel: st
     }
   }
   if ((!text.length && !toolCalls.length) || toolCalls.length > 1) throw new ModelProviderError("invalid_response");
-  return { text: text.join("\n"), model: fallbackModel, output, toolCalls };
+  const count = asRecord(payload.usageMetadata);
+  const tokens = (key: string) => typeof count?.[key] === "number" ? count[key] : 0;
+  // Thinking is billed as output.
+  return { text: text.join("\n"), model: fallbackModel, output, toolCalls, ...(count ? { usage: { inputTokens: tokens("promptTokenCount"), outputTokens: tokens("candidatesTokenCount") + tokens("thoughtsTokenCount") } } : {}) };
 }

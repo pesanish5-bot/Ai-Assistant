@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { loadConfig } from "../core/config.ts";
-import { GeminiGenerateProvider, type LanguageModelRequest, type ModelFunctionTool } from "../core/llm.ts";
+import { GeminiGenerateProvider, searchRefusal, type LanguageModelRequest, type ModelFunctionTool } from "../core/llm.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { BakshiRuntime } from "../core/runtime.ts";
 
@@ -130,6 +130,8 @@ test("when Google refuses the search, the answer still comes, without search and
   const down = new GeminiGenerateProvider(options, async () => { asked += 1; return new Response("", { status: 500 }); });
   await assert.rejects(down.generate({ ...prompt, geminiSearch: true }));
   assert.equal(asked, 1, "other errors are not asked twice");
+  assert.ok(searchRefusal.until > Date.now(), "for a while live facts go to his own browser, which is free");
+  searchRefusal.until = 0;
 });
 
 test("Runtime enables Gemini Search and updates the live-facts prompt for text and voice", async (t) => {

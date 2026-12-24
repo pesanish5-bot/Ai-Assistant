@@ -22,3 +22,9 @@ export const VOICE_LOAD_EVENT = "bakshi:voice-load";
 
 /** The orb was pressed, not dragged: open or close the menu around it. */
 export const ORB_TAP_EVENT = "bakshi:orb-tap";
+
+/** Study mode began: the lesson opens beside the orb. */
+export const STUDY_START_EVENT = "bakshi:study-start";
+
+/** Show a PDF Bakshi made (detail: { id }). */
+export const OPEN_PDF_EVENT = "bakshi:open-pdf";

@@ -5,7 +5,7 @@ import { BrainChangedError, ConversationBrain, type BrainToolCatalog } from "./b
 import { ConversationMemory } from "./conversationMemory.ts";
 import { openConversation } from "./conversationStore.ts";
 import { createBrainVaultTool } from "./integrations/brainVault.ts";
-import { GeminiGenerateProvider, ModelProviderError, type LanguageModelProvider, type LanguageModelRequest, type ProviderHealth } from "./llm.ts";
+import { GeminiGenerateProvider, ModelProviderError, searchRefusal, type LanguageModelProvider, type LanguageModelRequest, type ProviderHealth } from "./llm.ts";
 import { createBrainProviderStack, type BrainProviderStack } from "./providers.ts";
 import { brainChoicePath, configWithBrainChoice, readBrainChoice, writeBrainChoice } from "./brainChoice.ts";
 import { selectModelTier } from "./modelRouter.ts";
@@ -41,6 +41,7 @@ import { OwnBrowser } from "./integrations/ownBrowser.ts";
 import { ScreenWatch, WATCH_PROMPT } from "./screenWatch.ts";
 import { SiteWatch } from "./siteWatch.ts";
 import { StudyFiles } from "./studyFiles.ts";
+import { StudyPapers } from "./studyPapers.ts";
 import { Heart } from "./heart.ts";
 import { StudyMode } from "./studyMode.ts";
 import { StudyPlan } from "./studyPlan.ts";
@@ -205,6 +206,7 @@ export class BakshiRuntime {
   readonly ownBrowser: OwnBrowser;
   readonly browserJob?: BrowserJob;
   readonly studyFiles: StudyFiles;
+  readonly studyPapers: StudyPapers;
   readonly studyPlan: StudyPlan;
   readonly studyMode: StudyMode;
   readonly siteWatch?: SiteWatch;
@@ -279,6 +281,10 @@ export class BakshiRuntime {
       await createFileReminderStore(this.config.dataDir).create({ kind: "reminder", text, fireAt: new Date(Date.now() + 1_000), expiresAt: new Date(Date.now() + 90_000) });
     } });
     this.studyFiles = new StudyFiles({ dataDir: this.config.dataDir, describe: () => pageDescriber && (jpeg => pageDescriber(jpeg, "")) });
+    // Same model and key as the talk, with room for whole answers.
+    const paperModel = vision && new GeminiGenerateProvider({ ...vision, timeoutMs: 180_000, maxOutputTokens: 16_384 }, dependencies.fetcher);
+    this.studyPapers = new StudyPapers({ dataDir: this.config.dataDir, material: request => this.studyFiles.material(request), tell: tellOwner,
+      model: () => dependencies.provider ?? paperModel ?? this.switchable?.current });
     const screenShare = this.config.screenShare
       ? createScreenShare({
           capture: captureScreenJpeg,
@@ -342,7 +348,7 @@ export class BakshiRuntime {
       this.brain = new ConversationBrain(() => this.switchable?.current ?? provider, this.tools, {
         maxToolSteps: this.config.agent?.maxToolSteps ?? 4,
         timezone: this.config.timezone,
-        geminiSearchEnabled: () => readFeatures(this.config).webSearch.enabled,
+        geminiSearchEnabled: () => readFeatures(this.config).webSearch.enabled && Date.now() > searchRefusal.until,
         ...(this.providerStack?.routed ? {
           tierFor: (message, source) => {
             const decision = selectModelTier(message, source, tiers);
@@ -376,6 +382,7 @@ export class BakshiRuntime {
         studyPlan: this.studyPlan,
         studyMode: this.studyMode,
         heart: this.heart,
+        studyPapers: this.studyPapers,
         courseFile: (name) => this.studyFiles.path(name),
       });
     }

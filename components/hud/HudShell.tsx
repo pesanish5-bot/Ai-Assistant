@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { ORB_TAP_EVENT } from "@/lib/hudEvents";
+import { ORB_TAP_EVENT, STUDY_START_EVENT } from "@/lib/hudEvents";
 import BrowserView from "./BrowserView";
+import PdfView from "./PdfView";
 import s from "./Hud.module.css";
 
 /** The menu cells that bud out of the orb, clockwise from the upper left. */
@@ -25,6 +26,8 @@ export default function HudShell({ children }: { children: ReactNode }) {
   const [view, setView] = useState<View>("home");
   const toggle = useCallback((next: View) => setView((now) => (now === next ? "home" : next)), []);
   const showHome = useCallback(() => setView("home"), []);
+  const showChat = useCallback(() => setView("chat"), []);
+  const [wide, setWide] = useState(false);
   const sheet = view !== "home" && view !== "menu" && view !== "chat";
   const ringOpen = view === "menu" || sheet;
 
@@ -35,12 +38,14 @@ export default function HudShell({ children }: { children: ReactNode }) {
       if (event.key === "Escape" && !event.defaultPrevented) setView("home");
     };
     window.addEventListener(ORB_TAP_EVENT, onTap);
+    window.addEventListener(STUDY_START_EVENT, showChat);
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener(ORB_TAP_EVENT, onTap);
+      window.removeEventListener(STUDY_START_EVENT, showChat);
       window.removeEventListener("keydown", onKey);
     };
-  }, []);
+  }, [showChat]);
 
   // The chat opens at the newest message.
   useEffect(() => {
@@ -48,9 +53,10 @@ export default function HudShell({ children }: { children: ReactNode }) {
   }, [view]);
 
   return (
-    <main className={s.shell} data-view={view} data-sheet={sheet || undefined} data-ring={ringOpen || undefined}>
+    <main className={s.shell} data-view={view} data-sheet={sheet || undefined} data-ring={ringOpen || undefined} data-wide={(view === "chat" && wide) || undefined}>
       {children}
       <BrowserView onOpen={showHome} />
+      <PdfView onOpen={showChat} />
 
       <nav className={s.ring} id="bakshi-menu" aria-label="Bakshi menu">
         {CELLS.map(({ id, label, icon }, i) => (
@@ -70,6 +76,11 @@ export default function HudShell({ children }: { children: ReactNode }) {
       </nav>
 
       <div className={s.corner}>
+        {view === "chat" && (
+          <button type="button" className={`${s.pill} ${s.wideButton}`} aria-pressed={wide} title="Make the orb small and the lesson wide" onClick={() => setWide(!wide)}>
+            Wide
+          </button>
+        )}
         <button type="button" className={s.pill} aria-pressed={view === "chat"} onClick={() => toggle("chat")}>
           Chat
         </button>

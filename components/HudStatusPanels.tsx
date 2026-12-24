@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { interactionEventBus } from "@/interaction/events";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
-import { WRITE_RESOLVED_EVENT, VOICE_LOAD_EVENT } from "@/lib/hudEvents";
+import { STUDY_START_EVENT, WRITE_RESOLVED_EVENT, VOICE_LOAD_EVENT } from "@/lib/hudEvents";
 import { countdown, when } from "@/lib/reminderFormat";
 import type { VoiceLatencySummary } from "../core/voiceLatency";
 import type { RecentApproval } from "../core/recentApprovals";
@@ -288,6 +288,9 @@ export default function HudStatusPanels() {
   }, []);
 
   const brain = diagnostics?.brain;
+  // Only when it begins: whoever goes back to the big orb during a lesson stays there.
+  const studying = Boolean(diagnostics?.studyMode);
+  useEffect(() => { if (studying) window.dispatchEvent(new Event(STUDY_START_EVENT)); }, [studying]);
   const latest = diagnostics?.latestTurn ?? null;
   const host = diagnostics?.voice ?? null;
   const barge = host?.bargeIn;

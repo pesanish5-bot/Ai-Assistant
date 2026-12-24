@@ -23,6 +23,7 @@ import { createPcSettingsTool, isBrightnessLevel, isPowerAction, isRiskyPcSettin
 import type { StudyRequest } from "./studyFiles.ts";
 import { HEART_RULES, type Heart } from "./heart.ts";
 import { STUDY_CHANGES, type StudyChange, type StudyPlan } from "./studyPlan.ts";
+import { PAPER_KINDS, type PaperChange, type PaperKind, type PaperRequest, type StudyPapers } from "./studyPapers.ts";
 import type { StudyMode } from "./studyMode.ts";
 import { plainMath, plainMathStream } from "./plainMath.ts";
 import type { BrowserJobInput } from "./browserJob.ts";
@@ -144,8 +145,10 @@ const PATCH_NAMES = new Set(["propose_code_change", "apply_code_change", "undo_c
 const FILE_MUTATIONS = new Set<string>(["create_file", "edit_file", "move_file", "rename_file", "copy_file", "delete_file", "undo_file_change"]);
 const FILE_NAMES = new Set(["find_file", "read_file", "save_document", "read_document", "change_document", ...FILE_MUTATIONS]);
 const OWN_BROWSER_NAMES = new Set(["open_own_browser", "sign_in_own_browser", "read_own_browser", "stop_own_browser", "do_on_website"]);
+/** "Current" and "latest" are also physics and Java; these are not. */
+const LIVE_WHILE_STUDYING = /\bnext\s+(?:\w+\s+){0,2}(?:match|game|fixture|flight)\b|\b(?:who\s+won|live\s+score|match\s+score|weather|news|price\s+of)\b|मौसम|समाचार|আবহাওয়া|খবর/iu;
 /** Something only a signed-in page can answer: attendance, tasks, marks, and the like. */
-const STUDY_QUESTION = /\b(?:stud(?:y|ying)|exams?|syllabus|notes?|slides?|lectures?|tutorials?|chapters?|units?|modules?|subjects?|topics?|question\s*(?:papers?|banks?)|(?:old|past|previous|model|sample)\s+papers?|papers|pyqs?|quiz|practi[cs]e|revis(?:e|ion)|semester|sem|mock|marks|course\s+files?|zip|pdfs?|explain|teach|define|derive|solve|prove|doubt)\b|पढ़|परीक्षा|एग्ज़?ाम|सिलेबस|नोट्स|पेपर|प्रश्न|सवाल|अध्याय|यूनिट|समझा|हल\s+कर|পড়|পরীক্ষা|সিলেবাস|নোট|প্রশ্ন|অধ্যায়|ইউনিট|বোঝা|বুঝি/iu;
+const STUDY_QUESTION = /\b(?:stud(?:y|ying)|exams?|syllabus|notes?|slides?|lectures?|tutorials?|chapters?|units?|modules?|subjects?|topics?|question\s*(?:papers?|banks?)|(?:old|past|previous|model|sample)\s+papers?|papers|pyqs?|quiz|practi[cs]e|revis(?:e|ion)|semester|sem|mock|marks|course\s+files?|zip|pdfs?|photos?|photographs?|formulas?|formulae|cheat\s*sheet|explain|teach|define|derive|solve|prove|doubt)\b|पढ़|परीक्षा|एग्ज़?ाम|सिलेबस|नोट्स|पेपर|प्रश्न|सवाल|अध्याय|यूनिट|समझा|हल\s+कर|পড়|পরীক্ষা|সিলেবাস|নোট|প্রশ্ন|অধ্যায়|ইউনিট|বোঝা|বুঝি/iu;
 /** Clear enough to start being someone's teacher before anything about their course is known. */
 const STUDY_HELP = /\b(?:study\s+mode|(?:begin|continue)\s+study(?:ing)?|let'?s\s+(?:study|revise)|exams?|syllabus|semester|revis(?:e|ion)|pyqs?|question\s+papers?|teach\s+me|personal\s+teacher|(?:help\s+(?:me\s+)?(?:with\s+)?(?:my\s+)?|start\s+|(?:have|need|want)\s+to\s+)(?:study|studying|studies|prepare)|study\s+(?:plan|with\s+me|for)|my\s+(?:studies|marks|course|subjects))\b|पढ़ाई|पढ़ा\s*(?:ओ|दो|दे)|परीक्षा|एग्ज़?ाम|सिलेबस|পড়াশোনা|পড়া(?:ও|বে)|পরীক্ষা|সিলেবাস/iu;
 /** What a student says to go on, maybe a day later. */
@@ -408,7 +411,7 @@ export function needsLookTogether(message: string): boolean {
 function answeredBySeeing(tool: string, message: string): boolean {
   if (tool === "look_at_screen" || tool === "read_app_window" || tool === "search_web") return true;
   if (tool === "read_web_page") return !/https?:\/\//i.test(message);
-  if (tool === "study_files" || tool === "save_study") return !/\b(?:files?|notes?|pdfs?|slides?|syllabus)\b|फ़ाइल|फाइल|नोट्स|ফাইল|নোট/iu.test(message);
+  if (tool === "study_files" || tool === "save_study" || tool === "make_study_pdf") return !/\b(?:files?|notes?|pdfs?|slides?|syllabus)\b|फ़ाइल|फाइल|नोट्स|ফাইল|নোট/iu.test(message);
   if (tool === "act_in_app") return /\b(?:should|do|can|must)\s+i\b|^\W*(?:what|which|where|how|why)\b/i.test(message);
   return false;
 }
@@ -1055,6 +1058,39 @@ const BINDINGS: BrainToolBinding[] = [
     },
   },
   {
+    name: "make_study_pdf", offered: () => true,
+    schema: catalog => functionTool("make_study_pdf", [
+      "Make a real PDF for studying from the student's own files, or correct one part of a PDF you made. Runs in the background; you say later that it is ready. Use it whenever they want a PDF, printable sheet, solved paper, notes, formula sheet or question collection for their course; not for other documents.",
+      "kind: solved_questions copies and solves the questions of files or photos; important_questions the likely ones, real first; formulas; notes; revision for the last evening; guide teaches everything and ends with questions; mock_exam with the answers at the end.",
+      "Start at once when kind and subject are clear; never ask for files again that they already gave. Before the first one say in a few words that the pages it needs go to Gemini.",
+      "action change: paper (its name, empty for the newest), part (question number or chapter), wishes (what is wrong or wanted).",
+    ].join(" "), {
+      action: { type: "string", enum: ["make", "change"], description: "make a new PDF, or change one part of one." },
+      kind: { type: "string", enum: [...PAPER_KINDS], description: "For make. For change any value." },
+      subject: { type: "string", enum: ["none", ...catalog.studySubjects ?? []], description: "Subject of the files, or none." },
+      topics: { type: "array", maxItems: 12, items: { type: "string", maxLength: 120 }, description: "Units or topics, each one by itself (units 1 to 3: Unit 1, Unit 2, Unit 3). Empty for all." },
+      files: { type: "array", maxItems: 12, items: { type: "string", maxLength: 200 }, description: "Names of files they mean. Otherwise empty." },
+      just_added: { type: "boolean", description: "True when they mean the photos or files they just put into the chat." },
+      separate: { type: "boolean", description: "True for one PDF per topic." },
+      count: { type: "integer", description: "How many questions they want, 0 when they did not say." },
+      wishes: { type: "string", maxLength: 600, description: "Anything else they asked for, in their own words: marks per question, length, language, what is wrong. Otherwise empty." },
+      paper: { type: "string", maxLength: 200, description: "For change: name of the PDF, or empty for the newest." },
+      part: { type: "string", maxLength: 120, description: "For change: question number or chapter name." },
+    }),
+    bind(input) {
+      const error = "Malformed study PDF request.";
+      const { action, kind, subject, topics, files, just_added: justAdded, separate, count, wishes, paper, part } = exactObject(input, ["action", "kind", "subject", "topics", "files", "just_added", "separate", "count", "wishes", "paper", "part"], error);
+      const texts = (value: unknown, limit: number): string[] => {
+        if (!Array.isArray(value) || value.length > 12 || value.some(text => typeof text !== "string" || text.length > limit)) throw new Error(error);
+        return (value as string[]).map(text => text.trim()).filter(Boolean);
+      };
+      if ([subject, wishes, paper, part].some(text => typeof text !== "string" || text.length > 600)) throw new Error(error);
+      if (action === "change") return { tool: "make_study_pdf", input: { paper, part, wish: boundedText(wishes, error, 600) } };
+      if (action !== "make" || !PAPER_KINDS.includes(kind as PaperKind) || typeof justAdded !== "boolean" || typeof separate !== "boolean" || !Number.isInteger(count) || (count as number) < 0) throw new Error(error);
+      return { tool: "make_study_pdf", input: { kind, subject: subject === "none" ? "" : subject, topics: texts(topics, 120), files: texts(files, 200), justAdded, separate, count, wishes } };
+    },
+  },
+  {
     name: "save_study", offered: () => true,
     schema: () => functionTool("save_study", [
       "Remember what this student tells you about their own course, on this PC. Several changes in one call, applied in order; unused fields are empty.",
@@ -1436,6 +1472,7 @@ export interface ConversationBrainOptions {
   studyPlan?: Pick<StudyPlan, "started" | "subjects" | "note" | "save">;
   /** Calls the student back from distractions; starts and ends by what they say. */
   studyMode?: Pick<StudyMode, "hear" | "note">;
+  studyPapers?: Pick<StudyPapers, "start" | "change">;
   /** The owner's fixed language for spoken turns, read every turn. */
   talkLanguage?: () => string;
   setReminder?: (minutes: number, text: string) => Promise<unknown>;
@@ -1499,6 +1536,7 @@ export class ConversationBrain {
   private readonly studyFiles?: ConversationBrainOptions["studyFiles"];
   private readonly studyPlan?: ConversationBrainOptions["studyPlan"];
   private readonly studyMode?: ConversationBrainOptions["studyMode"];
+  private readonly studyPapers?: ConversationBrainOptions["studyPapers"];
   private readonly heart?: ConversationBrainOptions["heart"];
   private studyUntil = 0;
   private documentUntil = 0;
@@ -1529,6 +1567,7 @@ export class ConversationBrain {
     this.studyFiles = options.studyFiles;
     this.studyPlan = options.studyPlan;
     this.studyMode = options.studyMode;
+    this.studyPapers = options.studyPapers;
     this.heart = options.heart;
     this.talkLanguage = options.talkLanguage;
     this.setReminder = options.setReminder;
@@ -1596,6 +1635,7 @@ export class ConversationBrain {
     if (name === "play_on_youtube_music") return catalog.youtubeMusicEnabled === true;
     if (name === "study_files") return !!this.studyFiles;
     if (name === "save_study") return !!this.studyPlan;
+    if (name === "make_study_pdf") return !!this.studyPapers;
     if (name === "check_my_account") return !!catalog.loginSites?.length && !!this.checkAccount;
     if (name === "do_on_website") return !!this.siteJob;
     if (name === "set_reminder") return !!this.setReminder;
@@ -1624,12 +1664,12 @@ export class ConversationBrain {
     const studying = this.isStudyTurn(message, catalog.studySubjects ?? []);
     // Without Google, a live fact can still be looked up for free in Bakshi's own browser.
     const talking = this.watch?.talking === true && !!this.seeingProvider;
-    const lookUp = !talking && !search && !catalog.webSearch && !studying && catalog.ownBrowserEnabled === true && !!this.siteJob && needsLiveWebFacts(message);
+    const lookUp = !talking && !search && !catalog.webSearch && (!studying || LIVE_WHILE_STUDYING.test(message)) && catalog.ownBrowserEnabled === true && !!this.siteJob && needsLiveWebFacts(message);
     for (const binding of wanted) {
       if (!this.hasSource(binding.name, catalog)) continue;
       if (talking && (answeredBySeeing(binding.name, message) || (binding.name === "look_together" && !needsLookTogether(message)))) continue;
       if (binding.name === "play_media_search" && catalog.youtubeMusicEnabled && needsYoutubeMusicPlay(message)) continue;
-      if ((binding.name === "study_files" || binding.name === "save_study") && !studying) continue;
+      if ((binding.name === "study_files" || binding.name === "save_study" || binding.name === "make_study_pdf") && !studying) continue;
       if (binding.name === "pc_media" && this.inLesson(message)) continue;
       if (binding.name === "read_document" && !documentRead(message) && !this.isDocumentFollowUp(message)) continue;
       if (binding.name === "change_document" && !documentChange(message) && !this.isDocumentFollowUp(message)) continue;
@@ -1703,7 +1743,7 @@ export class ConversationBrain {
     if (source === "voice") {
       parts.push(studyNote
         // Teaching in one or two sentences is no teaching; a formula read aloud is no help either (owner, 2026-12-24).
-        ? "This is a spoken lesson. Talk as if you sit beside them: up to six short, simple sentences, with no symbols, formulas, file names or lists in them. What needs to be seen goes on the board (between ``` and ```): it appears on their screen and is not read aloud, so say in words what it shows and where to look. Put the board last. No emojis or other Markdown."
+        ? "This is a spoken lesson. Talk as if you sit beside them: up to six short, simple sentences, with no symbols, formulas, file names or lists in them. What needs to be seen goes on the board (between ``` and ```): it appears on their screen and is not read aloud, so say in words what it shows and where to look. Put the board last. A new topic starts with what it is and what it is for in everyday words, also after \"next\"; its formula comes only after that. No board for small talk, plans, breaks or where you are. No emojis or other Markdown."
         : "For spoken conversation, use one or two short, natural sentences unless the user asks for detail. Avoid Markdown, emojis and long lists.");
       // V7 (plan 7.4): reply style for voice; checked by scripts/voice-reply-eval.ts.
       parts.push(
@@ -1964,6 +2004,11 @@ export class ConversationBrain {
       this.studyUntil = Date.now() + STUDY_FOLLOW_UP_MS;
       try { return JSON.stringify(await this.studyFiles(bound.input as StudyRequest)); }
       catch (error) { return JSON.stringify({ ok: false, succeeded: false, error: safeToolError(error) }); }
+    }
+    if (call.name === "make_study_pdf") {
+      if (!this.studyPapers) throw new Error("Unknown or unavailable conversation tool.");
+      this.studyUntil = Date.now() + STUDY_FOLLOW_UP_MS;
+      return JSON.stringify("wish" in (bound.input as object) ? this.studyPapers.change(bound.input as PaperChange) : this.studyPapers.start(bound.input as PaperRequest));
     }
     if (call.name === "save_study") {
       if (!this.studyPlan) throw new Error("Unknown or unavailable conversation tool.");

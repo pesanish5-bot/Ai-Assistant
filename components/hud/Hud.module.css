@@ -703,6 +703,8 @@
 .shell:not([data-view="chat"]) .card,
 .shell:not([data-view="chat"]) .composerHint,
 .shell:not([data-view="chat"]) .consoleTools,
+.shell:not([data-view="chat"]) .earlier,
+.shell:not([data-view="chat"]) .pdfView,
 .shell[data-ring] .messages,
 .shell:not([data-view="chat"]):has(.approval) .messages,
 .shell:not([data-view="chat"]):has(.approval) .consoleHead { display: none; }
@@ -768,6 +770,62 @@
   border-radius: 24px 24px 6px 24px;
   background: #11525c;
 }
+
+.earlier { padding: 4px 0 20px; text-align: center; }
+
+.openPdf {
+  display: block;
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--gold);
+  color: #04222b !important;
+}
+
+.searchForm { display: flex; gap: 10px; }
+
+.searchForm input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: 22px;
+  background: var(--deep);
+  color: var(--text);
+  font: inherit;
+}
+
+/* ——— A PDF he made: the orb moves up, the lesson stays on the right ——— */
+.pdfView {
+  grid-area: pdf;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  background: rgba(5, 30, 38, 0.94);
+}
+
+.pdfView header { display: flex; align-items: center; gap: 10px; }
+.pdfView header a { text-decoration: none; }
+
+.pdfView strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font: 400 19px/1.3 var(--display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pdfView iframe { flex: 1; width: 100%; min-height: 0; border: 0; border-radius: 14px; background: #fff; }
 
 /* ——— Bakshi's browser, beside the orb ——— */
 .browserView {
@@ -1291,6 +1349,17 @@
   column-gap: var(--gutter);
 }
 
+.shell[data-view="chat"]:has(.pdfView) {
+  grid-template: "orb console" 18dvh "pdf console" minmax(0, 1fr) "dock console" auto / minmax(0, 1.1fr) minmax(380px, 1fr);
+  row-gap: 12px;
+}
+
+.shell[data-view="chat"]:has(.pdfView) .stage { display: none; }
+
+/* The orb small, the lesson wide. */
+.shell[data-wide]:not(:has(.pdfView)) { grid-template-columns: minmax(220px, 0.24fr) minmax(0, 1fr); }
+.shell[data-wide]:not(:has(.pdfView)) .message { max-width: 82ch; margin-inline: auto; }
+
 /* Phones and narrow windows: one column, the orb floats up to make room. */
 @media (max-width: 640px), (max-width: 900px) and (orientation: portrait) {
   .shell { --gutter: 16px; padding-top: 68px; }
@@ -1306,9 +1375,13 @@
     row-gap: 10px;
   }
 
-  .shell[data-view="chat"] {
+  .shell[data-view="chat"],
+  .shell[data-view="chat"]:has(.pdfView) {
     grid-template: "orb" 15dvh "console" minmax(0, 1fr) "dock" auto / minmax(0, 1fr);
   }
+
+  .shell .wideButton { display: none; }
+  .shell[data-view="chat"] .pdfView { position: fixed; inset: 10px; z-index: 20; background: #051e26; }
 
   .shell[data-sheet] .orbAnchor,
   .shell[data-view="chat"] .orbAnchor { width: min(80cqw, 80cqh); }

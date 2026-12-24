@@ -9,7 +9,7 @@ import {
   readStoredDeviceToken,
   storeDeviceToken,
 } from "@/lib/deviceToken";
-import { APPROVAL_EVENT, WRITE_RESOLVED_EVENT } from "@/lib/hudEvents";
+import { APPROVAL_EVENT, OPEN_PDF_EVENT, WRITE_RESOLVED_EVENT } from "@/lib/hudEvents";
 import s from "./hud/Hud.module.css";
 import StudyFiles from "./hud/StudyFiles";
 import DiffView from "./hud/DiffView";
@@ -28,6 +28,7 @@ interface ConsoleMessage {
   role: "user" | "assistant";
   text: string;
   source?: "text" | "voice";
+  timestamp?: string;
   temporary?: true;
 }
 
@@ -80,6 +81,8 @@ const COMMAND_EXAMPLES = [
 
 interface ConversationSnapshot {
   messages: ConsoleMessage[];
+  /** How many older messages the PC still has. */
+  earlier: number;
   busy: boolean;
   brain: { configured: boolean };
   pending: (PendingConfirmation & { expiresAt: string }) | null;
@@ -89,13 +92,30 @@ interface ConversationSnapshot {
 function withBoard(text: string) {
   return text.split(/\s*```[a-z]*(?:\n|$)|\s*```\s*/i).map((part, i) => i % 2 ? <span key={i} className={s.board}>
     {part.replace(/^\n+|\s+$/g, "").split("\n").map((line, n) => <span key={n} data-row={/\S {2,}\S/.test(line) || undefined}>{line}{"\n"}</span>)}
-  </span> : part);
+  </span> : withPdf(part));
+}
+
+/** "[pdf:…]" in a message is a PDF he made. */
+function withPdf(text: string) {
+  return text.split(/\s*\[pdf:([a-f0-9]{8})\]/).map((part, i) => i % 2
+    ? <button key={i} type="button" className={s.openPdf} onClick={() => window.dispatchEvent(new CustomEvent(OPEN_PDF_EVENT, { detail: { id: part } }))}>Open the PDF</button> : part);
+}
+
+function when(timestamp: string) {
+  const at = new Date(timestamp);
+  const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return at.toDateString() === new Date().toDateString() ? time : `${at.toLocaleDateString([], { day: "numeric", month: "short" })}, ${time}`;
 }
 
 export default function AssistantConsole() {
   const [messages, setMessages] = useState<ConsoleMessage[]>([
     { id: 0, role: "assistant", text: STARTER },
   ]);
+  const [total, setTotal] = useState(0);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchText, setSearchText] = useState("");
+  const [found, setFound] = useState<ConsoleMessage[] | null>(null);
+  const atEnd = useRef(true);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [remoteBusy, setRemoteBusy] = useState(false);
@@ -136,7 +156,12 @@ export default function AssistantConsole() {
   }
 
   const applySnapshot = useCallback((snapshot: ConversationSnapshot) => {
-    setMessages([{ id: 0, role: "assistant", text: STARTER }, ...snapshot.messages]);
+    // The PC sends the newest part; what was already on screen above it stays there.
+    setMessages((current) => {
+      const start = current.findIndex((item) => item.id === snapshot.messages[0]?.id);
+      return [{ id: 0, role: "assistant", text: STARTER }, ...current.slice(1, Math.max(start, 1)).filter(({ id }) => typeof id === "string"), ...snapshot.messages];
+    });
+    setTotal(snapshot.earlier + snapshot.messages.length);
     setRemoteBusy(snapshot.busy);
     setConfigured(snapshot.brain.configured);
     setPending(snapshot.pending && Date.parse(snapshot.pending.expiresAt) > Date.now() ? snapshot.pending : null);
@@ -243,7 +268,44 @@ export default function AssistantConsole() {
   }, [hasPending]);
 
   const lastId = messages[messages.length - 1]?.id;
-  useEffect(() => { messagesEnd.current?.scrollIntoView({ block: "nearest" }); }, [lastId]);
+  // Whoever scrolled up to read is left there; a new message does not pull them down.
+  useEffect(() => { if (atEnd.current) messagesEnd.current?.scrollIntoView({ block: "nearest" }); }, [lastId]);
+  const kept = messages.filter(({ id }) => typeof id === "string");
+  const hidden = kept.length ? Math.max(total - kept.length, 0) : 0;
+
+  async function loadEarlier(first: string | number): Promise<ConsoleMessage[]> {
+    const response = await fetch(`/api/conversation?before=${encodeURIComponent(first)}`, { cache: "no-store", headers: deviceAuthHeaders() }).catch(() => null);
+    if (!response?.ok) { setNotice("The earlier messages could not be loaded."); return []; }
+    const { messages: older } = await response.json() as { messages: ConsoleMessage[] };
+    const list = messagesEnd.current?.parentElement;
+    const height = list?.scrollHeight ?? 0;
+    setMessages((current) => current[1]?.id === first ? [current[0], ...older, ...current.slice(1)] : current);
+    // Keep the line that was being read where it is.
+    requestAnimationFrame(() => { if (list) list.scrollTop += list.scrollHeight - height; });
+    return older;
+  }
+
+  async function search(event: FormEvent) {
+    event.preventDefault();
+    if (!searchText.trim()) return;
+    const response = await fetch("/api/conversation", { method: "POST", headers: { "Content-Type": "application/json", ...deviceAuthHeaders() }, body: JSON.stringify({ find: searchText.trim() }) }).catch(() => null);
+    if (!response?.ok) { setNotice("The search did not work. Please try again."); return; }
+    setFound((await response.json() as { messages: ConsoleMessage[] }).messages);
+  }
+
+  /** Goes back in the conversation until the message is there. */
+  async function showMessage(id: string | number) {
+    setSearchOpen(false);
+    atEnd.current = false;
+    let first = kept[0]?.id;
+    for (let there = kept.some((item) => item.id === id); !there && first !== undefined;) {
+      const older = await loadEarlier(first);
+      there = older.some((item) => item.id === id);
+      first = older[0]?.id;
+    }
+    // After the list was drawn and its place was kept.
+    setTimeout(() => document.getElementById(`message-${id}`)?.scrollIntoView({ block: "center" }), 80);
+  }
 
   // After Yes/No in the Windows dialog, continue or cancel this approval without
   // a second click. The server still requires its own trusted stamp.
@@ -403,6 +465,7 @@ export default function AssistantConsole() {
     event.preventDefault();
     const message = input.trim();
     if (!message || working) return;
+    atEnd.current = true;
     append("user", message);
     setInput("");
     setPending(null);
@@ -532,6 +595,9 @@ export default function AssistantConsole() {
           {statusWord}
         </span>
         <nav className={s.consoleTools} aria-label="Console tools">
+          <button type="button" onClick={() => setSearchOpen(!searchOpen)} aria-expanded={searchOpen} title="Search everything you two said">
+            Search
+          </button>
           <button type="button" onClick={() => { setHelpOpen(false); void toggleVault(); }} aria-pressed={vaultOpen} title="List saved Vault pages">
             Vault
           </button>
@@ -557,20 +623,45 @@ export default function AssistantConsole() {
           </button>
           <button
             type="button"
-            onClick={() => void clearConversation()}
+            onClick={() => { if (window.confirm("Delete the whole conversation, also the older messages? Your PDFs, course files and saved notes stay.")) void clearConversation(); }}
             disabled={working}
-            title="Clear this conversation; saved Vault notes stay"
+            title="Delete this conversation; saved Vault notes stay"
           >
             Clear
           </button>
         </nav>
       </header>
 
-      <ol className={s.messages} aria-live="polite">
+      {searchOpen && (
+        <section className={s.card} aria-label="Search the conversation">
+          <form className={s.searchForm} onSubmit={(event) => void search(event)}>
+            <input type="search" value={searchText} onChange={(event) => setSearchText(event.target.value)} aria-label="Words to look for" placeholder="Words from a question or answer" autoFocus maxLength={200} />
+            <button type="submit" className={s.smallBtn}>Search</button>
+          </form>
+          {found && (found.length === 0 ? <p role="status">Nothing was found.</p> : (
+            <ul className={s.list}>
+              {found.map((item) => (
+                <li key={item.id}>
+                  <span>{item.role === "user" ? "You" : "Bakshi"}{item.timestamp && `, ${when(item.timestamp)}`}: {item.text.replace(/```[a-z]*|\[pdf:\w+\]/gi, "").replace(/\s+/g, " ").slice(0, 160)}</span>
+                  <button type="button" className={s.smallBtn} onClick={() => void showMessage(item.id)}>Show</button>
+                </li>
+              ))}
+            </ul>
+          ))}
+        </section>
+      )}
+
+      <ol className={s.messages} aria-live="polite" onScroll={(event) => { const list = event.currentTarget; atEnd.current = list.scrollHeight - list.scrollTop - list.clientHeight < 160; }}>
+        {hidden > 0 && (
+          <li className={s.earlier}>
+            <button type="button" className={s.smallBtn} onClick={() => { atEnd.current = false; void loadEarlier(kept[0].id); }}>Show earlier messages ({hidden})</button>
+          </li>
+        )}
         {messages.map((message) => (
-          <li key={message.id} className={s.message} data-role={message.role === "user" ? "user" : "bakshi"} data-starter={message.id === 0 || undefined}>
+          <li key={message.id} id={`message-${message.id}`} className={s.message} data-role={message.role === "user" ? "user" : "bakshi"} data-starter={message.id === 0 || undefined}>
             <p className={s.meta}>
               <span>{message.role === "user" ? "You" : "Bakshi"}</span>
+              {message.timestamp && <time dateTime={message.timestamp}>{when(message.timestamp)}</time>}
               {message.temporary && <span>Temporary · not saved</span>}
               {message.role === "user" && message.source === "voice" && (
                 <svg className={s.micIcon} viewBox="0 0 16 16" aria-label="by voice" role="img">
@@ -580,7 +671,7 @@ export default function AssistantConsole() {
               )}
             </p>
             <p className={s.body} data-long={message.text.length > 180 || undefined}>{withBoard(message.text)}</p>
-            {message.role === "assistant" && message.id !== 0 && !message.temporary && (
+            {message.id !== 0 && !message.temporary && (
               <button type="button" className={s.copy} onClick={() => void copyMessage(message)}>
                 {copied === message.id ? "Copied" : "Copy"}
               </button>

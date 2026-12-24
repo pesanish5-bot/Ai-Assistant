@@ -2,7 +2,7 @@
  * Models write maths as LaTeX ("$\frac{x+y}{21}$"); the window showed the code and the voice
  * read "dollar" aloud (owner, 2026-12-24). This turns it into signs a person writes: (x+y)/21.
  */
-const SIGNS: Record<string, string> = {
+export const SIGNS: Record<string, string> = {
   times: "×", cdot: "·", div: "÷", pm: "±", mp: "∓", le: "≤", leq: "≤", ge: "≥", geq: "≥", ne: "≠", neq: "≠", approx: "≈", equiv: "≡", sim: "~", propto: "∝",
   in: "∈", notin: "∉", subset: "⊂", subseteq: "⊆", cup: "∪", cap: "∩", setminus: "∖", emptyset: "∅", varnothing: "∅", forall: "∀", exists: "∃", neg: "¬", lnot: "¬",
   land: "∧", wedge: "∧", lor: "∨", vee: "∨", oplus: "⊕", mid: "|", vert: "|", to: "→", rightarrow: "→", leftarrow: "←", Rightarrow: "⇒", implies: "⇒", Leftrightarrow: "⇔", iff: "⇔",
