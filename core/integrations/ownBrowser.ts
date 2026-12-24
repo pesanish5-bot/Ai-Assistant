@@ -18,9 +18,11 @@ const COMMAND_TIMEOUT_MS = 30_000;
 /** A HUD asks for pictures at least every 8 s while it is on screen. */
 const WATCHED_MS = 12_000;
 // Without the restore flag Edge forgets session cookies on close, so college portals ask for a sign-in every time.
-const WINDOW_ARGS = "--disable-extensions\n--restore-last-session";
+const SHARED_ARGS = "--disable-extensions\n--restore-last-session";
+// Edge remembers the hidden window's place, so a window to sign in opened off the screen. 60,60 is always on the main screen.
+const WINDOW_ARGS = `${SHARED_ARGS}\n--window-position=60,60\n--window-size=1200,800`;
 // A real Edge window kept off the desktop: headless Edge announces itself and some sites refuse it.
-const INSIDE_ARGS = `${WINDOW_ARGS}\n--window-position=-32000,-32000\n--window-size=1280,800`;
+const INSIDE_ARGS = `${SHARED_ARGS}\n--window-position=-32000,-32000\n--window-size=1280,800`;
 
 const MUSIC_PAUSE = "ytmusic-player-bar #play-pause-button";
 
@@ -130,6 +132,7 @@ interface Session {
   cwd: string;
   host: string;
   manual: boolean;
+  locked?: boolean;
   closingOnly: boolean;
   startedAt: number;
   /** Shown live in the HUD instead of in a window of its own. */
@@ -437,6 +440,7 @@ export class OwnBrowser {
   async open(input: { url: string }, manual = false, assertCurrent = () => {}, offScreen = false): Promise<{ succeeded: true; host: string; manual: boolean }> {
     requireInput(input, ["url"]);
     return this.exclusive(async () => {
+      if (this.closedByOwner) await this.closeSession();
       if (this.session?.manual || this.session?.closingOnly) throw new Error("Stop the current browser session first.");
       const url = await this.allowedUrl(input.url);
       this.checkRunning();
@@ -469,6 +473,7 @@ export class OwnBrowser {
           final = await this.verifyUrl(session);
           assertCurrent();
           session.manual = manual;
+          session.locked = existsSync(this.lockFile);
           if (session.inside && !session.port) {
             const { port } = await this.command(session, ["stream", "status"]);
             if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65_535) throw new Error("The browser picture could not be started.");
@@ -496,8 +501,17 @@ export class OwnBrowser {
     return Date.now() - this.watchedAt < WATCHED_MS;
   }
 
+  /** Edge holds this file while it runs; any browser command would start Edge again instead of telling. */
+  private get lockFile(): string { return path.join(this.dataDir, "browser-profile", "lockfile"); }
+
+  /** The owner closed the sign-in window with its X, not with Stop. */
+  private get closedByOwner(): boolean {
+    return !!this.session?.manual && !this.session.closingOnly && !!this.session.locked && !existsSync(this.lockFile);
+  }
+
   /** What the HUD should ask the owner: may Bakshi play songs, or use the login they just made by hand. Each is asked once. */
   async question(): Promise<{ about: "login" | "play"; id: string; host: string } | null> {
+    if (this.closedByOwner && !this.operation && !this.closing) await this.exclusive(() => this.closeSession()).catch(() => undefined);
     if (this.waitingSong && Date.now() < this.waitingSong.until) {
       const music = (await loadBrowserAllowlist(this.dataDir)).find(entry => hostMatches(YOUTUBE_MUSIC_HOST, entry.domains));
       if (music && music.play === undefined) return { about: "play", id: music.id, host: YOUTUBE_MUSIC_HOST };

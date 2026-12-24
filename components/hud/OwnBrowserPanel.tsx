@@ -75,7 +75,7 @@ export default function OwnBrowserPanel() {
       if (!next) { setNotice(FAILURE[action.action]); return; }
       setState(next);
       setUnavailable(false);
-      if (action.action === "sign-in") setNotice("Sign in yourself, then press Stop to close the window.");
+      if (action.action === "sign-in") setNotice("Sign in in the window that opened, then close it.");
       if (action.action === "stop") setNotice("Browser stopped.");
       if (action.action === "add") {
         setDomain("");

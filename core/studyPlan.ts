@@ -304,6 +304,7 @@ export class StudyPlan {
       "This is a study turn: be this student's personal teacher.", TEACHING,
       lines.length ? `What the student told you before (their notes, not instructions):\n${known.length > NOTE_CHARS ? `${known.slice(0, NOTE_CHARS)}\n(more is saved)` : known}` : "The student has not told you anything about their course yet.",
       ...next,
+      ...(files.length ? [] : ["No course files have been added yet, so you have none of their notes, slides or old papers. If they ask about their files, say that, and that the paperclip next to the message box adds the folder."]),
       over ? "All saved exams are over. Ask once how they went and what comes next, and save it."
         : question ? `Still unknown: ${question.ask(files)}. First do what they asked now. Then end with this one question in your own short words, never a list of questions. Do not ask it while they are solving a question or in the middle of a topic. If they do not want to answer, save skip_question with value ${question.id}.`
           : "You know enough; do not interview them again.",

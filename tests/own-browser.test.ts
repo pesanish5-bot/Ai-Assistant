@@ -172,7 +172,7 @@ test("open, navigate and read use the dedicated persistent profile and deny-by-d
   assert.doesNotMatch(profile, /Microsoft[\\/]Edge[\\/]User Data|Google[\\/]Chrome[\\/]User Data/i);
   assert.equal(flag(first, "--executable-path"), f.edge);
   assert.ok(first.includes("--headed"));
-  assert.equal(flag(first, "--args"), "--disable-extensions\n--restore-last-session");
+  assert.equal(flag(first, "--args"), "--disable-extensions\n--restore-last-session\n--window-position=60,60\n--window-size=1200,800");
   assert.deepEqual(await readdir(flag(first, "--download-path")), []);
   assert.deepEqual(JSON.parse(await readFile(flag(first, "--action-policy"), "utf8")), OWN_BROWSER_POLICY);
   assert.deepEqual(OWN_BROWSER_POLICY, { default: "deny", allow: ["launch", "navigate", "gettext", "url", "title", "wait", "close", "snapshot", "getattribute", "inputvalue", "boundingbox", "click", "type", "fill", "select", "back", "press", "scroll", "stream_status", "count"] });
@@ -188,6 +188,21 @@ test("open, navigate and read use the dedicated persistent profile and deny-by-d
     ["browser.own.close", "music.example.com", "done"],
   ]);
   assert.doesNotMatch(JSON.stringify(entries), /https:|secret-path|private-fragment|another-private-path|PRIVATE_PAGE/);
+});
+
+test("closing the sign-in window with its X counts as done, not as still open", async t => {
+  const f = await fixture(t);
+  const lock = path.join(f.dataDir, "browser-profile", "lockfile");
+  f.holdOpen(() => writeFile(lock, ""));
+  await f.browser.open({ url: HOME }, true);
+  assert.equal(await f.browser.question(), null);
+  await assert.rejects(f.browser.open({ url: HOME }), /Stop the current browser session/);
+  await rm(lock);
+  assert.deepEqual(await f.browser.question(), { about: "login", id: "music", host: "music.example.com" });
+  assert.equal(f.browser.isOpen, false);
+  await f.browser.open({ url: HOME }, true);
+  await rm(lock);
+  assert.equal((await f.browser.open({ url: HOME })).manual, false, "also without the HUD on screen");
 });
 
 test("with the HUD on screen the page opens inside it; signing in moves it to a real window", async t => {
@@ -211,7 +226,7 @@ test("with the HUD on screen the page opens inside it; signing in moves it to a 
   await browser.showWindow();
   const signIn = f.calls.findLast(args => args.includes("open"))!;
   assert.equal(signIn.at(-1), "https://music.example.com/");
-  assert.equal(flag(signIn, "--args"), "--disable-extensions\n--restore-last-session");
+  assert.equal(flag(signIn, "--args"), "--disable-extensions\n--restore-last-session\n--window-position=60,60\n--window-size=1200,800");
   assert.notEqual(flag(signIn, "--session"), flag(f.calls[0], "--session"));
   assert.equal(flag(signIn, "--profile"), flag(f.calls[0], "--profile"));
   assert.deepEqual(await browser.viewFrame(0, never), { showing: false, frame: null });

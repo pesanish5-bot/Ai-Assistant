@@ -117,6 +117,8 @@ test("the brain becomes a teacher when asked, saves the answers, and small talk 
   await say(brain, "Help me study for my exams");
   assert.equal(teaching(), true);
   assert.match(requests.at(-1)!.system!, /Still unknown: what they are studying/);
+  assert.match(requests.at(-1)!.system!, /No course files have been added yet[^\n]*paperclip/);
+  assert.doesNotMatch(plan.note(["Surveying"]), /No course files/);
   answer = [change("course", { value: "Civil engineering" }), change("subject", { subject: "Surveying" })];
   assert.equal(await say(brain, "Civil, second year"), '{"succeeded":true,"saved":2}');
   assert.deepEqual(plan.subjects, ["Surveying"]);
