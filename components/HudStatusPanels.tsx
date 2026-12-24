@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { interactionEventBus } from "@/interaction/events";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
-import { WRITE_RESOLVED_EVENT } from "@/lib/hudEvents";
+import { WRITE_RESOLVED_EVENT, VOICE_LOAD_EVENT } from "@/lib/hudEvents";
 import { countdown, when } from "@/lib/reminderFormat";
 import type { VoiceLatencySummary } from "../core/voiceLatency";
 import type { RecentApproval } from "../core/recentApprovals";
@@ -214,6 +214,10 @@ export default function HudStatusPanels() {
           if (!response.ok) return;
           const body = (await response.json()) as DiagnosticsSnapshot;
           setDiagnostics(body);
+          const { running, modelsReady, reason } = body.voice;
+          const waiting = running && !modelsReady;
+          const failed = waiting && reason?.endsWith("_warmup_failed") === true;
+          window.dispatchEvent(new CustomEvent(VOICE_LOAD_EVENT, { detail: { loading: waiting && !failed, failed } }));
           // `bakshi:update` replaced the server: load the new page once nothing is in progress.
           if (typeof body.version === "string") {
             if (firstVersion.current !== null && body.version !== firstVersion.current) reloadWhenIdle();

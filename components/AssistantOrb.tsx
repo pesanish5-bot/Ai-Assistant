@@ -12,7 +12,7 @@ import type { FaceState } from "@/lib/faceState";
 import { createOrbScene, type OrbSceneApi } from "@/lib/orbScene";
 import { HandTracker, type TrackerStatus } from "@/lib/handTracker";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
-import { APPROVAL_EVENT, ORB_TAP_EVENT } from "@/lib/hudEvents";
+import { APPROVAL_EVENT, ORB_TAP_EVENT, VOICE_LOAD_EVENT } from "@/lib/hudEvents";
 import s from "./hud/Hud.module.css";
 
 const MODE_LABEL: Record<TrackerStatus["mode"], string> = {
@@ -35,10 +35,15 @@ function LevelMeter() {
   );
 }
 
-type StageState = "idle" | "listening" | "transcribing" | "thinking" | "speaking" | "approval" | "error" | "micError";
+/** How long the voice took to load here last time (key in localStorage). */
+const LOAD_MS_KEY = "bakshi.voiceLoadMs";
+
+type StageState = "idle" | "asleep" | "waking" | "listening" | "transcribing" | "thinking" | "speaking" | "approval" | "error" | "micError";
 
 const STAGE_ANNOUNCEMENT: Record<StageState, string> = {
   idle: "Bakshi is ready",
+  asleep: "Voice is off",
+  waking: "Bakshi's voice is loading",
   listening: "Bakshi is listening",
   transcribing: "Bakshi is thinking",
   thinking: "Bakshi is thinking. Press Escape to stop.",
@@ -70,6 +75,11 @@ export default function AssistantOrb() {
   const [stopError, setStopError] = useState(false);
   const [thinkingSince, setThinkingSince] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  const [voiceLoading, setVoiceLoading] = useState(false);
+  const [voiceFailed, setVoiceFailed] = useState(false);
+  const loadStartRef = useRef(0);
+  /** 0 to 1, by the clock: the voice program does not report how far it is. */
+  const [loaded, setLoaded] = useState({ progress: 0, secondsLeft: 0 });
   const faceRef = useRef<FaceState>("idle");
   // Native events can arrive together before React renders the updated state.
   const micErrorRef = useRef(false);
@@ -117,10 +127,17 @@ export default function AssistantOrb() {
     const onApproval = (event: Event) => {
       setApprovalWaiting(Boolean((event as CustomEvent<{ pending: boolean }>).detail?.pending));
     };
+    const onVoiceLoad = (event: Event) => {
+      const { loading, failed } = (event as CustomEvent<{ loading: boolean; failed: boolean }>).detail;
+      setVoiceLoading(loading);
+      setVoiceFailed(failed);
+    };
     window.addEventListener(APPROVAL_EVENT, onApproval);
+    window.addEventListener(VOICE_LOAD_EVENT, onVoiceLoad);
     return () => {
       offs.forEach((off) => off());
       window.removeEventListener(APPROVAL_EVENT, onApproval);
+      window.removeEventListener(VOICE_LOAD_EVENT, onVoiceLoad);
     };
   }, [clearMicError]);
 
@@ -128,6 +145,29 @@ export default function AssistantOrb() {
   useEffect(() => {
     sceneRef.current?.setState(approvalWaiting ? "authenticating" : faceController.getState());
   }, [approvalWaiting]);
+
+  const rest = autoWake === false ? "asleep" : autoWake && voiceLoading ? "waking" : null;
+  useEffect(() => {
+    if (rest !== "waking") {
+      sceneRef.current?.setRest(rest);
+      const took = Date.now() - loadStartRef.current;
+      // Not when it failed or was switched off half way.
+      if (rest === null && !voiceFailed && took > 2_000 && took < 180_000) localStorage.setItem(LOAD_MS_KEY, String(took));
+      loadStartRef.current = 0;
+      return;
+    }
+    const started = loadStartRef.current = Date.now();
+    const usual = Number(localStorage.getItem(LOAD_MS_KEY)) || 15_000;
+    const tick = () => {
+      const passed = Date.now() - started;
+      const progress = passed < usual ? 0.92 * passed / usual : 1 - 0.08 * Math.exp(1 - passed / usual);
+      setLoaded({ progress, secondsLeft: Math.ceil((usual - passed) / 1_000) });
+      sceneRef.current?.setRest("waking", progress);
+    };
+    tick();
+    const id = window.setInterval(tick, 250);
+    return () => window.clearInterval(id);
+  }, [rest, voiceFailed]);
 
   // Elapsed time while Bakshi is thinking.
   useEffect(() => {
@@ -365,17 +405,14 @@ export default function AssistantOrb() {
               ? "speaking"
               : faceMode === "error" || faceMode === "offline"
                 ? "error"
-                : "idle";
+                : rest ?? "idle";
   const elapsed = thinkingSince === null ? 0 : Math.max(0, now - thinkingSince) / 1000;
 
   const idleDetail =
     autoWake === null ? (
       <>Checking the microphone…</>
-    ) : !autoWake ? (
-      <>
-        Voice is off. Type below
-        <span className={s.keys}>or press <Key>Alt</Key>+<Key>Space</Key> to talk</span>
-      </>
+    ) : voiceFailed ? (
+      <>His voice did not load. He is trying again; typing works.</>
     ) : quiet ? (
       <>
         Quiet mode: the wake word is paused
@@ -406,6 +443,25 @@ export default function AssistantOrb() {
             <>
               <p className={s.stateWord}>Ready</p>
               <p className={s.stateDetail}>{idleDetail}</p>
+            </>
+          )}
+          {stage === "asleep" && (
+            <>
+              <p className={s.stateWord}>Asleep</p>
+              <button type="button" className={s.wakeBtn} onClick={() => void toggleAutoWake()} disabled={switchBusy}>
+                Turn on voice
+              </button>
+              <p className={s.stateDetail}>He can&rsquo;t hear you now. Typing works.</p>
+            </>
+          )}
+          {stage === "waking" && (
+            <>
+              <p className={s.stateWord}>Waking up</p>
+              <span className={s.wakeBar} aria-hidden="true"><i style={{ transform: `scaleX(${loaded.progress})` }} /></span>
+              <p className={s.stateDetail}>
+                Loading his voice
+                <span className={s.elapsed}>{loaded.secondsLeft > 0 ? `about ${loaded.secondsLeft} s` : "almost ready"}</span>
+              </p>
             </>
           )}
           {stage === "listening" && (
@@ -486,7 +542,7 @@ export default function AssistantOrb() {
           </span>
           <span className={s.toggleText}>
             <strong>{autoWake === null ? "Voice…" : autoWake ? "Voice on" : "Voice off"}</strong>
-            <small>{autoWake ? "Wake word and 2 claps" : "Mic paused, typing works"}</small>
+            <small>{rest === "waking" ? "Loading, typing works" : autoWake ? "Wake word and 2 claps" : "Mic paused, typing works"}</small>
           </span>
         </button>
         <button

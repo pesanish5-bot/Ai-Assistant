@@ -43,6 +43,8 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+.shell:has(.stateBlock[data-state="asleep"]) { --mood: #5f93bd; }
+.shell:has(.stateBlock[data-state="waking"]) { --mood: #ff84c6; }
 .shell:has(.stateBlock[data-state="listening"]) { --mood: #4ff09a; }
 .shell:has(.stateBlock[data-state="thinking"]) { --mood: #a78dff; }
 .shell:has(.stateBlock[data-state="speaking"]) { --mood: #6cc2ff; }
@@ -404,6 +406,41 @@
 .inlineAction:hover,
 .stopBtn:hover { background: var(--raised); }
 
+/* Voice off: the one thing to press is in the middle. */
+.wakeBtn {
+  min-height: 56px;
+  margin: 4px 0;
+  padding: 0 34px;
+  border: 0;
+  border-radius: 28px;
+  background: var(--gold);
+  color: var(--on-accent);
+  font-size: 18px;
+  font-weight: 600;
+  transition: transform 200ms var(--spring), background-color 200ms ease;
+}
+
+.wakeBtn:hover { background: var(--gold-hover); }
+.wakeBtn:active { transform: scale(0.96); }
+
+.wakeBar {
+  width: min(260px, 60vw);
+  height: 6px;
+  margin: 4px 0;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgba(255, 170, 215, 0.2);
+}
+
+.wakeBar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--mood);
+  transform-origin: left;
+  transition: transform 260ms linear;
+}
+
 .dockError { color: var(--signal); }
 
 /* ——— Dock ——— */
@@ -421,6 +458,8 @@
 
 /* At rest only the voice switch shows, plus anything that is turned on. */
 .shell:not([data-ring]) .dock > :not(.voiceToggle):not([aria-pressed="true"]) { display: none; }
+
+.shell:not([data-ring]):not([data-view="chat"]):has(.stateBlock[data-state="asleep"]) .voiceToggle { display: none; }
 
 .voiceToggle {
   display: inline-flex;

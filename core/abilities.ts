@@ -25,7 +25,7 @@ export interface Ability {
 
 export const ABILITIES: readonly Ability[] = [
   { name: "Talking", words: /\b(?:talk|voice|wake|hear|listen|speak|language|clap|interrupt|quiet)/i, skills: ["voice-settings"], sections: ["voice"],
-    what: "the user says \"Hey Bakshi\", claps twice or presses Alt+Space, then just keeps talking without the wake word. You listen while you think and while you speak: they can go on, or say \"stop\". English, Hindi and Bengali. Menu, Voice: language, voice, speed, how long you wait after they stop, and the paid voices (Grok, Fish). Quiet turns the wake word off." },
+    what: "the user says \"Hey Bakshi\", claps twice or presses Alt+Space, then just keeps talking without the wake word. You listen while you think and while you speak: they can go on, or say \"stop\". English, Hindi and Bengali. Menu, Voice: language, voice, speed, how long you wait after they stop, and the paid voices (Grok, Fish). Quiet turns the wake word off. Voice off: the orb sleeps, grey, with \"Turn on voice\" in the middle; pink with a bar while the voice loads, about 15 seconds; typing works all the time." },
   { name: "Your window", words: /\b(?:window|screen|hud|orb|menu|pop.?out|panel|look)/i, sections: ["today", "features"],
     what: "a living 3D orb; a tap on it, or Menu, opens Today, Voice, Brain, Features, Browser and Checks; Chat opens the typed talk. When the window is minimised or another app is in front, a small pop-out comes down on the main screen while you talk." },
   { name: "Hand gestures", words: /\b(?:gestures?|hands?|camera|pinch)|जेस्चर|হাত/i,

@@ -17,5 +17,8 @@ export function handlePcPlanEscape(
   stop();
 }
 
+/** Whether the voice models are in memory (detail: { loading, failed }); false also while the voice program is not running. */
+export const VOICE_LOAD_EVENT = "bakshi:voice-load";
+
 /** The orb was pressed, not dragged: open or close the menu around it. */
 export const ORB_TAP_EVENT = "bakshi:orb-tap";

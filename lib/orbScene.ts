@@ -29,8 +29,12 @@ import {
  * skin that dents and ripples under a finger, and plankton that lights up when
  * it is disturbed.
  */
+export type OrbRest = "asleep" | "waking";
+
 export interface OrbSceneApi {
   setState(state: FaceState): void;
+  /** While nothing else happens: asleep (voice off) or waking (voice loading, progress 0 to 1). */
+  setRest(rest: OrbRest | null, progress?: number): void;
   setAudioLevel(level: number): void;
   setGestureEnergy(energy: number): void;
   setIntensity(intensity: number): void;
@@ -80,6 +84,11 @@ const MOODS: Record<FaceState, Mood> = {
   authenticating: { heart: rgb(0xffe08a), skin: rgb(0xffae42), spark: rgb(0xffe9b8), form: [0.3, 0.7, 0, 0], light: 1.1 },
   error: { heart: rgb(0xff4a3d), skin: rgb(0xd2426a), spark: rgb(0xffa79c), form: [1, 0, 0, 0], light: 0.75 },
   offline: { heart: rgb(0x8a7a66), skin: rgb(0x3f6266), spark: rgb(0x7d9a98), form: [1, 0, 0, 0], light: 0.35 },
+};
+
+const RESTS: Record<OrbRest, Mood> = {
+  asleep: { heart: rgb(0x8a6238), skin: rgb(0x2f5f8a), spark: rgb(0x6f9fc0), form: [1, 0, 0, 0], light: 0.4 },
+  waking: { heart: rgb(0xffb0d8), skin: rgb(0xff4fb0), spark: rgb(0xff8fcb), form: [0.25, 0.15, 0.6, 0], light: 1 },
 };
 
 const FOV = 26;
@@ -281,6 +290,9 @@ export function createOrbScene(container: HTMLElement, options: OrbSceneOptions 
 
   // ——— State ———
   let faceState: FaceState = "idle";
+  let rest: OrbRest | null = null;
+  let waking = 0;
+  let nextWave = 0;
   let stateBeforeContextLoss: FaceState = "idle";
   let audioLevel = 0;
   let gestureEnergy = 0;
@@ -309,6 +321,13 @@ export function createOrbScene(container: HTMLElement, options: OrbSceneOptions 
     if (state === "listening" && faceState !== "listening") ripple(0, 0, 1);
     faceState = state;
     canvas.dataset.faceState = state;
+  }
+
+  function setRest(next: OrbRest | null, progress = 0) {
+    // Awake: one wave runs over the skin while the colour changes.
+    if (rest === "waking" && next === null) ripple(0, 0, 1);
+    rest = next;
+    waking = progress;
   }
 
   function onContextLost(event: Event) {
@@ -524,13 +543,19 @@ export function createOrbScene(container: HTMLElement, options: OrbSceneOptions 
     const calm = reducedMotion.matches;
 
     const visuals = resolveFaceVisualProfile({ state: faceState, audioLevel, gestureEnergy, intensity });
-    const mood = MOODS[faceState];
+    const resting = faceState === "idle" ? rest : null;
+    const mood = resting ? RESTS[resting] : MOODS[faceState];
     const voice = u.uLevel.value += (audioLevel - u.uLevel.value) * ease(14, dt);
 
     // The drop-down orb rests until it hears you; the big one always breathes.
     let pace = visuals.rotationMultiplier;
     if (voiceDrivenMotion && faceState === "idle") pace = 0.12;
     if (voiceDrivenMotion && faceState === "listening") pace = 0.2 + Math.min(1, voice * 3) * 2.4;
+    if (resting === "asleep") pace = 0.22;
+    if (resting === "waking") {
+      pace = 0.8 + waking * 1.6;
+      if (!calm && now > nextWave) { ripple(gaze.x * 2, gaze.y * 2, 1); nextWave = now + 2200 - waking * 1200; }
+    }
     if (calm) pace *= 0.2;
     time += dt * pace;
     u.uTime.value = time;
@@ -547,7 +572,7 @@ export function createOrbScene(container: HTMLElement, options: OrbSceneOptions 
       form.w + (mood.form[3] - form.w) * k,
     );
     u.uAsk.value += ((faceState === "authenticating" ? 1 : 0) - u.uAsk.value) * k;
-    u.uLight.value += (mood.light * (0.85 + intensity * 0.3) + visuals.signalEnergy * 0.25 - u.uLight.value) * k;
+    u.uLight.value += (mood.light * (resting === "waking" ? 0.55 + waking * 0.6 : 1) * (0.85 + intensity * 0.3) + visuals.signalEnergy * 0.25 - u.uLight.value) * k;
     u.uAmp.value += ((calm ? 0.35 : visuals.pulseAmplitude) - u.uAmp.value) * k;
 
     // A heartbeat: two soft thumps, quicker when it is busy.
@@ -646,6 +671,7 @@ export function createOrbScene(container: HTMLElement, options: OrbSceneOptions 
 
   return {
     setState,
+    setRest,
     setAudioLevel: (level) => { audioLevel = clampFaceSignal(level); },
     setGestureEnergy: (energy) => { gestureEnergy = clampFaceSignal(energy); },
     setIntensity: (value) => { intensity = clampFaceSignal(value); },
