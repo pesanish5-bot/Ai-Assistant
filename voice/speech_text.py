@@ -328,6 +328,39 @@ _EMOJI = re.compile(f"{_EMOJI_CHAR}{_EMOJI_TAIL}(?:\U0000200D{_EMOJI_CHAR}{_EMOJ
 _KEYCAP = re.compile("([0-9#*])\U0000FE0F?\U000020E3")
 
 
+def without_board(chunks: Iterator[str]) -> Iterator[str]:
+    """Leave out what stands between ``` lines: in a lesson that is the board, shown and not read."""
+    buffer, writing = "", False
+    for chunk in chunks:
+        if chunk is IDLE_TICK:
+            yield chunk
+            continue
+        buffer += chunk
+        while (at := buffer.find("```")) != -1:
+            if not writing and buffer[:at]:
+                yield buffer[:at] + "\n"
+            buffer, writing = buffer[at + 3 :], not writing
+        # The last characters may be the start of the next ```.
+        keep = len(buffer) - len(buffer.rstrip("`"))
+        ready, buffer = buffer[: len(buffer) - keep], buffer[len(buffer) - keep :]
+        if ready and not writing:
+            yield ready
+    if buffer and not writing:
+        yield buffer
+
+
+#: Signs a voice skips or misreads; only for text in Latin letters.
+_SIGNS = {"=": " equals ", "≤": " is at most ", "≥": " is at least ", "≠": " is not equal to ", "×": " times ", "÷": " divided by ", "√": " the square root of ",
+          "²": " squared", "³": " cubed", "Σ": " the sum of ", "∪": " union ", "∩": " intersection ", "∞": " infinity "}
+
+
+def _signs_in_words(text: str) -> str:
+    if re.search(r"[\u0900-\u09FF]", text):
+        return text
+    text = re.sub(r"(?<![\d/])(\d{1,4})/(\d{1,4})(?![\d/])", r"\1 over \2", text)
+    return re.sub("[" + "".join(_SIGNS) + "]", lambda sign: _SIGNS[sign.group()], text)
+
+
 def for_speech(text: str, *, max_characters: int = 900) -> str:
     if max_characters < 80:
         raise ValueError("speech limit is too small")
@@ -338,6 +371,7 @@ def for_speech(text: str, *, max_characters: int = 900) -> str:
     spoken = re.sub(r"https?://\S+", " a link shown on screen ", spoken)
     spoken = re.sub(r"(?m)^\s{0,3}(?:#{1,6}\s*|[-*+]\s+|\d+[.)]\s+|>\s*)", "", spoken)
     spoken = re.sub(r"[*_~]+", "", spoken)
+    spoken = _signs_in_words(spoken)
     spoken = _KEYCAP.sub(r"\1", spoken)
     spoken = _EMOJI.sub(" ", spoken)
     spoken = re.sub("[\U0000FE0F\U000020E3]", "", spoken)

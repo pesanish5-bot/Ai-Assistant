@@ -19,6 +19,7 @@ from voice.speech_text import (
     iter_speakable_units,
     speakable_language_text,
     speakable_language_units,
+    without_board,
 )
 from voice.evaluate_stt import PHRASES, main as evaluate_stt, word_error_count
 
@@ -35,6 +36,20 @@ class VoiceQualityTests(unittest.TestCase):
                 validate(np, samples)
         valid = np.sin(np.linspace(0, 200, 16_000)).astype(np.float32) * 0.1
         validate(np, valid)
+
+    def test_the_board_of_a_lesson_is_shown_and_not_read(self) -> None:
+        lesson = "Look at the board. It shows a table.\n```\nP(X = 1) = 5/21\n```\nIs that clear?"
+        for size in (1, 4, len(lesson)):
+            chunks = [lesson[i : i + size] for i in range(0, len(lesson), size)]
+            heard = " ".join("".join(without_board(iter(chunks))).split())
+            self.assertEqual(heard, "Look at the board. It shows a table. Is that clear?")
+        self.assertEqual(list(without_board(iter(["Hi ", IDLE_TICK, "there"]))), ["Hi ", IDLE_TICK, "there"])
+        self.assertEqual("".join(without_board(iter(["Only this.", "```\nnever closed"]))).strip(), "Only this.")
+
+    def test_signs_are_said_in_words(self) -> None:
+        self.assertEqual(for_speech("P is 3/21 and x² ≤ 4."), "P is 3 over 21 and x squared is at most 4.")
+        self.assertEqual(for_speech("On 24/12/2026 and/or later."), "On 24/12/2026 and/or later.")
+        self.assertEqual(for_speech("x = 3 है"), "x = 3 है")
 
     def test_discards_weak_asr_segments_without_rewriting_good_words(self) -> None:
         adapter = FasterWhisperSmallAdapter(model_root=Path('.'))

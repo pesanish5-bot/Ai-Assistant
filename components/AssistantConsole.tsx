@@ -85,6 +85,11 @@ interface ConversationSnapshot {
   pending: (PendingConfirmation & { expiresAt: string }) | null;
 }
 
+/** What Bakshi writes between ``` lines is his board: shown, not read aloud. */
+function withBoard(text: string) {
+  return text.split(/\s*```[a-z]*(?:\n|$)|\s*```\s*/i).map((part, i) => i % 2 ? <span key={i} className={s.board}>{part.trim()}</span> : part);
+}
+
 export default function AssistantConsole() {
   const [messages, setMessages] = useState<ConsoleMessage[]>([
     { id: 0, role: "assistant", text: STARTER },
@@ -572,7 +577,7 @@ export default function AssistantConsole() {
                 </svg>
               )}
             </p>
-            <p className={s.body} data-long={message.text.length > 180 || undefined}>{message.text}</p>
+            <p className={s.body} data-long={message.text.length > 180 || undefined}>{withBoard(message.text)}</p>
             {message.role === "assistant" && message.id !== 0 && !message.temporary && (
               <button type="button" className={s.copy} onClick={() => void copyMessage(message)}>
                 {copied === message.id ? "Copied" : "Copy"}

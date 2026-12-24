@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
@@ -77,6 +77,34 @@ test("it is remembered over a restart, corrected, put in exam order, and forgott
   again.forget();
   assert.equal(existsSync(path.join(dataDir, "study", "plan.json")), false);
   assert.equal(open().started, false);
+});
+
+test("a corrected exam date in the wrong field still moves the exam, also in what was saved before", async t => {
+  const { plan, open, dataDir } = await fixture(t);
+  plan.save([change("subject", { subject: "Statics" }), change("exam", { subject: "Statics", exam: "Final", date: "2027-03-01" }), change("exam", { subject: "Statics", exam: "Final", value: "2027-03-06" })]);
+  assert.match(plan.note([]), /Exam Final: 2027-03-06 \(in 5 days\)\n/);
+  const file = path.join(dataDir, "study", "plan.json");
+  await writeFile(file, (await readFile(file, "utf8")).replace('"date":"2027-03-06","pattern":""', '"date":"2027-03-01","pattern":"2027-03-06"'));
+  assert.match(open().note([]), /Exam Final: 2027-03-06 \(in 5 days\)\n/);
+  assert.deepEqual(open().next(), { subject: "Statics", when: "in 5 days", words: ["Statics"] });
+});
+
+test("a lesson is taught before it is asked, and maths is written as on paper", async t => {
+  const { plan } = await fixture(t);
+  const note = plan.note([]);
+  assert.ok(note.indexOf("TEACH IT BEFORE YOU ASK ANYTHING") < note.indexOf("one question of real exam size"));
+  assert.match(note, /never LaTeX, backslashes or dollar signs/);
+  const requests: LanguageModelRequest[] = [];
+  const brain = new ConversationBrain({ id: "mock", async generate(request) { requests.push(request); return { text: "Look at the board.\n```\n$P(X = 1) = \\frac{x+y}{21}$\n```", model: "mock" }; } },
+    new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), { catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false }), studyPlan: plan });
+  const say = async (message: string) => {
+    let text = "";
+    for await (const part of brain.replyStream("s", [{ role: "user", content: message }], { requestId: message, message }, "voice")) if (typeof part === "string") text += part;
+    return text;
+  };
+  assert.equal(await say("Teach me joint probability"), "Look at the board.\n```\nP(X = 1) = (x+y)/21\n```");
+  assert.match(requests.at(-1)!.system!, /This is a spoken lesson/);
+  assert.doesNotMatch(requests.at(-1)!.system!, /one or two short, natural sentences/);
 });
 
 test("wrong notes are refused by name and the right ones are still kept", async t => {

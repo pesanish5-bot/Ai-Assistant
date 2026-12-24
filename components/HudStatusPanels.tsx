@@ -51,6 +51,7 @@ interface DiagnosticsSnapshot {
     stt: { model: string | null; device: string | null };
     bargeIn: { mode: string; enabled: boolean; disabledReason: string | null } | null;
   };
+  studyMode: { minutes: number; subject?: string; onBreak: boolean } | null;
   warnings: string[];
 }
 
@@ -326,6 +327,7 @@ export default function HudStatusPanels() {
       {core === "offline" ? <span data-tone="bad">Bakshi is offline</span>
         : mic.tone === "bad" ? <span data-tone="bad">{mic.text}</span>
           : timer && timerLeft !== null ? <span data-tone="live">{timerLeft > 0 ? `Timer ${countdown(timerLeft)}` : "Timer done"}</span>
+            : diagnostics?.studyMode ? <span data-tone="live">{diagnostics.studyMode.onBreak ? "Study break" : `Study mode, ${diagnostics.studyMode.subject ? `${diagnostics.studyMode.subject}, ` : ""}${diagnostics.studyMode.minutes} min`}</span>
             : next && now ? <span>{when(new Date(next.fireAt), now)}, {next.text}</span> : null}
     </p>
     <aside className={s.instruments} id="bakshi-sheet" aria-label="Status">

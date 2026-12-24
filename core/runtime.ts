@@ -42,9 +42,10 @@ import { ScreenWatch, WATCH_PROMPT } from "./screenWatch.ts";
 import { SiteWatch } from "./siteWatch.ts";
 import { StudyFiles } from "./studyFiles.ts";
 import { Heart } from "./heart.ts";
+import { StudyMode } from "./studyMode.ts";
 import { StudyPlan } from "./studyPlan.ts";
 import { captureScreenJpeg, createScreenShare, geminiScreenDescriber, STUDY_PAGE_PROMPT, prewarmScreenCapture } from "./integrations/vision.ts";
-import { windowsEyes } from "./integrations/windowEyes.ts";
+import { frontEyes, windowsEyes } from "./integrations/windowEyes.ts";
 import { bakshiVersion } from "./version.ts";
 import { createWindowTextShare } from "./integrations/windowText.ts";
 import { createUiActionShare } from "./integrations/uiAction.ts";
@@ -205,6 +206,7 @@ export class BakshiRuntime {
   readonly browserJob?: BrowserJob;
   readonly studyFiles: StudyFiles;
   readonly studyPlan: StudyPlan;
+  readonly studyMode: StudyMode;
   readonly siteWatch?: SiteWatch;
   readonly heart?: Heart;
   private readonly brain?: ConversationBrain;
@@ -266,6 +268,12 @@ export class BakshiRuntime {
     const vision = this.config.screenShare;
     const pageDescriber = vision && geminiScreenDescriber(vision.apiKey, vision.model, STUDY_PAGE_PROMPT, 4_096);
     this.studyPlan = new StudyPlan({ dataDir: this.config.dataDir, timezone: this.config.timezone });
+    // Spoken like a reminder and kept in the chat.
+    const tellOwner = async (text: string, details = "") => {
+      this.conversation.add("local", "assistant", [text, details].filter(Boolean).join(" "), "text", true);
+      await createFileReminderStore(this.config.dataDir).create({ kind: "reminder", text, fireAt: new Date(Date.now() + 2_000) });
+    };
+    this.studyMode = new StudyMode({ eyes: frontEyes, about: () => this.studyPlan.next(), tell: tellOwner });
     this.studyFiles = new StudyFiles({ dataDir: this.config.dataDir, describe: () => pageDescriber && (jpeg => pageDescriber(jpeg, "")) });
     const screenShare = this.config.screenShare
       ? createScreenShare({
@@ -280,10 +288,7 @@ export class BakshiRuntime {
           eyes: windowsEyes,
           judge: geminiScreenDescriber(vision.apiKey, vision.model, WATCH_PROMPT, 1_024),
           enabled: () => readFeatures(this.config).screenShare.enabled,
-          tell: async (text, details) => {
-            this.conversation.add("local", "assistant", [text, details].filter(Boolean).join(" "), "text", true);
-            await createFileReminderStore(this.config.dataDir).create({ kind: "reminder", text, fireAt: new Date(Date.now() + 2_000) });
-          },
+          tell: tellOwner,
         })
       : undefined;
     if (screenWatch) this.registerFeatureTool("screenShare", screenWatch.tool);
@@ -328,10 +333,7 @@ export class BakshiRuntime {
       this.heart = new Heart({ dataDir: this.config.dataDir, model: () => this.switchable?.current ?? provider,
         remind: { create: (text, fireAt) => reminders.create({ kind: "reminder", text, fireAt }), cancel: id => reminders.cancel(id) } });
       this.browserJob = new BrowserJob({ browser: this.ownBrowser, model: () => this.switchable?.current ?? provider,
-        tell: async text => {
-          this.conversation.add("local", "assistant", text, "text", true);
-          await reminders.create({ kind: "reminder", text, fireAt: new Date(Date.now() + 2_000) });
-        } });
+        tell: tellOwner });
       this.browserJob.registerTool(this.tools);
       this.brain = new ConversationBrain(() => this.switchable?.current ?? provider, this.tools, {
         maxToolSteps: this.config.agent?.maxToolSteps ?? 4,
@@ -368,6 +370,7 @@ export class BakshiRuntime {
         checkAccount: (input) => this.ownBrowser.checkSite(input),
         studyFiles: (request) => this.studyFiles.answer(request),
         studyPlan: this.studyPlan,
+        studyMode: this.studyMode,
         heart: this.heart,
         courseFile: (name) => this.studyFiles.path(name),
       });
@@ -547,6 +550,7 @@ export class BakshiRuntime {
       recentTurns: this.metrics.recent(10),
       latestTurn: this.metrics.latest(),
       voice: await readVoiceStatus(this.config.dataDir),
+      studyMode: this.studyMode.view(),
       memory: {
         journalEnabled: this.journalEnabled,
         retentionDays: this.config.memory?.journalRetentionDays ?? 30,

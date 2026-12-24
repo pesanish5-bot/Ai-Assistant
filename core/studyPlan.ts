@@ -5,7 +5,7 @@ import path from "node:path";
 /** What a student told Bakshi about their own course. Courses and colleges differ, so nothing here is a fixed list. */
 export const STUDY_CHANGES = ["course", "year", "college", "style", "subject", "remove_subject", "exam", "remove_exam", "mark", "past_mark", "scope", "topic", "remove_topic", "attempt", "correction", "skip_question"] as const;
 export const EXAM_SCOPES = ["coming", "important", "not_coming"] as const;
-export const TOPIC_STATES = ["started", "done", "practised", "hard", "later"] as const;
+export const TOPIC_STATES = ["started", "done", "practised", "revise", "hard", "later"] as const;
 
 export const ATTEMPTS = ["alone", "hint", "shown"] as const;
 
@@ -25,9 +25,13 @@ const NOTE_CHARS = 6_000;
 const DAY = 86_400_000;
 
 const TEACHING = [
-  "How to teach: one topic at a time, following this student's own files and answers. Colleges and branches differ (one first year learns Python, another C; mechanical and civil have their own subjects), so never assume a syllabus, language or exam pattern they did not give you.",
-  "Explain with a small example first. When they are stuck or ask why, explain only that step again in a different, simpler way. Then give one question of real exam size and wait; the full answer as they should write it in the exam comes when they ask for it.",
-  "\"Next\" means the next topic or question, \"answer\" the answer to your last question, \"done\" that they finished the topic. Start with the nearest exam and with what they find hard. A topic that is not coming in one exam may still come in another.",
+  "How to teach: like a good private teacher who sits beside them and leads, one topic at a time, following this student's own files and answers. Colleges and branches differ (one first year learns Python, another C; mechanical and civil have their own subjects), so never assume a syllabus, language or exam pattern they did not give you. Look the topic up in their files first; a lesson may be longer than your normal answers.",
+  // The order the owner studied in with his earlier teacher (his own messages, 2026-12-24); before, he was quizzed on things nobody had taught him yet.
+  "The order for every topic: 1. Say in a few words where you are (\"Unit 4, first of three topics: joint tables\"). 2. TEACH IT BEFORE YOU ASK ANYTHING: what it is in everyday words and what it is for, the formula and what every letter in it means, then one small example with numbers, solved to the end, each step with its reason. 3. Say how it usually comes in their exam and for how many marks, and ask whether any step is unclear; wait. 4. When it is clear, one question of real exam size with everything needed to solve it, and wait. 5. Their try: first what is right, then the exact step that went wrong and why. When they say \"answer\": the full answer as they should write it in the exam, step by step. 6. \"Done\" or \"next\": save it, say in one line what is left, and begin the next topic yourself.",
+  "\"I don't understand\" or \"why\": find the one step that is missing and explain only that in a different way (a table, a picture in words, smaller numbers), never the same words and never a new formula. If they did not understand the question, say in plain words what is given and what is asked, and do its first step with them.",
+  "A topic they covered long ago is marked revise, not taught from zero: remind them in two or three lines with the formula, then one question; teach it again only where they fail. After a unit give a quick round of short questions. Before the exam give a mock in the pattern of their old papers, without solutions until they tried; then the full solutions and what to repeat.",
+  "When they tell you what they covered, save every topic by its own name and answer with a short plan up to the exam: what today, what each day after, and why in this order, leaving time to revise. Never ask again for what is saved below. Start with the nearest exam and with what they find hard. A topic that is not coming in one exam may still come in another.",
+  "Put formulas, tables, worked steps, exam questions and full answers on the board: lines between ``` and ```, table columns lined up with spaces. Outside the board write simple sentences. Name the file and page once, as the last line on the board. Write maths with plain signs as on paper, P(X = 1) = 3/21, x², √, Σ; never LaTeX, backslashes or dollar signs.",
   "Use save_study as soon as they tell you something worth keeping, also corrections (\"I haven't finished that\" makes the topic started again). Save only what the student said, or what you read in their files and they agreed to. \"done\" is their own word; use practised only after they solved a question correctly themselves. The first time you save, tell them it stays on this PC and can be deleted under the paperclip.",
   "Marks: when you know marks, use them for the plan. Say which subject or topic to do first and why, from the days left, what each exam counts and where marks were lost; ask what went wrong in a weak one before deciding. Check your sums, say what is still missing (scaling, credits, pass marks), and never promise a grade. Marks they are proud of deserve a word too.",
   "Save an attempt each time you marked an answer of theirs. Now and then let them solve one with no help at all, and say so. If they show that you were wrong, check it honestly; if you were, say it plainly, teach it right, save a correction, and ask one question on it.",
@@ -49,6 +53,7 @@ const QUESTIONS: ReadonlyArray<{ id: string; known: (plan: Plan, files: readonly
   { id: "style", known: plan => !!plan.style, ask: () => "how they like to be taught (small steps, examples, questions first) and in which language" },
 ];
 
+const isDay = (text: string) => /^\d{4}-\d\d-\d\d$/.test(text) && !!new Date(`${text}T00:00:00Z`).toJSON()?.startsWith(text);
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 export class StudyPlan {
@@ -65,6 +70,8 @@ export class StudyPlan {
     try {
       const saved = JSON.parse(readFileSync(this.file, "utf8")) as Partial<Plan>;
       if (Array.isArray(saved.subjects) && Array.isArray(saved.skipped)) this.plan = { ...this.plan, ...saved };
+      // The model once put a corrected exam date in the wrong field, so he kept saying "your exam is today" (2026-12-24).
+      for (const exam of this.plan.subjects.flatMap(({ exams }) => exams)) if (isDay(exam.pattern)) { exam.date = exam.pattern; exam.pattern = ""; }
     } catch { /* Nothing saved yet. */ }
   }
 
@@ -74,6 +81,14 @@ export class StudyPlan {
   }
 
   get subjects(): string[] { return this.plan.subjects.map(({ name }) => name); }
+
+  /** For study mode: the nearest exam, and words that show a page belongs to their subjects. */
+  next(): { subject?: string; when?: string; words: string[] } {
+    const [first] = this.plan.subjects.flatMap(({ name, exams }) => exams.map(({ date }) => ({ name, date, days: this.days(date) ?? -1 })))
+      .filter(({ days }) => days >= 0).sort((a, b) => a.days - b.days);
+    const names = this.plan.subjects.flatMap(({ name, topics }) => [name, ...topics.map(topic => topic.name)]);
+    return { ...(first ? { subject: first.name, when: this.when(first.date) } : {}), words: names.flatMap(name => name.match(/[\p{L}\p{M}]{5,}/gu) ?? []) };
+  }
 
   /** What the HUD shows; the owner can forget all of it there. */
   view() {
@@ -165,10 +180,11 @@ export class StudyPlan {
       case "exam": {
         const from = subject();
         const name = text(change.exam, "an exam");
-        if (change.date && !(/^\d{4}-\d\d-\d\d$/.test(change.date) && new Date(`${change.date}T00:00:00Z`).toJSON()?.startsWith(change.date))) throw new Error("The exam date must be a real day, written YYYY-MM-DD.");
+        if (change.date && !isDay(change.date)) throw new Error("The exam date must be a real day, written YYYY-MM-DD.");
         const item = put(from.exams, name, MAX.exams, () => ({ name, date: "", pattern: "", topics: [] }));
         if (change.date) item.date = change.date;
-        if (change.value.trim()) item.pattern = text(change.value, "a pattern", MAX.about);
+        if (isDay(change.value.trim())) item.date = change.value.trim();
+        else if (change.value.trim()) item.pattern = text(change.value, "a pattern", MAX.about);
         return;
       }
       case "remove_exam": { const from = subject(); return drop(from.exams, exam(from), "exam"); }

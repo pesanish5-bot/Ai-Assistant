@@ -1,6 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
+import type { FrontEyes } from "../studyMode.ts";
 import { buildWindowsHelper } from "./vision.ts";
 
 const execFileAsync = promisify(execFile);
@@ -44,6 +45,7 @@ export interface WindowEyes {
  * picture only when asked on stdin. Pictures never touch the disk. The sign
  * with Stop belongs to the same program, so he cannot watch without it; when
  * Bakshi ends, stdin closes and the watching ends too. It clicks and types nothing.
+ * `front` is study mode: only the name of the window in front, never a picture.
  */
 export const WINDOW_EYES_SOURCE = String.raw`
 using System; using System.Collections.Generic; using System.Diagnostics; using System.Drawing;
@@ -179,6 +181,14 @@ static class BakshiWindowEyes {
     }
   }
 
+  static void Front() {
+    while (true) {
+      var front = GetForegroundWindow();
+      if (front != IntPtr.Zero) Say("front " + B64(App(Pid(front))) + " " + B64(Title(front)));
+      Thread.Sleep(2000);
+    }
+  }
+
   static void Answer(IntPtr target) {
     string line;
     while ((line = Console.In.ReadLine()) != null) {
@@ -197,14 +207,14 @@ static class BakshiWindowEyes {
     protected override bool ShowWithoutActivation { get { return true; } }
     protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x08000000 | 0x80 | 0x8; return p; } }
     static GraphicsPath Pill(Rectangle r) { var p = new GraphicsPath(); int d = r.Height; p.AddArc(r.X, r.Y, d, d, 90, 180); p.AddArc(r.Right - d, r.Y, d, d, 270, 180); p.CloseFigure(); return p; }
-    public Sign(string text) {
+    public Sign(string text, int row) {
       using (var g = CreateGraphics()) dpi = g.DpiX / 96f;
       label = text.Length > 48 ? text.Substring(0, 47) + "\u2026" : text;
       Text = "Bakshi Watching [Local]"; AccessibleName = label; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true;
       AutoScaleMode = AutoScaleMode.None; BackColor = Color.FromArgb(5, 32, 40); DoubleBuffered = true; Font = new Font("Segoe UI", 10f);
       int wide = TextRenderer.MeasureText(label, Font).Width, height = S(44), stop = S(68);
       Size = new Size(S(38) + wide + S(12) + stop + S(6), height);
-      var area = Screen.PrimaryScreen.WorkingArea; StartPosition = FormStartPosition.Manual; Location = new Point(area.Right - Width - S(16), area.Bottom - Height - S(16));
+      var area = Screen.PrimaryScreen.WorkingArea; StartPosition = FormStartPosition.Manual; Location = new Point(area.Right - Width - S(16), area.Bottom - (Height + S(16)) * (row + 1));
       using (var p = Pill(new Rectangle(0, 0, Width, Height))) Region = new Region(p);
       var button = new Button { Text = "Stop", AccessibleName = "Stop: " + label, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(255, 196, 102), ForeColor = Color.FromArgb(5, 32, 40),
         Font = new Font("Segoe UI Semibold", 10f), Size = new Size(stop, S(32)), Location = new Point(Width - stop - S(6), S(6)), Cursor = Cursors.Hand, TabStop = false };
@@ -223,13 +233,14 @@ static class BakshiWindowEyes {
   [STAThread] static int Main(string[] args) {
     SetProcessDPIAware();
     if (args.Length >= 1 && args[0] == "pick") { var words = new string[args.Length - 1]; Array.Copy(args, 1, words, 0, words.Length); return Pick(words); }
-    if (args.Length != 4 || args[0] != "watch") { Console.Error.WriteLine("usage: pick word... | watch hwnd pid sign"); return 2; }
-    var target = new IntPtr(long.Parse(args[1])); var pid = uint.Parse(args[2]);
+    bool front = args.Length == 2 && args[0] == "front";
+    if (!front && (args.Length != 4 || args[0] != "watch")) { Console.Error.WriteLine("usage: pick word... | watch hwnd pid sign | front sign"); return 2; }
+    var target = front ? IntPtr.Zero : new IntPtr(long.Parse(args[1])); var pid = front ? 0 : uint.Parse(args[2]);
     SystemEvents.SessionSwitch += (s, e) => { if (e.Reason == SessionSwitchReason.SessionLock || e.Reason == SessionSwitchReason.ConsoleDisconnect) End("locked"); };
     SetThreadExecutionState(0x80000003); // awake while this program runs, or the PC locks and he sees nothing
-    var sign = new Sign(args[3]);
+    var sign = new Sign(args[args.Length - 1], front ? 1 : 0); // above the sign of a watch or a talk
     sign.Shown += (s, e) => {
-      new Thread(() => { try { Watch(target, pid); } catch { End("broken"); } }) { IsBackground = true }.Start();
+      new Thread(() => { try { if (front) Front(); else Watch(target, pid); } catch { End("broken"); } }) { IsBackground = true }.Start();
       new Thread(() => { try { Answer(target); } catch { End("broken"); } }) { IsBackground = true }.Start();
     };
     Application.Run(sign);
@@ -302,4 +313,32 @@ export const windowsEyes: WindowEyes = {
       close: () => end(),
     };
   },
+};
+
+/** Study mode: the name of the window in front, every 2 seconds. It never leaves this PC. */
+export const frontEyes: FrontEyes = (sign, onNews) => {
+  let ended = false;
+  let child: ReturnType<typeof spawn> | undefined;
+  const end = (news?: "stopped" | "locked" | "broken") => {
+    if (ended) return;
+    ended = true;
+    child?.stdin?.end();
+    child?.kill();
+    if (news) onNews(news);
+  };
+  void helper().then((exe) => {
+    if (ended) return;
+    child = spawn(exe, ["front", sign], { stdio: ["pipe", "pipe", "ignore"] });
+    child.on("error", () => end("broken"));
+    child.on("exit", () => end("broken"));
+    child.stdin!.on("error", () => end("broken"));
+    createInterface({ input: child.stdout! }).on("line", (line) => {
+      if (ended) return;
+      if (line === "stopped" || line === "locked") return end(line);
+      const [kind, app, title] = line.split(" ");
+      if (kind === "front") onNews({ app: text(app ?? ""), title: text(title ?? "") });
+      else end("broken");
+    });
+  }).catch(() => end("broken"));
+  return { close: () => end() };
 };

@@ -598,6 +598,18 @@
   overflow-wrap: anywhere;
 }
 
+.board {
+  display: block;
+  margin: 12px 0;
+  padding: 14px 18px;
+  border-left: 3px solid var(--gold);
+  border-radius: 4px 14px 14px 4px;
+  background: rgba(3, 20, 27, 0.72);
+  color: var(--text);
+  font: 400 17px/1.65 "Cascadia Mono", Consolas, monospace;
+  text-align: left;
+}
+
 .copy {
   min-height: 32px;
   padding: 0 12px;

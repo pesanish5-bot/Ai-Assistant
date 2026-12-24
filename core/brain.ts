@@ -23,6 +23,8 @@ import { createPcSettingsTool, isBrightnessLevel, isPowerAction, isRiskyPcSettin
 import type { StudyRequest } from "./studyFiles.ts";
 import { HEART_RULES, type Heart } from "./heart.ts";
 import { STUDY_CHANGES, type StudyChange, type StudyPlan } from "./studyPlan.ts";
+import type { StudyMode } from "./studyMode.ts";
+import { plainMath, plainMathStream } from "./plainMath.ts";
 import type { BrowserJobInput } from "./browserJob.ts";
 import type { ScreenWatch } from "./screenWatch.ts";
 import { youtubeMusicQuery, type YoutubeMusicSource } from "./integrations/youtubeMusic.ts";
@@ -145,7 +147,7 @@ const OWN_BROWSER_NAMES = new Set(["open_own_browser", "sign_in_own_browser", "r
 /** Something only a signed-in page can answer: attendance, tasks, marks, and the like. */
 const STUDY_QUESTION = /\b(?:stud(?:y|ying)|exams?|syllabus|notes?|slides?|lectures?|tutorials?|chapters?|units?|modules?|subjects?|topics?|question\s*(?:papers?|banks?)|(?:old|past|previous|model|sample)\s+papers?|papers|pyqs?|quiz|practi[cs]e|revis(?:e|ion)|semester|sem|mock|marks|course\s+files?|zip|pdfs?|explain|teach|define|derive|solve|prove|doubt)\b|पढ़|परीक्षा|एग्ज़?ाम|सिलेबस|नोट्स|पेपर|प्रश्न|सवाल|अध्याय|यूनिट|समझा|हल\s+कर|পড়|পরীক্ষা|সিলেবাস|নোট|প্রশ্ন|অধ্যায়|ইউনিট|বোঝা|বুঝি/iu;
 /** Clear enough to start being someone's teacher before anything about their course is known. */
-const STUDY_HELP = /\b(?:exams?|syllabus|semester|revis(?:e|ion)|pyqs?|question\s+papers?|teach\s+me|personal\s+teacher|(?:help\s+(?:me\s+)?(?:with\s+)?(?:my\s+)?|start\s+|(?:have|need|want)\s+to\s+)(?:study|studying|studies|prepare)|study\s+(?:plan|with\s+me|for)|my\s+(?:studies|marks|course|subjects))\b|पढ़ाई|पढ़ा\s*(?:ओ|दो|दे)|परीक्षा|एग्ज़?ाम|सिलेबस|পড়াশোনা|পড়া(?:ও|বে)|পরীক্ষা|সিলেবাস/iu;
+const STUDY_HELP = /\b(?:study\s+mode|(?:begin|continue)\s+study(?:ing)?|let'?s\s+(?:study|revise)|exams?|syllabus|semester|revis(?:e|ion)|pyqs?|question\s+papers?|teach\s+me|personal\s+teacher|(?:help\s+(?:me\s+)?(?:with\s+)?(?:my\s+)?|start\s+|(?:have|need|want)\s+to\s+)(?:study|studying|studies|prepare)|study\s+(?:plan|with\s+me|for)|my\s+(?:studies|marks|course|subjects))\b|पढ़ाई|पढ़ा\s*(?:ओ|दो|दे)|परीक्षा|एग्ज़?ाम|सिलेबस|পড়াশোনা|পড়া(?:ও|বে)|পরীক্ষা|সিলেবাস/iu;
 /** What a student says to go on, maybe a day later. */
 const STUDY_GO_ON = /^\W*(?:(?:ok(?:ay)?|yes|so|and)[\s,]+)?(?:next(?:\s+(?:one|topic|question))?|answer|done|finished|continue|(?:what'?s|what\s+is)\s+(?:left|next|remaining)|where\s+(?:did|were)\s+we.*|आगे|हो\s+गया|क्या\s+बचा.*|পরেরটা|হয়ে\s+গেছে|কী\s+বাকি.*)\W*$/iu;
 /** "Next question", "unit 3?": follow-ups name neither a subject nor a study word. */
@@ -1056,9 +1058,9 @@ const BINDINGS: BrainToolBinding[] = [
     name: "save_study", offered: () => true,
     schema: () => functionTool("save_study", [
       "Remember what this student tells you about their own course, on this PC. Several changes in one call, applied in order; unused fields are empty.",
-      "course, year, college, style: value. subject, remove_subject: subject. exam: subject, exam (its name), date, value (what it counts, marks, pattern). remove_exam: subject, exam.",
+      "course, year, college, style: value. subject, remove_subject: subject. exam: subject, exam (its name), date (also when they correct it), value (what it counts, marks, pattern; never the date). remove_exam: subject, exam.",
       "mark: subject, exam, value like 18/25. past_mark: a finished term; subject, exam (the term), value (mark or grade).",
-      "scope: subject, exam, topic, value coming, important or not_coming. topic: subject, topic, value started, done, practised, hard or later. remove_topic: subject, topic. skip_question: value.",
+      "scope: subject, exam, topic, value coming, important or not_coming. topic: subject, topic, value started, done, practised, revise (covered before, wants to go over it again), hard or later. remove_topic: subject, topic. skip_question: value.",
       "attempt: after you marked their answer to a question; subject, topic, value alone (right without any hint), hint (right after a hint) or shown (you gave the answer). correction: you taught something wrong; subject, topic, value what was wrong and what is right.",
     ].join(" "), {
       changes: { type: "array", minItems: 1, maxItems: 40, items: { type: "object", additionalProperties: false, required: ["kind", "subject", "exam", "topic", "date", "value"], properties: {
@@ -1432,6 +1434,8 @@ export interface ConversationBrainOptions {
   heart?: Pick<Heart, "note">;
   /** What the student told Bakshi about their course; kept on this PC. */
   studyPlan?: Pick<StudyPlan, "started" | "subjects" | "note" | "save">;
+  /** Calls the student back from distractions; starts and ends by what they say. */
+  studyMode?: Pick<StudyMode, "hear" | "note">;
   /** The owner's fixed language for spoken turns, read every turn. */
   talkLanguage?: () => string;
   setReminder?: (minutes: number, text: string) => Promise<unknown>;
@@ -1494,6 +1498,7 @@ export class ConversationBrain {
   private readonly checkAccount?: ConversationBrainOptions["checkAccount"];
   private readonly studyFiles?: ConversationBrainOptions["studyFiles"];
   private readonly studyPlan?: ConversationBrainOptions["studyPlan"];
+  private readonly studyMode?: ConversationBrainOptions["studyMode"];
   private readonly heart?: ConversationBrainOptions["heart"];
   private studyUntil = 0;
   private documentUntil = 0;
@@ -1523,6 +1528,7 @@ export class ConversationBrain {
     this.checkAccount = options.checkAccount;
     this.studyFiles = options.studyFiles;
     this.studyPlan = options.studyPlan;
+    this.studyMode = options.studyMode;
     this.heart = options.heart;
     this.talkLanguage = options.talkLanguage;
     this.setReminder = options.setReminder;
@@ -1646,12 +1652,14 @@ export class ConversationBrain {
     return { language, note: [replyLanguageNote(language, source, choice !== "auto"), abilityHint(message)].filter(Boolean).join(" ") };
   }
 
-  private systemFor(source: "text" | "voice", { about, search, lookUp, unconfigured }: TurnOffer, languageNote = ""): string {
+  private systemFor(source: "text" | "voice", { about, search, lookUp, unconfigured, studyNote }: TurnOffer, languageNote = ""): string {
     const parts = [INSTRUCTIONS, about, HEART_RULES];
     const notebook = this.heart?.note();
     if (notebook) parts.push(notebook);
     const watching = this.watch?.note();
     if (watching) parts.push(watching);
+    const studyMode = this.studyMode?.note();
+    if (studyMode) parts.push(studyMode);
     if (this.timezone) {
       try {
         parts.push(localDateTimeLine(this.now(), this.timezone));
@@ -1693,7 +1701,10 @@ export class ConversationBrain {
       );
     }
     if (source === "voice") {
-      parts.push("For spoken conversation, use one or two short, natural sentences unless the user asks for detail. Avoid Markdown, emojis and long lists.");
+      parts.push(studyNote
+        // Teaching in one or two sentences is no teaching; a formula read aloud is no help either (owner, 2026-12-24).
+        ? "This is a spoken lesson. Talk as if you sit beside them: up to six short, simple sentences, with no symbols, formulas, file names or lists in them. What needs to be seen goes on the board (between ``` and ```): it appears on their screen and is not read aloud, so say in words what it shows and where to look. Put the board last. No emojis or other Markdown."
+        : "For spoken conversation, use one or two short, natural sentences unless the user asks for detail. Avoid Markdown, emojis and long lists.");
       // V7 (plan 7.4): reply style for voice; checked by scripts/voice-reply-eval.ts.
       parts.push(
         "Mirror the user's mix of languages too. "
@@ -1720,7 +1731,18 @@ export class ConversationBrain {
   }
 
   /** Stream spoken replies when no tools are needed; otherwise falls back to a single full reply. */
-  async *replyStream(
+  async *replyStream(...turn: Parameters<ConversationBrain["reply"]>): AsyncIterable<string | { type: "status"; status: "working" }> {
+    const parts = this.replyParts(...turn)[Symbol.asyncIterator]();
+    let next = await parts.next();
+    while (!next.done && typeof next.value !== "string") { yield next.value; next = await parts.next(); }
+    try {
+      yield* plainMathStream((async function* () {
+        for (; !next.done; next = await parts.next()) if (typeof next.value === "string") yield next.value;
+      })());
+    } finally { await parts.return?.(); }
+  }
+
+  private async *replyParts(
     sessionId: string,
     messages: LanguageModelRequest["messages"],
     invocation: ToolInvocationRequest,
@@ -1732,6 +1754,7 @@ export class ConversationBrain {
       yield await this.reply(sessionId, messages, invocation, source);
       return;
     }
+    if (!invocation.confirmationId) this.studyMode?.hear(invocation.message);
     const offer = await this.toolsFor(invocation.message);
     const provider = this.currentProvider();
     if (offer.tools?.length || invocation.confirmationId || !(offer.seeing ? this.seeingProvider! : provider).streamText) {
@@ -1845,6 +1868,7 @@ export class ConversationBrain {
       if (settings) return this.pcSettings.execute(settings, invocation.requestId);
     }
 
+    if (!invocation.confirmationId) this.studyMode?.hear(invocation.message);
     const offer = await this.toolsFor(invocation.message);
     // Right after the Yes he answers the question itself, already seeing the window.
     const seen = offer.seeing || (invocation.confirmationId && previous?.call.name === "look_together" && this.seeingProvider)
@@ -1877,7 +1901,7 @@ export class ConversationBrain {
       if (!calls.length) {
         if (!response.text.trim()) throw new Error("Conversation returned no text.");
         const written = toolWrittenAsText(response.text);
-        return written ? toolMisuseReply(written) : response.text;
+        return written ? toolMisuseReply(written) : plainMath(response.text);
       }
       if (clipboardTerminal) throw new Error("Clipboard results cannot trigger an additional tool.");
       if (calls.length !== 1 || !response.output) throw new Error("Malformed conversation tool response.");

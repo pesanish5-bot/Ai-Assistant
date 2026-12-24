@@ -38,6 +38,7 @@ from .speech_text import (
     iter_speakable_units,
     speakable_language_text,
     speakable_language_units,
+    without_board,
 )
 
 from .phrases import THINKING_PHRASES, PhrasePicker, is_goodbye, is_small_talk, is_stop_listening
@@ -1034,7 +1035,7 @@ class LocalConversationalVoicePipeline:
 
         with self._state(EventName.VOICE_THINKING, "core"):
             # A pause in the model's stream releases the first words already received.
-            units = speakable_language_units(iter_speakable_units(idle_ticks(produce(), STREAM_IDLE_SECONDS)), bengali_voice=self._bengali_voice())
+            units = speakable_language_units(iter_speakable_units(without_board(idle_ticks(produce(), STREAM_IDLE_SECONDS))), bengali_voice=self._bengali_voice())
             self._listen_while_thinking(command, tool_turn)
             try:
                 first = self._first_unit_with_filler(units, wake, command)
