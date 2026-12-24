@@ -70,6 +70,7 @@ test("a course folder becomes subjects, a truthful list, searchable pages and ol
   assert.deepEqual(new Set(results.map(({ name }) => name)), new Set(["unit 1.txt", "SEE 2025.txt"]));
   assert.equal(results[0]!.page, 1);
   const read = await files.answer({ action: "read", file: results[0]!.file, page: 9 }) as { pages: Array<{ text: string }> };
+  assert.deepEqual(await files.answer({ action: "read", file: results[0]!.name.toUpperCase(), page: 9 }), read);
   assert.match(read.pages[0]!.text, /oxbow/i);
 
   const old = await files.answer({ action: "old_papers", subject: "rivers" }) as { papers: Array<{ name: string }> };
@@ -200,6 +201,32 @@ test("the brain offers course files for study questions and their follow-ups, no
   assert.ok(offered.includes("study_files"));
   await say(make([]), "Quiz me for my exam");
   assert.ok(!offered.includes("study_files"));
+});
+
+test("a badly formed course-file request is corrected, not the end of the answer", async () => {
+  const asked: StudyRequest[] = [];
+  const run = async (message: string, requests: Array<[string, object]>) => {
+    const seen: string[] = [];
+    let turn = 0;
+    const provider: LanguageModelProvider = { id: "mock", async generate(request) {
+      seen.push(...(request.continuation ?? []).filter(item => item.type === "function_call_output").map(item => String(item.output)).slice(-1));
+      const next = requests[turn++];
+      return next ? { text: "", model: "mock", output: [{}], toolCalls: [{ name: next[0], callId: `c${turn}`, arguments: JSON.stringify(next[1]) }] } : { text: "Done", model: "mock" };
+    } };
+    const brain = new ConversationBrain(provider, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), {
+      catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false, studySubjects: ["Rivers"] }),
+      studyFiles: async request => { asked.push(request); return { files: [] }; },
+    });
+    return { answer: await brain.reply("local", [{ role: "user", content: message }], { requestId: "r", message }), seen };
+  };
+  const { answer, seen } = await run("Do I have a tutorial for unit 4?", [
+    ["study_files", { action: "list" }],
+    ["study_files", { action: "search", subject: "Rivers", query: "" }],
+    ["study_files", { action: "read", file: "Unit IV Tutorial.pdf", page: 0 }],
+  ]);
+  assert.equal(answer, "Done");
+  assert.deepEqual(asked, [{ action: "list", subject: "" }, { action: "read", file: "Unit IV Tutorial.pdf", page: 1 }]);
+  assert.ok(seen.some(output => /Nothing was done/.test(output)));
 });
 
 test("only the HUD may add or remove course files", async t => {

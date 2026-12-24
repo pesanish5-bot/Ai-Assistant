@@ -155,6 +155,7 @@ const STUDY_HELP = /\b(?:study\s+mode|(?:begin|continue)\s+study(?:ing)?|let'?s\
 const STUDY_GO_ON = /^\W*(?:(?:ok(?:ay)?|yes|so|and)[\s,]+)?(?:next(?:\s+(?:one|topic|question))?|answer|done|finished|continue|(?:what'?s|what\s+is)\s+(?:left|next|remaining)|where\s+(?:did|were)\s+we.*|आगे|हो\s+गया|क्या\s+बचा.*|পরেরটা|হয়ে\s+গেছে|কী\s+বাকি.*)\W*$/iu;
 /** "Next question", "unit 3?": follow-ups name neither a subject nor a study word. */
 const STUDY_FOLLOW_UP_MS = 10 * 60_000;
+const CORRECTABLE = new Set(["study_files", "save_study", "make_study_pdf"]);
 
 const ACCOUNT_QUESTION = /\b(?:portal|attendance|assignments?|deadlines?|due|submissions?|marks|grades?|results?|time\s?table|notices?|dashboard|my\s+(?:account|college|classes|courses?|tasks?))\b|पोर्टल|अटेंडेंस|हाज़?िरी|उपस्थिति|असाइनमेंट|मार्क्स|रिज़?ल्ट|नोटिस|পোর্টাল|অ্যাটেনডেন্স|উপস্থিতি|অ্যাসাইনমেন্ট|মার্কস|রেজাল্ট|নোটিশ/iu;
 const PATCH_PREVIEW_LIMIT = 12_000;
@@ -1043,18 +1044,20 @@ const BINDINGS: BrainToolBinding[] = [
       action: { type: "string", enum: ["list", "search", "read", "old_papers"], description: "What to do." },
       subject: { type: "string", enum: ["all", ...catalog.studySubjects], description: "Subject, or all (old_papers needs one)." },
       query: { type: "string", description: "For search: topic words in the language of the files, usually English. Otherwise empty." },
-      file: { type: "string", description: "For read: a file id from a result. Otherwise empty." },
+      file: { type: "string", description: "For read: a file id (or its name) from a result. Otherwise empty." },
       page: { type: "integer", description: "For read: the first page. Otherwise 1." },
     }) : null,
     bind(input) {
       const error = "Malformed course file request.";
-      const { action, subject: chosen, query, file, page } = exactObject(input, ["action", "subject", "query", "file", "page"], error);
+      if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error(error);
+      // Gemini leaves out fields an action does not need; that must not end the answer (owner, 2026-12-24).
+      const { action, subject: chosen = "all", query, file, page = 1 } = input as Record<string, unknown>;
       const subject = chosen === "all" ? "" : chosen;
       if (typeof subject !== "string" || subject.length > 260) throw new Error(error);
       if (action === "list" || action === "old_papers") return { tool: "study_files", input: { action, subject } };
       if (action === "search") return { tool: "study_files", input: { action, subject, query: boundedText(query, error, 300) } };
-      if (action !== "read" || !Number.isInteger(page) || (page as number) < 1) throw new Error(error);
-      return { tool: "study_files", input: { action, file: identifier(file, /^[a-f0-9]{8}$/, error), page } };
+      if (action !== "read" || !Number.isInteger(page)) throw new Error(error);
+      return { tool: "study_files", input: { action, file: boundedText(file, error, 260), page: Math.max(page as number, 1) } };
     },
   },
   {
@@ -1922,8 +1925,8 @@ export class ConversationBrain {
       // "Okay" to his question had no tool, and he said songs need an app list (owner, 2026-12-24).
       ...(this.youtubeMusic?.waits?.() ? ["The song they asked for waits only for one click on Yes, on the card on Bakshi's screen. If they say yes or ask about it, tell them that; nothing else is missing."] : []),
       ...(seen ? [seen.note] : [])].join("\n");
-    // A lesson may save an answer and look in two files before it can reply.
-    if (offer.studyNote && !invocation.confirmationId) remaining += 2;
+    // A lesson or a question about their files may save an answer and look in two files before it can reply.
+    if ((offer.studyNote || offer.tools?.some(({ name }) => name === "study_files")) && !invocation.confirmationId) remaining += 2;
     const tier = invocation.confirmationId ? { tier: previous!.tier } : this.tier(invocation.message, source);
     for (; remaining > 0; remaining--) {
       // Keep the matching schema for the response envelope, but never execute
@@ -1993,7 +1996,12 @@ export class ConversationBrain {
     }
     let input: unknown;
     try { input = JSON.parse(call.arguments); } catch { throw new Error("Malformed conversation tool input."); }
-    const bound = binding.bind(input);
+    let bound: BoundToolCall;
+    try { bound = binding.bind(input); } catch (error) {
+      // Nothing ran. These only touch the owner's own course files and notes, so the model may correct itself; every other tool still ends the turn.
+      if (!CORRECTABLE.has(call.name)) throw error;
+      return JSON.stringify({ ok: false, succeeded: false, error: `${safeToolError(error)} Nothing was done. Check the fields this action needs and call it again.` });
+    }
     if (call.name === "play_on_youtube_music") {
       if (!this.youtubeMusic || !binding.schema(await this.loadCatalog())) throw new Error("Unknown or unavailable conversation tool.");
       try { return await this.youtubeMusic.play((bound.input as { query: string }).query, replyLanguage(invocation.message, this.talkLanguage?.() ?? "auto") ?? "en"); }

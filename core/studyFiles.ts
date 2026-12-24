@@ -323,8 +323,11 @@ export class StudyFiles {
   }
 
   private async read(id: string, from: number): Promise<Record<string, unknown>> {
-    const entry = this.all().find(({ file }) => file.id === id);
-    if (!entry) return { error: "No file with that id. Use list or search first." };
+    const all = this.all();
+    const wantedName = words(plain(path.basename(id))).join(" ");
+    const names = all.map(entry => ({ entry, name: words(plain(path.basename(entry.file.rel))).join(" ") }));
+    const entry = all.find(({ file }) => file.id === id) ?? (wantedName ? names.find(({ name }) => name === wantedName) ?? names.find(({ name }) => name.includes(wantedName)) : undefined)?.entry;
+    if (!entry) return { error: "No file with that id or name. Use list or search first." };
     if (entry.file.problem) return { error: entry.file.problem };
     const start = Math.min(Math.max(from, 1), Math.max(entry.file.pages.length, 1));
     const wanted = entry.file.pages.slice(start - 1, start + 3).map((_, i) => start + i);
