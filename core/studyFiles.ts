@@ -248,7 +248,7 @@ export class StudyFiles {
     const entries = this.bySubject(request.subject);
     if (!entries.length) return { ...base, error: "No files for that subject.", subjects: this.subjects };
     if (request.action === "list") return { ...base, ...list(entries) };
-    if (request.action === "search") return { ...base, results: this.search(entries, request.query) };
+    if (request.action === "search") return { ...base, ...unitFiles(entries, request.query), results: this.search(entries, request.query) };
     return { ...base, ...await this.oldPapers(entries, request.subject) };
   }
 
@@ -387,6 +387,14 @@ const ROMAN: Record<string, string> = { i: "1", ii: "2", iii: "3", iv: "4", v: "
 const unitNumber = (number: string) => ROMAN[number.toLowerCase()] ?? String(Number(number));
 /** "Unit 3", "module-iii" and "tutorial 3" are the same part of a course. */
 const unitsIn = (text: string) => [...plain(text).matchAll(UNIT)].map(([, number]) => unitNumber(number!));
+
+/** Six pages of the notes must not hide that there is a tutorial for the same unit (owner, 2026-12-24). */
+function unitFiles(entries: ReturnType<StudyFiles["all"]>, query: string) {
+  const units = new Set(unitsIn(query));
+  const named = entries.filter(({ file }) => unitsIn(plain(path.basename(file.rel))).some(unit => units.has(unit)));
+  const files = [...new Map(named.map(({ file, subject }) => [path.basename(file.rel), { file: file.id, name: path.basename(file.rel), subject, pages: file.pages.length }])).values()].slice(0, 30);
+  return files.length ? { allFilesOfThisUnit: files } : {};
+}
 
 function shown(file: StudyFile, page: number) {
   const stored = file.pages[page - 1]!;

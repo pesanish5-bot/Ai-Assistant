@@ -219,6 +219,8 @@ test("unit 4 finds Unit IV, a file added twice shows once, and chi-square is not
   assert.equal((await find("unit 4 tutorial"))[0], "Unit IV Tutorial.txt");
   assert.equal((await find("unit 4 tutorial")).filter(name => name === "Unit IV Tutorial.txt").length, 1);
   assert.deepEqual(await find("chi square"), ["Tests.txt"]);
+  const { allFilesOfThisUnit } = await files.answer({ action: "search", subject: "", query: "Unit 4 joint distributions" }) as { allFilesOfThisUnit: Array<{ name: string }> };
+  assert.deepEqual(allFilesOfThisUnit.map(({ name }) => name), ["Unit IV Tutorial.txt"]);
 });
 
 test("a badly formed course-file request is corrected, not the end of the answer", async () => {
