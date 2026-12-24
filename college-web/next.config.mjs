@@ -1,13 +1,18 @@
+import { realpathSync } from "node:fs";
 import path from "node:path";
 
-const repoRoot = path.resolve(import.meta.dirname, "..");
+// Where node_modules really is; in a git worktree that is the main checkout.
+const repoRoot = path.dirname(realpathSync(path.join(import.meta.dirname, "..", "node_modules")));
 
 /** @type {import('next').NextConfig} */
 export default {
   agentRules: false,
   devIndicators: false,
   allowedDevOrigins: ["localhost", "127.0.0.1"],
+  // Everything the server needs in one folder, so nothing is installed or built there (server/pack.mjs).
+  output: "standalone",
   outputFileTracingRoot: repoRoot,
+  images: { unoptimized: true },
   experimental: { cpus: 2 },
   poweredByHeader: false,
   async headers() {

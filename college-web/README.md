@@ -12,12 +12,21 @@ A private study website for a few invited friends (18+). Separate from the PC ap
 - The owner's page (`/admin`) shows use, cost, problems and feedback, never chats, file names or PDFs. Whoever runs the server could open the disk; the invite page says so.
 - Settings: `.env.example`.
 
-## Before it goes online
+## Putting it online (Azure for Students)
 
-1. Owner's OK for a host with a disk and for an API key with its own spending limit in the provider's console.
-2. On Linux: `poppler-utils`, `chromium`, and fonts for maths and Indian languages. Reading scans and printing PDFs there is **not tested yet**; on Windows both work.
-3. Only behind HTTPS (the cookie needs it), one server process, and a daily copy of the data folder.
-4. A first check with a real model: answer quality and real cost.
+Only with the owner's OK. The owner signs up, types the model key and gives the invites; nobody else sees the key.
+
+1. **Account:** sign up for Azure for Students with the college email.
+2. **Key on the PC** (once): `ssh-keygen -t ed25519 -f "$HOME\.ssh\bakshi_college"`. Show the public half: `Get-Content "$HOME\.ssh\bakshi_college.pub"`.
+3. **Server:** open Cloud Shell on portal.azure.com (Bash), upload `server/azure.sh`, then `bash azure.sh <name> "<public key>"`. It shows the price and waits for a yes. The name becomes the public web address, so no real names in it.
+4. **Website:** on the PC, `powershell -ExecutionPolicy Bypass -File server/send.ps1 -Address <name>.centralindia.cloudapp.azure.com`. The first time it asks for the model key, and at the end it prints the link for the owner's account.
+5. **Check before inviting anyone:** one scan, one PDF with formulas and Hindi or Bengali text, one real question, the cost on the owner's page.
+
+Every new version is step 4 again. If it does not start, the version before runs on. Settings on the server: `sudo nano /etc/bakshi-college.env`, then `sudo systemctl restart bakshi-college`. Problems: `sudo journalctl -u bakshi-college`.
+
+`server/setup.sh` works on any Debian 13 server (x86_64, 2 GB memory or more), so another company only needs another user name in step 4 (`-User`). It installs Chromium, poppler, fonts, Caddy (HTTPS) and Node, and keeps a copy of the data for three days on the same server.
+
+**Tested so far:** the package alone on Windows, with a 38 MB upload and the daily copy. **Not tested:** everything in `server/*.sh` on a real Debian, reading scans and printing PDFs there, Azure itself.
 
 ## Known limits
 

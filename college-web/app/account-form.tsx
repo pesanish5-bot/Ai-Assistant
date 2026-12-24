@@ -44,7 +44,7 @@ export default function AccountForm({ mode }: { mode: "login" | "join" }) {
             <>
               <div className="plain">
                 <p>Your chats, files and PDFs are saved on Bakshi's server and only shown to you. To answer, your question and fitting pages from your files are sent to Anthropic, the company that makes the AI model.</p>
-                <p>The person who runs this test sees how much you use, not what you write. As the server is theirs, please don't upload anything secret. You can delete everything at any time.</p>
+                <p>The person who runs this test sees how much you use, not what you write. As the server is theirs, please don't upload anything secret. You can delete everything at any time; safety copies are gone three days later.</p>
               </div>
               <label className="tick"><input name="adult" type="checkbox" required /><span>I am 18 or older and that's fine with me.</span></label>
             </>
