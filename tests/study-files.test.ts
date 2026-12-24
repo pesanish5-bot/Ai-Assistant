@@ -203,6 +203,24 @@ test("the brain offers course files for study questions and their follow-ups, no
   assert.ok(!offered.includes("study_files"));
 });
 
+test("unit 4 finds Unit IV, a file added twice shows once, and chi-square is not chapter 1", async t => {
+  const { course: other, dataDir } = await fixture(t);
+  const course = path.join(path.dirname(other), "course");
+  await mkdir(path.join(course, "again"), { recursive: true });
+  const write = (name: string, text: string) => writeFile(path.join(course, name), text);
+  await write("Unit I Tutorial.txt", "Tutorial of this unit. Question 4: toss 4 coins 4 times.");
+  await write("Unit IV Tutorial.txt", "Find the marginal distribution of X.");
+  await write("again/Unit IV Tutorial.txt", "Find the marginal distribution of X.");
+  await write("Tests.txt", "The chi square test compares counts.");
+  const files = new StudyFiles({ dataDir });
+  await files.addFolder(course);
+  await files.settled();
+  const find = async (query: string) => ((await files.answer({ action: "search", subject: "", query })).results as Array<{ name: string }>).map(({ name }) => name);
+  assert.equal((await find("unit 4 tutorial"))[0], "Unit IV Tutorial.txt");
+  assert.equal((await find("unit 4 tutorial")).filter(name => name === "Unit IV Tutorial.txt").length, 1);
+  assert.deepEqual(await find("chi square"), ["Tests.txt"]);
+});
+
 test("a badly formed course-file request is corrected, not the end of the answer", async () => {
   const asked: StudyRequest[] = [];
   const run = async (message: string, requests: Array<[string, object]>) => {
