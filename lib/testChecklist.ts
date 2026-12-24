@@ -1,8 +1,24 @@
 export const TEST_CHECK_NOTE_LIMIT = 200;
 
-/** The owner's daily worksheet: what was built, newest first. The next one replaces these lines and the title. */
-export const WORKSHEET_TITLE = "Daily worksheet, 24 Dec";
+/** The owner's daily worksheet: what was built, in the order to try it. The next one replaces these lines and the title. */
+export const WORKSHEET_TITLE = "Daily worksheet, 24 Dec: study day";
 export const WORKSHEET = [
+  { id: "w-voice-look", label: "Voice: press “Turn on voice” in the middle. Does the orb turn pink with a bar, then blue-green? Write how many seconds it took." },
+  { id: "w-lesson-start", label: "Lesson: say “Let's start studying, teach me joint probability from the beginning”. Does he teach it with a solved example before he asks you anything?" },
+  { id: "w-study-sign", label: "Study mode: is there a small sign with Stop at the bottom right, and “Study mode” next to the clock? Ask “When is my exam?” Is the date right?" },
+  { id: "w-board", label: "Board: are the formulas and tables in a box in the window, easy to read? Does he leave them out when he speaks, and never say “dollar”?" },
+  { id: "w-lesson-why", label: "Lesson: say “I don't understand this step”. Does he explain only that step, in a different way?" },
+  { id: "w-lesson-answer", label: "Lesson: when he gives an exam question, say “answer”, then “next”. Is the answer written as in an exam, and does he tell you what is left?" },
+  { id: "w-study-youtube", label: "Study mode: open YouTube and stay there 30 seconds. Does he call you back kindly? Does he stay quiet while you read your notes?" },
+  { id: "w-study-break", label: "Study mode: say “I need a five minute break”. Does he stop, and call you when it is over?" },
+  { id: "w-study-end", label: "Study mode: say “stop study mode”. Does the sign go away, and does he tell you honestly how it went?" },
+  { id: "w-screen-talk", label: "Your screen: say “Look at my screen with me”, check it shows the right window and click Yes. Ask two questions about it. Are the answers right?" },
+  { id: "w-screen-watch", label: "Your screen: start a download, say “Watch this and tell me when it's done” and click Yes. Does he tell you when it is done?" },
+  { id: "w-pop-out", label: "Pop-out: minimise Bakshi while he speaks. Does the small one come down on your main screen every time? Try it three times." },
+] as const;
+
+/** Built on 22 to 24 December and not marked yet. */
+const NOT_TRIED = [
   { id: "w-job-find", label: "Website jobs: say “Find when Diwali is next year on Wikipedia”. Is one Yes enough, and is his answer what the page says?" },
   { id: "w-job-ask", label: "Website jobs: ask him to fill in a form with made-up details. Does he stop for your click before sending? Click No: is it left unsent?" },
   { id: "w-job-stop", label: "Website jobs: press Stop, or say “stop”, while he works on a page. Does he stop at once?" },
@@ -32,6 +48,7 @@ export const WORKSHEET = [
 
 export const TEST_CHECKS = [
   ...WORKSHEET,
+  ...NOT_TRIED,
   { id: "speaking-orb", label: "Ask a question. Does the orb spin while Bakshi speaks?" },
   { id: "slow-filler", label: "On a slow turn, listen for “One moment.”" },
   { id: "open-notepad", label: "Say “Open Notepad.” Check that the app opens." },

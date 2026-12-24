@@ -74,7 +74,7 @@ export default function TestChecklistPanel() {
     <section className={s.panel} aria-label="Test checklist">
       <details className={s.checklist} open>
         <summary>{WORKSHEET_TITLE}</summary>
-        <p className={s.panelHint}>Everything built since 22 December. Mark Pass or Fail after trying each step, and write what went wrong. Notes stay on this PC and are not printed in the beta report.</p>
+        <p className={s.panelHint}>Today&rsquo;s work, in the order to try it, about 30 minutes. Mark Pass or Fail after trying each step, and write what went wrong. Notes stay on this PC and are not printed in the beta report.</p>
         <p className={s.panelHint} role="status">{checks ? `${WORKSHEET.filter(({ id }) => checks[id]).length} of ${WORKSHEET.length} done. ${notice}` : notice || "Loading checklist…"}</p>
         {steps(WORKSHEET)}
       </details>
