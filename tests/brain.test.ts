@@ -166,8 +166,9 @@ test("working memory is bounded, session-isolated, ephemeral and separates local
   memory.approveForCloud("a");
   assert.equal(memory.history("a").length, 1);
   assert.deepEqual(memory.snapshot("b").messages, []);
-  for (let index = 0; index < 40; index++) memory.add("a", "assistant", "x".repeat(2_000), "text");
-  assert.ok(memory.snapshot("a").messages.length <= 16);
+  for (let index = 0; index < 40; index++) memory.add("a", "assistant", "x".repeat(2_000), "text", true);
+  assert.equal(memory.history("a").length, 16, "the model gets the last 32,000 characters");
+  assert.equal(memory.snapshot("a").messages.length, 41, "the window keeps all of it");
   assert.equal(memory.begin("a"), true);
   assert.equal(memory.begin("a"), false);
   assert.equal(memory.clear("a"), false);

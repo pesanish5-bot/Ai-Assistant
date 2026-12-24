@@ -3,8 +3,8 @@ import test from "node:test";
 import { ConversationMemory, INTERRUPTED_NOTE, NOT_HEARD_NOTE } from "../core/conversationMemory.ts";
 
 function lastText(memory: ConversationMemory): string {
-  const messages = memory.snapshot("local").messages;
-  return messages[messages.length - 1].text;
+  const messages = memory.history("local");
+  return messages[messages.length - 1]!.content;
 }
 
 test("an interrupted voice reply keeps only the heard words, cut from Bakshi's own text", () => {
@@ -14,6 +14,7 @@ test("an interrupted voice reply keeps only the heard words, cut from Bakshi's o
   // Speech text can differ slightly (markdown stripped); only the word count is used.
   assert.equal(memory.markInterrupted("local", "the tests finished with TWO"), true);
   assert.equal(lastText(memory), `The tests finished with two ${INTERRUPTED_NOTE}`);
+  assert.equal(memory.snapshot("local").messages.at(-1)?.text, "The tests finished with two failures. Want me to show the output?", "the window keeps the whole answer");
   // Marking twice does nothing.
   assert.equal(memory.markInterrupted("local", "the tests"), false);
 });

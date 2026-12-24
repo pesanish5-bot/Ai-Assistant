@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { ConversationMemory, type ConversationMessage } from "./conversationMemory.ts";
+import { ConversationMemory, LASTING_SESSION, MAX_KEPT, type ConversationMessage } from "./conversationMemory.ts";
 
 interface StoredSessions {
   version: 1;
@@ -20,7 +20,7 @@ function isMessage(value: unknown): value is ConversationMessage {
     && typeof message.cloudEligible === "boolean";
 }
 
-/** Local conversation file under Bakshi state. It is not part of the Vault. */
+/** Local conversation file under Bakshi state, kept until the owner presses Clear. It is not part of the Vault. */
 export function openConversation(dataDir: string): ConversationMemory {
   const filePath = path.join(dataDir, "state", "conversations.json");
   const ttlMs = CONVERSATION_TTL_MS;
@@ -32,8 +32,8 @@ export function openConversation(dataDir: string): ConversationMemory {
     if (parsed.version === 1 && parsed.sessions && typeof parsed.sessions === "object") {
       restored = Object.fromEntries(Object.entries(parsed.sessions).flatMap(([id, session]) => {
         if (!session || typeof session !== "object" || typeof session.updatedAt !== "number" || !Array.isArray(session.messages)) return [];
-        const messages = session.messages.filter(isMessage).slice(-24);
-        if (now - session.updatedAt > ttlMs) {
+        const messages = session.messages.filter(isMessage).slice(-MAX_KEPT);
+        if (id !== LASTING_SESSION && now - session.updatedAt > ttlMs) {
           expired = true;
           return [];
         }
