@@ -6,7 +6,7 @@ import type { FeatureKey, FeatureState } from "../../core/features";
 import s from "./Hud.module.css";
 
 const FEATURES: ReadonlyArray<{ key: FeatureKey; label: string; description: string }> = [
-  { key: "screenShare", label: "Screen sharing", description: "One picture of the screen when you ask, or watching one window until it is done. You say yes first, each time." },
+  { key: "screenShare", label: "Screen sharing", description: "One picture of the screen when you ask, watching one window until it is done, or a live talk about one window. You say yes first, each time." },
   { key: "windowRead", label: "Window text", description: "Preview visible text from one allowed app window." },
   { key: "uiAction", label: "Click or type", description: "Preview one click or one action that types into an empty field." },
   { key: "clipboardRead", label: "Clipboard text", description: "Preview one clipboard excerpt before sharing it." },

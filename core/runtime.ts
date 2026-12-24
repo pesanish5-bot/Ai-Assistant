@@ -5,7 +5,7 @@ import { BrainChangedError, ConversationBrain, type BrainToolCatalog } from "./b
 import { ConversationMemory } from "./conversationMemory.ts";
 import { openConversation } from "./conversationStore.ts";
 import { createBrainVaultTool } from "./integrations/brainVault.ts";
-import { ModelProviderError, type LanguageModelProvider, type LanguageModelRequest, type ProviderHealth } from "./llm.ts";
+import { GeminiGenerateProvider, ModelProviderError, type LanguageModelProvider, type LanguageModelRequest, type ProviderHealth } from "./llm.ts";
 import { createBrainProviderStack, type BrainProviderStack } from "./providers.ts";
 import { brainChoicePath, configWithBrainChoice, readBrainChoice, writeBrainChoice } from "./brainChoice.ts";
 import { selectModelTier } from "./modelRouter.ts";
@@ -346,7 +346,10 @@ export class BakshiRuntime {
         } : {}),
         catalog: () => this.toolCatalog(),
         ...(screenShare ? { screen: screenShare } : {}),
-        ...(screenWatch ? { watch: screenWatch } : {}),
+        ...(screenWatch ? {
+          watch: screenWatch,
+          seeingProvider: new GeminiGenerateProvider({ ...vision!, timeoutMs: this.config.brain?.timeoutMs ?? 30_000, maxOutputTokens: this.config.brain?.maxOutputTokens ?? 2_048 }, this.fetcher),
+        } : {}),
         ...(windowText ? { windowText } : {}),
         ...(uiAction ? { uiAction } : {}),
         ...(clipboard ? { clipboard } : {}),

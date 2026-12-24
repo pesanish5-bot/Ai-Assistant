@@ -19,6 +19,8 @@ export interface LanguageModelRequest {
   tier?: ModelTier;
   /** Approved private content must not be retried at a different provider. */
   noProviderFallback?: true;
+  /** One JPEG that belongs to the last message. Only GeminiGenerateProvider sends it. */
+  picture?: Buffer;
 }
 
 export interface LanguageModelResponse {
@@ -489,6 +491,7 @@ function geminiContents(request: LanguageModelRequest, toolContext: GeminiToolCo
     if (!message.content.trim()) continue;
     push(message.role === "assistant" ? "model" : "user", [{ text: message.content }]);
   }
+  if (request.picture) push("user", [{ inlineData: { mimeType: "image/jpeg", data: request.picture.toString("base64") } }]);
   const calls = new Map<string, { name: string; id?: string }>();
   for (const item of request.continuation ?? []) {
     if (item.type === "function_call" && typeof item.call_id === "string" && typeof item.name === "string" && typeof item.arguments === "string") {

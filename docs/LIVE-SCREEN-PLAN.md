@@ -1,6 +1,6 @@
 # Live screen: plan
 
-2026-12-24. Asked for by the owner. **Step 1 is built (v0.2.47, D-148); steps 2 and 3 are not.**
+2026-12-24. Asked for by the owner. **Steps 1 (v0.2.47, D-148) and 2 (v0.2.48, D-149) are built; step 3 is not.**
 Built differently from the plan: no text recognition on the PC, because standing still is
 signal enough; and the Watching sign is its own small window, not part of the pop-out. The owner's
 example: he goes to make breakfast while Claude works, and Bakshi watches the

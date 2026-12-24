@@ -22,14 +22,19 @@ export interface WatchTarget {
  * drawing, so its picture is an old one (tested 2026-12-24) and must not be trusted.
  */
 export type WatchNews = "same" | "changed" | "hidden" | "stopped" | "gone" | "locked" | "broken";
+export interface WindowPicture { jpeg: Buffer; covered: boolean }
 export interface OpenEye {
-  /** The window as it is now; null while a password box has the focus, or when nothing current can be seen. */
-  picture(): Promise<Buffer | null>;
+  /**
+   * The window as it is now; null while a password box has the focus, or when it is minimised or empty.
+   * covered: other windows hide all of it, so this may be how it looked when it was last visible.
+   */
+  picture(): Promise<WindowPicture | null>;
   close(): void;
 }
 export interface WindowEyes {
   pick(words: string): Promise<WatchTarget>;
-  open(target: WatchTarget, onNews: (news: WatchNews) => void): OpenEye;
+  /** The sign says what he does, such as "Bakshi is watching Edge". */
+  open(target: WatchTarget, sign: string, onNews: (news: WatchNews) => void): OpenEye;
 }
 
 /**
@@ -178,10 +183,10 @@ static class BakshiWindowEyes {
     string line;
     while ((line = Console.In.ReadLine()) != null) {
       if (line != "picture") continue;
-      if (IsIconic(target) || IsHungAppWindow(target) || Covered(target) || PasswordInFocus(target)) { Say("picture none"); continue; }
+      if (IsIconic(target) || IsHungAppWindow(target) || PasswordInFocus(target)) { Say("picture none"); continue; }
       using (var shot = Shot(target)) {
         if (shot == null || Flat(Small(shot))) { Say("picture none"); continue; }
-        int w, h; Say("picture " + Jpeg(shot, 1600, 80, out w, out h));
+        int w, h; Say("picture " + (Covered(target) ? "covered " : "now ") + Jpeg(shot, 1600, 80, out w, out h));
       }
     }
     End(null); // Bakshi is gone
@@ -192,16 +197,16 @@ static class BakshiWindowEyes {
     protected override bool ShowWithoutActivation { get { return true; } }
     protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x08000000 | 0x80 | 0x8; return p; } }
     static GraphicsPath Pill(Rectangle r) { var p = new GraphicsPath(); int d = r.Height; p.AddArc(r.X, r.Y, d, d, 90, 180); p.AddArc(r.Right - d, r.Y, d, d, 270, 180); p.CloseFigure(); return p; }
-    public Sign(string name) {
+    public Sign(string text) {
       using (var g = CreateGraphics()) dpi = g.DpiX / 96f;
-      label = "Bakshi is watching " + (name.Length > 28 ? name.Substring(0, 27) + "\u2026" : name);
+      label = text.Length > 48 ? text.Substring(0, 47) + "\u2026" : text;
       Text = "Bakshi Watching [Local]"; AccessibleName = label; FormBorderStyle = FormBorderStyle.None; ShowInTaskbar = false; TopMost = true;
       AutoScaleMode = AutoScaleMode.None; BackColor = Color.FromArgb(5, 32, 40); DoubleBuffered = true; Font = new Font("Segoe UI", 10f);
-      int text = TextRenderer.MeasureText(label, Font).Width, height = S(44), stop = S(68);
-      Size = new Size(S(38) + text + S(12) + stop + S(6), height);
+      int wide = TextRenderer.MeasureText(label, Font).Width, height = S(44), stop = S(68);
+      Size = new Size(S(38) + wide + S(12) + stop + S(6), height);
       var area = Screen.PrimaryScreen.WorkingArea; StartPosition = FormStartPosition.Manual; Location = new Point(area.Right - Width - S(16), area.Bottom - Height - S(16));
       using (var p = Pill(new Rectangle(0, 0, Width, Height))) Region = new Region(p);
-      var button = new Button { Text = "Stop", AccessibleName = "Stop watching", FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(255, 196, 102), ForeColor = Color.FromArgb(5, 32, 40),
+      var button = new Button { Text = "Stop", AccessibleName = "Stop: " + label, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(255, 196, 102), ForeColor = Color.FromArgb(5, 32, 40),
         Font = new Font("Segoe UI Semibold", 10f), Size = new Size(stop, S(32)), Location = new Point(Width - stop - S(6), S(6)), Cursor = Cursors.Hand, TabStop = false };
       button.FlatAppearance.BorderSize = 0; using (var p = Pill(new Rectangle(0, 0, button.Width, button.Height))) button.Region = new Region(p);
       button.Click += (s, e) => End("stopped"); Controls.Add(button);
@@ -218,7 +223,7 @@ static class BakshiWindowEyes {
   [STAThread] static int Main(string[] args) {
     SetProcessDPIAware();
     if (args.Length >= 1 && args[0] == "pick") { var words = new string[args.Length - 1]; Array.Copy(args, 1, words, 0, words.Length); return Pick(words); }
-    if (args.Length != 4 || args[0] != "watch") { Console.Error.WriteLine("usage: pick word... | watch hwnd pid name"); return 2; }
+    if (args.Length != 4 || args[0] != "watch") { Console.Error.WriteLine("usage: pick word... | watch hwnd pid sign"); return 2; }
     var target = new IntPtr(long.Parse(args[1])); var pid = uint.Parse(args[2]);
     SystemEvents.SessionSwitch += (s, e) => { if (e.Reason == SessionSwitchReason.SessionLock || e.Reason == SessionSwitchReason.ConsoleDisconnect) End("locked"); };
     SetThreadExecutionState(0x80000003); // awake while this program runs, or the PC locks and he sees nothing
@@ -260,9 +265,9 @@ export const windowsEyes: WindowEyes = {
     return { hwnd: hwnd!, pid: Number(pid), width: Number(width), height: Number(height), app: appName(text(app!)), title: text(title!), thumbnail: Buffer.from(thumbnail, "base64") };
   },
 
-  open(target, onNews) {
+  open(target, sign, onNews) {
     let ended = false;
-    let waiting: ((picture: Buffer | null) => void)[] = [];
+    let waiting: ((picture: WindowPicture | null) => void)[] = [];
     let child: ReturnType<typeof spawn> | undefined;
     const end = (news?: WatchNews) => {
       if (ended) return;
@@ -273,27 +278,27 @@ export const windowsEyes: WindowEyes = {
       child?.kill();
       if (news) onNews(news);
     };
-    void helper().then((exe) => {
+    const started = helper().then((exe) => {
       if (ended) return;
-      child = spawn(exe, ["watch", target.hwnd, String(target.pid), target.app], { stdio: ["pipe", "pipe", "ignore"] });
+      child = spawn(exe, ["watch", target.hwnd, String(target.pid), sign], { stdio: ["pipe", "pipe", "ignore"] });
       child.on("error", () => end("broken"));
       child.on("exit", () => end("broken"));
       child.stdin!.on("error", () => end("broken"));
       createInterface({ input: child.stdout! }).on("line", (line) => {
         if (ended) return;
         if (line.startsWith("picture ")) {
-          const data = line.slice(8);
-          waiting.shift()?.(data === "none" ? null : Buffer.from(data, "base64"));
+          const [, kind, data] = line.split(" ");
+          waiting.shift()?.(data ? { jpeg: Buffer.from(data, "base64"), covered: kind === "covered" } : null);
         } else if (DEAD.has(line)) end(line as WatchNews);
         else if (line === "same" || line === "changed" || line === "hidden") onNews(line);
       });
     }).catch(() => end("broken"));
     return {
-      picture: () => new Promise((resolve) => {
+      picture: () => started.then(() => new Promise((resolve) => {
         if (ended || !child) { resolve(null); return; }
         waiting.push(resolve);
         child.stdin!.write("picture\n");
-      }),
+      })),
       close: () => end(),
     };
   },

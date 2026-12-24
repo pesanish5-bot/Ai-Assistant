@@ -4,7 +4,7 @@ import path from "node:path";
 const TAIL_BYTES = 64 * 1024;
 const MAX_APPROVALS = 10;
 const TOOLS = new Map([
-  ["computer.screen.look", "Screenshot"], ["computer.screen.watch", "Watch window"], ["computer.window.read", "Window text"],
+  ["computer.screen.look", "Screenshot"], ["computer.screen.watch", "See window"], ["computer.window.read", "Window text"],
   ["computer.ui.act", "Click/type"], ["computer.clipboard.read", "Clipboard"],
   ["computer.app.open", "Open app"], ["computer.window.focus", "Focus app"],
   ["computer.media.play", "Media search"], ["computer.text.type", "Type text"],

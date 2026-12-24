@@ -49,7 +49,7 @@ test("screen component checks its input before rendering a non-draggable no-refe
   const source = await readFile(new URL("../components/hud/ScreenPreview.tsx", import.meta.url), "utf8");
   assert.match(source, /if \(!isSafeScreenPreview\(preview\)\) return null/);
   assert.match(source, /src=\{preview.imageDataUrl\}/);
-  assert.match(source, /alt=\{preview\.watch \? "The window Bakshi will watch" : "Screenshot that will be sent"\}/);
+  assert.match(source, /alt=\{preview\.watch \? "The window Bakshi will see" : "Screenshot that will be sent"\}/);
   assert.match(source, /draggable=\{false\}/);
   assert.match(source, /referrerPolicy="no-referrer"/);
   assert.match(source, /Google Gemini only/);

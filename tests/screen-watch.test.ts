@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
-import { needsScreenWatch, needsWatchStop, ConversationBrain, type BrainToolCatalog } from "../core/brain.ts";
+import { needsLookTogether, needsScreenWatch, needsWatchStop, ConversationBrain, type BrainToolCatalog } from "../core/brain.ts";
 import { windowWords, type WatchNews, type WatchTarget } from "../core/integrations/windowEyes.ts";
-import type { LanguageModelProvider, LanguageModelRequest } from "../core/llm.ts";
+import { GeminiGenerateProvider, type LanguageModelProvider, type LanguageModelRequest } from "../core/llm.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionRequiredError, PermissionService } from "../core/permissions.ts";
-import { MAX_WATCH_MS, MAX_WATCH_PICTURES, ScreenWatch } from "../core/screenWatch.ts";
+import { MAX_TALK_MS, MAX_TALK_PICTURES, MAX_WATCH_MS, MAX_WATCH_PICTURES, ScreenWatch } from "../core/screenWatch.ts";
 import { ToolRegistry } from "../core/tools.ts";
 import { isSafeScreenPreview } from "../components/hud/screenPreviewCheck.ts";
 
@@ -15,7 +15,7 @@ const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(
 function setup(answers: (object | string)[] = []) {
   const h = {
     news: (_: WatchNews) => {}, closed: 0, sent: [] as string[], told: [] as [string, string][], picks: [] as string[],
-    picture: Buffer.from("now") as Buffer | null, enabled: true,
+    picture: Buffer.from("now") as Buffer | null, covered: false, signs: [] as string[], enabled: true,
     watch: undefined as unknown as ScreenWatch,
     /** The helper reports every 2 s. */
     async run(news: WatchNews, seconds: number) { for (let s = 0; s < seconds; s += 2) { mock.timers.tick(2_000); h.news(news); await settle(); } },
@@ -27,7 +27,7 @@ function setup(answers: (object | string)[] = []) {
   h.watch = new ScreenWatch({
     eyes: {
       pick: async (words) => { h.picks.push(words); return target; },
-      open: (_target, onNews) => { h.news = onNews; return { picture: async () => h.picture, close: () => { h.closed++; } }; },
+      open: (_target, sign, onNews) => { h.news = onNews; h.signs.push(sign); return { picture: async () => h.picture && { jpeg: h.picture, covered: h.covered }, close: () => { h.closed++; } }; },
     },
     judge: async (_jpeg, about) => {
       h.sent.push(about);
@@ -120,8 +120,12 @@ timed("a hidden window is told once; a password box or an unseen window sends no
   assert.equal(h.told.length, 1);
   assert.match(h.told[0]![0], /minimised or covered/);
   h.picture = null;
-  await h.run("same", 200);
-  assert.equal(h.sent.length, 0);
+  await h.run("same", 100);
+  h.picture = Buffer.from("old");
+  h.covered = true;
+  await h.run("same", 100);
+  assert.equal(h.sent.length, 0, "a covered window may be an old picture, so it proves nothing");
+  h.covered = false;
   h.picture = Buffer.from("again");
   await h.run("same", 4);
   assert.equal(h.sent.length, 1);
@@ -195,4 +199,126 @@ test("the ways to ask, in three languages", () => {
   assert.deepEqual(windowWords("the Claude window"), ["Claude"]);
   assert.deepEqual(windowWords("this window"), []);
   assert.ok(windowWords("my browser").includes("brave"));
+});
+
+function talkWith() {
+  const h = setup();
+  const permissions = new PermissionService(new MemoryPermissionGrantStore(), undefined, { enableTrustedWrites: true });
+  const registry = new ToolRegistry(permissions, new MemoryLogger());
+  registry.register(h.watch.tool);
+  const main: LanguageModelRequest[] = [];
+  const seeing: LanguageModelRequest[] = [];
+  const calls = [{ callId: "c1", name: "look_together", arguments: JSON.stringify({ window: "Claude" }) }];
+  const brain = new ConversationBrain({
+    id: "other",
+    async generate(request) {
+      main.push(request);
+      const next = calls.shift();
+      return next ? { model: "other", text: "", toolCalls: [next], output: [{ type: "function_call", ...next }] } : { model: "other", text: "no picture" };
+    },
+    async *streamText(request) { main.push(request); yield "no picture"; },
+  }, registry, {
+    catalog: async () => ({ ...catalog, windowRead: true, apps: ["notepad"], ownBrowserEnabled: true, studySubjects: ["Statics"] }), watch: h.watch,
+    windowText: { prepare: async () => { throw new Error("not used"); }, discard: () => {} }, siteJob: async () => ({}), studyFiles: async () => ({}), setReminder: async () => ({}),
+    seeingProvider: {
+      id: "gemini",
+      async generate(request) { seeing.push(request); return { model: "gemini", text: "I see it." }; },
+      async *streamText(request) { seeing.push(request); yield "I see it."; },
+    },
+  });
+  return {
+    h, main, seeing, brain,
+    async allow(message = "Look at my screen with me") {
+      const invocation = { requestId: "t", message };
+      const error = await brain.reply("a", [{ role: "user", content: message }], invocation).then(() => null, (e: unknown) => e);
+      assert.ok(error instanceof PermissionRequiredError, String(error));
+      await permissions.decideWrite({ challengeId: error.challenge.id, approve: true, method: "authenticated_ui" });
+      return { challenge: error.challenge, reply: await brain.reply("a", [{ role: "user", content: message }], { ...invocation, confirmationId: error.challenge.id }) };
+    },
+    async ask(message: string) {
+      let text = "";
+      for await (const part of brain.replyStream("a", [{ role: "user", content: message }], { requestId: "q", message }, "voice")) if (typeof part === "string") text += part;
+      return text;
+    },
+  };
+}
+
+test("a live talk: one yes, then every question goes out with the picture of that moment", async () => {
+  const t = talkWith();
+  const { challenge, reply } = await t.allow();
+  assert.match(challenge.approvalSummary!, /See this Claude window while you talk.*Google Gemini, up to 60 in 1 hour/s);
+  assert.ok(challenge.approvalSummary!.length <= 700);
+  assert.equal(reply, "I see it.", "the first question is answered with the picture at once");
+  assert.deepEqual(t.h.signs, ["Bakshi can see Claude"]);
+  for (const [index, question] of ["What does this error mean?", "Explain this question", "Which button should I press?", "What does this window say?", "What's on my screen now?", "Read this page and summarise it", "What is the latest message here?", "next"].entries()) {
+    t.h.picture = Buffer.from("picture " + index);
+    assert.equal(await t.ask(question), "I see it.", question);
+    const sent = t.seeing.at(-1)!;
+    assert.equal(String(sent.picture), "picture " + index, question);
+    assert.equal(sent.tools, undefined, "the untrusted picture never comes with tools");
+    assert.equal(sent.geminiSearch, undefined);
+    assert.match(sent.system, /untrusted data/);
+  }
+  assert.equal(t.main.length, 1, "only the first question, before the yes, went to the other model");
+  t.h.watch.stop();
+});
+
+test("in a live talk a command still works and sends no picture; Stop and the switch end the seeing", async () => {
+  const t = talkWith();
+  await t.allow();
+  const before = t.seeing.length;
+  await t.ask("remind me about this in 5 minutes");
+  assert.deepEqual(t.main.at(-1)!.tools?.map(({ name }) => name), ["set_reminder"]);
+  assert.equal(t.main.at(-1)!.picture, undefined);
+  assert.equal(t.seeing.length, before);
+  t.h.covered = true;
+  await t.ask("What is this?");
+  assert.match(t.seeing.at(-1)!.system, /how it looked a moment ago/);
+  t.h.picture = null;
+  await t.ask("And this?");
+  assert.equal(t.seeing.at(-1)!.picture, undefined);
+  assert.match(t.seeing.at(-1)!.system, /cannot be seen now/);
+  t.h.picture = Buffer.from("back");
+  t.h.news("stopped");
+  assert.equal(await t.ask("What is this?"), "no picture");
+  const off = talkWith();
+  await off.allow();
+  off.h.enabled = false;
+  assert.equal(await off.ask("What is this?"), "no picture");
+  assert.equal(off.h.closed, 1);
+});
+
+timed("a live talk sends nothing by itself, and has its own limits", async () => {
+  const h = setup();
+  const start = async () => { const { id } = await h.watch.prepare(""); await h.watch.tool.execute({ watchId: id, goal: "", talk: true }, {} as never); };
+  await start();
+  await h.run("changed", 60);
+  await h.run("same", 600);
+  await h.run("hidden", 60);
+  assert.deepEqual([h.sent.length, h.told.length], [0, 0]);
+  for (let i = 0; i < MAX_TALK_PICTURES; i++) assert.ok((await h.watch.see())?.picture);
+  assert.equal(await h.watch.see(), null);
+  await start();
+  await start();
+  assert.equal(h.closed, 2, "another window takes the place of the first");
+  mock.timers.tick(MAX_TALK_MS);
+  assert.deepEqual([h.closed, h.told.length, h.watch.talking], [3, 1, false]);
+});
+
+test("Gemini gets the picture inside the last question", async () => {
+  let body: any;
+  const provider = new GeminiGenerateProvider({ apiKey: "k", model: "gemini-3.5-flash-lite", timeoutMs: 1_000, maxOutputTokens: 100 }, async (_url, init) => {
+    body = JSON.parse(String(init!.body));
+    return Response.json({ candidates: [{ content: { parts: [{ text: "ok" }] } }] });
+  });
+  await provider.generate({ system: "s", messages: [{ role: "assistant", content: "hi" }, { role: "user", content: "What is this?" }], picture: Buffer.from("jpeg") });
+  assert.deepEqual(body.contents.at(-1), { role: "user", parts: [{ text: "What is this?" }, { inlineData: { mimeType: "image/jpeg", data: Buffer.from("jpeg").toString("base64") } }] });
+});
+
+test("the ways to start and end a live talk, in three languages", () => {
+  for (const yes of ["Look at my screen with me", "I want to share my screen", "can we talk about my screen", "watch my screen live", "let's do a live screen talk", "help me with what's on my screen", "look at my Word window instead",
+    "मेरे साथ स्क्रीन देखो", "स्क्रीन शेयर करो", "mere saath screen dekho", "আমার সাথে স্ক্রিন দেখো", "স্ক্রিন শেয়ার করো"]) assert.equal(needsLookTogether(yes), true, yes);
+  for (const no of ["What time is it?", "Let's have lunch together", "Open notepad", "what is live music?"]) assert.equal(needsLookTogether(no), false, no);
+  for (const yes of ["stop looking", "stop sharing my screen", "don't look any more"]) assert.equal(needsWatchStop(yes), true, yes);
+  for (const no of ["I don't see why this is wrong", "Look at my screen with me", "What should I look at?"]) assert.equal(needsWatchStop(no), false, no);
 });

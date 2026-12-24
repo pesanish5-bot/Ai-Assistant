@@ -391,8 +391,29 @@ export function needsScreenWatch(message: string): boolean {
     || /নজর\s*রাখ|(?:দেখতে|তাকিয়ে)\s*থাক|(?:শেষ|সম্পূর্ণ|কমপ্লিট)\s*(?:হলে|হয়ে\s*গেলে).{0,25}(?:বল|জানা)/u.test(message);
 }
 
+/** A live talk about what is on the screen: "look at my screen with me". This is not approval. */
+export function needsLookTogether(message: string): boolean {
+  return /\b(?:look|see|watch)(?:ing)?\b.{0,50}\b(?:with\s+me|together|live|while\s+(?:we|i)|as\s+(?:we|i))\b/i.test(message)
+    || /\b(?:shar(?:e|ing)|show(?:ing)?)\b.{0,20}\b(?:my|the|this)\s+(?:screen|window)\b|\bscreen[\s-]?shar/i.test(message)
+    || /\blive\b.{0,30}\bscreen\b|\bscreen\b.{0,30}\blive\b/i.test(message)
+    || /\b(?:talk|chat|ask|questions?|help)\b.{0,40}\b(?:my|the|this)\s+(?:screen|window)\b/i.test(message)
+    || /\b(?:look\s+at|switch\s+to)\b.{0,50}\b(?:instead|window)\b/i.test(message)
+    || /स्क्रीन.{0,20}(?:शेयर|लाइव|साथ)|साथ.{0,20}(?:स्क्रीन|देख)|\bscreen\b.{0,20}\bsaath\b|\bsaath\b.{0,20}\bdekh/iu.test(message)
+    || /স্ক্রিন.{0,20}(?:শেয়ার|লাইভ|সাথে|সঙ্গে)|(?:সাথে|সঙ্গে).{0,20}(?:স্ক্রিন|দেখ)/u.test(message);
+}
+
+/** While he sees the window, these are questions about it, not calls for another tool. */
+function answeredBySeeing(tool: string, message: string): boolean {
+  if (tool === "look_at_screen" || tool === "read_app_window" || tool === "search_web") return true;
+  if (tool === "read_web_page") return !/https?:\/\//i.test(message);
+  if (tool === "study_files" || tool === "save_study") return !/\b(?:files?|notes?|pdfs?|slides?|syllabus)\b|फ़ाइल|फाइल|नोट्स|ফাইল|নোট/iu.test(message);
+  if (tool === "act_in_app") return /\b(?:should|do|can|must)\s+i\b|^\W*(?:what|which|where|how|why)\b/i.test(message);
+  return false;
+}
+
 export function needsWatchStop(message: string): boolean {
-  return /\b(?:stop|end|quit|cancel|don'?t|enough)\b.{0,25}\bwatch/i.test(message)
+  return /\b(?:stop|end|quit|cancel|don'?t|enough)\b.{0,25}\b(?:watch|looking|shar(?:e|ing)|screen)/i.test(message)
+    || /\bdon'?t\s+look\b/i.test(message)
     || /(?:देखना|नज़र\s*रखना|नजर\s*रखना|watching)\s*(?:बंद|band)|(?:দেখা|নজর\s*রাখা)\s*(?:বন্ধ|থামা)/iu.test(message);
 }
 
@@ -822,9 +843,24 @@ const BINDINGS: BrainToolBinding[] = [
     },
   },
   {
+    name: "look_together",
+    offered: (message) => (needsLookTogether(message) || needsScreenLook(message)) && !needsWatchStop(message),
+    schema: (catalog) => catalog.screenShare === true ? functionTool(
+      "look_together",
+      "Start a live talk about one open window: after one approval in the Windows dialog you see it fresh with every question. "
+        + "Use this, not look_at_screen, when they say live, share, together or with me, want to talk about the screen or ask several things, or want you to see another window. Never ask which window: with none named, the one in front is taken.",
+      { window: { type: "string", maxLength: 80, description: "The app or a word from the window's title, in Latin letters, such as \"Word\"; \"\" for the window in front." } },
+    ) : null,
+    bind(input) {
+      const { window } = exactObject(input, ["window"], "Malformed look input.");
+      if (typeof window !== "string" || window.length > 80) throw new Error("Malformed look input.");
+      return { tool: "computer.screen.watch", input: { window: window.trim(), goal: "" } };
+    },
+  },
+  {
     name: "stop_watching",
     offered: needsWatchStop,
-    schema: () => functionTool("stop_watching", "Stop watching the window. Needs no approval.", {}),
+    schema: () => functionTool("stop_watching", "Stop watching or seeing the window. Needs no approval.", {}),
     bind(input) {
       exactObject(input, [], "Malformed watch input.");
       return { tool: "local.watch.stop", input: {} };
@@ -1343,6 +1379,8 @@ interface TurnOffer {
   about: string;
   search: boolean;
   lookUp: boolean;
+  /** This question gets a fresh picture of the window he may see. */
+  seeing: boolean;
 }
 
 export class BrainChangedError extends Error {
@@ -1368,7 +1406,9 @@ export interface ConversationBrainOptions {
   /** Local screenshot source for look_at_screen; absent means the tool is never offered. */
   screen?: BrainScreenSource;
   /** Watches one window for watch_window; absent means the tool is never offered. */
-  watch?: Pick<ScreenWatch, "prepare" | "discard" | "stop" | "note">;
+  watch?: Pick<ScreenWatch, "prepare" | "discard" | "stop" | "note" | "talking" | "see">;
+  /** Always Google Gemini, as the approval says, also when another model answers the other questions. */
+  seeingProvider?: LanguageModelProvider;
   /** Local window-text reader for read_app_window; absent means the tool is never offered. */
   windowText?: BrainWindowTextSource;
   /** Local UI action source for act_in_app; absent means the tool is never offered. */
@@ -1430,6 +1470,7 @@ export class ConversationBrain {
   private readonly prepared = new Map<string, PreparedItem>();
   private readonly screen?: BrainScreenSource;
   private readonly watch?: ConversationBrainOptions["watch"];
+  private readonly seeingProvider?: LanguageModelProvider;
   private readonly windowText?: BrainWindowTextSource;
   private readonly uiAction?: BrainUiActionSource;
   private readonly clipboard?: BrainClipboardSource;
@@ -1467,6 +1508,7 @@ export class ConversationBrain {
     this.catalog = options.catalog;
     this.screen = options.screen;
     this.watch = options.watch;
+    this.seeingProvider = options.seeingProvider;
     this.windowText = options.windowText;
     this.uiAction = options.uiAction;
     this.clipboard = options.clipboard;
@@ -1515,13 +1557,13 @@ export class ConversationBrain {
     }
   }
 
-  /** During a lesson a plain "next" is the next topic, not the next song. */
+  /** During a lesson or a talk about the screen a plain "next" is not the next song. */
   private directMedia(message: string): PcMediaAction | undefined {
     return this.inLesson(message) ? undefined : directPcMediaAction(message);
   }
 
   private inLesson(message: string): boolean {
-    return !!this.studyPlan && Date.now() < this.studyUntil && /^(?:next|skip)$/i.test(pcCommand(message));
+    return (this.watch?.talking === true || (!!this.studyPlan && Date.now() < this.studyUntil)) && /^(?:next|skip)$/i.test(pcCommand(message));
   }
 
   private isDocumentFollowUp(message: string): boolean {
@@ -1553,7 +1595,7 @@ export class ConversationBrain {
     if (name === "set_reminder") return !!this.setReminder;
     if (PATCH_NAMES.has(name)) return catalog.patchToolsEnabled === true;
     if (name === "look_at_screen") return catalog.screenShare === true && !!this.screen;
-    if (name === "watch_window") return catalog.screenShare === true && !!this.watch;
+    if (name === "watch_window" || name === "look_together") return catalog.screenShare === true && !!this.watch;
     if (name === "stop_watching") return !!this.watch;
     if (name === "read_app_window") return catalog.windowRead === true && !!this.windowText;
     if (name === "act_in_app") return catalog.uiAction === true && !!this.uiAction;
@@ -1575,9 +1617,11 @@ export class ConversationBrain {
     const unconfigured: string[] = [];
     const studying = this.isStudyTurn(message, catalog.studySubjects ?? []);
     // Without Google, a live fact can still be looked up for free in Bakshi's own browser.
-    const lookUp = !search && !catalog.webSearch && !studying && catalog.ownBrowserEnabled === true && !!this.siteJob && needsLiveWebFacts(message);
+    const talking = this.watch?.talking === true && !!this.seeingProvider;
+    const lookUp = !talking && !search && !catalog.webSearch && !studying && catalog.ownBrowserEnabled === true && !!this.siteJob && needsLiveWebFacts(message);
     for (const binding of wanted) {
       if (!this.hasSource(binding.name, catalog)) continue;
+      if (talking && (answeredBySeeing(binding.name, message) || (binding.name === "look_together" && !needsLookTogether(message)))) continue;
       if (binding.name === "play_media_search" && catalog.youtubeMusicEnabled && needsYoutubeMusicPlay(message)) continue;
       if ((binding.name === "study_files" || binding.name === "save_study") && !studying) continue;
       if (binding.name === "pc_media" && this.inLesson(message)) continue;
@@ -1590,7 +1634,9 @@ export class ConversationBrain {
       if (schema) tools.push(schema);
       else unconfigured.push(binding.name);
     }
-    return { about, search, lookUp, ...(tools.length ? { tools } : {}), unconfigured, ...(studying && this.studyPlan ? { studyNote: this.studyPlan.note(catalog.studySubjects ?? []) } : {}) };
+    // The picture is untrusted, so it only goes with a question that has no tools.
+    const seeing = talking && !tools.length;
+    return { about, search: search && !seeing, lookUp, seeing, ...(tools.length ? { tools } : {}), unconfigured, ...(studying && this.studyPlan ? { studyNote: this.studyPlan.note(catalog.studySubjects ?? []) } : {}) };
   }
 
   private language(message: string, messages: LanguageModelRequest["messages"], source: "text" | "voice"): { language: ReplyLanguage | null; note: string } {
@@ -1688,7 +1734,7 @@ export class ConversationBrain {
     }
     const offer = await this.toolsFor(invocation.message);
     const provider = this.currentProvider();
-    if (offer.tools?.length || invocation.confirmationId || !provider.streamText) {
+    if (offer.tools?.length || invocation.confirmationId || !(offer.seeing ? this.seeingProvider! : provider).streamText) {
       if (source === "voice" && offer.tools?.length) yield { type: "status", status: "working" };
       yield await this.reply(sessionId, messages, invocation, source);
       return;
@@ -1698,12 +1744,16 @@ export class ConversationBrain {
     const { language, note } = this.language(invocation.message, messages, source);
     const off = ownBrowserOffReply(offer.unconfigured, language);
     if (off) { yield off; return; }
+    const seen = offer.seeing ? await this.watch!.see() : null;
+    const answering = seen ? this.seeingProvider! : provider;
+    if (!answering.streamText) throw new Error("This model cannot answer in parts.");
     let produced = false;
     // A reply that opens like JSON is held until it can be checked: free models may write a
     // tool call as text, which must never be shown or spoken (reliability sprint P1-12).
     let held = "";
-    for await (const delta of provider.streamText({
-      system: this.systemFor(source, offer, note),
+    for await (const delta of answering.streamText({
+      system: [this.systemFor(source, offer, note), ...(seen ? [seen.note] : [])].join("\n"),
+      ...(seen ? { picture: seen.picture, noProviderFallback: true as const } : {}),
       messages: withNote(messages, source, note),
       ...(offer.search ? { geminiSearch: true as const } : {}),
       ...this.tier(invocation.message, source),
@@ -1796,12 +1846,18 @@ export class ConversationBrain {
     }
 
     const offer = await this.toolsFor(invocation.message);
+    // Right after the Yes he answers the question itself, already seeing the window.
+    const seen = offer.seeing || (invocation.confirmationId && previous?.call.name === "look_together" && this.seeingProvider)
+      ? await this.watch!.see() : null;
+    if (seen) { continuation = []; offer.tools = undefined; }
+    const answering = seen ? this.seeingProvider! : provider;
     const { language, note } = this.language(invocation.message, messages, source);
     const off = invocation.confirmationId || offer.tools?.length ? undefined : ownBrowserOffReply(offer.unconfigured, language);
     if (off) return off;
     const system = [this.systemFor(source, offer, note), ...(offer.studyNote ? [offer.studyNote] : []),
       // "Okay" to his question had no tool, and he said songs need an app list (owner, 2026-12-24).
-      ...(this.youtubeMusic?.waits?.() ? ["The song they asked for waits only for one click on Yes, on the card on Bakshi's screen. If they say yes or ask about it, tell them that; nothing else is missing."] : [])].join("\n");
+      ...(this.youtubeMusic?.waits?.() ? ["The song they asked for waits only for one click on Yes, on the card on Bakshi's screen. If they say yes or ask about it, tell them that; nothing else is missing."] : []),
+      ...(seen ? [seen.note] : [])].join("\n");
     // A lesson may save an answer and look in two files before it can reply.
     if (offer.studyNote && !invocation.confirmationId) remaining += 2;
     const tier = invocation.confirmationId ? { tier: previous!.tier } : this.tier(invocation.message, source);
@@ -1809,8 +1865,8 @@ export class ConversationBrain {
       // Keep the matching schema for the response envelope, but never execute
       // another tool after handing the model untrusted clipboard text.
       const offered = clipboardTerminal ? offer.tools?.filter(({ name }) => name === "read_clipboard") : offer.tools;
-      const response = await provider.generate({
-        system,
+      const response = await answering.generate({
+        system, ...(seen ? { picture: seen.picture, noProviderFallback: true as const } : {}),
         messages: withNote(messages, source, note), continuation,
         ...(offer.search ? { geminiSearch: true as const } : {}),
         ...(offered?.length ? { tools: offered } : {}),
@@ -1933,13 +1989,14 @@ export class ConversationBrain {
       if (!this.watch) throw new Error("Unknown or unavailable conversation tool.");
       return JSON.stringify(this.watch.stop());
     }
-    if (call.name === "watch_window") {
+    if (call.name === "watch_window" || call.name === "look_together") {
+      const talk = call.name === "look_together";
       const watch = this.watch;
       if (!watch || !binding.schema(await this.loadCatalog())) throw new Error("Unknown or unavailable conversation tool.");
       const { window, goal } = bound.input as { window: string; goal: string };
       return this.runPrepared({
-        tool: bound.tool, sessionId, invocation, match: JSON.stringify([window, goal]),
-        prepare: () => watch.prepare(window), discard: (id) => watch.discard(id), input: (id) => ({ watchId: id, goal }),
+        tool: bound.tool, sessionId, invocation, match: JSON.stringify([talk, window, goal]),
+        prepare: () => watch.prepare(window), discard: (id) => watch.discard(id), input: (id) => ({ watchId: id, goal, talk }),
         expired: "This window is no longer ready. Ask again.",
       });
     }
