@@ -90,8 +90,6 @@ export default function AssistantConsole() {
     { id: 0, role: "assistant", text: STARTER },
   ]);
   const [input, setInput] = useState("");
-  const [incoming, setIncoming] = useState<File[]>([]);
-  const filesTaken = useCallback(() => setIncoming([]), []);
   const [busy, setBusy] = useState(false);
   const [remoteBusy, setRemoteBusy] = useState(false);
   const [configured, setConfigured] = useState(false);
@@ -731,17 +729,6 @@ export default function AssistantConsole() {
       <form
         className={s.composer}
         onSubmit={submit}
-        onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
-        onDrop={(event) => {
-          if (!event.dataTransfer.files.length) return;
-          event.preventDefault();
-          setIncoming([...event.dataTransfer.files]);
-        }}
-        onPaste={(event) => {
-          if (!event.clipboardData.files.length) return;
-          event.preventDefault();
-          setIncoming([...event.clipboardData.files]);
-        }}
       >
         <label htmlFor="bakshi-command" className={s.srOnly}>
           Message Bakshi
@@ -762,7 +749,7 @@ export default function AssistantConsole() {
             }
           }}
         />
-        <StudyFiles incoming={incoming} onTaken={filesTaken} />
+        <StudyFiles />
         <button type="submit" className={s.send} disabled={working || !input.trim()} aria-label="Send">
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M2 8h11M9 4l4 4-4 4" />

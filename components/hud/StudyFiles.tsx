@@ -16,8 +16,8 @@ interface StudyView {
 
 const ACCEPT = ".pdf,.docx,.pptx,.txt,.md,.csv,.c,.h,.cpp,.py,.java,.js,.png,.jpg,.jpeg,.zip";
 
-/** The Files button and card in the chat. Dropped and pasted files arrive as `incoming`. */
-export default function StudyFiles({ incoming, onTaken }: { incoming: File[]; onTaken: () => void }) {
+/** The Files button and card in the chat. Files can be pasted or dropped anywhere on the screen. */
+export default function StudyFiles() {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<StudyView | null>(null);
   const [held, setHeld] = useState<File[]>([]);
@@ -34,11 +34,30 @@ export default function StudyFiles({ incoming, onTaken }: { incoming: File[]; on
   }, []);
 
   useEffect(() => {
-    if (!incoming.length) return;
-    setHeld(incoming);
-    setOpen(true);
-    onTaken();
-  }, [incoming, onTaken]);
+    // On the window: in a voice talk nothing has the focus, and the message box is locked while he thinks.
+    const take = (event: Event, data: DataTransfer | null) => {
+      // Text copied from Word brings a picture of itself along; that is still a text paste.
+      if (!data?.types.includes("Files") || data.types.includes("text/plain")) return;
+      event.preventDefault();
+      const items = [...data.items].filter(item => item.kind === "file");
+      const files = items.filter(item => !item.webkitGetAsEntry()?.isDirectory).flatMap(item => item.getAsFile() ?? []);
+      setHeld(files);
+      setNotice(files.length < items.length || !items.length ? "A folder can't be pasted or dropped. Press “Add a folder” and choose it there." : "");
+      setOpen(true);
+    };
+    const onPaste = (event: ClipboardEvent) => take(event, event.clipboardData);
+    const onDrop = (event: DragEvent) => take(event, event.dataTransfer);
+    // Without this the browser leaves Bakshi to show the dropped file.
+    const onDragOver = (event: DragEvent) => { if (event.dataTransfer?.types.includes("Files")) event.preventDefault(); };
+    window.addEventListener("paste", onPaste);
+    window.addEventListener("drop", onDrop);
+    window.addEventListener("dragover", onDragOver);
+    return () => {
+      window.removeEventListener("paste", onPaste);
+      window.removeEventListener("drop", onDrop);
+      window.removeEventListener("dragover", onDragOver);
+    };
+  }, []);
 
   const waiting = view?.waiting ?? 0;
   useEffect(() => {
