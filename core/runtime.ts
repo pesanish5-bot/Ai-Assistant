@@ -166,6 +166,8 @@ class SwitchableProvider implements LanguageModelProvider {
 }
 
 // Conservative exclusions even for users who enable journal excerpts.
+/** "Remember, after each topic we solve its tutorial": a rule for the lessons, so it belongs in the study plan and not in a note. */
+const LESSON_RULE = /^remember\b(?=.*\b(?:every|each|whatever|whichever|whenever|always|after|before|from now on)\b)(?=.*\b(?:stud(?:y|ying)|lessons?|teach|units?|topics?|tutorials?|chapters?)\b)/is;
 const PRIVATE_TURN = /\b(?:do not|don['’]?t|never)\s+(?:remember|save|record|log|store)\b/i;
 const SENSITIVE_TEXT = /\b(?:password|passphrase|otp|api[ _-]?key|auth(?:entication)? token|access token|bearer|secret|sk-[\w-]{12,}|AIza[\w-]{20,}|gh[pousr]_[\w]{15,})/i;
 
@@ -786,7 +788,7 @@ export class BakshiRuntime {
         return;
       }
       const authoring = /^(?:draft|translate|rewrite|rephrase|explain|compose|reply|write (?:an? |the |some |code|me ))/i.test(message);
-      const route = authoring ? null : this.router.route(withoutPoliteLead(message));
+      const route = authoring || LESSON_RULE.test(withoutPoliteLead(message)) ? null : this.router.route(withoutPoliteLead(message));
       const canStreamConversation = !route
         && !request.confirmationId
         && !/^(?:dictate|write this down|type this)(?:\s*[:,-]\s*|\s+)/i.test(message)
@@ -909,7 +911,7 @@ export class BakshiRuntime {
     }
     const authoring = /^(?:draft|translate|rewrite|rephrase|explain|compose|reply|write (?:an? |the |some |code|me ))/i.test(message);
     const command = withoutPoliteLead(message);
-    const route = authoring ? null : this.router.route(command);
+    const route = authoring || LESSON_RULE.test(command) ? null : this.router.route(command);
     if (!route) {
       return this.executeConversation(request, requestId);
     }

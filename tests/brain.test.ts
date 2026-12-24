@@ -674,3 +674,14 @@ test("after a robot check he looks again instead of guessing, and a plain lookup
   url = "https://www.fcbarcelona.com/";
   assert.equal(await say("when is the next Barcelona match?"), "On Sunday.");
 });
+
+test("a lesson rule that starts with 'remember' reaches the teacher; other things to remember stay notes (2026-12-24)", async () => {
+  const data = await fixture({ id: "mock", async generate() { return { text: "Teacher.", model: "mock" }; } });
+  try {
+    const rule = await data.runtime.execute({ message: "Remember, after each topic we solve its tutorial questions, then move on." });
+    assert.equal("human" in rule && rule.human, "Teacher.");
+    await data.runtime.execute({ message: "Remember that my locker number is 14" });
+    assert.deepEqual((await data.vault.search({ text: "locker", limit: 5 })).length, 1);
+    assert.deepEqual((await data.vault.search({ text: "tutorial", limit: 5 })).length, 0);
+  } finally { await data.cleanup(); }
+});
