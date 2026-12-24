@@ -3,12 +3,17 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
+import { loadConfig } from "../core/config.ts";
 import { defaultEdgePath } from "../core/integrations/ownBrowser.ts";
 import { printPdf } from "../core/integrations/pdfPrinter.ts";
 import { ModelProviderError, type LanguageModelProvider } from "../core/llm.ts";
+import { MemoryLogger } from "../core/observability.ts";
+import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
+import { BakshiRuntime } from "../core/runtime.ts";
 import type { StudyMaterialPage } from "../core/studyFiles.ts";
 import { markdown, mathml, studyHtml } from "../core/studyPage.ts";
 import { mergeQuestions, sections, StudyPapers, type PaperRequest } from "../core/studyPapers.ts";
+import { MarkdownVault } from "../core/vault.ts";
 
 const page = (name: string, number: number, text: string, paper = false): StudyMaterialPage => ({ name, page: number, text, paper, scan: false });
 const SHEET = [
@@ -97,7 +102,7 @@ test("important questions: real ones come from the papers' own words, made ones 
   await papers.settled();
   const html = papers.file(papers.view().papers[0]!.id)!.pdf.toString();
   assert.match(html, /From: SEE 2025\.pdf, page 1/);
-  assert.match(html, /practice questions written by Bakshi\. They are not from a real paper/);
+  assert.match(html, /The ones marked “Practice question” were written by Bakshi\. They are not from a real paper/);
   assert.equal(html.match(/class="question"/g)!.length, 2, "a number that is on no list is dropped");
 });
 
@@ -126,6 +131,18 @@ test("a busy model is waited for; a dead one is told honestly and leaves no half
   await empty.papers.settled();
   assert.match(empty.told[0]!, /no pages that were added/);
   assert.equal(empty.asked.length, 0);
+});
+
+test("a very long paper still becomes a PDF: what no request was left for says so", async t => {
+  const long = Array.from({ length: 40 }, (_, i) => `=== ${i + 1} | 2 | sheet.jpg | 1 | OK\nFind the sum of 2 and ${i + 10} by hand.`).join("\n") + "\n=== END";
+  const pages = [page("sheet.jpg", 1, Array.from({ length: 40 }, (_, i) => `Find the sum of 2 and ${i + 10} by hand.`).join("\n"))];
+  let left = 6;
+  const { papers } = await fixture(t, system => { if (/Copy every/.test(system)) return long; if (left-- <= 0) throw new ModelProviderError("unavailable"); return good(system); }, pages);
+  papers.start(request());
+  await papers.settled();
+  const html = papers.file(papers.view().papers[0]!.id)!.pdf.toString();
+  assert.equal(html.match(/class="question"/g)!.length, 40);
+  assert.match(html, /could not be solved now/);
 });
 
 test("the same question in two papers is one; two that differ only in a number are two", () => {
@@ -164,4 +181,40 @@ test("the real printer: Edge makes a PDF, and its text can be read back", { skip
   assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
   assert.equal(pages.length, 1);
   assert.match(pages[0]!, /2 marks[\s\S]*1a\s+Why do rivers bend\?[\s\S]*outer[\s\S]*1\s*\/\s*1/);
+});
+
+test("from the sentence to the file: he starts the PDF himself, says it is ready in the chat, and it survives a restart", { skip: !defaultEdgePath() && "Edge is not installed" }, async t => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), "bakshi-pdf-run-"));
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  const config = loadConfig({ BAKSHI_DATA_DIR: dataDir, BAKSHI_LLM_PROVIDER: "disabled" });
+  const provider: LanguageModelProvider = { id: "test", async generate({ system, tools, continuation }) {
+    if (tools?.some(({ name }) => name === "make_study_pdf") && !continuation?.length) {
+      const call = { callId: "1", name: "make_study_pdf", arguments: JSON.stringify({ action: "make", kind: "solved_questions", subject: "none", topics: [], files: [], just_added: true, separate: false, count: 0, wishes: "", paper: "", part: "" }) };
+      return { model: "test", text: "", toolCalls: [call], output: [{ type: "function_call", call_id: "1", name: call.name, arguments: call.arguments }] };
+    }
+    return { model: "test", text: continuation?.length ? "I am making it." : good(system).replaceAll("sheet.jpg", "sheet.txt").replaceAll("| 2 | OK", "| 1 | OK") };
+  } };
+  const start = () => new BakshiRuntime({ config, vault: new MarkdownVault(config.vaultDir), logger: new MemoryLogger(), provider, permissions: new PermissionService(new MemoryPermissionGrantStore()) });
+  const runtime = start();
+  await runtime.studyFiles.addFile("sheet.txt", new Blob([SHEET.map(({ text }) => text).join("\n")]).stream());
+  const reply = await runtime.execute({ message: "Solve these photos and make a PDF" });
+  assert.equal("human" in reply && reply.human, "I am making it.");
+  await runtime.studyPapers.settled();
+  const last = runtime.conversation.snapshot("local").messages.at(-1)!;
+  const id = /\[pdf:([a-f0-9]{8})\]/.exec(last.text)?.[1];
+  assert.match(last.text, /is ready: 1 page, 3 questions with answers/);
+  const again = start();
+  assert.equal(again.studyPapers.file(id!)!.pdf.subarray(0, 5).toString(), "%PDF-");
+  assert.match(again.conversation.snapshot("local").messages.at(-1)!.text, /is ready/);
+});
+
+test("a guide puts its questions under their own heading, and marks the practice ones when real ones stand beside them", () => {
+  const html = studyHtml({ title: "Guide", about: "", parts: [
+    { title: "Joint tables", body: "The idea.", sources: [] },
+    { title: "1", question: "A real one?", body: "Yes.", sources: ["paper.pdf, page 1"] },
+    { title: "2", question: "A made one?", body: "Yes.", sources: [], made: true },
+  ] });
+  assert.ok(html.indexOf("The idea.") < html.indexOf("<h2>Questions</h2>") && html.indexOf("<h2>Questions</h2>") < html.indexOf("A real one?"));
+  assert.equal(html.match(/<p class="note">Practice question<\/p>/g)!.length, 1);
+  assert.ok(html.indexOf("A made one?") < html.indexOf('<p class="note">Practice question</p>'));
 });

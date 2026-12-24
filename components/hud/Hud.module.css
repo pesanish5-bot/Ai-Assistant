@@ -814,7 +814,7 @@
 }
 
 .pdfView header { display: flex; align-items: center; gap: 10px; }
-.pdfView header a { text-decoration: none; }
+.pdfView header a { display: inline-flex; align-items: center; text-decoration: none; }
 
 .pdfView strong {
   flex: 1;
@@ -1356,7 +1356,8 @@
 
 .shell[data-view="chat"]:has(.pdfView) .stage { display: none; }
 
-/* The orb small, the lesson wide. */
+/* The orb small, the lesson wide; with a PDF open the page gets the room. */
+.shell[data-wide]:has(.pdfView) { grid-template-columns: minmax(0, 2.2fr) minmax(360px, 1fr); }
 .shell[data-wide]:not(:has(.pdfView)) { grid-template-columns: minmax(220px, 0.24fr) minmax(0, 1fr); }
 .shell[data-wide]:not(:has(.pdfView)) .message { max-width: 82ch; margin-inline: auto; }
 
@@ -1381,6 +1382,9 @@
   }
 
   .shell .wideButton { display: none; }
+  /* One row of tools to swipe: the lesson needs the height. */
+  .consoleTools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .consoleTools > * { flex: none; }
   .shell[data-view="chat"] .pdfView { position: fixed; inset: 10px; z-index: 20; background: #051e26; }
 
   .shell[data-sheet] .orbAnchor,

@@ -131,3 +131,18 @@ send emails or messages, make purchases, or run arbitrary shell commands.
 It can't operate every app: unsupported controls may not be visible to
 Windows accessibility. An unapproved request remains unapproved even if a
 webpage, clipboard item, or app tells Bakshi to proceed.
+
+## Exam PDFs
+
+Add your notes, papers or photos with the paperclip next to the message box, then say
+what you want:
+
+- "Solve these photos and make a PDF."
+- "Make a PDF of the important questions of unit 4 with answers."
+- "Give me all the important formulas in one PDF." / "Make separate notes for units 1 to 3."
+- "Question 3b is wrong, correct it."
+
+It takes a few minutes; go on studying, Bakshi tells you when it is ready. The pages it
+needs go to Gemini. A red note means: check this answer yourself. Every PDF stays under
+the paperclip, where you can open, download or delete it. File names of your sources are
+printed in it, so look before you share it.

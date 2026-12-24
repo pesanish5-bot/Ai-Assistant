@@ -63,6 +63,15 @@ Authentication audio, speaker embeddings, challenges, detailed scores, phrases, 
 
 See also: [VOICE_PIPELINE](VOICE_PIPELINE.md), [TOOLS](TOOLS.md), [MEMORY](MEMORY.md), [SECURITY](SECURITY.md), [MODEL_PROVIDERS](MODEL_PROVIDERS.md), [TROUBLESHOOTING](TROUBLESHOOTING.md), [PRODUCTION_CHECKLIST](PRODUCTION_CHECKLIST.md).
 
+**Studying.** `core/studyFiles.ts` keeps the text of course files per page and picks
+pages; `core/studyPlan.ts` holds the course, exams and teaching rules;
+`core/studyPapers.ts` makes PDFs in the background from those pages (model for
+copying, solving and checking; everything else on the PC); `core/studyPage.ts`
+turns Markdown and LaTeX into a page without any package, printed by
+`core/integrations/pdfPrinter.ts`. `core/conversationMemory.ts` keeps the whole
+conversation for the window and gives the model only the newest part. See
+`docs/COLLEGE-STUDENT-MODE.md`.
+
 ## Unified interaction events
 
 `interaction/events.ts` is the browser's small typed event bus. Payloads are serializable. Detectors publish facts; controllers decide what those facts mean; renderers consume only normalized state. This keeps camera tracking, authentication, and audio code out of face rendering.

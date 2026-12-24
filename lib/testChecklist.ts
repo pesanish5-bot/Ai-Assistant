@@ -1,8 +1,22 @@
 export const TEST_CHECK_NOTE_LIMIT = 200;
 
 /** The owner's daily worksheet: what was built, in the order to try it. The next one replaces these lines and the title. */
-export const WORKSHEET_TITLE = "Daily worksheet, 24 Dec: study day";
+export const WORKSHEET_TITLE = "Daily worksheet, 24 Dec: exam PDFs";
 export const WORKSHEET = [
+  { id: "w-pdf-photos", label: "PDF from photos: paste 2 or 3 photos of questions, click Add, then say “Solve these and make a PDF”. Are all questions there, with the right numbers? Write how many minutes it took." },
+  { id: "w-pdf-answers", label: "PDF answers: check three answers yourself with your notes. Are they right, step by step? Write the number of any wrong one." },
+  { id: "w-pdf-important", label: "Important questions: say “Make a PDF of the important questions of unit 4 with answers”. Do the real ones name the right paper and page?" },
+  { id: "w-pdf-formulas", label: "Formula sheet: say “Give me all the important formulas in one PDF”. Is every sign right? Would you print it?" },
+  { id: "w-pdf-correct", label: "Correct one: say “Question 2 is not clear, explain it better in the PDF”. Is only that answer changed?" },
+  { id: "w-pdf-share", label: "Keep and share: click the paperclip, open the PDF, press Download. Does it open on your phone too?" },
+  { id: "w-history", label: "Nothing disappears: study for a while, scroll up, press Search and look for an old question. Close Bakshi and open him again. Is everything still there?" },
+  { id: "w-study-view", label: "Study view: say “study mode”. Does the lesson open on the right with the orb on the left? Try Wide." },
+  { id: "w-stuck", label: "Stuck: when he explains something, just say “uhh”. Does he explain it in an easier way?" },
+  { id: "w-private", label: "Private pages: while he looks at your browser with you, open WhatsApp there and ask something. Does he say that he took no picture?" },
+] as const;
+
+/** Built on 22 to 24 December and not marked yet. */
+const NOT_TRIED = [
   { id: "w-voice-look", label: "Voice: press “Turn on voice” in the middle. Does the orb turn pink with a bar, then blue-green? Write how many seconds it took." },
   { id: "w-lesson-start", label: "Lesson: say “Let's start studying, teach me joint probability from the beginning”. Does he teach it with a solved example before he asks you anything?" },
   { id: "w-study-sign", label: "Study mode: is there a small sign with Stop at the bottom right, and “Study mode” next to the clock? Ask “When is my exam?” Is the date right?" },
@@ -15,10 +29,6 @@ export const WORKSHEET = [
   { id: "w-screen-talk", label: "Your screen: say “Look at my screen with me”, check it shows the right window and click Yes. Ask two questions about it. Are the answers right?" },
   { id: "w-screen-watch", label: "Your screen: start a download, say “Watch this and tell me when it's done” and click Yes. Does he tell you when it is done?" },
   { id: "w-pop-out", label: "Pop-out: minimise Bakshi while he speaks. Does the small one come down on your main screen every time? Try it three times." },
-] as const;
-
-/** Built on 22 to 24 December and not marked yet. */
-const NOT_TRIED = [
   { id: "w-job-find", label: "Website jobs: say “Find when Diwali is next year on Wikipedia”. Is one Yes enough, and is his answer what the page says?" },
   { id: "w-job-ask", label: "Website jobs: ask him to fill in a form with made-up details. Does he stop for your click before sending? Click No: is it left unsent?" },
   { id: "w-job-stop", label: "Website jobs: press Stop, or say “stop”, while he works on a page. Does he stop at once?" },

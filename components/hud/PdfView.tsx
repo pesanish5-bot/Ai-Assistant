@@ -41,7 +41,7 @@ export default function PdfView({ onOpen }: { onOpen: () => void }) {
         {pdf && <a className={s.smallBtn} href={pdf.url} download={pdf.name}>Download</a>}
         <button type="button" className={s.smallBtn} onClick={() => { setPdf(null); setProblem(""); }}>Close</button>
       </header>
-      {problem ? <p role="status">{problem}</p> : <iframe src={pdf!.url} title={pdf!.name} />}
+      {problem ? <p role="status">{problem}</p> : <iframe src={`${pdf!.url}#navpanes=0&view=FitH`} title={pdf!.name} />}
     </section>
   );
 }

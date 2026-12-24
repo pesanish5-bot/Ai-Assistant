@@ -77,7 +77,7 @@ export default function HudShell({ children }: { children: ReactNode }) {
 
       <div className={s.corner}>
         {view === "chat" && (
-          <button type="button" className={`${s.pill} ${s.wideButton}`} aria-pressed={wide} title="Make the orb small and the lesson wide" onClick={() => setWide(!wide)}>
+          <button type="button" className={`${s.pill} ${s.wideButton}`} aria-pressed={wide} title="More room for the lesson, or for the open PDF" onClick={() => setWide(!wide)}>
             Wide
           </button>
         )}

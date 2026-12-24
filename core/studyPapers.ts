@@ -39,7 +39,7 @@ interface SavedPaper extends StudyPaper { id: string; kind: PaperKind; subject: 
 interface Question { number: string; marks: string; text: string; sources: string[]; warn?: string; made?: true }
 
 /** No PDF may ask the model more often than this. */
-const MAX_CALLS = 60;
+const MAX_CALLS = 70;
 const MAX_QUESTIONS = 40;
 const MAX_SEPARATE = 8;
 const CHUNK = 14_000;
@@ -342,7 +342,7 @@ export class StudyPapers {
       try {
         await write(group.map((_, i) => i));
         for (const i of group.keys()) if (!answers.has(i)) await write([i]);
-      } catch (error) { if (this.now?.stopped || (!answers.size && error instanceof PaperProblem)) throw error; }
+      } catch (error) { if (this.now?.stopped) throw error; } // The rest of the PDF is still worth having.
       const checked = await this.check(group, answers);
       return group.map((question, i) => partsOf(question, checked[i]!.body, checked[i]!.warn));
     });

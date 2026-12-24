@@ -263,14 +263,18 @@ mtable.aligned mtd:nth-child(odd) { text-align: right; padding-right: 0; } mtabl
 export function studyHtml(paper: StudyPaper, pageOf?: readonly number[]): string {
   const { title, about, mock, parts } = paper;
   const question = (part: StudyPart) => `<div class="question"><b>${escape(part.title)}</b><div>${markdown(part.question!)}</div>${part.marks ? `<span class="marks">${escape(part.marks)} ${part.marks === "1" ? "mark" : "marks"}</span>` : ""}</div>`;
-  const notes = (part: StudyPart) => (part.warn ? `<p class="warn">${escape(part.warn)}</p>` : "")
+  const questions = parts.filter(part => part.question !== undefined);
+  const mixed = questions.some(part => part.made) && questions.some(part => !part.made);
+  const notes = (part: StudyPart) => (mixed && part.made ? '<p class="note">Practice question</p>' : "") + (part.warn ? `<p class="warn">${escape(part.warn)}</p>` : "")
     + (part.sources.length ? `<p class="note">From: ${escape(part.sources.join("; "))}</p>` : "");
-  const practice = parts.some(part => part.made) ? "<p class=\"note\">These are practice questions written by Bakshi. They are not from a real paper, and nobody can promise what will come.</p>" : "";
+  const practice = questions.some(part => part.made) ? `<p class="note">${mixed ? "The ones marked “Practice question” were" : "These are practice questions"} written by Bakshi. They are not from a real paper, and nobody can promise what will come.</p>` : "";
+  const firstQuestion = parts.findIndex(part => part.question !== undefined);
+  const opening = (firstQuestion > 0 ? "<h2>Questions</h2>" : "") + practice;
   const total = parts.reduce((sum, part) => sum + (Number(part.marks) || 0), 0);
   const body = mock
     ? `<p><strong>Time: ${mock.minutes} minutes${total ? `. Marks: ${total}` : ""}.</strong></p>${practice}${parts.map(question).join("")}<h2 class="key">Answers</h2>${parts.map(part => `<h3>${escape(part.title)}${part.marks ? ` (${escape(part.marks)})` : ""}</h3>${markdown(part.body)}${notes(part)}`).join("")}`
-    : practice + parts.map((part, i) => part.question !== undefined
-      ? `<div id="p${i}">${question(part)}</div>${markdown(part.body)}${notes(part)}`
+    : parts.map((part, i) => part.question !== undefined
+      ? `${i === firstQuestion ? opening : ""}<div id="p${i}">${question(part)}</div>${markdown(part.body)}${notes(part)}`
       : `<h2 id="p${i}">${escape(part.title)}</h2>${markdown(part.body)}${notes(part)}`).join("\n");
   const chapters = parts.filter(part => part.question === undefined);
   const contents = !mock && chapters.length >= 4

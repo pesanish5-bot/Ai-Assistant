@@ -239,6 +239,13 @@ Students first, then versions for business people, environmentalists, finance
 people and others. Same Bakshi, different **knowledge packs** and modes (the
 pack format is already general). One audience at a time, each with its own
 plan and cards when its turn comes.
+**College Student Mode (owner, 2026-12-24; first, before the career mentor).** State and
+next steps: `docs/COLLEGE-STUDENT-MODE.md`. Done in v0.2.53: exam PDFs, lasting
+conversation, study view. In this order next: the owner's check with real pages,
+subject spaces, weakness pack, diagrams and merging, then shared knowledge with
+sources for many students, college portals, gestures. The Class 10 pilot (Phase 2)
+keeps its place and needs consent and teachers first.
+
 **College students: career mentor (owner and Amit, 2026-12-16).** Not a
 tutor for each college's syllabus. Like a skills course (frontend, backend, AI),
 but free to follow. Bakshi asks what the student wants (for example "I know
