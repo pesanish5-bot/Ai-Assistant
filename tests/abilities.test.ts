@@ -30,7 +30,7 @@ test("no tool offers an empty choice: Gemini refuses the whole question (2026-12
   const schemas = brainToolSchemas({
     apps: ["notepad"], projectApps: ["notepad"], projects: [{ id: "sample", commands: ["test"] }], webSearch: true, browserSites: ["sample"],
     ownBrowserEnabled: true, ownBrowserSites: ["Sample (example.com)"], loginSites: [{ id: "sample", label: "Sample" }], studySubjects: ["Statics"],
-    youtubeMusicEnabled: true, patchToolsEnabled: true, fileToolsEnabled: true, screenShare: true, windowRead: true, uiAction: true, clipboardRead: true,
+    youtubeMusicEnabled: true, desktop: true, blockedJob: { goal: "x", host: "example.com" }, patchToolsEnabled: true, fileToolsEnabled: true, screenShare: true, windowRead: true, uiAction: true, clipboardRead: true,
   });
   assert.equal(schemas.length, BRAIN_TOOL_NAMES.length, "every tool is checked");
   const check = (value: unknown, name: string): void => {

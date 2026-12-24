@@ -14,7 +14,7 @@ interface StudyView {
   };
   /** What the student told Bakshi; null until they do. */
   plan: {
-    about: string; style: string;
+    about: string; style: string; rules: string[];
     subjects: Array<{ name: string; exams: Array<{ name: string; date: string; when: string; mark?: string }>; done: number; hard: string[] }>;
   } | null;
 }
@@ -172,6 +172,7 @@ export default function StudyFiles() {
             <details>
               <summary>What Bakshi knows about your studies</summary>
               {view.plan.about && <p>{view.plan.about}</p>}
+              {view.plan.rules.length > 0 && <p>Your rules: {view.plan.rules.join(" ")}</p>}
               <ul className={s.list}>
                 {view.plan.subjects.map(({ name, exams, done, hard }) => (
                   <li key={name}>

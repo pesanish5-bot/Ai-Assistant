@@ -163,3 +163,18 @@ test("the brain becomes a teacher when asked, saves the answers, and small talk 
   assert.match(requests.at(-1)!.system!, /Course: Civil engineering/);
   assert.equal(await say(make(), "Next"), "Sent the next track key.");
 });
+
+test("a rule for every lesson is saved word for word and comes with each lesson (2026-12-24: only a topic called 'rule' was saved)", async t => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), "bakshi-rule-"));
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  const rule = "After each topic we solve its tutorial questions, then move on.";
+  const change = (kind: "rule" | "remove_rule", value: string) => ({ kind, subject: "", exam: "", topic: "", date: "", value });
+  const plan = new StudyPlan({ dataDir });
+  assert.deepEqual(plan.save([change("rule", rule), change("rule", rule.toUpperCase())]).problems, []);
+  const again = new StudyPlan({ dataDir });
+  assert.deepEqual(again.view().rules, [rule]);
+  assert.match(again.note([]), /follow them each time without being asked: 1\. After each topic we solve its tutorial questions/);
+  assert.equal(again.save([change("remove_rule", "another")]).saved, 0);
+  again.save([change("remove_rule", rule)]);
+  assert.doesNotMatch(again.note([]), /follow them each time/);
+});

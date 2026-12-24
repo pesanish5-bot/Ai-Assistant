@@ -42,6 +42,8 @@ export interface JobStep {
 export interface JobHands {
   look(): Promise<JobPage>;
   /** `why` tells what was refused or failed; the page is still there and another step can be tried. */
+  /** The owner has something to do on this page, so it stays open after the job. */
+  keepOpen(): void;
   act(step: JobStep, approve: (target: { host: string; label: string }) => Promise<void>): Promise<{ ok: boolean; label: string; why?: string }>;
 }
 /** A real element, by its place in the page's own list. */
@@ -723,14 +725,15 @@ export class OwnBrowser {
 
   /**
    * Opens one site and lends its page to `work`, step by step. Nothing else can use the browser meanwhile,
-   * the job cannot leave the site, and Stop ends it at once.
+   * the job cannot leave the site, and Stop ends it at once. `goOn` keeps the page as the owner left it.
    */
-  async runJob<T>(rawUrl: string, work: (hands: JobHands, signal: AbortSignal) => Promise<T>): Promise<T> {
+  async runJob<T>(rawUrl: string, work: (hands: JobHands, signal: AbortSignal) => Promise<T>, goOn = false): Promise<T> {
     this.checkRunning();
     const site = await this.jobSite(assertPublicHttpsUrl(rawUrl).hostname);
     if (!site) throw new Error("The owner has not allowed jobs on this site.");
     const alreadyOpen = this.isOpen;
-    await this.open({ url: rawUrl }, false, () => {}, true);
+    let keepOpen = false;
+    if (!goOn || !this.session || this.session.manual || this.session.closingOnly) await this.open({ url: rawUrl }, false, () => {}, true);
     const session = this.session;
     if (!session || this.job) throw new Error("The browser was closed.");
     const job = this.job = new AbortController();
@@ -754,6 +757,7 @@ export class OwnBrowser {
     }, true);
     const settle = (ms: number) => new Promise(resolve => setTimeout(resolve, this.options.settleMs ?? ms));
     const hands: JobHands = {
+      keepOpen: () => { keepOpen = true; },
       look: () => inside(async () => {
         let ok = false;
         const see = async (): Promise<JobPage> => {
@@ -851,7 +855,7 @@ export class OwnBrowser {
     } finally {
       this.job = undefined;
       // Off the screen with nobody watching, an open page would only sit there.
-      if (!alreadyOpen && !this.watched) await this.close().catch(() => undefined);
+      if (!alreadyOpen && !keepOpen && !this.watched) await this.close().catch(() => undefined);
     }
   }
 

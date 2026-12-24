@@ -37,6 +37,7 @@ import {
 import { createWebSearchTool } from "./integrations/web.ts";
 import { createBrowserReadTool, loadBrowserAllowlist } from "./integrations/browser.ts";
 import { BrowserJob } from "./browserJob.ts";
+import { Desktop } from "./integrations/openOnPc.ts";
 import { OwnBrowser } from "./integrations/ownBrowser.ts";
 import { ScreenWatch, WATCH_PROMPT } from "./screenWatch.ts";
 import { SiteWatch } from "./siteWatch.ts";
@@ -205,6 +206,7 @@ export class BakshiRuntime {
   readonly pcPlans: PcPlanApproval;
   readonly ownBrowser: OwnBrowser;
   readonly browserJob?: BrowserJob;
+  private readonly desktop: Desktop;
   readonly studyFiles: StudyFiles;
   readonly studyPapers: StudyPapers;
   readonly studyPlan: StudyPlan;
@@ -265,6 +267,8 @@ export class BakshiRuntime {
     this.tools.register(createWebSearchTool(this.config.web?.braveSearchApiKey));
     this.tools.register(createBrowserReadTool(this.config.dataDir));
     this.ownBrowser.registerTools(this.tools);
+    this.desktop = new Desktop({ dataDir: this.config.dataDir });
+    this.desktop.registerTool(this.tools);
     // Computer use step 1: one screenshot per request, trusted approval every
     // time (see core/integrations/vision.ts).
     const vision = this.config.screenShare;
@@ -369,6 +373,8 @@ export class BakshiRuntime {
         files: createFileTools(this.config.dataDir),
         openKnownSite: (url) => this.ownBrowser.openKnown(url),
         siteJob: (input) => this.browserJob!.startKnown(input),
+        goOnSiteJob: () => this.browserJob!.goOn(),
+        desktop: this.desktop,
         talkLanguage: () => readVoiceTuning(path.join(this.config.dataDir, "state", "voice-tuning.json")).talkLanguage ?? "auto",
         setReminder: async (minutes, text) => {
           const { fireAt } = await createFileReminderStore(this.config.dataDir)
@@ -531,6 +537,8 @@ export class BakshiRuntime {
     return {
       browserSites: browserSites.map((site) => site.id),
       ownBrowserEnabled: this.ownBrowser.enabled,
+      desktop: process.platform === "win32",
+      ...(this.browserJob?.blocked ? { blockedJob: this.browserJob.blocked } : {}),
       studySubjects: this.studyFiles.subjects,
       loginSites: browserSites.filter((site) => site.login).map(({ id, label }) => ({ id, label })),
       ownBrowserSites: browserSites.map((site) => `${site.label} (${site.domains[0]})`),
