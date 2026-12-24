@@ -28,7 +28,7 @@ Every new version is step 4 again. If it does not start, the version before runs
 
 `server/setup.sh` works on any Debian 13 server (x86_64, 2 GB memory or more), so another company only needs another user name in step 4 (`-User`). It installs Chromium, poppler, fonts, Caddy (HTTPS) and Node, and keeps a copy of the data for three days on the same server.
 
-**Tested so far:** the package alone on Windows, with a 38 MB upload and the daily copy. **Not tested:** everything in `server/*.sh` on a real Debian, reading scans and printing PDFs there, Azure itself.
+**Tested so far** (2026-12-24, in a temporary Debian 13 on the owner's PC, with a pretend model): `setup.sh` as a first install and as an update, a broken update going back to the old version by itself, HTTPS, reading a scanned PDF, PDFs with maths, Hindi and Bengali, a 38 MB upload, the daily copy, and 20 students asking at once (all answered, slowest first words 2.2 s, at most 713 MB of memory). It found one real mistake: root signs were missing in PDFs, because Debian's STIX fonts have no layout data for maths; now Latin Modern Math is installed and named in the page. **Not tested:** a real Gemini key, Azure itself, `azure.sh` and `send.ps1`, a real Android phone.
 
 ## Known limits
 

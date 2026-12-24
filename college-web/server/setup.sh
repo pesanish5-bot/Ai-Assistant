@@ -25,7 +25,7 @@ fail() { echo "STOPPED: $*" >&2; exit 1; }
 echo "1/5 Programs"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq --no-install-recommends ca-certificates curl xz-utils caddy chromium chromium-sandbox poppler-utils fonts-noto-core fonts-stix unattended-upgrades >/dev/null
+apt-get install -y -qq --no-install-recommends ca-certificates curl xz-utils caddy chromium chromium-sandbox poppler-utils fonts-noto-core fonts-lmodern unattended-upgrades >/dev/null
 printf 'APT::Periodic::Update-Package-Lists "1";\nAPT::Periodic::Unattended-Upgrade "1";\n' > /etc/apt/apt.conf.d/20auto-upgrades
 if [ ! -x "$NODE" ]; then
   work="$(mktemp -d)"

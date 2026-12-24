@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { call, said } from "./call.ts";
+import Orb from "./orb.tsx";
 
 export default function AccountForm({ mode, company, free }: { mode: "login" | "join"; company?: string; free?: boolean }) {
   const [code, setCode] = useState("");
@@ -31,8 +32,9 @@ export default function AccountForm({ mode, company, free }: { mode: "login" | "
 
   const joining = mode === "join" && !known;
   return (
-    <main className="door">
-      <span className="orb big" aria-hidden="true" />
+    <div className="room" data-view="sheet" data-mood={error ? "error" : busy ? "thinking" : "idle"}>
+    <Orb mood={error ? "error" : busy ? "thinking" : "idle"} />
+    <main className="sheet door">
       <h1>{mode === "login" ? "Welcome back" : known ? `New password for ${known}` : "You're invited to study with Bakshi"}</h1>
       {state === "checking" && <p role="status">Checking your link…</p>}
       {state === "ready" && (
@@ -56,5 +58,6 @@ export default function AccountForm({ mode, company, free }: { mode: "login" | "
       {error && <p className="error" role="alert">{error}</p>}
       {mode === "login" && <p className="quiet">Bakshi is invite-only for now. Forgot your password? Ask the person who invited you for a new link.</p>}
     </main>
+    </div>
   );
 }

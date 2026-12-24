@@ -1,17 +1,17 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { markdown } from "../../core/studyPage.ts";
 import { preparePhoto } from "../../student-web/lib/photo.ts";
 import { call, said } from "./call.ts";
 import Files, { type DeskFile } from "./files.tsx";
 import LeftToday, { type Left } from "./left.tsx";
+import Orb from "./orb.tsx";
 import Papers from "./papers.tsx";
 
 interface Source { title: string; url: string }
 interface Message { role: "user" | "assistant"; text: string; sources?: Source[] }
 interface Chat { id: string; title: string; updated: number }
-type Pane = "chats" | "chat" | "files" | "pdfs";
 type Line = { text?: string; error?: string; done?: { chat?: string; text: string; sources: Source[]; left: Left } };
 
 const STARTS = [
@@ -19,6 +19,17 @@ const STARTS = [
   ["Solve a question", "Solve this question step by step, as I should write it in the exam: "],
   ["Plan the days before my exam", "Help me plan my days until the exam. My subjects and dates are: "],
 ] as const;
+
+/** The bubbles that grow out of the orb, clockwise from the upper left, as on the PC. */
+const CELLS = [
+  ["new", "New chat", "M12 5v14M5 12h14"],
+  ["chats", "Chats", "M4.5 5.5h15v10h-8l-4 3.5v-3.5h-3z"],
+  ["files", "Files", "M6 3.5h8l4 4v13H6zM14 3.5v4h4"],
+  ["pdfs", "PDFs", "M5 4.5h5.5a2 2 0 0 1 1.5 1 2 2 0 0 1 1.5-1H19v14h-5.5a2 2 0 0 0-1.5 1 2 2 0 0 0-1.5-1H5zM12 5.5v14"],
+  ["today", "Today", "M12 7v5l3.2 2M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z"],
+  ["account", "Account", "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.5 20c1-4 4-5.5 7.5-5.5s6.5 1.5 7.5 5.5"],
+] as const;
+type Open = "" | "menu" | (typeof CELLS)[number][0];
 
 // Everything in the text is escaped by markdown(); only its own tags come out.
 const Answer = memo(function Answer({ text, sources }: { text: string; sources?: Source[] }) {
@@ -39,7 +50,9 @@ const base64 = async (blob: Blob) => {
 };
 
 export default function Study({ name, owner, google, search: canSearch }: { name: string; owner: boolean; google: boolean; search: boolean }) {
-  const [pane, setPane] = useState<Pane>("chat");
+  /** What is open over the talk: nothing, the bubbles, or one sheet beside the orb. */
+  const [shown, setShown] = useState<Open>("");
+  const [clock, setClock] = useState("");
   const [chats, setChats] = useState<Chat[]>([]);
   const [chat, setChat] = useState<string>();
   const [messages, setMessages] = useState<Message[]>([]);
@@ -61,14 +74,24 @@ export default function Study({ name, owner, google, search: canSearch }: { name
   const loadChats = useCallback(() => call<{ chats: Chat[]; left: Left; most: Left }>("/api/chats").then(answer => { setChats(answer.chats); setLeft(answer.left); setMost(answer.most); }, problem => setError(said(problem))), []);
   useEffect(() => { void loadChats(); }, [loadChats]);
 
+  useEffect(() => {
+    const tick = () => setClock(new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }));
+    tick();
+    const timer = setInterval(tick, 5_000);
+    const close = ({ key }: KeyboardEvent) => { if (key === "Escape") setShown(""); };
+    addEventListener("keydown", close);
+    return () => { clearInterval(timer); removeEventListener("keydown", close); };
+  }, []);
+  const toggle = useCallback(() => setShown(now => now ? "" : "menu"), []);
+
   // Follows the answer only while the student is reading at the end of it.
   const near = useRef(true);
-  useEffect(() => { if (near.current && log.current) log.current.scrollTop = log.current.scrollHeight; }, [messages, writing]);
+  useEffect(() => { if (near.current && log.current) log.current.scrollTop = log.current.scrollHeight; }, [messages, writing, shown]);
 
   async function open(id?: string) {
     if (busy) return;
     showing.current = id;
-    setChat(id); setMessages([]); setError(""); setPane("chat");
+    setChat(id); setMessages([]); setError(""); setShown("");
     near.current = true;
     if (!id) return box.current?.focus();
     try {
@@ -97,6 +120,7 @@ export default function Study({ name, owner, google, search: canSearch }: { name
     const text = draft.trim();
     if (busy || (!text && !photo)) return;
     setError("");
+    setShown("");
     near.current = true;
     const question = `${text || "Solve or explain what is on this photo."}${photo ? "\n\n[Photo attached]" : ""}`;
     setWriting({ question, text: "" });
@@ -138,64 +162,86 @@ export default function Study({ name, owner, google, search: canSearch }: { name
     try { await call(forever ? "/api/account" : "/api/logout", { method: forever ? "DELETE" : "POST" }); location.assign("/login"); } catch (problem) { setNote(said(problem)); }
   }
 
-  const empty = !messages.length && !busy;
+  const sheet = shown !== "" && shown !== "menu";
+  const view = sheet ? "sheet" : shown || (messages.length || busy || chat ? "chat" : "home");
+  const mood = writing ? writing.text ? "speaking" : "thinking" : error ? "error" : "idle";
+  const word = writing ? writing.text ? "Answering" : search ? "Searching" : "Thinking" : view === "home" ? `What are we studying, ${name}?` : "";
   return (
-    <div className="room" data-pane={pane}>
-      <nav className="chats" aria-label="Your chats">
-        <div className="brand"><span className="orb" aria-hidden="true" /><strong>Bakshi</strong></div>
-        <button className="main" type="button" disabled={busy} onClick={() => open()}>New chat</button>
-        <ul>{chats.map(entry => (
-          <li key={entry.id} data-on={entry.id === chat || undefined}>
-            <button type="button" aria-current={entry.id === chat || undefined} disabled={busy} onClick={() => open(entry.id)}>{entry.title}</button>
-            <button className="drop" type="button" aria-label={`Delete ${entry.title}`} disabled={busy} onClick={() => remove(entry)}>×</button>
-          </li>))}</ul>
-        {left && most && <LeftToday left={left} most={most} search={canSearch} />}
-        <div className="foot">
-          {note && <p role="status">{note}</p>}
-          <p>Signed in as {name}</p>
-          {owner && <a href="/admin">Friends' test</a>}
-          <button type="button" onClick={feedback}>Send feedback</button>
-          <button type="button" onClick={() => leave(false)}>Sign out</button>
-          {!owner && <button type="button" onClick={() => leave(true)}>Delete my account</button>}
-        </div>
-      </nav>
+    <div className="room" data-view={view} data-mood={mood}>
+      <Orb mood={mood} onTap={toggle} />
 
-      <main className="chat">
-        <div className="log" ref={log} onScroll={({ currentTarget: at }) => { near.current = at.scrollHeight - at.scrollTop - at.clientHeight < 80; }}>
-          {empty && !chat && (
-            <div className="hello">
-              <span className="orb big" aria-hidden="true" />
-              <h1>What are we studying, {name}?</h1>
-              <p>{files.length ? "Ask anything. I look in your files first and say which page I used." : "Ask anything, or add your notes and old papers under Files so I can use them."}</p>
-              <div className="starts">{STARTS.map(([title, text]) => <button key={title} type="button" onClick={() => { setDraft(text); box.current?.focus(); }}>{title}</button>)}</div>
+      <div className="glance"><time>{clock}</time>{left && <span data-low={(most && left.messages <= most.messages / 5) || undefined}>{left.messages} {left.messages === 1 ? "question" : "questions"} left today</span>}</div>
+      <div className="corner">
+        {view === "chat" && <button type="button" disabled={busy} onClick={() => open()}>New chat</button>}
+        <button type="button" aria-expanded={shown !== ""} aria-controls="menu" onClick={toggle}>{shown ? "Close" : "Menu"}</button>
+      </div>
+
+      <nav className="ring" id="menu" aria-label="Menu">{CELLS.map(([id, title, icon], i) => (
+        <button key={id} type="button" className="cell" style={{ "--i": i } as CSSProperties} aria-expanded={id === "new" ? undefined : shown === id} disabled={id === "new" && busy} onClick={() => id === "new" ? open() : setShown(now => now === id ? "menu" : id)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>{title}
+        </button>))}</nav>
+
+      <section className="stage" aria-label="Bakshi">{word && (view === "home" ? <h1>{word}</h1> : <p className="word" role="status">{word}</p>)}</section>
+
+      <main className="console">
+        {view === "chat" && (
+          <div className="log" ref={log} onScroll={({ currentTarget: at }) => { near.current = at.scrollHeight - at.scrollTop - at.clientHeight < 80; }}>
+            {messages.map((message, i) => message.role === "user" ? <p className="mine" key={i}>{message.text}</p> : <Answer key={i} text={message.text} sources={message.sources} />)}
+            {writing && <><p className="mine">{writing.question}</p>{writing.text ? <Answer text={writing.text} /> : <p className="typing" aria-hidden="true"><i /><i /><i /></p>}</>}
+          </div>
+        )}
+        {view === "home" && (
+          <div className="hello">
+            <p>{files.length ? "Ask anything. I look in your files first and say which page I used." : "Ask anything, or add your notes and old papers so I can use them."}</p>
+            <div className="starts">
+              {!files.length && <button type="button" onClick={() => setShown("files")}>Add my notes</button>}
+              {STARTS.map(([title, text]) => <button key={title} type="button" onClick={() => { setDraft(text); box.current?.focus(); }}>{title}</button>)}
             </div>
-          )}
-          {messages.map((message, i) => message.role === "user" ? <p className="mine" key={i}>{message.text}</p> : <Answer key={i} text={message.text} sources={message.sources} />)}
-          {writing && <><p className="mine">{writing.question}</p>{writing.text ? <Answer text={writing.text} /> : <p className="thinking" role="status"><span className="orb" aria-hidden="true" />{search ? "Searching and thinking…" : "Thinking…"}</p>}</>}
-        </div>
+          </div>
+        )}
         <form className="ask" onSubmit={send}>
           {error && <p className="error" role="alert">{error}</p>}
           {photo && <div className="attached"><img src={photo.url} alt="" width={48} height={48} /><span>{photo.name}</span><button type="button" disabled={busy} onClick={dropPhoto}>Remove</button></div>}
           <label className="hidden" htmlFor="question">Your question</label>
-          <textarea id="question" ref={box} rows={2} maxLength={8000} placeholder="Ask a question" value={busy ? "" : draft} disabled={busy} onChange={event => setDraft(event.target.value)}
-            onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && matchMedia("(pointer: fine)").matches) { event.preventDefault(); void send(); } }} />
-          <div className="row">
+          <div className="composer">
+            <textarea id="question" ref={box} rows={1} maxLength={8000} placeholder="Ask a question" value={busy ? "" : draft} disabled={busy} onChange={event => setDraft(event.target.value)}
+              onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && matchMedia("(pointer: fine)").matches) { event.preventDefault(); void send(); } }} />
             <input ref={picker} type="file" accept="image/*" hidden onChange={event => { const file = event.target.files?.[0]; if (file) void addPhoto(file); event.target.value = ""; }} />
-            <button type="button" disabled={busy} onClick={() => picker.current?.click()}>Add photo</button>
-            {canSearch && <label className="tick"><input type="checkbox" checked={search} disabled={busy || left?.searches === 0} onChange={event => setSearch(event.target.checked)} /><span>Search the internet</span></label>}
-            <button className="main" type="submit" disabled={busy || (!draft.trim() && !photo)}>Send</button>
+            <button className="photo" type="button" aria-label="Add a photo of a question" title="Add a photo" disabled={busy} onClick={() => picker.current?.click()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 10.2a3.1 3.1 0 1 0 0 6.2 3.1 3.1 0 0 0 0-6.2z" /></svg></button>
+            <button className="send" type="submit" aria-label="Send" disabled={busy || (!draft.trim() && !photo)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg></button>
           </div>
+          {canSearch && <label className="tick"><input type="checkbox" checked={search} disabled={busy || left?.searches === 0} onChange={event => setSearch(event.target.checked)} /><span>Search the internet</span></label>}
           {messages.length >= 24 && <p className="quiet">This chat is long, so Bakshi reads only its newest part. For a new topic, start a new chat.</p>}
-          <p className="quiet">{left && most && <strong>{left.messages} of {most.messages} questions left today. </strong>}Bakshi can make mistakes. Check important answers.</p>
+          <p className="quiet">Bakshi can make mistakes. Check important answers.</p>
         </form>
       </main>
 
-      <aside className="desk">
-        <Files files={files} setFiles={setFiles} google={google} onRead={loadChats} />
-        <Papers files={files} left={left?.pdfs} onMade={loadChats} />
+      {/* Every sheet stays mounted, so files go on being read and PDFs being made while it is closed. */}
+      <aside className="sheet" hidden={!sheet}>
+        <div hidden={shown !== "chats"}>
+          <section className="chats" aria-labelledby="chats">
+            <h2 id="chats">Chats</h2>
+            {chats.length ? <ul>{chats.map(entry => (
+              <li key={entry.id}>
+                <button type="button" aria-current={entry.id === chat || undefined} disabled={busy} onClick={() => open(entry.id)}>{entry.title}</button>
+                <button className="drop" type="button" aria-label={`Delete ${entry.title}`} disabled={busy} onClick={() => remove(entry)}>×</button>
+              </li>))}</ul> : <p className="quiet">Your chats will be here. Ask your first question.</p>}
+          </section>
+        </div>
+        <div hidden={shown !== "files"}><Files files={files} setFiles={setFiles} google={google} onRead={loadChats} /></div>
+        <div hidden={shown !== "pdfs"}><Papers files={files} left={left?.pdfs} onMade={loadChats} /></div>
+        <div hidden={shown !== "today"}>{left && most && <LeftToday left={left} most={most} search={canSearch} />}</div>
+        <div hidden={shown !== "account"}>
+          <section aria-labelledby="account">
+            <h2 id="account">{name}</h2>
+            {note && <p role="status">{note}</p>}
+            {owner && <a className="button" href="/admin">Friends' test</a>}
+            <button type="button" onClick={feedback}>Send feedback</button>
+            <button type="button" onClick={() => leave(false)}>Sign out</button>
+            {!owner && <button type="button" onClick={() => leave(true)}>Delete my account</button>}
+          </section>
+        </div>
       </aside>
-
-      <nav className="tabs" aria-label="Pages">{([["chat", "Chat"], ["chats", "Chats"], ["files", "Files"], ["pdfs", "PDFs"]] as const).map(([id, title]) => <button key={id} type="button" aria-current={pane === id || undefined} onClick={() => setPane(id)}>{title}</button>)}</nav>
     </div>
   );
 }

@@ -250,7 +250,7 @@ tr { break-inside: avoid; }
 th, td { padding: 1.3mm 3mm; border: .5pt solid #9fb3b3; text-align: left; vertical-align: top; }
 th { background: #e2eeec; }
 blockquote { margin: 0 0 3mm; padding: 2mm 4mm; border-left: 2pt solid #c58a1d; background: #fdf6e6; break-inside: avoid; }
-math { font-family: "Cambria Math", math; font-size: 1.08em; }
+math { font-family: "Cambria Math", "Latin Modern Math", math; font-size: 1.08em; }
 math[display="block"] { margin: 1.5mm 0; text-align: left; break-inside: avoid; }
 mtable.aligned mtd:nth-child(odd) { text-align: right; padding-right: 0; } mtable.aligned mtd:nth-child(even) { text-align: left; padding-left: .2em; } mtable.cases mtd { text-align: left; }
 .bar { border-top: .7pt solid; padding-top: .12em; margin: 0 .06em; } .long { font-size: .82em; } .bold { font-weight: 700; } .boxed { border: .8pt solid #0a3c45; padding: .15em .35em; }

@@ -1,0 +1,5 @@
+latinmodern-math.woff2 is Latin Modern Math 1.959 (latinmodern-math.otf), only compressed to WOFF2.
+Copyright 2012-2014 for the Latin Modern math extensions by B. Jackowski, P. Strzelczyk and P. Pianowski (on behalf of TeX Users Groups).
+This work can be freely used and distributed under the GUST Font License (GFL, see GUST-FONT-LICENSE.txt at
+https://www.gust.org.pl/projects/e-foundry/licenses), which is actually an instance of the LaTeX Project Public License
+(LPPL, see http://www.latex-project.org/lppl.txt).
