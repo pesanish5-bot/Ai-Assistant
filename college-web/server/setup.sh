@@ -66,6 +66,14 @@ version="$HOME_DIR/versions/$(date +%Y%m%d-%H%M%S)"
 mkdir "$version"
 cp -r "$HERE/app/." "$version/"
 cp "$HERE/backup.mjs" "$version/"
+# The class files, when this version brings them: whole and in one step, so nobody meets half of them.
+if [ -d "$HERE/class" ]; then
+  rm -rf "$DATA/class.new"
+  cp -r "$HERE/class" "$DATA/class.new"
+  chown -R bakshi:bakshi "$DATA/class.new"
+  rm -rf "$DATA/class"
+  mv "$DATA/class.new" "$DATA/class"
+fi
 chmod -R a+rX,go-w "$version"
 before="$(readlink "$HOME_DIR/current" || true)"
 ln -sfn "$version" "$HOME_DIR/current"

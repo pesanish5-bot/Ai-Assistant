@@ -14,6 +14,14 @@ A private study website for a few invited friends (18+). Separate from the PC ap
 - Students see what is left today beside their chats and under the message box.
 - Settings: `.env.example`.
 
+## Class files
+
+Course files of the owner's class that every student can ask about and make PDFs from. Only their text is shared, nobody can download them, and student numbers, email addresses and phone numbers are taken out. They live in `data/class`, never in git:
+
+`node server/class-files.mjs "<Bakshi data>/study" "<folder inside the course files>" "Old folder name=Subject name"`
+
+`npm run try` and the next `server/send.ps1` take them along. Each folder is a subject. Pages that are only pictures have the rough text of the owner's PC until his Bakshi has looked at them once; the answer then says that symbols may be wrong. For subjects without files Bakshi teaches from what he knows and asks for nothing.
+
 ## Putting it online (Azure for Students)
 
 Only with the owner's OK. The owner signs up, types the model key and gives the invites; nobody else sees the key.
@@ -25,6 +33,8 @@ Only with the owner's OK. The owner signs up, types the model key and gives the 
 5. **Check before inviting anyone:** one scan, one PDF with formulas and Hindi or Bengali text, one real question, the cost on the owner's page.
 
 Every new version is step 4 again. If it does not start, the version before runs on. Settings on the server: `sudo nano /etc/bakshi-college.env`, then `sudo systemctl restart bakshi-college`. Problems: `sudo journalctl -u bakshi-college`.
+
+The class files are other people's work (teachers, the college): share the site only with classmates who have these files anyway.
 
 `server/setup.sh` works on any Debian 13 server (x86_64, 2 GB memory or more), so another company only needs another user name in step 4 (`-User`). It installs Chromium, poppler, fonts, Caddy (HTTPS) and Node, and keeps a copy of the data for three days on the same server.
 

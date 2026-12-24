@@ -1,6 +1,6 @@
 import { cleanPhoto } from "../../../../student-web/lib/photo-clean.ts";
 import { LimitReached } from "../../../lib/db.ts";
-import { deskOf } from "../../../lib/desk.ts";
+import { classList, deskOf } from "../../../lib/desk.ts";
 import { ai, askModel, picture } from "../../../lib/model.ts";
 import { asStudent, BadRequest, logProblem, problem, readJson, site, words } from "../../../lib/site.ts";
 import { recent, teacher } from "../../../lib/teacher.ts";
@@ -34,7 +34,7 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
 
   const search = facts.search && body.search === true;
   const desk = deskOf(student);
-  const [{ files }, pages] = await Promise.all([desk.list(), desk.pagesAbout(question.length < 60 ? `${before.at(-2)?.text ?? ""} ${question}` : question)]);
+  const [{ files }, shared, pages] = await Promise.all([desk.list(), classList(), desk.pagesAbout(question.length < 60 ? `${before.at(-2)?.text ?? ""} ${question}` : question)]);
   db.take(student, "messages");
   if (search) {
     try { db.take(student, "searches"); } catch (error) { db.giveBack(student, "messages"); throw error; }
@@ -49,7 +49,7 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
       let open = true;
       const send = (line: object) => { if (open) try { controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`)); } catch { open = false; } };
       try {
-        const answer = await askModel({ student, search, system: teacher(files.map(file => file.name), today, facts.search), onText: part => send({ text: part }),
+        const answer = await askModel({ student, search, system: teacher(files.map(file => file.name), shared, today, facts.search), onText: part => send({ text: part }),
           messages: [...recent(before).map(({ role, text: said }) => ({ role, content: said })), { role: "user", content: photo ? [picture(photo), { type: "text", text }] : text }] });
         const full = answer.cut ? `${answer.text}\n\n> This answer was cut off. Write “go on” for the rest.` : answer.text;
         const saved = db.saveTurn(student, chat, photo ? `${asked}\n\n[Photo attached]` : asked, full, answer.sources);

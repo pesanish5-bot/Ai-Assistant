@@ -1,8 +1,9 @@
 import { dataDir } from "./config.ts";
 import { Db, LimitReached, type Student } from "./db.ts";
 import type { Desk } from "./desk.ts";
+import type { StudyFiles } from "../../core/studyFiles.ts";
 
-interface Site { folder: string; db: Db; desks: Map<string, Desk>; failures: Map<string, { count: number; until: number }> }
+interface Site { folder: string; db: Db; desks: Map<string, Desk>; failures: Map<string, { count: number; until: number }>; shelf?: { made: number; files: StudyFiles } }
 const KEY = Symbol.for("bakshi.college.site");
 const shared = globalThis as { [KEY]?: Site };
 

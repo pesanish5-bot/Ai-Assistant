@@ -1,9 +1,10 @@
+import { statSync } from "node:fs";
 import { rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { ModelProviderError, type LanguageModelProvider } from "../../core/llm.ts";
 import { STUDY_PAGE_PROMPT } from "../../core/integrations/vision.ts";
 import { STUDY_TYPES } from "../../core/integrations/studyReader.ts";
-import { StudyFiles } from "../../core/studyFiles.ts";
+import { StudyFiles, type StudyMaterial, type StudyMaterialRequest } from "../../core/studyFiles.ts";
 import { StudyPapers, type PaperRequest } from "../../core/studyPapers.ts";
 import { cleanPhoto } from "../../student-web/lib/photo-clean.ts";
 import { dataDir } from "./config.ts";
@@ -19,6 +20,28 @@ const MAX_FILES = 60;
 const MAX_PHOTO = 2 * MB;
 
 export interface DeskFile { id: string; name: string; pages?: number; problem?: string }
+
+/** Asks for old papers, or for what an exam is likely to bring: slides that use the same words are no answer. */
+const OLD_PAPERS = /\b(?:(?:old|past|previous|question|exam|model|last)\s+(?:years?'?s?\s+)?(?:question\s+)?papers?|pyqs?|important\s+questions?|(?:came|comes?|asked|repeated)\b.{0,40}\b(?:exams?|tests?|see|papers?))\b/i;
+
+/** Course files the owner shares with everyone (server/class-files.mjs): text to ask about, nothing to change or download. */
+function classShelf(): StudyFiles | undefined {
+  const here = site();
+  const folder = path.join(dataDir(), "class");
+  const made = statSync(path.join(folder, "study", "sources.json"), { throwIfNoEntry: false })?.mtimeMs;
+  if (!made) return undefined;
+  if (here.shelf?.made !== made) here.shelf = { made, files: new StudyFiles({ dataDir: folder }) };
+  return here.shelf.files;
+}
+
+export async function classList(): Promise<Array<{ subject: string; files: string[] }>> {
+  // Asked subject by subject: a long list is shortened to numbers when it is asked for at once.
+  const shelf = classShelf();
+  return Promise.all((shelf?.subjects ?? []).map(async subject => {
+    const { subjects } = await shelf!.answer({ action: "list", subject }) as { subjects: Array<{ files: Array<{ name: string }> }> };
+    return { subject, files: subjects.flatMap(({ files }) => files).map(({ name }) => name) };
+  }));
+}
 
 /** One student's private table: their folder, their files, their PDFs. Nothing here takes another student's id. */
 export class Desk {
@@ -48,7 +71,7 @@ export class Desk {
         }
       },
     };
-    this.papers = new StudyPapers({ dataDir: this.folder, material: request => this.files.material(request), model: () => model, print: printOne,
+    this.papers = new StudyPapers({ dataDir: this.folder, material: request => this.material(request), model: () => model, print: printOne,
       tell: async text => { if (!text.startsWith("Your PDF")) this.said = [...this.said, text].slice(-3); } });
   }
 
@@ -106,10 +129,25 @@ export class Desk {
     return true;
   }
 
-  /** The pages of their own files that fit a question. */
+  /** Chosen files are always the student's own. Without them, and for old papers, the class files of that subject count too. */
+  private async material(request: StudyMaterialRequest): Promise<StudyMaterial> {
+    const own = await this.files.material(request);
+    const shelf = request.files.length || !request.subject ? undefined : classShelf();
+    const shared = await shelf?.material(request);
+    return shared ? { pages: [...own.pages, ...shared.pages], left: [...own.left, ...shared.left] } : own;
+  }
+
+  /** The pages of their own files, then of the class files, that fit a question. */
   async pagesAbout(question: string): Promise<string> {
-    const answer = await this.files.answer({ action: "search", subject: "", query: question.slice(0, 1_000) }) as { results?: Array<{ name: string; page: number; text: string }> };
-    return (answer.results ?? []).map(({ name, page, text }) => `[file ${name} | page ${page}]\n${text}`).join("\n\n");
+    const look = async (files: StudyFiles | undefined, label: (subject: string) => string) => {
+      const answer = await files?.answer({ action: "search", subject: "", query: question.slice(0, 1_000) }) as { results?: Array<{ name: string; subject: string; page: number; text: string; scan?: boolean }> } | undefined;
+      const show = (name: string, subject: string, { page, text, scan }: { page: number; text: string; scan?: boolean }) => `[${label(subject)} ${name} | page ${page}${scan ? " | roughly read scan" : ""}]\n${text}`;
+      const found = answer?.results ?? [];
+      const subject = OLD_PAPERS.test(question) ? found[0]?.subject : undefined;
+      const { papers = [] } = subject ? await files!.answer({ action: "old_papers", subject }) as { papers?: Array<{ name: string; pages: Array<{ page: number; text: string; scan?: boolean }> }> } : {};
+      return [...papers.flatMap(({ name, pages }) => pages.map(page => show(name, subject!, page))), ...found.map(entry => show(entry.name, entry.subject, entry))];
+    };
+    return (await Promise.all([look(this.files, () => "file"), look(classShelf(), subject => `class file, ${subject}:`)])).flat().join("\n\n");
   }
 
   view() { return { ...this.papers.view(), said: this.said }; }

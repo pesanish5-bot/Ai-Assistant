@@ -5,17 +5,18 @@ import { preparePhoto } from "../../student-web/lib/photo.ts";
 import { call, result, said } from "./call.ts";
 
 export interface DeskFile { id: string; name: string; pages?: number; problem?: string }
-interface List { files: DeskFile[]; reading: number }
+export interface ClassFiles { subject: string; files: string[] }
+interface List { files: DeskFile[]; reading: number; shared: ClassFiles[] }
 
 const BIG = 40 * 1024 * 1024;
 
-export default function Files({ files, setFiles, google, onRead }: { files: DeskFile[]; setFiles: (files: DeskFile[]) => void; google: boolean; onRead: () => void }) {
+export default function Files({ files, setFiles, shared, setShared, google, onRead }: { files: DeskFile[]; setFiles: (files: DeskFile[]) => void; shared: ClassFiles[]; setShared: (shared: ClassFiles[]) => void; google: boolean; onRead: () => void }) {
   const [reading, setReading] = useState(0);
   const [sending, setSending] = useState("");
   const [problems, setProblems] = useState<string[]>([]);
   const picker = useRef<HTMLInputElement>(null);
 
-  const show = useCallback((list: List) => { setFiles(list.files); setReading(list.reading); }, [setFiles]);
+  const show = useCallback((list: List) => { setFiles(list.files); setReading(list.reading); setShared(list.shared); }, [setFiles, setShared]);
   const load = useCallback(() => call<List>("/api/files").then(show, problem => setProblems([said(problem)])), [show]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { if (!reading) return; const timer = setInterval(load, 3_000); return () => clearInterval(timer); }, [reading, load]);
@@ -61,6 +62,11 @@ export default function Files({ files, setFiles, google, onRead }: { files: Desk
       <ul>{files.map(file => (
         <li key={file.id}><div><span>{file.name}</span><small className={file.problem ? "bad" : undefined}>{file.problem ?? (file.pages ? `${file.pages} ${file.pages === 1 ? "page" : "pages"}` : "Waiting")}</small></div>
           <button className="drop" type="button" aria-label={`Remove ${file.name}`} onClick={() => remove(file)}>×</button></li>))}</ul>
+      {shared.length > 0 && <>
+        <h3>Class files</h3>
+        <p className="quiet">Already here for everyone. Ask about them, or make a PDF from them. They can't be downloaded.</p>
+        {shared.map(({ subject, files: names }) => <details key={subject}><summary>{subject} <small>{names.length} {names.length === 1 ? "file" : "files"}</small></summary><ul>{names.map((name, i) => <li key={i}>{name}</li>)}</ul></details>)}
+      </>}
     </section>
   );
 }

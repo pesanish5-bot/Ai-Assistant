@@ -4,7 +4,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProper
 import { markdown } from "../../core/studyPage.ts";
 import { preparePhoto } from "../../student-web/lib/photo.ts";
 import { call, said } from "./call.ts";
-import Files, { type DeskFile } from "./files.tsx";
+import Files, { type ClassFiles, type DeskFile } from "./files.tsx";
 import LeftToday, { type Left } from "./left.tsx";
 import Orb from "./orb.tsx";
 import Papers from "./papers.tsx";
@@ -64,6 +64,7 @@ export default function Study({ name, owner, google, search: canSearch }: { name
   const [left, setLeft] = useState<Left>();
   const [most, setMost] = useState<Left>();
   const [files, setFiles] = useState<DeskFile[]>([]);
+  const [shared, setShared] = useState<ClassFiles[]>([]);
   const [note, setNote] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -192,7 +193,7 @@ export default function Study({ name, owner, google, search: canSearch }: { name
         )}
         {view === "home" && (
           <div className="hello">
-            <p>{files.length ? "Ask anything. I look in your files first and say which page I used." : "Ask anything, or add your notes and old papers so I can use them."}</p>
+            <p>{files.length ? "Ask anything. I look in your files first and say which page I used." : shared.length ? "Ask anything. I already have your class's files, and for other subjects I teach you without any." : "Ask anything. I teach you without files too, or add your notes and old papers so I can use them."}</p>
             <div className="starts">
               {!files.length && <button type="button" onClick={() => setShown("files")}>Add my notes</button>}
               {STARTS.map(([title, text]) => <button key={title} type="button" onClick={() => { setDraft(text); box.current?.focus(); }}>{title}</button>)}
@@ -228,8 +229,8 @@ export default function Study({ name, owner, google, search: canSearch }: { name
               </li>))}</ul> : <p className="quiet">Your chats will be here. Ask your first question.</p>}
           </section>
         </div>
-        <div hidden={shown !== "files"}><Files files={files} setFiles={setFiles} google={google} onRead={loadChats} /></div>
-        <div hidden={shown !== "pdfs"}><Papers files={files} left={left?.pdfs} onMade={loadChats} /></div>
+        <div hidden={shown !== "files"}><Files files={files} setFiles={setFiles} shared={shared} setShared={setShared} google={google} onRead={loadChats} /></div>
+        <div hidden={shown !== "pdfs"}><Papers files={files} shared={shared} left={left?.pdfs} onMade={loadChats} /></div>
         <div hidden={shown !== "today"}>{left && most && <LeftToday left={left} most={most} search={canSearch} />}</div>
         <div hidden={shown !== "account"}>
           <section aria-labelledby="account">

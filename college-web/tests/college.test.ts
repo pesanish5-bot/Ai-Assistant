@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
@@ -21,6 +21,7 @@ import { ai, cost as costOf } from "../lib/model.ts";
 import { deskOf } from "../lib/desk.ts";
 import { site } from "../lib/site.ts";
 import { recent } from "../lib/teacher.ts";
+import { classFiles, writeClass } from "../server/class-files.mjs";
 import { startPretend, pretend } from "./pretend-model.mjs";
 
 const cost = (input: number, output: number) => costOf({ company: "Anthropic", free: false, search: true }, input, output);
@@ -257,6 +258,46 @@ test("the chat goes on where it stopped, with pages of the student's own files a
   const long = Array.from({ length: 60 }, (_, i) => ({ role: i % 2 ? "assistant" as const : "user" as const, text: "x".repeat(3_000) }));
   assert.equal(recent(long).length, 12);
   assert.equal(recent(long)[0]!.role, "user");
+});
+
+test("class files: everyone can ask about them, nobody can change them, and nothing personal is in them", async t => {
+  const { person, api, folder } = await world(t);
+  const page = (text: string, how = "text") => ({ text, how });
+  const file = (rel: string, ...pages: object[]) => ({ id: "ab12cd34", rel, size: 1, changed: 1, pages });
+  const study = path.join(folder, "owner-study");
+  await mkdir(study);
+  await writeFile(path.join(study, "00aa11bb.json"), JSON.stringify([
+    file("Term/Rivrs/Unit 1.pdf", page("Oxbow lakes form when a river cuts its bend. Write to teacher.one@college.example or 98765 43210")),
+    file("Term/Rivrs/papers/End 2025.pdf", page("Reg. No. 24ABCD001234 Explain oxbow lakes. 5 marks", "scan")),
+    file("Term/Maps/Unit 1.pdf", page("Contour lines join equal heights. Reg. No. of Student 23E7541 1301")), file("Marks/mine.pdf", page("OWNER-ONLY oxbow marks")), file("loose.pdf", page("OWNER-ONLY oxbow"))]));
+  writeClass(path.join(folder, "class"), classFiles(study, "Term", { Rivrs: "Rivers" }));
+
+  const riya = await person("Riya");
+  const list = await (await riya.ask(files.GET)).json();
+  assert.deepEqual(list, { files: [], reading: 0, shared: [{ subject: "Maps", files: ["Unit 1.pdf"] }, { subject: "Rivers", files: ["Unit 1.pdf", "End 2025.pdf"] }] });
+  assert.doesNotMatch(await deskOf(riya.id).pagesAbout("contour lines"), /1301/);
+  await riya.say("How do oxbow lakes form?");
+  const { system, messages } = api.asked[0];
+  assert.match(messages[0].content, /\[class file, Rivers: Unit 1\.pdf \| page 1\]\nOxbow lakes form/);
+  assert.match(messages[0].content, /End 2025\.pdf \| page 1 \| roughly read scan\]/);
+  assert.doesNotMatch(JSON.stringify(messages), /24ABCD001234|teacher\.one|43210|OWNER-ONLY/);
+  assert.match(JSON.stringify(system), /start teaching at once from what you know/);
+
+  // Asked for old papers, the papers come first, before notes with the same words.
+  assert.match(await deskOf(riya.id).pagesAbout("What came about oxbow lakes in old papers?"), /^\[class file, Rivers: End 2025\.pdf/);
+
+  // A PDF without files of one's own is made from the class files of that subject, and only of that one.
+  const desk = deskOf(riya.id);
+  const from = async (subject: string) => (await desk.papers["options"].material({ subject, topics: [], files: [], justAdded: false, papersOnly: false })).pages.map(({ name }) => name);
+  assert.deepEqual(await from("Rivers"), ["Unit 1.pdf", "End 2025.pdf"]);
+  assert.deepEqual(await from("Artificial intelligence"), []);
+
+  assert.equal((await riya.ask(oneFile.DELETE, "DELETE", { id: "ab12cd34" })).status, 404);
+  await desk.close();
+  assert.equal((await (await (await person("Dev")).ask(files.GET)).json()).shared.length, 2);
+  // New class files are used without a restart.
+  writeClass(path.join(folder, "class"), classFiles(study, "Term", { Rivrs: "Water" }));
+  assert.equal((await (await (await person("Mira")).ask(files.GET)).json()).shared[1].subject, "Water");
 });
 
 test("uploads: only readable kinds, no zip, no way out of the folder, and a size limit", async t => {

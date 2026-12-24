@@ -2,17 +2,18 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { call, said } from "./call.ts";
-import type { DeskFile } from "./files.tsx";
+import type { ClassFiles, DeskFile } from "./files.tsx";
 
 interface Paper { id: string; title: string; pages: number; parts: string[]; notes: string[] }
 interface View { making?: { title: string; step: string; waiting: number }; papers: Paper[]; said: string[] }
 
 const KINDS = [["important_questions", "Important questions with answers"], ["solved_questions", "Solve the questions in my files"], ["formulas", "Formula sheet"], ["revision", "Last-minute revision"], ["notes", "Notes"], ["guide", "Complete exam guide"], ["mock_exam", "Mock exam"]] as const;
 
-export default function Papers({ files, left, onMade }: { files: DeskFile[]; left?: number; onMade: () => void }) {
+export default function Papers({ files, shared, left, onMade }: { files: DeskFile[]; shared: ClassFiles[]; left?: number; onMade: () => void }) {
   const [view, setView] = useState<View>({ papers: [], said: [] });
   const [kind, setKind] = useState<string>(KINDS[0][0]);
   const [skipped, setSkipped] = useState<ReadonlySet<string>>(new Set());
+  const [from, setFrom] = useState<"own" | "class">("own");
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -30,13 +31,14 @@ export default function Papers({ files, left, onMade }: { files: DeskFile[]; lef
   }, [making, load, onMade]);
 
   const usable = files.filter(file => !file.problem);
+  const own = usable.length > 0 && (from === "own" || !shared.length);
   async function make(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
     setBusy(true);
     setError("");
     try {
-      setView(await call<View>("/api/papers", { method: "POST", body: { kind, subject: fields.get("subject"), topics: fields.get("topics"), count: Number(fields.get("count")), wishes: fields.get("wishes"), files: usable.filter(({ id }) => !skipped.has(id)).map(({ id }) => id) } }));
+      setView(await call<View>("/api/papers", { method: "POST", body: { kind, subject: fields.get("subject"), topics: fields.get("topics"), count: Number(fields.get("count")), wishes: fields.get("wishes"), files: own ? usable.filter(({ id }) => !skipped.has(id)).map(({ id }) => id) : [] } }));
       setOpen(false);
       onMade();
     } catch (problem) { setError(said(problem)); }
@@ -52,13 +54,15 @@ export default function Papers({ files, left, onMade }: { files: DeskFile[]; lef
       {open && (
         <form onSubmit={make}>
           <label>What<select value={kind} onChange={event => setKind(event.target.value)}>{KINDS.map(([id, title]) => <option key={id} value={id}>{title}</option>)}</select></label>
-          <label>Subject<input name="subject" required maxLength={60} /></label>
+          <label>Subject<input name="subject" required maxLength={60} list="class-subjects" /></label>
+          <datalist id="class-subjects">{shared.map(({ subject }) => <option key={subject} value={subject} />)}</datalist>
+          {usable.length > 0 && shared.length > 0 && <label>Made from<select value={from} onChange={event => setFrom(event.target.value === "class" ? "class" : "own")}><option value="own">My own files</option><option value="class">The class files of this subject</option></select></label>}
           <label>Topics or units<input name="topics" maxLength={400} aria-describedby="topics-hint" /><small id="topics-hint">With commas between them. Empty means everything.</small></label>
           {/questions|exam|guide/.test(kind) && <label>How many questions<input name="count" type="number" min={1} max={40} inputMode="numeric" /><small>Empty: Bakshi chooses.</small></label>}
           <label>Anything else<input name="wishes" maxLength={500} /></label>
-          {usable.length ? (
+          {own ? (
             <fieldset><legend>From these files</legend>{usable.map(({ id, name }) => <label className="tick" key={id}><input type="checkbox" checked={!skipped.has(id)} onChange={({ target }) => setSkipped(old => { const next = new Set(old); if (target.checked) next.delete(id); else next.add(id); return next; })} /><span>{name}</span></label>)}</fieldset>
-          ) : <p className="quiet">You have no files yet, so this will come from general knowledge, not from your course.</p>}
+          ) : <p className="quiet">{shared.length ? `Class files: ${shared.map(({ subject }) => subject).join(", ")}. Any other subject comes from general knowledge.` : "You have no files yet, so this will come from general knowledge, not from your course."}</p>}
           <div className="row"><button type="button" onClick={() => setOpen(false)}>Cancel</button><button className="main" type="submit" disabled={busy}>{busy ? "Starting…" : "Make it"}</button></div>
         </form>
       )}
