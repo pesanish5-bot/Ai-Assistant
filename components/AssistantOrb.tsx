@@ -95,7 +95,8 @@ export default function AssistantOrb() {
   useEffect(() => {
     const offs = [
       interactionEventBus.on("activation.rejected", ({ payload }) => {
-        if (payload.reason === "microphone_unavailable" || payload.reason === "voice_pipeline_unavailable") {
+        // A failed answer is not a deaf microphone: that one shows "Something went wrong".
+        if (payload.reason === "microphone_unavailable") {
           micErrorRef.current = true;
           setMicError(true);
         }

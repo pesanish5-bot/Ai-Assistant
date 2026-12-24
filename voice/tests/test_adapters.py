@@ -51,6 +51,24 @@ class LocalCoreAdapterTests(unittest.TestCase):
         with patch("urllib.request.urlopen", side_effect=error):
             self.assertEqual(LocalBakshiHttpAdapter().execute("Hello"), "Cloud usage limit reached.")
 
+    def test_an_error_before_any_word_is_spoken_in_a_stream_too(self) -> None:
+        failed = b'{"type":"error","response":{"status":"error","human":"Cloud usage limit reached."}}\n'
+        adapter = LocalBakshiHttpAdapter()
+
+        def drain():
+            stream = adapter.execute_stream("Hello")
+            while True:
+                try:
+                    next(stream)
+                except StopIteration as done:
+                    return done.value
+
+        with patch("urllib.request.urlopen", return_value=io.BytesIO(failed)):
+            self.assertEqual(drain(), "Cloud usage limit reached.")
+        with patch("urllib.request.urlopen", return_value=io.BytesIO(b'{"type":"delta","text":"The tests"}\n' + failed)):
+            with self.assertRaises(RuntimeError):
+                drain()
+
     def test_custom_port_reaches_the_same_core_and_hud(self) -> None:
         with patch.dict("os.environ", {"BAKSHI_LOCAL_BASE_URL": "http://localhost:3010"}):
             self.assertEqual(local_base_url(), "http://localhost:3010")

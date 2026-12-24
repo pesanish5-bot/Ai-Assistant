@@ -163,6 +163,11 @@ class LocalBakshiHttpAdapter:
                             self._last_pending = self._pending_write_from_confirmation(
                                 response_payload.get("confirmation"), message,
                             )
+                        if kind == "error" and not pieces and isinstance(response_payload, dict):
+                            # Nothing was said yet: say what went wrong, like a plain answer does.
+                            # Raising ended the talk with "Can't hear you" (2026-12-24).
+                            final_human = self._result_from_payload(response_payload, original_message=message).spoken
+                            break
                         final_human = self._human_from_stream_response(response_payload)
                         break
                     raise RuntimeError("Bakshi core returned an unknown stream frame")

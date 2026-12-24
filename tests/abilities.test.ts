@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
 import { ABILITIES, abilityHint, asksAboutBakshi, describeAbilities } from "../core/abilities.ts";
-import { BRAIN_TOOL_NAMES, ConversationBrain, type BrainToolCatalog } from "../core/brain.ts";
+import { BRAIN_TOOL_NAMES, brainToolSchemas, ConversationBrain, type BrainToolCatalog } from "../core/brain.ts";
 import { FEATURE_KEYS } from "../core/features.ts";
 import type { LanguageModelProvider, LanguageModelRequest } from "../core/llm.ts";
 import { MemoryLogger } from "../core/observability.ts";
@@ -24,6 +24,22 @@ test("Bakshi's own feature list has every tool, command, switch and menu section
   const sections = [...shell.slice(shell.indexOf("const CELLS"), shell.indexOf("] as const")).matchAll(/id: "([a-z]+)"/g)].map(([, id]) => id);
   assert.deepEqual([...new Set(listed("sections"))], sections.sort());
   assert.match(await readFile(new URL("components/AssistantOrb.tsx", root), "utf8"), /Gestures/, "the list says there is a Gestures button");
+});
+
+test("no tool offers an empty choice: Gemini refuses the whole question (2026-12-24, the course files)", () => {
+  const schemas = brainToolSchemas({
+    apps: ["notepad"], projectApps: ["notepad"], projects: [{ id: "sample", commands: ["test"] }], webSearch: true, browserSites: ["sample"],
+    ownBrowserEnabled: true, ownBrowserSites: ["Sample (example.com)"], loginSites: [{ id: "sample", label: "Sample" }], studySubjects: ["Statics"],
+    youtubeMusicEnabled: true, patchToolsEnabled: true, fileToolsEnabled: true, screenShare: true, windowRead: true, uiAction: true, clipboardRead: true,
+  });
+  assert.equal(schemas.length, BRAIN_TOOL_NAMES.length, "every tool is checked");
+  const check = (value: unknown, name: string): void => {
+    if (!value || typeof value !== "object") return;
+    const choices = (value as { enum?: unknown }).enum;
+    if (Array.isArray(choices)) assert.ok(choices.length > 0 && choices.every((choice) => choice !== ""), name);
+    for (const part of Object.values(value)) check(part, name);
+  };
+  for (const { name, parameters } of schemas) check(parameters, name);
 });
 
 test("the list says what is off now and how to turn it on", () => {
