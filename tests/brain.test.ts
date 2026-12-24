@@ -325,9 +325,9 @@ test("a finished reminder or opened site is confirmed at once in the user's lang
     return [await brain.reply("s", [{ role: "user", content: message }], { requestId: "r", sessionId: "s", message } as never, "voice"), asked];
   };
   assert.deepEqual(await say("दस मिनट बाद रिमाइंड करना"), ["ठीक है, 10 मिनट में याद दिलाऊँगा: stretch।", 1]);
-  assert.deepEqual(await say("Can you open the example website?"), ["Opened example.org.", 1]);
+  assert.deepEqual(await say("Can you open the example website?"), ["Opened example.org in my own browser.", 1]);
   assert.deepEqual(await say("Open the example website and tell me a joke"), ["From the model.", 2]);
-  assert.deepEqual(await say("https://www.example.org/start.htm"), ["Opened example.org.", 1]);
+  assert.deepEqual(await say("https://www.example.org/start.htm"), ["Opened example.org in my own browser.", 1]);
   assert.deepEqual(offered.includes("read_web_page"), false);
 });
 
@@ -611,4 +611,77 @@ test("the account check is offered only for account questions and only where the
   assert.equal(await offered("मेरी अटेंडेंस कितनी है", sites), true);
   assert.equal(await offered("What is my attendance?"), false);
   assert.equal(await offered("Tell me a joke", sites), false);
+});
+
+test("an app or a page in the owner's own browser is opened on the PC, not in Bakshi's browser (2026-12-24)", async () => {
+  let request: LanguageModelRequest | undefined;
+  let known = true;
+  const opened: unknown[] = [];
+  const args = JSON.stringify({ items: [{ name: "Brave", url: "https://music.youtube.com/" }], split: false });
+  const provider: LanguageModelProvider = { id: "mock", async generate(asked) {
+    request = asked;
+    if (asked.continuation?.length || !asked.tools?.some(({ name }) => name === "open_on_pc")) return { text: "No tool.", model: "mock" };
+    return { text: "", model: "mock", output: [{ type: "function_call", call_id: "a", name: "open_on_pc", arguments: args }], toolCalls: [{ callId: "a", name: "open_on_pc", arguments: args }] };
+  } };
+  const tools = new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore(), 60_000, { enableTrustedWrites: true }), new MemoryLogger());
+  tools.register({ name: "computer.desktop.open", description: "x", risk: "consequential_write", permissionScope: "x", execute: async () => ({}) });
+  const brain = new ConversationBrain(provider, tools, {
+    desktop: { prepare: async () => ({ input: { items: [], split: false }, known }), open: async input => { opened.push(input); return { succeeded: true, say: "Opened music.youtube.com in your Brave.", opened: [], failed: [], note: "" }; } },
+    openKnownSite: async () => assert.fail("Bakshi's own browser"),
+    catalog: async () => ({ apps: ["notepad"], projectApps: [], projects: [], webSearch: false, ownBrowserEnabled: true, youtubeMusicEnabled: true, desktop: true }),
+  });
+  const say = (message: string) => brain.reply("s", [{ role: "user", content: message }], { requestId: "r", sessionId: "s", message } as never, "voice");
+  assert.equal(await say("Hey Bro, Can You Open YouTube Music in Brave?"), "Opened music.youtube.com in your Brave.");
+  assert.equal(opened.length, 1);
+  const names = request!.tools!.map(({ name }) => name);
+  for (const other of ["open_own_browser", "open_computer_app", "play_media_search", "play_on_youtube_music"]) assert.ok(!names.includes(other), other);
+  await say("split the screen with WhatsApp and Word");
+  assert.equal(opened.length, 2);
+  await say("open the library website");
+  assert.ok(request!.tools!.some(({ name }) => name === "open_own_browser"), "a site without a named browser may still be his own");
+  known = false;
+  const before = opened.length;
+  await assert.rejects(say("open YouTube Music in Brave"), /approval|permission|confirm/i);
+  assert.equal(opened.length, before, "something new waits for the owner's click");
+});
+
+test("after a robot check he looks again instead of guessing, and a plain lookup stays off search engines (2026-12-24)", async () => {
+  let request: LanguageModelRequest | undefined;
+  let blockedJob: { goal: string; host: string } | undefined = { goal: "next match", host: "www.google.com" };
+  let looked = 0;
+  let url = "https://www.google.com/";
+  const provider: LanguageModelProvider = { id: "mock", async generate(asked) {
+    request = asked;
+    const last = asked.continuation?.at(-1) as { output?: string } | undefined;
+    if (last?.output) return { text: last.output, model: "mock" };
+    const name = asked.tools!.some(tool => tool.name === "continue_on_website") ? "continue_on_website" : "do_on_website";
+    const args = JSON.stringify(name === "do_on_website" ? { url, name: "x", goal: "next match" } : {});
+    return { text: "", model: "mock", output: [{ type: "function_call", call_id: "a", name, arguments: args }], toolCalls: [{ callId: "a", name, arguments: args }] };
+  } };
+  const jobs: string[] = [];
+  const brain = new ConversationBrain(provider, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), {
+    siteJob: async input => { jobs.push(input.url); return { state: "done", answer: "On Sunday." }; },
+    goOnSiteJob: async () => { looked++; return { state: "done", answer: "They play on Sunday." }; },
+    catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false, ownBrowserEnabled: true, ...(blockedJob ? { blockedJob } : {}) }),
+  });
+  const say = (message: string) => brain.reply("s", [{ role: "user", content: message }], { requestId: "r", sessionId: "s", message } as never, "voice");
+  assert.equal(await say("You see it's in your browser. Can you tell me?"), "They play on Sunday.");
+  assert.equal(looked, 1);
+  assert.match(String(request!.system), /never say what it shows now/);
+  blockedJob = undefined;
+  assert.match(await say("when is the next Barcelona match?"), /robot check/);
+  assert.deepEqual(jobs, []);
+  url = "https://www.fcbarcelona.com/";
+  assert.equal(await say("when is the next Barcelona match?"), "On Sunday.");
+});
+
+test("a lesson rule that starts with 'remember' reaches the teacher; other things to remember stay notes (2026-12-24)", async () => {
+  const data = await fixture({ id: "mock", async generate() { return { text: "Teacher.", model: "mock" }; } });
+  try {
+    const rule = await data.runtime.execute({ message: "Remember, after each topic we solve its tutorial questions, then move on." });
+    assert.equal("human" in rule && rule.human, "Teacher.");
+    await data.runtime.execute({ message: "Remember that my locker number is 14" });
+    assert.deepEqual((await data.vault.search({ text: "locker", limit: 5 })).length, 1);
+    assert.deepEqual((await data.vault.search({ text: "tutorial", limit: 5 })).length, 0);
+  } finally { await data.cleanup(); }
 });

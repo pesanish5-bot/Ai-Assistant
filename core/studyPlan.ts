@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import path from "node:path";
 
 /** What a student told Bakshi about their own course. Courses and colleges differ, so nothing here is a fixed list. */
-export const STUDY_CHANGES = ["course", "year", "college", "style", "subject", "remove_subject", "exam", "remove_exam", "mark", "past_mark", "scope", "topic", "remove_topic", "attempt", "correction", "skip_question"] as const;
+export const STUDY_CHANGES = ["course", "year", "college", "style", "subject", "remove_subject", "exam", "remove_exam", "mark", "past_mark", "scope", "topic", "remove_topic", "attempt", "correction", "rule", "remove_rule", "skip_question"] as const;
 export const EXAM_SCOPES = ["coming", "important", "not_coming"] as const;
 export const TOPIC_STATES = ["started", "done", "practised", "revise", "hard", "later"] as const;
 
@@ -17,10 +17,12 @@ interface Subject { name: string; exams: Exam[]; topics: Topic[] }
 /** `past`: results of finished terms, whose subjects are usually not this term's. */
 interface Plan { course: string; year: string; college: string; style: string; subjects: Subject[]; past: Array<{ name: string; term: string; mark: string }>; skipped: string[];
   attempts: Array<{ subject: string; topic: string; how: typeof ATTEMPTS[number]; at: number }>;
-  corrections: Array<{ subject: string; topic: string; text: string; at: number; checked: boolean }> }
+  corrections: Array<{ subject: string; topic: string; text: string; at: number; checked: boolean }>;
+  /** How the student wants every lesson to go, in their own words. */
+  rules: string[] }
 
-const EMPTY = (): Plan => ({ course: "", year: "", college: "", style: "", subjects: [], past: [], skipped: [], attempts: [], corrections: [] });
-const MAX = { subjects: 20, past: 80, attempts: 500, corrections: 30, exams: 12, topics: 200, text: 120, about: 300 };
+const EMPTY = (): Plan => ({ course: "", year: "", college: "", style: "", subjects: [], past: [], skipped: [], attempts: [], corrections: [], rules: [] });
+const MAX = { subjects: 20, past: 80, attempts: 500, corrections: 30, rules: 12, exams: 12, topics: 200, text: 120, about: 300 };
 const NOTE_CHARS = 6_000;
 const DAY = 86_400_000;
 
@@ -34,7 +36,7 @@ const TEACHING = [
   "A topic they covered long ago is marked revise, not taught from zero: remind them in two or three lines with the formula, then one question; teach it again only where they fail. After a unit give a quick round of short questions. Before the exam give a mock in the pattern of their old papers, without solutions until they tried; then the full solutions and what to repeat.",
   "When they tell you what they covered, save every topic by its own name and answer with a short plan up to the exam: what today, what each day after, and why in this order, leaving time to revise. Never ask again for what is saved below. Start with the nearest exam and with what they find hard. A topic that is not coming in one exam may still come in another.",
   "Put formulas, tables, worked steps, exam questions and full answers on the board: lines between ``` and ```, table columns lined up with spaces. Nothing else goes there: no status, plan, exam date, break, menu or feature. What was on the board stays in the chat above; when they ask for it again, write it again. Outside the board write simple sentences. Name the file and page once, as the last line on the board. Write maths with plain signs as on paper, P(X = 1) = 3/21, x², √, Σ; never LaTeX, backslashes or dollar signs.",
-  "Use save_study in the same turn when you finish teaching a topic (started), when they say it is clear or done (done), and before you begin the next one, so that tomorrow starts where today ended. Use it also as soon as they tell you something worth keeping, also corrections (\"I haven't finished that\" makes the topic started again). Save only what happened, what the student said, or what you read in their files and they agreed to. \"done\" is their own word; use practised only after they solved a question correctly themselves. The first time you save, tell them it stays on this PC and can be deleted under the paperclip.",
+  "Use save_study in the same turn when you finish teaching a topic (started), when they say it is clear or done (done), and before you begin the next one, so that tomorrow starts where today ended. Use it also as soon as they tell you something worth keeping, also corrections (\"I haven't finished that\" makes the topic started again). When they tell you how lessons should always go (\"after every unit we solve the tutorial, remember this\"), save it as a rule with the whole rule in value, never as a topic, and say it is saved only after save_study says so. Save only what happened, what the student said, or what you read in their files and they agreed to. \"done\" is their own word; use practised only after they solved a question correctly themselves. The first time you save, tell them it stays on this PC and can be deleted under the paperclip.",
   "Marks: when you know marks, use them for the plan. Say which subject or topic to do first and why, from the days left, what each exam counts and where marks were lost; ask what went wrong in a weak one before deciding. Check your sums, say what is still missing (scaling, credits, pass marks), and never promise a grade. Marks they are proud of deserve a word too.",
   "Save an attempt each time you marked an answer of theirs. Now and then let them solve one with no help at all, and say so. If they show that you were wrong, check it honestly; if you were, say it plainly, teach it right, save a correction, and ask one question on it.",
   // The heart rules the owner approved on 2026-12-15 (docs/heart-rules.md), as far as studying goes.
@@ -78,8 +80,8 @@ export class StudyPlan {
   }
 
   get started(): boolean {
-    const { course, year, college, style, subjects, past, skipped } = this.plan;
-    return !!(course || year || college || style || subjects.length || past.length || skipped.length);
+    const { course, year, college, style, subjects, past, skipped, rules } = this.plan;
+    return !!(course || year || college || style || subjects.length || past.length || skipped.length || rules.length);
   }
 
   get subjects(): string[] { return this.plan.subjects.map(({ name }) => name); }
@@ -98,7 +100,7 @@ export class StudyPlan {
   view() {
     const { course, year, college, style } = this.plan;
     return {
-      about: [course, year, college].filter(Boolean).join(", "), style,
+      about: [course, year, college].filter(Boolean).join(", "), style, rules: [...this.plan.rules],
       subjects: this.plan.subjects.map(({ name, exams, topics }) => ({
         name, exams: exams.map(exam => ({ name: exam.name, date: exam.date, when: this.when(exam.date), ...(exam.mark ? { mark: exam.mark } : {}) })),
         done: topics.filter(({ state }) => state === "done" || state === "practised").length,
@@ -242,6 +244,14 @@ export class StudyPlan {
         plan.corrections = [...plan.corrections, { subject: from.name, topic: name, text: text(change.value, "what was wrong and what is right", MAX.about), at: this.now().getTime(), checked: false }].slice(-MAX.corrections);
         return;
       }
+      case "rule": {
+        const rule = text(change.value, "the whole rule", MAX.about);
+        if (plan.rules.some(item => same(item, rule))) return;
+        if (plan.rules.length >= MAX.rules) throw new Error("There is no room for more rules. Remove an old one first.");
+        plan.rules.push(rule);
+        return;
+      }
+      case "remove_rule": return drop(plan.rules, plan.rules.find(rule => same(rule, change.value.trim())), `rule. Saved: ${plan.rules.join(" | ") || "none"}`);
       case "skip_question": {
         const id = QUESTIONS.find(question => question.id === change.value)?.id;
         if (!id) throw new Error("Unknown question.");
@@ -314,7 +324,7 @@ export class StudyPlan {
     if (past.length) lines.push(`Earlier results: ${past.map(({ name, term, mark }) => `${name} (${term}) ${mark}`).join("; ")}`);
     const last = subjects.flatMap(subject => subject.topics.map(topic => ({ ...topic, subject: subject.name }))).sort((a, b) => b.at - a.at)[0];
     // Kept apart: a long list of topics must not push out where they stopped.
-    const next = [...(last ? [`Last worked on: ${last.name} in ${last.subject} (${last.state})`] : []), ...this.independenceLines(), ...this.recheck()];
+    const next = [...(this.plan.rules.length ? [`Their own rules for every lesson, follow them each time without being asked: ${this.plan.rules.map((rule, i) => `${i + 1}. ${rule}`).join(" ")}`] : []), ...(last ? [`Last worked on: ${last.name} in ${last.subject} (${last.state})`] : []), ...this.independenceLines(), ...this.recheck()];
 
     const dates = subjects.flatMap(({ exams }) => exams.map(({ date }) => this.days(date))).filter(days => days !== undefined);
     const over = dates.length > 0 && dates.every(days => days < 0);

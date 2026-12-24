@@ -167,6 +167,9 @@ git switch -c deepseek/<card-id>
 | D-157 | Invite-only study website for college friends: accounts, private files and chats, PDFs, search, limits, spending cap | `college-web/` + two small core openings | built on `claude/college-web`, not merged, not online (Claude) |
 | D-158 | A badly formed course-file request no longer ends the answer; failures log their reason | Core + brain + tests | done (Claude, v0.2.54) |
 | D-159 | Course-file search understands unit numbers (4 = IV) and skips doubles | Core + tests | done (Claude, v0.2.56) |
+| D-160 | Open any installed app, or a page in the owner's own Brave, Edge or Chrome; up to four side by side | Core + tests | done (Claude, v0.2.57) |
+| D-161 | After a robot check Bakshi looks at his page again and goes on; lookups avoid search engines | Core + tests | done (Claude, v0.2.57) |
+| D-162 | Rules for every lesson are really saved and followed | Core + HUD + tests | done (Claude, v0.2.57) |
 | D-118 | Brain: an approval stays with the brain it was shown for | TypeScript + tests | done (T-106 `09c936b`) |
 | D-119 | Student Mode: maths shows correctly in more answers | Web app + tests | done (T-107 `14e8773`) |
 | D-120 | HUD: the mini panel says when Stop didn't work | HUD | todo |

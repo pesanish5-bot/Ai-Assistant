@@ -179,3 +179,15 @@ test("jobs are offered for something to do on a site, not for every message", ()
   for (const yes of ["Find the exam dates on the university website", "search wikipedia for black holes", "check library for my book", "fill the form on example.com", "पोर्टल पर रिजल्ट देखो"]) assert.ok(wantsSiteJob(yes, mine), yes);
   for (const no of ["What is a binary tree?", "find the bug in my code", "remind me at 5", "open notepad"]) assert.ok(!wantsSiteJob(no, mine), no);
 });
+
+test("a robot check is left to the owner, the page stays open, and he goes on from that page", async t => {
+  const f = await site(t, {}, [{ action: "done", answer: "They want a check. Please do it on my screen.", blocked: true }, DONE], { jobs: true });
+  assert.equal(f.job.blocked, undefined);
+  assert.equal((await f.go())?.state, "done");
+  assert.deepEqual(f.job.blocked, { goal: "When is the exam?", host: "uni.example.com" });
+  assert.equal(f.browser.isOpen, true, "the owner needs the page");
+  assert.deepEqual(await f.job.goOn(), { state: "done", answer: "The exam is on 5 May." });
+  assert.equal(f.commands.filter(command => command.startsWith("open ")).length, 1, "opening it again would ask for the check again");
+  assert.equal(f.job.blocked, undefined);
+  await assert.rejects(f.job.goOn(), /No website job is waiting/);
+});
