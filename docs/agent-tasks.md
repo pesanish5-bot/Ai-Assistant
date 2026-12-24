@@ -152,6 +152,7 @@ git switch -c deepseek/<card-id>
 | D-142 | Heart layer on the PC: rules, notebook, follow-up, independence, corrections | HUD + TypeScript + tests | done (Claude, v0.2.41) |
 | D-143 | Jobs on any website: look, one step, check, again; asks before anything is sent | HUD + TypeScript + tests | done (Claude, v0.2.42) |
 | D-144 | Sign-in window always on the main screen; closing it with X counts; honest words about sign-in and missing course files | TypeScript + tests | done (Claude, v0.2.43) |
+| D-145 | Pop-out comes when the full window is minimised during a talk, always on the main screen | Voice host + tests | done (Claude, v0.2.44) |
 | D-118 | Brain: an approval stays with the brain it was shown for | TypeScript + tests | done (T-106 `09c936b`) |
 | D-119 | Student Mode: maths shows correctly in more answers | Web app + tests | done (T-107 `14e8773`) |
 | D-120 | HUD: the mini panel says when Stop didn't work | HUD | todo |

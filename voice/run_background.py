@@ -439,7 +439,10 @@ def build_activation_host(
 
     # Adaptive: drop down the non-focus-stealing mini panel unless the full HUD
     # is already the active window. BAKSHI_HUD_MODE=full restores the old behaviour.
-    hud_window = build_adaptive_hud()
+    hud_window = build_adaptive_hud(talking=lambda: (
+        state_machine.state in (VoiceState.LISTENING, VoiceState.PROCESSING, VoiceState.SPEAKING)
+        and session_observer.current_state() is SessionState.UNLOCKED
+    ))
     controller = WindowsActivationController(
         session_observer,
         hud_window,

@@ -189,9 +189,9 @@ def _schedule(delay, callback):
 class IslandMiniHudController:
     """Prefer Electron, retain the existing Edge fallback and approval linger."""
 
-    def __init__(self, client, fallback, foreground_point, *, keep_open=lambda: False,
+    def __init__(self, client, fallback, screen_point, *, keep_open=lambda: False,
                  scheduler=_schedule, clock=time.monotonic):
-        self.client, self.fallback, self.foreground_point = client, fallback, foreground_point
+        self.client, self.fallback, self.screen_point = client, fallback, screen_point
         self.keep_open, self.scheduler, self.clock = keep_open, scheduler, clock
         self._fallback = False
         self._closed = False
@@ -214,7 +214,7 @@ class IslandMiniHudController:
             self._generation += 1
             if not self._fallback:
                 try:
-                    if self.client.request("show", self.foreground_point()):
+                    if self.client.request("show", self.screen_point()):
                         return HudOpenResult(True, False, True, False, False)
                 except Exception:
                     pass

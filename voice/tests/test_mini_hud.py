@@ -52,9 +52,8 @@ class FakeApi:
         self.calls.append(("place", hwnd, insert_after, x, y, width, height, flags))
         return True
 
-    def work_area(self, hwnd):
-        self.calls.append(("work_area", hwnd))
-        return (1920, 0, 3840, 1040) if hwnd == 500 else (0, 0, 1920, 1040)
+    def main_work_area(self):
+        return (0, 0, 1920, 1040)
 
     dpi_value = 96
 
@@ -138,7 +137,7 @@ class MiniHudTests(unittest.TestCase):
         # The page lands top-centre of the monitor the user is working on; the
         # window is larger so Edge's 36 px title bar and 8 px borders sit outside
         # the rounded clip region.
-        visible_x = 1920 + (1920 - 300) // 2
+        visible_x = (1920 - 300) // 2
         # 100 %: title 30 px, border 7 px, page inset 4 px.
         self.assertEqual((x, y, width, height), (visible_x - 11, 12 - 34, 300 + 22, 300 + 34 + 11))
         # Cut to the orb circle + caption bubble (page box starts at 11, 34).
@@ -232,6 +231,40 @@ class MiniHudTests(unittest.TestCase):
         hud.open_or_focus()
         hud.turn_finished()
         self.assertEqual(scheduler.pending, [])
+
+    def test_leaving_the_full_hud_during_a_talk_brings_the_panel(self):
+        api = FakeApi()
+        api.windows[FULL_TITLE] = 9
+        api.foreground = 9
+        scheduler = ManualScheduler()
+        hud, _, _, _ = make(api, scheduler)
+        talk = {"on": False}
+        hud.talking = lambda: talk["on"]
+        shown = lambda: [call for call in api.calls if call[:3] == ("show", 77, SW_SHOWNOACTIVATE)]
+        hud.open_or_focus()
+        talk["on"] = True
+        hud.follow()
+        api.iconic.add(9)  # minimised while he speaks
+        hud.follow()
+        self.assertEqual(shown(), [], "one check may be a passing moment")
+        hud.follow()
+        hud.follow()
+        self.assertEqual(len(shown()), 1)
+        api.iconic.clear()  # the full HUD is back: the panel leaves at once
+        hud.follow()
+        scheduler.run_all()
+        self.assertEqual(api.calls[-1], ("show", 77, SW_HIDE))
+        api.foreground = 500
+        hud.follow()
+        hud.follow()
+        self.assertEqual(len(shown()), 2)
+        talk["on"] = False
+        hud.follow()
+        hud.turn_finished()
+        self.assertEqual([delay for delay, _ in scheduler.pending], [4.0])
+        for _ in range(3):
+            hud.follow()
+        self.assertEqual(len(shown()), 2, "nothing pops up without a talk")
 
     def test_prewarm_loads_hidden_and_reuses_the_window(self):
         api = FakeApi()

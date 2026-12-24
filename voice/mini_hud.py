@@ -2,10 +2,11 @@
 
 When you are working in another app (or the full HUD is minimised / not the
 active window), an activation shows a small always-on-top "Bakshi Mini" Edge
-app window at the top of the screen you are using. It is shown without
+app window at the top of the main screen. It is shown without
 activation (SW_SHOWNOACTIVATE, WS_EX_NOACTIVATE), so typing continues in the
 current app. It hides itself shortly after the voice turn ends. When the full
-HUD is already the active window, it is used as before.
+HUD is already the active window, it is used as before; when you leave it in
+the middle of a talk, the panel drops down then.
 
 Only supported user32 window APIs are used; no input is synthesised.
 """
@@ -47,7 +48,7 @@ GWL_EXSTYLE = -20
 WS_EX_TOPMOST = 0x00000008
 WS_EX_TOOLWINDOW = 0x00000080
 WS_EX_NOACTIVATE = 0x08000000
-MONITOR_DEFAULTTONEAREST = 2
+MONITOR_DEFAULTTOPRIMARY = 1
 
 MINI_TITLE = "Bakshi Mini [Local]"
 # Visible panel size in device-independent pixels (scaled by the monitor DPI).
@@ -84,7 +85,7 @@ class MiniWindowApi(Protocol):
     def is_iconic(self, hwnd: int) -> bool: ...
     def add_ex_style(self, hwnd: int, bits: int) -> None: ...
     def place_window(self, hwnd: int, insert_after: int, x: int, y: int, width: int, height: int, flags: int) -> bool: ...
-    def work_area(self, hwnd: int | None) -> tuple[int, int, int, int]: ...
+    def main_work_area(self) -> tuple[int, int, int, int]: ...
     def window_title(self, hwnd: int) -> str | None: ...
     def dpi(self, hwnd: int) -> int: ...
     def set_rounded_region(self, hwnd: int, left: int, top: int, right: int, bottom: int, radius: int) -> bool: ...
@@ -196,8 +197,9 @@ class CtypesMiniWindowApi(CtypesWindowApi):
             wintypes.HWND(hwnd), wintypes.HWND(ctypes.c_void_p(insert_after).value), x, y, width, height, flags,
         ))
 
-    def work_area(self, hwnd: int | None) -> tuple[int, int, int, int]:
-        monitor = self._user32.MonitorFromWindow(wintypes.HWND(hwnd or 0), MONITOR_DEFAULTTONEAREST)
+    def main_work_area(self) -> tuple[int, int, int, int]:
+        """The main screen: following the active window put the panel on the other one (owner, 2026-12-24)."""
+        monitor = self._user32.MonitorFromWindow(wintypes.HWND(0), MONITOR_DEFAULTTOPRIMARY)
         info = _MonitorInfo()
         info.cbSize = ctypes.sizeof(_MonitorInfo)
         if monitor and self._user32.GetMonitorInfoW(monitor, ctypes.byref(info)):
@@ -357,7 +359,7 @@ class EdgeMiniHudController:
             self._hwnd = hwnd
             self.api.add_ex_style(hwnd, WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST)
             scale = self.api.dpi(hwnd) / 96
-            visible = panel_rect(self.api.work_area(self.api.get_foreground_window()), scale)
+            visible = panel_rect(self.api.main_work_area(), scale)
             (x, y, width, height), (left, top, right, bottom) = framed_rect(visible, scale, titlebar_dip())
             self.api.place_window(hwnd, HWND_TOPMOST, x, y, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW)
             # Cut the window to the orb circle + caption bubble: no title bar, no box.
@@ -410,7 +412,13 @@ class AdaptiveHudController:
     api: MiniWindowApi
     mode: str = "adaptive"
     linger_seconds: float = 4.0
+    # True while Bakshi listens, thinks or speaks.
+    talking: Callable[[], bool] = lambda: False
+    watch_seconds: float = 0.3
     _last_was_mini: bool = field(default=False, init=False)
+    _was_talking: bool = field(default=False, init=False)
+    _away_checks: int = field(default=0, init=False)
+    _stopped: threading.Event = field(default_factory=threading.Event, init=False)
 
     def __post_init__(self) -> None:
         if self.mode not in HUD_MODES:
@@ -446,13 +454,44 @@ class AdaptiveHudController:
         if self._last_was_mini:
             self.mini.hide_after(self.linger_seconds)
 
+    def follow(self) -> None:
+        """One check: a talk that goes on after the full HUD was minimised or left moves to the panel."""
+        if not self.talking():
+            if self._was_talking and self._last_was_mini:
+                self._last_was_mini = False
+                self.mini.hide_after(self.linger_seconds)
+            self._was_talking = False
+            self._away_checks = 0
+            return
+        self._was_talking = True
+        if self._full_hud_is_active():
+            self._away_checks = 0
+            if self._last_was_mini:
+                self._last_was_mini = False
+                self.mini.hide_after(0)
+        elif not self._last_was_mini:
+            # Twice in a row: switching windows passes through moments without an active one.
+            self._away_checks += 1
+            if self._away_checks >= 2:
+                self._last_was_mini = self.mini.show().ready
+
+    def _watch(self) -> None:
+        while not self._stopped.wait(self.watch_seconds):
+            try:
+                self.follow()
+            except Exception as error:
+                print(f"bakshi.voice.hud follow_failure={type(error).__name__}", flush=True)
+
     def prewarm(self) -> bool:
         return self.mode == "full" or self.mini.prewarm()
 
     def start(self) -> None:
-        pass  # Warmup remains behind the existing models-ready / voice-on gate.
+        # Warmup remains behind the existing models-ready / voice-on gate.
+        if self.mode != "full":
+            threading.Thread(target=self._watch, name="BakshiPanelWatch", daemon=True).start()
 
     def stop(self) -> None:
+        self._stopped.set()
         close = getattr(self.mini, "close", None)
         if close is not None:
             close()
@@ -494,23 +533,24 @@ def local_approval_pending(timeout: float = 1.0) -> bool:
         return False
 
 
-def build_adaptive_hud(mode: str | None = None) -> AdaptiveHudController:
+def build_adaptive_hud(mode: str | None = None, talking: Callable[[], bool] = lambda: False) -> AdaptiveHudController:
     if os.name != "nt":
         raise HudLaunchError("Bakshi HUD activation requires Windows")
     enable_per_monitor_dpi()
     api = CtypesMiniWindowApi()
     from .desktop_overlay import ElectronOverlayClient, IslandMiniHudController
-    def foreground_point():
-        left, top, right, bottom = api.work_area(api.get_foreground_window())
+    def main_screen_point():
+        left, top, right, bottom = api.main_work_area()
         return ((left + right) // 2, (top + bottom) // 2)
     fallback = EdgeMiniHudController(api=api, keep_open=local_approval_pending)
     mini = IslandMiniHudController(
         ElectronOverlayClient(local_base_url(), Path(os.environ.get("BAKSHI_DATA_DIR") or Path(__file__).resolve().parents[2] / "data").resolve()),
-        fallback, foreground_point, keep_open=local_approval_pending,
+        fallback, main_screen_point, keep_open=local_approval_pending,
     )
     return AdaptiveHudController(
         full=EdgeAppHudController(),
         mini=mini,
         api=api,
         mode=mode or hud_mode_from_env(),
+        talking=talking,
     )
