@@ -5,6 +5,8 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
 
+- **Not released: the invite-only study website** (2026-12-24, D-157, folder `college-web/`, branch `claude/college-web`; read its README). Built and tried on this PC only, with a pretend model: sign-in by single-use invite, private chats, files (PDF, Word, PowerPoint, photos) and PDFs per student, internet search as a tick box, daily limits, a spending cap for the whole site, an owner page with use, cost, problems and feedback. One small server with a disk and SQLite instead of Supabase, so that what is tested here is what runs. 13 tests, among them one student trying another's chats, files and PDFs with the right ids; production build clean. The core got two small openings so that reading and printing can run outside Windows. **Not checked:** real model answers and their cost, a Linux server, many people at once. Nothing is online or bought.
+- **Not released: the invite-only study website** (2026-12-24, D-157, folder `college-web/`, branch `claude/college-web`; read its README). Built and tried on this PC only, with a pretend model: sign-in by single-use invite, private chats, files (PDF, Word, PowerPoint, photos) and PDFs per student, internet search as a tick box, daily limits, a spending cap for the whole site, an owner page with use, cost, problems and feedback. One small server with a disk and SQLite instead of Supabase, so that what is tested here is what runs. 13 tests, among them one student trying another's chats, files and PDFs with the right ids; production build clean. The core got two small openings so that reading and printing can run outside Windows. **Not checked:** real model answers and their cost, a Linux server, many people at once. Nothing is online or bought.
 - **v0.2.53** (2026-12-24, D-153 to D-156), from the owner's College Student Mode requirements (`docs/COLLEGE-STUDENT-MODE.md` has the honest state): (1) **Real exam PDFs** (`core/studyPapers.ts`, `core/studyPage.ts`, `core/integrations/pdfPrinter.ts`, brain tool `make_study_pdf`): "solve these photos and make a PDF", important questions, formula sheet, notes, revision, guide, mock exam, one per unit. Made in the background, every answer worked out twice, doubts printed as red notes, printed by Edge (nothing installed), kept under the paperclip, one answer can be corrected. Real tokens are stored per PDF. (2) **Nothing disappears**: the conversation stays until Clear, also after a restart; Show earlier, Search, times; the model still gets only the newest 24 messages. (3) **Study view**: the lesson opens beside the orb when study mode starts; a PDF opens on the left; Wide. (4) Screen talk takes no picture of chats, mail, bank or sign-in pages it knows by their name. (5) Lessons: idea in words before the formula also after "next", easier when stuck, no useless board, progress saved per topic. (6) If Google refuses the live search, the next question goes to his own browser for an hour; a live match can be looked up while studying. typecheck clean, test:node 780/780, test:voice 493/493. **Not checked with the real Gemini**: answer quality, speed and price of a PDF, and (5).
 - **v0.2.52** (2026-12-24): the Checks panel starts with 12 tests for today's work (voice look, lessons, study mode, screen, pop-out), in the order to try them; the 25 older ones are under Earlier checks. None of these is marked by the owner yet.
 - **v0.2.51** (2026-12-24, D-152): **Fixes from an independent review** of v0.2.49 and v0.2.50 (a fresh Claude that had not built them; two rounds, 18 findings, all fixed, most now tests). Maths: fractions with Greek letters, bars and hats come out right, prices and program code are left alone, a price no longer stalls the voice. Study mode: everyday sentences no longer start, pause or end it, "स्टडी मोड बंद करो" ends it, a glance at the notes does not end a slip (one minute back at work does), lessons on YouTube are recognised by site name, subject and Hindi or Bengali words. His call-backs are no longer sent to the model with the history and expire after 90 seconds. Talking over a lesson keeps the board. Study mode no longer keeps the screen awake. Known limits: single Reddit posts are not recognised; a page opened halfway through loading saves a too short loading time. test:node 760/760, test:voice 493/493; not yet tried with the real Gemini and voice.
@@ -278,13 +280,12 @@ steps V0–V8, built from the owner's ChatGPT English/Bengali reference chat.
 
 ## Owner decisions waiting
 
-- **Private alpha for college friends (asked 2026-12-24).** Proposal: an
-  invite-only website for studying (chat, files, PDFs, search, history), adults
-  only, with the Windows app as an optional extra later. `student-web/` already has the
-  tutor, codes, daily limit and off switch; login, saved history, files and PDFs are
-  missing. The PDF engine can be reused; reading scans and printing need a
-  Linux version (both use Windows today). Never host it on the owner's PC. Cost sums: `founder/alpha-cost.mjs`
-  (private). Waiting for the owner's yes and the accounts.
+- **Private alpha for college friends (approved 2026-12-24, built, not online).**
+  `college-web/` on branch `claude/college-web`. The owner decides: a small
+  paid server with a disk (never the owner's PC), a model key with its own
+  spending limit, the caps, and who is invited (18+). Then: a try on a Linux
+  test server and a first check with the real model. Cost sums:
+  `founder/alpha-cost.mjs` (private).
 - **Logo:** six concepts in `D:\bakshi\design-concepts\logo-2`; Claude's pick is
   1, "the meeting". Nothing in the app is changed until the owner chooses, then
   a trademark check.

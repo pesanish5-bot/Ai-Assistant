@@ -1,0 +1,67 @@
+import { cleanPhoto } from "../../../../student-web/lib/photo-clean.ts";
+import { askClaude, configured, picture } from "../../../lib/claude.ts";
+import { LimitReached } from "../../../lib/db.ts";
+import { deskOf } from "../../../lib/desk.ts";
+import { asStudent, BadRequest, logProblem, problem, readJson, site, words } from "../../../lib/site.ts";
+import { recent, teacher } from "../../../lib/teacher.ts";
+
+export const runtime = "nodejs";
+export const maxDuration = 300;
+
+const MAX_QUESTION = 8_000;
+const MAX_BODY = 3 * 1024 * 1024;
+
+function photoFrom(value: unknown): Buffer | undefined {
+  if (value === undefined) return undefined;
+  const jpeg = typeof value === "string" && /^[A-Za-z0-9+/]+={0,2}$/.test(value) ? cleanPhoto("image/jpeg", Buffer.from(value, "base64")) : undefined;
+  if (!jpeg) throw new BadRequest("This photo could not be read. Take it again or choose another one.");
+  return jpeg;
+}
+
+/** Answers line by line as JSON: {text} while it is written, then {done} or {error}. The answer is saved even when the page is closed meanwhile. */
+export const POST = (request: Request) => asStudent(request, async ({ id: student, name }) => {
+  const body = await readJson(request, MAX_BODY);
+  const question = words(body.text, MAX_QUESTION + 1);
+  const photo = photoFrom(body.photo);
+  if (!question && !photo) throw new BadRequest("Write a question first.");
+  if (question.length > MAX_QUESTION) throw new BadRequest("This message is too long. Add long texts as a file.");
+  const search = body.search === true;
+  const { db } = site();
+  const chat = typeof body.chat === "string" ? body.chat : undefined;
+  const before = chat ? db.messages(student, chat) : [];
+  if (!before) return problem("This chat isn't here any more.", 404);
+  if (!configured()) return problem("Bakshi isn't connected yet. Please tell the person who invited you.", 503);
+
+  const desk = deskOf(student);
+  const [{ files }, pages] = await Promise.all([desk.list(), desk.pagesAbout(question.length < 60 ? `${before.at(-2)?.text ?? ""} ${question}` : question)]);
+  db.take(student, "messages");
+  if (search) {
+    try { db.take(student, "searches"); } catch (error) { db.giveBack(student, "messages"); throw error; }
+  }
+  const today = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "full" }).format(new Date());
+  const asked = question || "Solve or explain what is on this photo.";
+  const text = pages ? `${asked}\n\n<pages>\n${pages.replaceAll("</pages>", "")}\n</pages>` : asked;
+
+  const encoder = new TextEncoder();
+  return new Response(new ReadableStream<Uint8Array>({
+    async start(controller) {
+      let open = true;
+      const send = (line: object) => { if (open) try { controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`)); } catch { open = false; } };
+      try {
+        const answer = await askClaude({ student, search, system: teacher(name, files.map(file => file.name), today), onText: part => send({ text: part }),
+          messages: [...recent(before).map(({ role, text: said }) => ({ role, content: said })), { role: "user", content: photo ? [picture(photo), { type: "text", text }] : text }] });
+        const full = answer.cut ? `${answer.text}\n\n> This answer was cut off. Write “go on” for the rest.` : answer.text;
+        const saved = db.saveTurn(student, chat, photo ? `${asked}\n\n[Photo attached]` : asked, full, answer.sources);
+        send({ done: { chat: saved, text: full, sources: answer.sources, left: db.leftToday(student) } });
+      } catch (error) {
+        // A question without an answer does not count.
+        db.giveBack(student, "messages");
+        if (search) db.giveBack(student, "searches");
+        if (!(error instanceof LimitReached)) logProblem("/api/chat", error);
+        send({ error: error instanceof LimitReached ? error.message : (error as { code?: string }).code === "rate_limit" ? "Many people are asking right now. Try again in a minute." : "The answer didn't come through. Your question is still here: try sending it again." });
+      } finally {
+        if (open) try { controller.close(); } catch { /* The page was closed. */ }
+      }
+    },
+  }), { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store, no-transform", "X-Accel-Buffering": "no" } });
+});

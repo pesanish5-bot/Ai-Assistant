@@ -212,11 +212,13 @@ async function recognise(file: string, pages?: number[]): Promise<{ count: numbe
 
 /** Git for Windows brings this reader. It is exact for PDFs that hold real text; without it the pages are recognised instead. */
 function pdfTextProgram(): string | undefined {
+  if (process.platform !== "win32") return existsSync("/usr/bin/pdftotext") ? "/usr/bin/pdftotext" : undefined;
   return [process.env.ProgramFiles && path.join(process.env.ProgramFiles, "Git"), process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, "Programs", "Git")]
     .map(folder => folder && path.join(folder, "mingw64", "bin", "pdftotext.exe")).find((file): file is string => !!file && existsSync(file));
 }
 
-async function readPdf(file: string): Promise<StudyPage[]> {
+/** The real text of each page and which pages have hardly any: scans, and slides whose words are part of a picture. Empty when it cannot be opened this way. */
+export async function readPdfText(file: string): Promise<{ texts: string[]; thin: number[] }> {
   let texts: string[] = [];
   const program = pdfTextProgram();
   if (program) {
@@ -225,8 +227,11 @@ async function readPdf(file: string): Promise<StudyPage[]> {
       texts = stdout.split("\f").slice(0, -1).map(text => text.replace(/[^\S\n]{3,}/g, "  ").trim().slice(0, PAGE_CHARS));
     } catch { /* Locked or unusual PDF: Windows tries next. */ }
   }
-  // Scans, and slides whose words are part of a picture.
-  const thin = texts.flatMap((text, i) => (text.match(/[\p{L}\p{N}]{2,}/gu)?.length ?? 0) < 15 ? [i + 1] : []);
+  return { texts, thin: texts.flatMap((text, i) => (text.match(/[\p{L}\p{N}]{2,}/gu)?.length ?? 0) < 15 ? [i + 1] : []) };
+}
+
+async function readPdf(file: string): Promise<StudyPage[]> {
+  const { texts, thin } = await readPdfText(file);
   if (texts.length && !thin.length) return texts.map(text => ({ text, how: "text" }));
   const { count, found } = await recognise(file, texts.length ? thin : undefined);
   return Array.from({ length: Math.min(Math.max(count, texts.length), MAX_PAGES) }, (_, i) => {

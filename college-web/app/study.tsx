@@ -1,0 +1,198 @@
+"use client";
+
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { markdown } from "../../core/studyPage.ts";
+import { preparePhoto } from "../../student-web/lib/photo.ts";
+import { call, said } from "./call.ts";
+import Files, { type DeskFile } from "./files.tsx";
+import Papers from "./papers.tsx";
+
+interface Source { title: string; url: string }
+interface Message { role: "user" | "assistant"; text: string; sources?: Source[] }
+interface Chat { id: string; title: string; updated: number }
+export interface Left { messages: number; searches: number; pdfs: number; scans: number }
+type Pane = "chats" | "chat" | "files" | "pdfs";
+type Line = { text?: string; error?: string; done?: { chat?: string; text: string; sources: Source[]; left: Left } };
+
+const STARTS = [
+  ["Teach me a topic", "Teach me this topic from the beginning, for my exam: "],
+  ["Solve a question", "Solve this question step by step, as I should write it in the exam: "],
+  ["Plan the days before my exam", "Help me plan my days until the exam. My subjects and dates are: "],
+] as const;
+
+// Everything in the text is escaped by markdown(); only its own tags come out.
+const Answer = memo(function Answer({ text, sources }: { text: string; sources?: Source[] }) {
+  const html = useMemo(() => markdown(text), [text]);
+  return (
+    <article className="answer" aria-label="Bakshi">
+      <div dangerouslySetInnerHTML={{ __html: html }} />
+      {!!sources?.length && <ul className="sources" aria-label="Sources">{sources.map(({ url, title }) => <li key={url}><a href={url} target="_blank" rel="noreferrer noopener">{title}</a></li>)}</ul>}
+    </article>
+  );
+});
+
+const base64 = async (blob: Blob) => {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 32_768) text += String.fromCharCode(...bytes.subarray(i, i + 32_768));
+  return btoa(text);
+};
+
+export default function Study({ name, owner }: { name: string; owner: boolean }) {
+  const [pane, setPane] = useState<Pane>("chat");
+  const [chats, setChats] = useState<Chat[]>([]);
+  const [chat, setChat] = useState<string>();
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [draft, setDraft] = useState("");
+  const [search, setSearch] = useState(false);
+  const [photo, setPhoto] = useState<{ name: string; blob: Blob; url: string }>();
+  const [writing, setWriting] = useState<{ question: string; text: string }>();
+  const [error, setError] = useState("");
+  const [left, setLeft] = useState<Left>();
+  const [files, setFiles] = useState<DeskFile[]>([]);
+  const [note, setNote] = useState("");
+  const box = useRef<HTMLTextAreaElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const showing = useRef<string>(undefined);
+  const busy = writing !== undefined;
+
+  const loadChats = useCallback(() => call<{ chats: Chat[]; left: Left }>("/api/chats").then(answer => { setChats(answer.chats); setLeft(answer.left); }, problem => setError(said(problem))), []);
+  useEffect(() => { void loadChats(); }, [loadChats]);
+
+  // Follows the answer only while the student is reading at the end of it.
+  const near = useRef(true);
+  useEffect(() => { if (near.current && log.current) log.current.scrollTop = log.current.scrollHeight; }, [messages, writing]);
+
+  async function open(id?: string) {
+    if (busy) return;
+    showing.current = id;
+    setChat(id); setMessages([]); setError(""); setPane("chat");
+    near.current = true;
+    if (!id) return box.current?.focus();
+    try {
+      const answer = await call<{ messages: Message[] }>(`/api/chats/${id}`);
+      if (showing.current === id) setMessages(answer.messages);
+    } catch (problem) { setError(said(problem)); }
+  }
+
+  async function remove({ id, title }: Chat) {
+    if (!confirm(`Delete the chat “${title}”? This can't be undone.`)) return;
+    try { await call(`/api/chats/${id}`, { method: "DELETE" }); if (id === chat) await open(); await loadChats(); } catch (problem) { setError(said(problem)); }
+  }
+
+  async function addPhoto(file: File) {
+    setError("");
+    try {
+      const blob = await preparePhoto(file);
+      if (!blob) throw new Error();
+      setPhoto(old => { if (old) URL.revokeObjectURL(old.url); return { name: file.name, blob, url: URL.createObjectURL(blob) }; });
+    } catch { setError("This photo could not be opened. Try another one."); }
+  }
+  const dropPhoto = () => setPhoto(old => { if (old) URL.revokeObjectURL(old.url); return undefined; });
+
+  async function send(event?: FormEvent) {
+    event?.preventDefault();
+    const text = draft.trim();
+    if (busy || (!text && !photo)) return;
+    setError("");
+    near.current = true;
+    const question = `${text || "Solve or explain what is on this photo."}${photo ? "\n\n[Photo attached]" : ""}`;
+    setWriting({ question, text: "" });
+    try {
+      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, search, ...(chat ? { chat } : {}), ...(photo ? { photo: await base64(photo.blob) } : {}) }) });
+      if (response.status === 401) return location.assign("/login");
+      if (!response.ok || !response.body) throw new Error(((await response.json().catch(() => ({}))) as { error?: string }).error);
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let rest = "";
+      let so = "";
+      let done: Line["done"];
+      for (let part = await reader.read(); !part.done; part = await reader.read()) {
+        const lines = (rest + part.value).split("\n");
+        rest = lines.pop()!;
+        for (const line of lines) {
+          const said = JSON.parse(line) as Line;
+          if (said.error) throw new Error(said.error);
+          so += said.text ?? "";
+          done ??= said.done;
+        }
+        setWriting({ question, text: so });
+      }
+      if (!done) throw new Error("The answer was interrupted. Open the chat again in a minute: it may have been saved.");
+      setMessages(old => [...old, { role: "user", text: question }, { role: "assistant", text: done!.text, sources: done!.sources }]);
+      showing.current = done.chat;
+      setChat(done.chat); setLeft(done.left); setDraft(""); dropPhoto(); setSearch(false);
+      void loadChats();
+    } catch (problem) { setError(problem instanceof Error && problem.message && !(problem instanceof TypeError) ? problem.message : "The answer didn't come through. Your question is still here: try sending it again."); }
+    finally { setWriting(undefined); }
+  }
+
+  async function feedback() {
+    const text = prompt("What works well, and what doesn't? The person who invited you will read this with your name.");
+    if (!text?.trim()) return;
+    try { await call("/api/feedback", { method: "POST", body: { text } }); setNote("Thank you. Your feedback was sent."); } catch (problem) { setNote(said(problem)); }
+  }
+  async function leave(forever: boolean) {
+    if (forever && prompt("This deletes your account with every chat, file and PDF. It can't be undone. Type DELETE to go on.") !== "DELETE") return;
+    try { await call(forever ? "/api/account" : "/api/logout", { method: forever ? "DELETE" : "POST" }); location.assign("/login"); } catch (problem) { setNote(said(problem)); }
+  }
+
+  const empty = !messages.length && !busy;
+  return (
+    <div className="room" data-pane={pane}>
+      <nav className="chats" aria-label="Your chats">
+        <div className="brand"><span className="orb" aria-hidden="true" /><strong>Bakshi</strong></div>
+        <button className="main" type="button" disabled={busy} onClick={() => open()}>New chat</button>
+        <ul>{chats.map(entry => (
+          <li key={entry.id} data-on={entry.id === chat || undefined}>
+            <button type="button" aria-current={entry.id === chat || undefined} disabled={busy} onClick={() => open(entry.id)}>{entry.title}</button>
+            <button className="drop" type="button" aria-label={`Delete ${entry.title}`} disabled={busy} onClick={() => remove(entry)}>×</button>
+          </li>))}</ul>
+        <div className="foot">
+          {note && <p role="status">{note}</p>}
+          <p>Signed in as {name}</p>
+          {owner && <a href="/admin">Friends' test</a>}
+          <button type="button" onClick={feedback}>Send feedback</button>
+          <button type="button" onClick={() => leave(false)}>Sign out</button>
+          {!owner && <button type="button" onClick={() => leave(true)}>Delete my account</button>}
+        </div>
+      </nav>
+
+      <main className="chat">
+        <div className="log" ref={log} onScroll={({ currentTarget: at }) => { near.current = at.scrollHeight - at.scrollTop - at.clientHeight < 80; }}>
+          {empty && !chat && (
+            <div className="hello">
+              <span className="orb big" aria-hidden="true" />
+              <h1>What are we studying, {name}?</h1>
+              <p>{files.length ? "Ask anything. I look in your files first and say which page I used." : "Ask anything, or add your notes and old papers under Files so I can use them."}</p>
+              <div className="starts">{STARTS.map(([title, text]) => <button key={title} type="button" onClick={() => { setDraft(text); box.current?.focus(); }}>{title}</button>)}</div>
+            </div>
+          )}
+          {messages.map((message, i) => message.role === "user" ? <p className="mine" key={i}>{message.text}</p> : <Answer key={i} text={message.text} sources={message.sources} />)}
+          {writing && <><p className="mine">{writing.question}</p>{writing.text ? <Answer text={writing.text} /> : <p className="thinking" role="status"><span className="orb" aria-hidden="true" />{search ? "Searching and thinking…" : "Thinking…"}</p>}</>}
+        </div>
+        <form className="ask" onSubmit={send}>
+          {error && <p className="error" role="alert">{error}</p>}
+          {photo && <div className="attached"><img src={photo.url} alt="" width={48} height={48} /><span>{photo.name}</span><button type="button" disabled={busy} onClick={dropPhoto}>Remove</button></div>}
+          <label className="hidden" htmlFor="question">Your question</label>
+          <textarea id="question" ref={box} rows={2} maxLength={8000} placeholder="Ask a question" value={busy ? "" : draft} disabled={busy} onChange={event => setDraft(event.target.value)}
+            onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && matchMedia("(pointer: fine)").matches) { event.preventDefault(); void send(); } }} />
+          <div className="row">
+            <input ref={picker} type="file" accept="image/*" hidden onChange={event => { const file = event.target.files?.[0]; if (file) void addPhoto(file); event.target.value = ""; }} />
+            <button type="button" disabled={busy} onClick={() => picker.current?.click()}>Add photo</button>
+            <label className="tick"><input type="checkbox" checked={search} disabled={busy || left?.searches === 0} onChange={event => setSearch(event.target.checked)} /><span>Search the internet</span></label>
+            <button className="main" type="submit" disabled={busy || (!draft.trim() && !photo)}>Send</button>
+          </div>
+          <p className="quiet">Bakshi can make mistakes. Check important answers.{left && left.messages <= 10 ? ` ${left.messages} questions left today.` : ""}</p>
+        </form>
+      </main>
+
+      <aside className="desk">
+        <Files files={files} setFiles={setFiles} />
+        <Papers files={files} left={left?.pdfs} onMade={loadChats} />
+      </aside>
+
+      <nav className="tabs" aria-label="Pages">{([["chat", "Chat"], ["chats", "Chats"], ["files", "Files"], ["pdfs", "PDFs"]] as const).map(([id, title]) => <button key={id} type="button" aria-current={pane === id || undefined} onClick={() => setPane(id)}>{title}</button>)}</nav>
+    </div>
+  );
+}

@@ -1,0 +1,17 @@
+// Opens the whole site on this PC with a pretend model: no key, no money, nothing kept.
+import { spawn } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { startPretend } from "./pretend-model.mjs";
+
+const port = process.argv[2] ?? "3205";
+const { url } = await startPretend({ slow: 40 });
+const OWNER_CODE = "try-bakshi-on-this-pc-only";
+console.log(`Pretend model. Make the owner's account here: http://localhost:${port}/join#${OWNER_CODE}`);
+const next = spawn(process.execPath, [createRequire(import.meta.url).resolve("next/dist/bin/next"), "dev", "--webpack", "--hostname", "localhost", "--port", port], {
+  cwd: path.join(import.meta.dirname, ".."), stdio: "inherit",
+  env: { ...process.env, COLLEGE_DATA_DIR: mkdtempSync(path.join(tmpdir(), "bakshi-college-try-")), COLLEGE_TEST_MODEL: url, OWNER_CODE, ANTHROPIC_API_KEY: "pretend" },
+});
+next.on("exit", code => process.exit(code ?? 0));

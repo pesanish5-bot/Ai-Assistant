@@ -1,0 +1,64 @@
+import { createServer } from "node:http";
+import { pathToFileURL } from "node:url";
+
+const COPIED = "=== 1a | 5 | sheet | 1 | OK\nExplain how an oxbow lake forms near a slow river.\n=== 1b | 2 | sheet | 1 | OK\nFind the sum of 2 and 3.\n=== END";
+const LESSON = `### Conditional probability
+
+It answers one question: **how likely is A, when B has already happened?**
+
+$$P(A \\mid B) = \\frac{P(A \\cap B)}{P(B)}$$
+
+- $P(A \\cap B)$ is the chance that both happen
+- $P(B)$ is the chance of what you already know
+
+**Example.** One fair die is thrown and shows an even number. How likely is a 2?
+
+| Step | Work | Why |
+| --- | --- | --- |
+| 1 | $P(B) = \\frac{3}{6}$ | 2, 4 and 6 are even |
+| 2 | $P(A \\cap B) = \\frac{1}{6}$ | only the 2 is both |
+| 3 | $\\frac{1/6}{3/6} = \\frac{1}{3}$ | divide |
+
+In an exam this often comes as a word problem. Is any step unclear?`;
+
+/** Says what the prompt asks for, so everything can be tried without a key and without money. */
+export function pretend({ system, messages, tools }) {
+  if (/Write out this scanned page/.test(system)) return "1a. Explain how an oxbow lake forms near a slow river. 5 marks";
+  if (/Copy every/.test(system)) return COPIED;
+  if (/model answers a student/.test(system)) return "=== 1\nThe river **cuts** its bend, and the old loop stays behind as a lake.\n=== 2\n$$2+3=5$$\n=== END";
+  if (/You are Bakshi/.test(system)) return tools ? "The newest syllabus is on the university's page." : LESSON;
+  return "=== 1 | WORK\nyes\n=== 1 | OK\n=== 2 | OK\n=== END";
+}
+
+/** A pretend model API on this computer only. `asked` keeps what was sent to it. */
+export async function startPretend({ port = 0, slow = 0, reply = pretend, usage = { input_tokens: 1_000, output_tokens: 500 } } = {}) {
+  const asked = [];
+  const server = createServer(async (request, response) => {
+    let body = "";
+    for await (const chunk of request) body += chunk;
+    const ask = JSON.parse(body);
+    asked.push(ask);
+    const text = await reply(ask);
+    if (typeof text === "number") return response.writeHead(text).end("{}");
+    response.writeHead(200, { "Content-Type": "text/event-stream" });
+    const send = event => response.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+    send({ type: "message_start", message: { usage: { input_tokens: usage.input_tokens, output_tokens: 1 } } });
+    if (slow) await new Promise(done => setTimeout(done, slow * 20));
+    for (const part of text.match(/[\s\S]{1,24}/g) ?? []) {
+      send({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text: part } });
+      if (slow) await new Promise(done => setTimeout(done, slow));
+    }
+    if (ask.tools) {
+      send({ type: "content_block_delta", index: 0, delta: { type: "citations_delta", citation: { type: "web_search_result_location", url: "https://example.com/syllabus", title: "Syllabus 2026" } } });
+      send({ type: "content_block_delta", index: 0, delta: { type: "citations_delta", citation: { type: "web_search_result_location", url: "javascript:alert(1)", title: "bad" } } });
+    }
+    if (reply.broken) return response.end();
+    send({ type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { ...usage, ...(ask.tools ? { server_tool_use: { web_search_requests: 1 } } : {}) } });
+    send({ type: "message_stop" });
+    response.end();
+  });
+  await new Promise(done => server.listen(port, "127.0.0.1", done));
+  return { url: `http://127.0.0.1:${server.address().port}`, asked, close: () => { server.closeAllConnections(); server.close(); } };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) console.log("Pretend model on", (await startPretend({ port: Number(process.argv[2] ?? 3299), slow: 40 })).url);

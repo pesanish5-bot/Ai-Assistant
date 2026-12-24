@@ -1,0 +1,231 @@
+import { randomBytes, createHash } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { limits, type Counted } from "./config.ts";
+
+export interface Student { id: string; name: string; owner: boolean }
+export interface Source { title: string; url: string }
+export interface ChatMessage { role: "user" | "assistant"; text: string; sources?: Source[] }
+
+/** The message is shown to the student as it is. */
+export class LimitReached extends Error {}
+
+const DAY = 86_400_000;
+const SESSION = 30 * DAY;
+const indiaDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" });
+export const today = () => indiaDate.format(new Date());
+
+/** Codes and sessions are kept only as a fingerprint: who reads the database still cannot sign in. */
+const fingerprint = (secret: string) => createHash("sha256").update(secret).digest("hex");
+const newSecret = () => randomBytes(24).toString("base64url");
+
+const FULL: Record<Counted, string> = {
+  messages: "You've used today's questions. They come back tomorrow, and your chats and PDFs stay open.",
+  searches: "You've used today's internet searches. Ask without the search, or come back tomorrow.",
+  pdfs: "You've used today's PDFs. You can make new ones tomorrow.",
+  scans: "Today's scanned pages are used up. The rest can be read tomorrow.",
+};
+
+/** Accounts, chats, limits and money in one file. Every private row starts with its student, and no function reads one without it. */
+export class Db {
+  private readonly sql: DatabaseSync;
+
+  constructor(folder: string) {
+    mkdirSync(folder, { recursive: true });
+    this.sql = new DatabaseSync(path.join(folder, "college.sqlite"));
+    this.sql.exec(`
+      PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA secure_delete = ON;
+      CREATE TABLE IF NOT EXISTS students (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, secret TEXT NOT NULL, owner INTEGER NOT NULL DEFAULT 0, off INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS sessions (code TEXT PRIMARY KEY, student TEXT NOT NULL REFERENCES students (id) ON DELETE CASCADE, expires INTEGER NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS invites (code TEXT PRIMARY KEY, student TEXT REFERENCES students (id) ON DELETE CASCADE, note TEXT NOT NULL, expires INTEGER NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS chats (student TEXT NOT NULL REFERENCES students (id) ON DELETE CASCADE, id TEXT NOT NULL, title TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (student, id)) STRICT;
+      CREATE TABLE IF NOT EXISTS messages (student TEXT NOT NULL, chat TEXT NOT NULL, n INTEGER NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, sources TEXT, at INTEGER NOT NULL, PRIMARY KEY (student, chat, n), FOREIGN KEY (student, chat) REFERENCES chats (student, id) ON DELETE CASCADE) STRICT;
+      CREATE TABLE IF NOT EXISTS used (day TEXT NOT NULL, student TEXT NOT NULL, kind TEXT NOT NULL, amount INTEGER NOT NULL, PRIMARY KEY (day, student, kind)) STRICT;
+      CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY, name TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS problems (id INTEGER PRIMARY KEY, place TEXT NOT NULL, what TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+    `);
+  }
+
+  close(): void { this.sql.close(); }
+
+  /** All or nothing. Everything inside is synchronous, so two requests cannot mix. */
+  private whole<T>(work: () => T): T {
+    this.sql.exec("BEGIN IMMEDIATE");
+    try { const result = work(); this.sql.exec("COMMIT"); return result; }
+    catch (error) { this.sql.exec("ROLLBACK"); throw error; }
+  }
+
+  // Accounts
+
+  get hasOwner(): boolean { return this.sql.prepare("SELECT 1 FROM students WHERE owner = 1").get() !== undefined; }
+
+  /** With a student it is a new-password link for that account. */
+  invite(note: string, student?: string): string {
+    const code = newSecret();
+    this.sql.prepare("DELETE FROM invites WHERE expires < ?").run(Date.now());
+    this.sql.prepare("INSERT INTO invites (code, student, note, expires) VALUES (?, ?, ?, ?)").run(fingerprint(code), student ?? null, note, Date.now() + 7 * DAY);
+    return code;
+  }
+
+  /** What a link is for: a new account, or the account whose password it changes. */
+  inviteFor(code: string): { name?: string } | undefined {
+    const row = this.sql.prepare("SELECT students.name AS name FROM invites LEFT JOIN students ON students.id = invites.student WHERE invites.code = ? AND invites.expires > ?").get(fingerprint(code), Date.now());
+    return row && (row.name ? { name: String(row.name) } : {});
+  }
+
+  /** Each link works once. A changed password signs out every other device. */
+  join(code: string, name: string, secret: string, ownerCode: string | undefined): Student | "code" | "name" {
+    return this.whole(() => {
+      const first = !this.hasOwner && ownerCode !== undefined && ownerCode.length >= 20 && fingerprint(code) === fingerprint(ownerCode);
+      const row = first ? { student: null } : this.sql.prepare("SELECT student FROM invites WHERE code = ? AND expires > ?").get(fingerprint(code), Date.now());
+      if (!row) return "code";
+      if (row.student) {
+        const id = String(row.student);
+        this.sql.prepare("UPDATE students SET secret = ? WHERE id = ?").run(secret, id);
+        this.sql.prepare("DELETE FROM sessions WHERE student = ?").run(id);
+        this.sql.prepare("DELETE FROM invites WHERE student = ?").run(id);
+        return this.student(id)!;
+      }
+      if (this.sql.prepare("SELECT 1 FROM students WHERE name = ?").get(name)) return "name";
+      const id = randomBytes(16).toString("hex");
+      this.sql.prepare("INSERT INTO students (id, name, secret, owner, created) VALUES (?, ?, ?, ?, ?)").run(id, name, secret, first ? 1 : 0, Date.now());
+      this.sql.prepare("DELETE FROM invites WHERE code = ?").run(fingerprint(code));
+      return { id, name, owner: first };
+    });
+  }
+
+  private student(id: string): Student | undefined {
+    const row = this.sql.prepare("SELECT id, name, owner FROM students WHERE id = ?").get(id);
+    return row && { id: String(row.id), name: String(row.name), owner: row.owner === 1 };
+  }
+
+  secretOf(name: string): { id: string; secret: string } | undefined {
+    const row = this.sql.prepare("SELECT id, secret FROM students WHERE name = ?").get(name);
+    return row && { id: String(row.id), secret: String(row.secret) };
+  }
+
+  signIn(student: string): string {
+    const code = newSecret();
+    this.sql.prepare("DELETE FROM sessions WHERE expires < ?").run(Date.now());
+    this.sql.prepare("INSERT INTO sessions (code, student, expires) VALUES (?, ?, ?)").run(fingerprint(code), student, Date.now() + SESSION);
+    return code;
+  }
+
+  signOut(code: string): void { this.sql.prepare("DELETE FROM sessions WHERE code = ?").run(fingerprint(code)); }
+
+  bySession(code: string): (Student & { off: boolean }) | undefined {
+    const row = this.sql.prepare("SELECT students.id AS id, name, owner, off FROM sessions JOIN students ON students.id = sessions.student WHERE code = ? AND expires > ?").get(fingerprint(code), Date.now());
+    return row && { id: String(row.id), name: String(row.name), owner: row.owner === 1, off: row.off === 1 };
+  }
+
+  /** Chats, sessions and links go with it; what was spent stays counted, without a name. */
+  deleteStudent(id: string): void { this.sql.prepare("DELETE FROM students WHERE id = ? AND owner = 0").run(id); }
+
+  // The owner's switches
+
+  get off(): boolean { return this.sql.prepare("SELECT 1 FROM settings WHERE key = 'off'").get() !== undefined; }
+  switchSite(off: boolean): void { this.sql.exec(off ? "INSERT OR IGNORE INTO settings (key, value) VALUES ('off', '1')" : "DELETE FROM settings WHERE key = 'off'"); }
+  switchStudent(id: string, off: boolean): boolean { return this.sql.prepare("UPDATE students SET off = ? WHERE id = ? AND owner = 0").run(off ? 1 : 0, id).changes === 1; }
+
+  // Limits and money
+
+  private add(student: string, kind: string, amount: number): void {
+    this.sql.prepare("INSERT INTO used (day, student, kind, amount) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET amount = amount + excluded.amount").run(today(), student, kind, amount);
+  }
+
+  private usedToday(student: string, kind: string): number {
+    return Number(this.sql.prepare("SELECT amount FROM used WHERE day = ? AND student = ? AND kind = ?").get(today(), student, kind)?.amount ?? 0);
+  }
+
+  spent(): number { return Number(this.sql.prepare("SELECT COALESCE(SUM(amount), 0) AS total FROM used WHERE kind = 'cost'").get()!.total); }
+
+  /** One more of today's allowance, or LimitReached. */
+  take(student: string, kind: Counted): void {
+    this.whole(() => {
+      if (this.usedToday(student, kind) >= limits()[kind]) throw new LimitReached(FULL[kind]);
+      this.add(student, kind, 1);
+    });
+  }
+
+  giveBack(student: string, kind: Counted): void { this.whole(() => { if (this.usedToday(student, kind) > 0) this.add(student, kind, -1); }); }
+
+  /** Sets the most a call can cost aside BEFORE it is made, so many calls at once cannot pass the cap either. */
+  hold(student: string, most: number): (real: number) => void {
+    const day = today();
+    this.whole(() => {
+      const row = this.sql.prepare("SELECT off, owner FROM students WHERE id = ?").get(student);
+      if (!row || (row.off === 1 || this.off) && row.owner !== 1) throw new LimitReached("Bakshi is taking a break. Please try again later.");
+      const { site, day: perDay } = limits();
+      if (this.spent() + most > site) throw new LimitReached("Bakshi's budget for this test is used up. Your chats, files and PDFs stay open. Please tell the person who invited you.");
+      if (this.usedToday(student, "cost") + most > perDay) throw new LimitReached("You've used today's share of Bakshi. It comes back tomorrow, and your chats and PDFs stay open.");
+      this.add(student, "cost", most);
+    });
+    let open = true;
+    return real => {
+      if (!open) return;
+      open = false;
+      this.sql.prepare("UPDATE used SET amount = amount + ? WHERE day = ? AND student = ? AND kind = 'cost'").run(real - most, day, student);
+    };
+  }
+
+  leftToday(student: string): Record<Counted, number> {
+    const { messages, searches, pdfs, scans } = limits();
+    const left = (kind: Counted, most: number) => Math.max(0, most - this.usedToday(student, kind));
+    return { messages: left("messages", messages), searches: left("searches", searches), pdfs: left("pdfs", pdfs), scans: left("scans", scans) };
+  }
+
+  // Chats
+
+  chats(student: string): Array<{ id: string; title: string; updated: number }> {
+    return this.sql.prepare("SELECT id, title, updated FROM chats WHERE student = ? ORDER BY updated DESC LIMIT 200").all(student).map(row => ({ id: String(row.id), title: String(row.title), updated: Number(row.updated) }));
+  }
+
+  messages(student: string, chat: string): ChatMessage[] | undefined {
+    if (!this.sql.prepare("SELECT 1 FROM chats WHERE student = ? AND id = ?").get(student, chat)) return undefined;
+    return this.sql.prepare("SELECT role, text, sources FROM messages WHERE student = ? AND chat = ? ORDER BY n").all(student, chat)
+      .map(row => ({ role: row.role === "user" ? "user" : "assistant", text: String(row.text), ...(row.sources ? { sources: JSON.parse(String(row.sources)) as Source[] } : {}) }));
+  }
+
+  /** Saves a question with its answer; without a chat it starts a new one. */
+  saveTurn(student: string, chat: string | undefined, question: string, answer: string, sources: Source[]): string | undefined {
+    return this.whole(() => {
+      const now = Date.now();
+      const id = chat ?? randomBytes(8).toString("hex");
+      if (!chat) this.sql.prepare("INSERT INTO chats (student, id, title, updated) VALUES (?, ?, ?, ?)").run(student, id, question.replace(/\s+/g, " ").slice(0, 80), now);
+      // Deleted while the answer was being written: it stays deleted.
+      else if (this.sql.prepare("UPDATE chats SET updated = ? WHERE student = ? AND id = ?").run(now, student, id).changes !== 1) return undefined;
+      const n = Number(this.sql.prepare("SELECT COALESCE(MAX(n), 0) AS n FROM messages WHERE student = ? AND chat = ?").get(student, id)!.n);
+      const insert = this.sql.prepare("INSERT INTO messages (student, chat, n, role, text, sources, at) VALUES (?, ?, ?, ?, ?, ?, ?)");
+      insert.run(student, id, n + 1, "user", question, null, now);
+      insert.run(student, id, n + 2, "assistant", answer, sources.length ? JSON.stringify(sources) : null, now);
+      return id;
+    });
+  }
+
+  deleteChat(student: string, chat: string): boolean { return this.sql.prepare("DELETE FROM chats WHERE student = ? AND id = ?").run(student, chat).changes === 1; }
+
+  // Feedback and the owner's overview: how much, never what.
+
+  saveFeedback(name: string, text: string): void { this.sql.prepare("INSERT INTO feedback (name, text, at) VALUES (?, ?, ?)").run(name, text, Date.now()); }
+
+  saveProblem(place: string, what: string): void {
+    this.sql.prepare("INSERT INTO problems (place, what, at) VALUES (?, ?, ?)").run(place, what, Date.now());
+    this.sql.exec("DELETE FROM problems WHERE id <= (SELECT MAX(id) FROM problems) - 500");
+  }
+
+  overview() {
+    const sum = (kind: string, student: string) => Number(this.sql.prepare("SELECT COALESCE(SUM(amount), 0) AS total FROM used WHERE kind = ? AND student = ?").get(kind, student)!.total);
+    return {
+      off: this.off, spent: this.spent(), budget: limits().site,
+      students: this.sql.prepare("SELECT id, name, owner, off, created FROM students ORDER BY created").all().map(row => ({
+        id: String(row.id), name: String(row.name), owner: row.owner === 1, off: row.off === 1,
+        messages: sum("messages", String(row.id)), pdfs: sum("pdfs", String(row.id)), searches: sum("searches", String(row.id)), cost: sum("cost", String(row.id)),
+        last: this.sql.prepare("SELECT MAX(day) AS day FROM used WHERE student = ?").get(String(row.id))?.day as string | null,
+      })),
+      problems: this.sql.prepare("SELECT place, what, COUNT(*) AS times, MAX(at) AS at FROM problems WHERE at > ? GROUP BY place, what ORDER BY at DESC LIMIT 20").all(Date.now() - 7 * DAY).map(row => ({ place: String(row.place), what: String(row.what), times: Number(row.times), at: Number(row.at) })),
+      feedback: this.sql.prepare("SELECT name, text, at FROM feedback ORDER BY id DESC LIMIT 100").all().map(row => ({ name: String(row.name), text: String(row.text), at: Number(row.at) })),
+    };
+  }
+}
