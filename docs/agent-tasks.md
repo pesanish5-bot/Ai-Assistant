@@ -155,6 +155,7 @@ git switch -c deepseek/<card-id>
 | D-145 | Pop-out comes when the full window is minimised during a talk, always on the main screen | Voice host + tests | done (Claude, v0.2.44) |
 | D-146 | Bakshi knows his own features; live Google search is a switch, free lookups without it; he listens while he thinks | Brain + HUD + voice + tests | done (Claude, v0.2.45) |
 | D-147 | Course-file questions no longer refused by Gemini; a failed answer is spoken, not shown as "Can't hear you" | Brain + voice + HUD + tests | done (Claude, v0.2.46) |
+| D-148 | Watch one window and tell the owner when it is finished, failed or waiting (one Yes per watch) | Core + brain + Windows helper + HUD card + tests | done (Claude, v0.2.47) |
 | D-118 | Brain: an approval stays with the brain it was shown for | TypeScript + tests | done (T-106 `09c936b`) |
 | D-119 | Student Mode: maths shows correctly in more answers | Web app + tests | done (T-107 `14e8773`) |
 | D-120 | HUD: the mini panel says when Stop didn't work | HUD | todo |

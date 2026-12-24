@@ -38,11 +38,13 @@ import { createWebSearchTool } from "./integrations/web.ts";
 import { createBrowserReadTool, loadBrowserAllowlist } from "./integrations/browser.ts";
 import { BrowserJob } from "./browserJob.ts";
 import { OwnBrowser } from "./integrations/ownBrowser.ts";
+import { ScreenWatch, WATCH_PROMPT } from "./screenWatch.ts";
 import { SiteWatch } from "./siteWatch.ts";
 import { StudyFiles } from "./studyFiles.ts";
 import { Heart } from "./heart.ts";
 import { StudyPlan } from "./studyPlan.ts";
 import { captureScreenJpeg, createScreenShare, geminiScreenDescriber, STUDY_PAGE_PROMPT, prewarmScreenCapture } from "./integrations/vision.ts";
+import { windowsEyes } from "./integrations/windowEyes.ts";
 import { bakshiVersion } from "./version.ts";
 import { createWindowTextShare } from "./integrations/windowText.ts";
 import { createUiActionShare } from "./integrations/uiAction.ts";
@@ -272,6 +274,19 @@ export class BakshiRuntime {
         })
       : undefined;
     if (screenShare) this.registerFeatureTool("screenShare", screenShare.tool);
+    // "Watch this and tell me when it's done": one approval per watch (docs/LIVE-SCREEN-PLAN.md, D-148).
+    const screenWatch = vision
+      ? new ScreenWatch({
+          eyes: windowsEyes,
+          judge: geminiScreenDescriber(vision.apiKey, vision.model, WATCH_PROMPT, 1_024),
+          enabled: () => readFeatures(this.config).screenShare.enabled,
+          tell: async (text, details) => {
+            this.conversation.add("local", "assistant", [text, details].filter(Boolean).join(" "), "text", true);
+            await createFileReminderStore(this.config.dataDir).create({ kind: "reminder", text, fireAt: new Date(Date.now() + 2_000) });
+          },
+        })
+      : undefined;
+    if (screenWatch) this.registerFeatureTool("screenShare", screenWatch.tool);
     // Step 2: read an allowlisted app window's text, approved each time.
     const windowText = this.config.windowReadEnabled
       ? createWindowTextShare({ loadAllowlist: () => loadComputerAllowlist(this.config.dataDir) })
@@ -331,6 +346,7 @@ export class BakshiRuntime {
         } : {}),
         catalog: () => this.toolCatalog(),
         ...(screenShare ? { screen: screenShare } : {}),
+        ...(screenWatch ? { watch: screenWatch } : {}),
         ...(windowText ? { windowText } : {}),
         ...(uiAction ? { uiAction } : {}),
         ...(clipboard ? { clipboard } : {}),

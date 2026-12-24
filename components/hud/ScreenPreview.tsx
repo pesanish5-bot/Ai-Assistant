@@ -12,15 +12,16 @@ export default function ScreenPreview({ preview }: { preview: unknown }) {
       <img
         className={s.image}
         src={preview.imageDataUrl}
-        alt="Screenshot that will be sent"
+        alt={preview.watch ? "The window Bakshi will watch" : "Screenshot that will be sent"}
         width={preview.width}
         height={preview.height}
         draggable={false}
         referrerPolicy="no-referrer"
       />
       <figcaption className={s.caption}>
-        This exact image ({preview.width}×{preview.height}, taken {time}) goes to Google Gemini only
-        if you approve in the Windows dialog. Check it shows nothing private.
+        {preview.watch
+          ? `The window as it was at ${time}. Pictures of this window, and no other, go to Google Gemini while he watches, only if you approve in the Windows dialog. Choose nothing private.`
+          : `This exact image (${preview.width}×${preview.height}, taken ${time}) goes to Google Gemini only if you approve in the Windows dialog. Check it shows nothing private.`}
       </figcaption>
     </figure>
   );

@@ -25,7 +25,8 @@ const SYSTEM = [
   "When the goal is reached or cannot be reached, or lastStep is true, use done. answer: the result in one to four plain spoken sentences, in the language of the goal, using only what the pages showed. Say honestly what was not done. No web addresses.",
 ].join(" ");
 
-const line = (value: unknown, limit: number) => typeof value === "string"
+/** Text from a model or a page, safe to show and speak. */
+export const plainLine = (value: unknown, limit: number) => typeof value === "string"
   ? value.replace(/https?:\/\/\S+/gi, "").replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, limit) : "";
 
 export interface BrowserJobView {
@@ -90,7 +91,7 @@ export class BrowserJob {
   private async start(input: BrowserJobInput): Promise<BrowserJobReply> {
     if (this.running) throw new Error("Another browser job is still running. Stop it or wait for it.");
     const url = assertPublicHttpsUrl(input.url.trim());
-    const job: BrowserJobView = { id: randomUUID(), goal: line(input.goal, 600), host: url.hostname, phase: "working", steps: [], question: null, answer: "" };
+    const job: BrowserJobView = { id: randomUUID(), goal: plainLine(input.goal, 600), host: url.hostname, phase: "working", steps: [], question: null, answer: "" };
     if (!job.goal) throw new Error("The job needs a goal.");
     this.current = job;
     this.listening = true;
@@ -99,7 +100,7 @@ export class BrowserJob {
     // The start page only: a query could carry private words out of the talk without the owner seeing it.
     const work = this.options.browser.runJob(`${url.origin}${url.pathname}`, (hands, signal) => this.loop(job, hands, signal, asked))
       .then(answer => { job.answer = answer; job.phase = "done"; }, (error: unknown) => {
-        const reason = error instanceof ModelProviderError ? "My AI model did not answer." : error instanceof Error ? line(error.message, 200) : "";
+        const reason = error instanceof ModelProviderError ? "My AI model did not answer." : error instanceof Error ? plainLine(error.message, 200) : "";
         job.answer = /was stopped/.test(reason) ? "Stopped." : `I had to stop. ${reason}`.trim();
         job.phase = "stopped";
       })
@@ -132,11 +133,11 @@ export class BrowserJob {
       const next = await this.ask(job.goal, done, notes, page, lastStep);
       signal.throwIfAborted();
       if (!next) { failures++; done.push("Your last reply was not the JSON object asked for."); continue; }
-      notes = `${notes} ${line(next.notes, 600)}`.trim().slice(-2_000);
-      if (lastStep || next.action === "done") return line(next.answer, 900) || "I could not finish this.";
+      notes = `${notes} ${plainLine(next.notes, 600)}`.trim().slice(-2_000);
+      if (lastStep || next.action === "done") return plainLine(next.answer, 900) || "I could not finish this.";
       const move = readStep(next);
-      if (!move) { failures++; done.push(`Unknown action ${line(next.action, 20)}.`); continue; }
-      const say = line(next.say, 120) || move.action;
+      if (!move) { failures++; done.push(`Unknown action ${plainLine(next.action, 20)}.`); continue; }
+      const say = plainLine(next.say, 120) || move.action;
       job.steps.push(say);
       try {
         const result = await hands.act(move, target => this.askOwner(job, target.label, filled, signal, onQuestion));
@@ -172,7 +173,7 @@ export class BrowserJob {
     job.question = { id: randomUUID(), label, filled };
     job.phase = "asking";
     if (this.listening) onQuestion();
-    else void this.options.tell(`I need your click in the browser panel before I press ${line(label, 60)}.`).catch(() => undefined);
+    else void this.options.tell(`I need your click in the browser panel before I press ${plainLine(label, 60)}.`).catch(() => undefined);
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stop = () => {};
     try {
@@ -202,7 +203,7 @@ export class BrowserJob {
         // The parsed host, not the raw text: a look-alike name shows as xn--…
         try { host = assertPublicHttpsUrl(input.url.trim()).hostname; } catch { return "Work on a website: invalid address"; }
         return `Let Bakshi do jobs on ${host} when you ask. He can read pages there, also behind your login if you are signed in, click, and fill in boxes. What he reads goes to his AI model. `
-          + `He stops for your click before he sends, saves or deletes anything, and he never pays or types passwords. This stays allowed until you change it in the Browser panel. The job now: ${line(input.goal, 300)}`;
+          + `He stops for your click before he sends, saves or deletes anything, and he never pays or types passwords. This stays allowed until you change it in the Browser panel. The job now: ${plainLine(input.goal, 300)}`;
       },
       timeoutMs: 180_000,
       execute: async input => {

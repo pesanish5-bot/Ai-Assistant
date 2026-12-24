@@ -188,28 +188,26 @@ static class BakshiScreenHelper {
 }`;
 
 const CSC = path.join(process.env.WINDIR ?? "C:\\Windows", "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe");
-let helperBuild: Promise<string> | undefined;
+const helperBuilds = new Map<string, Promise<string>>();
 
-function helperPath(): string {
-  const hash = createHash("sha256").update(SCREEN_HELPER_SOURCE).digest("hex").slice(0, 12);
-  return path.join(tmpdir(), "bakshi-bin", `bakshi-screen-${hash}.exe`);
-}
-
-/** Builds the helper once per source version (~1 s) and reuses it afterwards. */
-export function ensureScreenHelper(): Promise<string> {
-  const exe = helperPath();
+/** Builds a small C# helper once per source version (~1 s) and reuses it afterwards. */
+export function buildWindowsHelper(name: string, source: string, references: string[], windowed = false): Promise<string> {
+  const hash = createHash("sha256").update(source).digest("hex").slice(0, 12);
+  const exe = path.join(tmpdir(), "bakshi-bin", `${name}-${hash}.exe`);
   if (existsSync(exe)) return Promise.resolve(exe);
-  helperBuild ??= (async () => {
+  const running = helperBuilds.get(exe);
+  if (running) return running;
+  const build = (async () => {
     if (!existsSync(CSC)) throw new Error("The screenshot helper needs the .NET Framework compiler, which was not found.");
     await mkdir(path.dirname(exe), { recursive: true });
     const work = await mkdtemp(path.join(path.dirname(exe), "build-"));
     try {
-      const source = path.join(work, "BakshiScreenHelper.cs");
-      const output = path.join(work, "bakshi-screen.exe");
-      await writeFile(source, SCREEN_HELPER_SOURCE, "utf8");
+      const file = path.join(work, "BakshiHelper.cs");
+      const output = path.join(work, `${name}.exe`);
+      await writeFile(file, source, "utf8");
       await execFileAsync(CSC, [
-        "/nologo", "/optimize+", "/target:exe", `/out:${output}`,
-        "/reference:System.Drawing.dll", "/reference:System.Windows.Forms.dll", source,
+        "/nologo", "/optimize+", "/codepage:65001", windowed ? "/target:winexe" : "/target:exe", `/out:${output}`,
+        ...references.map((reference) => `/reference:${reference}`), file,
       ], { windowsHide: true, timeout: 60_000 });
       await rename(output, exe).catch(async (error: unknown) => {
         if (!existsSync(exe)) throw error; // another build won the race
@@ -218,9 +216,13 @@ export function ensureScreenHelper(): Promise<string> {
     } finally {
       await rm(work, { recursive: true, force: true }).catch(() => undefined);
     }
-  })().finally(() => { helperBuild = undefined; });
-  return helperBuild;
+  })().finally(() => { helperBuilds.delete(exe); });
+  helperBuilds.set(exe, build);
+  return build;
 }
+
+export const ensureScreenHelper = (): Promise<string> =>
+  buildWindowsHelper("bakshi-screen", SCREEN_HELPER_SOURCE, ["System.Drawing.dll", "System.Windows.Forms.dll"]);
 
 /** Builds the helper ahead of time (best effort) so the first capture is fast. Takes no screenshot. */
 export async function prewarmScreenCapture(): Promise<void> {

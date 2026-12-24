@@ -30,6 +30,8 @@ export interface PatchPermissionPreview {
  */
 export interface ScreenPermissionPreview {
   readonly kind: "screen";
+  /** Set when the approval is for watching this window: more pictures of it follow. */
+  readonly watch?: boolean;
   /** Always `data:image/jpeg;base64,...`, at most 480 px wide. */
   readonly imageDataUrl: string;
   /** Size of the image that would be sent (not the thumbnail). */

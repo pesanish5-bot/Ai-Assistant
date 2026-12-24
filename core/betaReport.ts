@@ -8,7 +8,7 @@ const DECISIONS = ["approved", "denied", "expired", "mismatch", "rejected"] as c
 // Fixed write-tool labels only. Unknown names still count, but cannot expose raw log text.
 const AUDIT_TOOLS = new Set([
   "android.app.open", "android.media.key", "computer.app.open", "computer.media.play",
-  "computer.screen.look", "computer.text.type", "computer.ui.act", "computer.window.focus",
+  "computer.screen.look", "computer.screen.watch", "computer.text.type", "computer.ui.act", "computer.window.focus",
   "computer.window.read", "dev.patch.apply", "dev.patch.undo", "dev.project.run",
 ]);
 const OTHER_TOOLS = "Other tools";

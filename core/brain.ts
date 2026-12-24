@@ -24,6 +24,7 @@ import type { StudyRequest } from "./studyFiles.ts";
 import { HEART_RULES, type Heart } from "./heart.ts";
 import { STUDY_CHANGES, type StudyChange, type StudyPlan } from "./studyPlan.ts";
 import type { BrowserJobInput } from "./browserJob.ts";
+import type { ScreenWatch } from "./screenWatch.ts";
 import { youtubeMusicQuery, type YoutubeMusicSource } from "./integrations/youtubeMusic.ts";
 import { abilityHint, describeAbilities } from "./abilities.ts";
 import { warmWindowsHelper } from "./integrations/windowsHelper.ts";
@@ -377,6 +378,22 @@ export function needsScreenLook(message: string): boolean {
     // still approves the screenshot in the Windows dialog.
     || /(?:screen|स्क्रीन|device|डिवाइस|computer|कंप्यूटर|कम्प्यूटर|\bpc\b|पीसी|laptop|लैपटॉप)\s*(?:पर|पे|में|\bpe\b|\bpar\b|\bmein\b|\bme\b)\s*(?:क्या|\bkya\b)/i.test(message)
     || /(?:স্ক্রিনে|কম্পিউটারে|ল্যাপটপে|ডিভাইসে)\s*(?:কী|কি)/i.test(message);
+}
+
+/** "Watch this and tell me when it's done." This is not approval. */
+export function needsScreenWatch(message: string): boolean {
+  return /\bwatch(?:ing)?\b.{0,60}\b(?:screen|window|app|it|this|that|tab|for\s+me|until|till|when|while)\b/i.test(message)
+    || /\bkeep\s+(?:an?\s+)?(?:eye|watch|watching|looking|checking)\b/i.test(message)
+    || /\b(?:tell|inform|notify|alert|ping|let)\s+me\b.{0,40}\b(?:when|once|as\s+soon\s+as|if)\b.{0,60}\b(?:done|finish(?:ed|es)?|complet(?:ed?|es)|ready|over|stops?|stopped|fails?|failed|ends?)\b/i.test(message)
+    || /\b(?:when|once)\b.{0,60}\b(?:done|finish(?:ed|es)?|completed?|ready|over)\b.{0,30}\b(?:tell|inform|notify|let)\s+me\b/i.test(message)
+    || /(?:नज़र|नजर|ध्यान)\s*रख|देखते\s*रह|(?:खत्म|ख़त्म|पूरा|कंप्लीट|फिनिश|हो)\s*(?:हो\s*)?(?:जाए|जाये|जाएगा|होने\s*पर).{0,25}(?:बता|बोल)/u.test(message)
+    || /\b(?:nazar\s+rakh|dekhte\s+rah|(?:khatam|poora|complete|finish|done|ho)\s+(?:ho\s+)?(?:jaye|jaaye|jae)\b.{0,25}\b(?:bata|bol))/i.test(message)
+    || /নজর\s*রাখ|(?:দেখতে|তাকিয়ে)\s*থাক|(?:শেষ|সম্পূর্ণ|কমপ্লিট)\s*(?:হলে|হয়ে\s*গেলে).{0,25}(?:বল|জানা)/u.test(message);
+}
+
+export function needsWatchStop(message: string): boolean {
+  return /\b(?:stop|end|quit|cancel|don'?t|enough)\b.{0,25}\bwatch/i.test(message)
+    || /(?:देखना|नज़र\s*रखना|नजर\s*रखना|watching)\s*(?:बंद|band)|(?:দেখা|নজর\s*রাখা)\s*(?:বন্ধ|থামা)/iu.test(message);
 }
 
 /** The user's own request to click or type in an app. This is not approval. */
@@ -786,6 +803,31 @@ const BINDINGS: BrainToolBinding[] = [
     bind(input) {
       const record = exactObject(input, ["question"], "Malformed screen look input.");
       return { tool: "computer.screen.look", input: { question: boundedText(record.question, "Malformed screen look input.", 300).trim() } };
+    },
+  },
+  {
+    name: "watch_window",
+    offered: (message) => needsScreenWatch(message) && !needsWatchStop(message),
+    schema: (catalog) => catalog.screenShare === true ? functionTool(
+      "watch_window",
+      "Keep watching one open window while the user is away, and tell them when what they wait for is finished, failed or needs them. They see the window and approve once in the Windows dialog. "
+        + "Use this, not look_at_screen, when they want to be told later. Never ask which window: with none named, the one in front is taken.",
+      { window: { type: "string", maxLength: 80, description: "The app or a word from the window's title, in Latin letters, such as \"Claude\"; \"\" for the window in front." },
+        goal: { type: "string", maxLength: 300, description: "What they wait for, in their own language." } },
+    ) : null,
+    bind(input) {
+      const record = exactObject(input, ["window", "goal"], "Malformed watch input.");
+      if (typeof record.window !== "string" || record.window.length > 80) throw new Error("Malformed watch input.");
+      return { tool: "computer.screen.watch", input: { window: record.window.trim(), goal: boundedText(record.goal, "Malformed watch input.", 300).trim() } };
+    },
+  },
+  {
+    name: "stop_watching",
+    offered: needsWatchStop,
+    schema: () => functionTool("stop_watching", "Stop watching the window. Needs no approval.", {}),
+    bind(input) {
+      exactObject(input, [], "Malformed watch input.");
+      return { tool: "local.watch.stop", input: {} };
     },
   },
   {
@@ -1325,6 +1367,8 @@ export interface ConversationBrainOptions {
   catalog?: () => Promise<BrainToolCatalog>;
   /** Local screenshot source for look_at_screen; absent means the tool is never offered. */
   screen?: BrainScreenSource;
+  /** Watches one window for watch_window; absent means the tool is never offered. */
+  watch?: Pick<ScreenWatch, "prepare" | "discard" | "stop" | "note">;
   /** Local window-text reader for read_app_window; absent means the tool is never offered. */
   windowText?: BrainWindowTextSource;
   /** Local UI action source for act_in_app; absent means the tool is never offered. */
@@ -1385,6 +1429,7 @@ export class ConversationBrain {
   /** One prepared item per tool and session (`tool|session`); images/text stay in their sources. */
   private readonly prepared = new Map<string, PreparedItem>();
   private readonly screen?: BrainScreenSource;
+  private readonly watch?: ConversationBrainOptions["watch"];
   private readonly windowText?: BrainWindowTextSource;
   private readonly uiAction?: BrainUiActionSource;
   private readonly clipboard?: BrainClipboardSource;
@@ -1421,6 +1466,7 @@ export class ConversationBrain {
     this.tierFor = options.tierFor;
     this.catalog = options.catalog;
     this.screen = options.screen;
+    this.watch = options.watch;
     this.windowText = options.windowText;
     this.uiAction = options.uiAction;
     this.clipboard = options.clipboard;
@@ -1507,6 +1553,8 @@ export class ConversationBrain {
     if (name === "set_reminder") return !!this.setReminder;
     if (PATCH_NAMES.has(name)) return catalog.patchToolsEnabled === true;
     if (name === "look_at_screen") return catalog.screenShare === true && !!this.screen;
+    if (name === "watch_window") return catalog.screenShare === true && !!this.watch;
+    if (name === "stop_watching") return !!this.watch;
     if (name === "read_app_window") return catalog.windowRead === true && !!this.windowText;
     if (name === "act_in_app") return catalog.uiAction === true && !!this.uiAction;
     if (name === "read_clipboard") return catalog.clipboardRead === true && !!this.clipboard;
@@ -1556,6 +1604,8 @@ export class ConversationBrain {
     const parts = [INSTRUCTIONS, about, HEART_RULES];
     const notebook = this.heart?.note();
     if (notebook) parts.push(notebook);
+    const watching = this.watch?.note();
+    if (watching) parts.push(watching);
     if (this.timezone) {
       try {
         parts.push(localDateTimeLine(this.now(), this.timezone));
@@ -1878,6 +1928,20 @@ export class ConversationBrain {
         if (error instanceof Error && error.name === "AbortError") return "Power action cancelled.";
         throw error;
       }
+    }
+    if (call.name === "stop_watching") {
+      if (!this.watch) throw new Error("Unknown or unavailable conversation tool.");
+      return JSON.stringify(this.watch.stop());
+    }
+    if (call.name === "watch_window") {
+      const watch = this.watch;
+      if (!watch || !binding.schema(await this.loadCatalog())) throw new Error("Unknown or unavailable conversation tool.");
+      const { window, goal } = bound.input as { window: string; goal: string };
+      return this.runPrepared({
+        tool: bound.tool, sessionId, invocation, match: JSON.stringify([window, goal]),
+        prepare: () => watch.prepare(window), discard: (id) => watch.discard(id), input: (id) => ({ watchId: id, goal }),
+        expired: "This window is no longer ready. Ask again.",
+      });
     }
     if (call.name === "look_at_screen") return this.runScreenLook(binding, bound, invocation, sessionId);
     if (call.name === "read_app_window") return this.runWindowRead(binding, bound, invocation, sessionId);

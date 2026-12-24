@@ -1,6 +1,8 @@
 # Live screen: plan
 
-2026-12-24. Asked for by the owner. **Plan only, nothing built.** The owner's
+2026-12-24. Asked for by the owner. **Step 1 is built (v0.2.47, D-148); steps 2 and 3 are not.**
+Built differently from the plan: no text recognition on the PC, because standing still is
+signal enough; and the Watching sign is its own small window, not part of the pop-out. The owner's
 example: he goes to make breakfast while Claude works, and Bakshi watches the
 screen, tells him when it is finished and sums up what happened.
 
@@ -53,7 +55,8 @@ asks. (The $0.30 is from a summary of Google's price page; check before building
 
 ## Limits
 
-- A minimised window cannot be seen. A covered one usually can (to be tested).
+- A minimised or fully covered window cannot be seen (tested: a covered Edge window stops
+  drawing and gives an old picture). A small visible strip is enough.
 - He cannot see a locked or sleeping PC. While watching, the PC is kept awake.
 - If you are out of the room you hear him only if the speaker is loud enough. A
   message on the phone is a later step.

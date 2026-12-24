@@ -660,6 +660,7 @@ export default function AssistantConsole() {
             <h2>
               {pending.risk === "read" ? "Allow Bakshi to read this?"
                 : pending.scope === "computer:screen:share" ? "Share this screenshot?"
+                  : pending.scope === "computer:screen:watch" ? "Watch this window?"
                   : pending.scope.startsWith("computer:window:read:") ? "Share this window text?"
                     : pending.scope === "computer:clipboard:read" ? "Share your clipboard text?"
                     : pending.scope.startsWith("computer:ui:") ? "Let Bakshi do this?" : "Approve this change?"}
@@ -671,7 +672,7 @@ export default function AssistantConsole() {
                 <p>Approve in the Windows dialog after checking this diff</p>
               </>
             )}
-            {pending.scope === "computer:screen:share" && pending.risk === "consequential_write" && isSafeScreenPreview(pending.preview) && (
+            {(pending.scope === "computer:screen:share" || pending.scope === "computer:screen:watch") && pending.risk === "consequential_write" && isSafeScreenPreview(pending.preview) && (
               <ScreenPreview preview={pending.preview} />
             )}
             {pending.scope.startsWith("computer:window:read:") && pending.risk === "consequential_write" && isSafeWindowTextPreview(pending.preview) && (

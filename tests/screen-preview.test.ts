@@ -49,7 +49,7 @@ test("screen component checks its input before rendering a non-draggable no-refe
   const source = await readFile(new URL("../components/hud/ScreenPreview.tsx", import.meta.url), "utf8");
   assert.match(source, /if \(!isSafeScreenPreview\(preview\)\) return null/);
   assert.match(source, /src=\{preview.imageDataUrl\}/);
-  assert.match(source, /alt="Screenshot that will be sent"/);
+  assert.match(source, /alt=\{preview\.watch \? "The window Bakshi will watch" : "Screenshot that will be sent"\}/);
   assert.match(source, /draggable=\{false\}/);
   assert.match(source, /referrerPolicy="no-referrer"/);
   assert.match(source, /Google Gemini only/);
@@ -65,7 +65,7 @@ test("screen component checks its input before rendering a non-draggable no-refe
 test("approval branches keep their own scope/risk/type gates and preserve the Windows approval path", async () => {
   const source = await readFile(new URL("../components/AssistantConsole.tsx", import.meta.url), "utf8");
   assert.match(source, /preview\?: Readonly<PermissionPreview>/);
-  assert.match(source, /pending.scope === "computer:screen:share"[\s\S]{0,150}pending.risk === "consequential_write"[\s\S]{0,150}isSafeScreenPreview\(pending.preview\)/);
+  assert.match(source, /pending.scope === "computer:screen:share" \|\| pending.scope === "computer:screen:watch"[\s\S]{0,150}pending.risk === "consequential_write"[\s\S]{0,150}isSafeScreenPreview\(pending.preview\)/);
   assert.match(source, /<ScreenPreview preview=\{pending.preview\}/);
   assert.match(source, /"diff" in pending.preview[\s\S]{0,150}pending.scope === "dev:patch:apply"[\s\S]{0,150}pending.risk === "consequential_write"/);
   assert.match(source, /<DiffView preview=\{pending.preview\}/);
