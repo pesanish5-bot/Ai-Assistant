@@ -8,6 +8,8 @@ import Files, { type ClassFiles, type DeskFile } from "./files.tsx";
 import LeftToday, { type Left } from "./left.tsx";
 import Orb from "./orb.tsx";
 import Papers from "./papers.tsx";
+import Tell from "./tell.tsx";
+import { LANGUAGES, useVoice } from "./voice.ts";
 
 interface Source { title: string; url: string }
 interface Message { role: "user" | "assistant"; text: string; sources?: Source[] }
@@ -27,6 +29,7 @@ const CELLS = [
   ["files", "Files", "M6 3.5h8l4 4v13H6zM14 3.5v4h4"],
   ["pdfs", "PDFs", "M5 4.5h5.5a2 2 0 0 1 1.5 1 2 2 0 0 1 1.5-1H19v14h-5.5a2 2 0 0 0-1.5 1 2 2 0 0 0-1.5-1H5zM12 5.5v14"],
   ["today", "Today", "M12 7v5l3.2 2M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z"],
+  ["tell", "Tell us", "M12 19.5c-5-3.6-8-6.4-8-9.8A4.2 4.2 0 0 1 12 7.6a4.2 4.2 0 0 1 8 2.1c0 3.4-3 6.2-8 9.8z"],
   ["account", "Account", "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.5 20c1-4 4-5.5 7.5-5.5s6.5 1.5 7.5 5.5"],
 ] as const;
 type Open = "" | "menu" | (typeof CELLS)[number][0];
@@ -116,9 +119,13 @@ export default function Study({ name, owner, google, search: canSearch }: { name
   }
   const dropPhoto = () => setPhoto(old => { if (old) URL.revokeObjectURL(old.url); return undefined; });
 
-  async function send(event?: FormEvent) {
+  function send(event?: FormEvent) {
     event?.preventDefault();
-    const text = draft.trim();
+    voice.stop();
+    void ask(draft.trim());
+  }
+
+  async function ask(text: string, spoken = false) {
     if (busy || (!text && !photo)) return;
     setError("");
     setShown("");
@@ -126,7 +133,7 @@ export default function Study({ name, owner, google, search: canSearch }: { name
     const question = `${text || "Solve or explain what is on this photo."}${photo ? "\n\n[Photo attached]" : ""}`;
     setWriting({ question, text: "" });
     try {
-      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, search, ...(chat ? { chat } : {}), ...(photo ? { photo: await base64(photo.blob) } : {}) }) });
+      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, search, ...(spoken ? { spoken } : {}), ...(chat ? { chat } : {}), ...(photo ? { photo: await base64(photo.blob) } : {}) }) });
       if (response.status === 401) return location.assign("/login");
       if (!response.ok || !response.body) throw new Error(((await response.json().catch(() => ({}))) as { error?: string }).error);
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -143,20 +150,27 @@ export default function Study({ name, owner, google, search: canSearch }: { name
           done ??= said.done;
         }
         setWriting({ question, text: so });
+        if (spoken) voice.say(so, false);
       }
       if (!done) throw new Error("The answer was interrupted. Open the chat again in a minute: it may have been saved.");
       setMessages(old => [...old, { role: "user", text: question }, { role: "assistant", text: done!.text, sources: done!.sources }]);
       showing.current = done.chat;
       setChat(done.chat); setLeft(done.left); setDraft(""); dropPhoto(); setSearch(false);
       void loadChats();
-    } catch (problem) { setError(problem instanceof Error && problem.message && !(problem instanceof TypeError) ? problem.message : "The answer didn't come through. Your question is still here: try sending it again."); }
+      if (spoken) voice.say(done.text, true);
+    } catch (problem) {
+      if (spoken) { voice.stop(); setDraft(text); }
+      setError(problem instanceof Error && problem.message && !(problem instanceof TypeError) ? problem.message : "The answer didn't come through. Your question is still here: try sending it again.");
+    }
     finally { setWriting(undefined); }
   }
 
-  async function feedback() {
-    const text = prompt("What works well, and what doesn't? The person who invited you will read this with your name.");
-    if (!text?.trim()) return;
-    try { await call("/api/feedback", { method: "POST", body: { text } }); setNote("Thank you. Your feedback was sent."); } catch (problem) { setNote(said(problem)); }
+  const voice = useVoice(question => void ask(question, true));
+  const talking = voice.talk !== "off";
+  /** While he speaks, a tap takes the turn; while he still writes, it only makes him quiet. */
+  function talkTap() {
+    if (!talking || (voice.talk === "speaking" && !busy)) { setShown(""); setError(""); voice.start(); }
+    else voice.stop();
   }
   async function leave(forever: boolean) {
     if (forever && prompt("This deletes your account with every chat, file and PDF. It can't be undone. Type DELETE to go on.") !== "DELETE") return;
@@ -165,8 +179,8 @@ export default function Study({ name, owner, google, search: canSearch }: { name
 
   const sheet = shown !== "" && shown !== "menu";
   const view = sheet ? "sheet" : shown || (messages.length || busy || chat ? "chat" : "home");
-  const mood = writing ? writing.text ? "speaking" : "thinking" : error ? "error" : "idle";
-  const word = writing ? writing.text ? "Answering" : search ? "Searching" : "Thinking" : view === "home" ? `What are we studying, ${name}?` : "";
+  const mood = voice.talk === "hearing" ? "listening" : voice.talk === "speaking" ? "speaking" : writing ? writing.text ? "speaking" : "thinking" : error ? "error" : "idle";
+  const word = voice.talk === "hearing" ? "Listening" : voice.talk === "speaking" ? "Speaking" : writing ? writing.text ? "Answering" : search ? "Searching" : "Thinking" : view === "home" ? `What are we studying, ${name}?` : "";
   return (
     <div className="room" data-view={view} data-mood={mood}>
       <Orb mood={mood} onTap={toggle} />
@@ -195,22 +209,25 @@ export default function Study({ name, owner, google, search: canSearch }: { name
           <div className="hello">
             <p>{files.length ? "Ask anything. I look in your files first and say which page I used." : shared.length ? "Ask anything. I already have your class's files, and for other subjects I teach you without any." : "Ask anything. I teach you without files too, or add your notes and old papers so I can use them."}</p>
             <div className="starts">
+              <button className="main" type="button" onClick={talkTap}>{talking ? "Stop" : "Talk with Bakshi"}</button>
               {!files.length && <button type="button" onClick={() => setShown("files")}>Add my notes</button>}
               {STARTS.map(([title, text]) => <button key={title} type="button" onClick={() => { setDraft(text); box.current?.focus(); }}>{title}</button>)}
             </div>
           </div>
         )}
         <form className="ask" onSubmit={send}>
-          {error && <p className="error" role="alert">{error}</p>}
+          {(error || voice.problem) && <p className="error" role="alert">{error || voice.problem}</p>}
           {photo && <div className="attached"><img src={photo.url} alt="" width={48} height={48} /><span>{photo.name}</span><button type="button" disabled={busy} onClick={dropPhoto}>Remove</button></div>}
           <label className="hidden" htmlFor="question">Your question</label>
           <div className="composer">
-            <textarea id="question" ref={box} rows={1} maxLength={8000} placeholder="Ask a question" value={busy ? "" : draft} disabled={busy} onChange={event => setDraft(event.target.value)}
+            <textarea id="question" ref={box} rows={1} maxLength={8000} placeholder={voice.talk === "hearing" ? "Speak now" : "Ask a question"} value={voice.talk === "hearing" ? voice.heard : busy ? "" : draft} disabled={busy} readOnly={voice.talk === "hearing"} onChange={event => setDraft(event.target.value)}
               onKeyDown={event => { if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && matchMedia("(pointer: fine)").matches) { event.preventDefault(); void send(); } }} />
             <input ref={picker} type="file" accept="image/*" hidden onChange={event => { const file = event.target.files?.[0]; if (file) void addPhoto(file); event.target.value = ""; }} />
             <button className="photo" type="button" aria-label="Add a photo of a question" title="Add a photo" disabled={busy} onClick={() => picker.current?.click()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 10.2a3.1 3.1 0 1 0 0 6.2 3.1 3.1 0 0 0 0-6.2z" /></svg></button>
+            <button className="talk" type="button" aria-pressed={talking} aria-label={!talking ? "Talk with Bakshi" : voice.talk === "speaking" && !busy ? "Interrupt and speak" : "Stop talking"} title={talking ? "Stop or interrupt" : "Talk"} disabled={busy && !talking} onClick={talkTap}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a3 3 0 0 0-3 3V12a3 3 0 0 0 6 0V6.5a3 3 0 0 0-3-3zM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg></button>
             <button className="send" type="submit" aria-label="Send" disabled={busy || (!draft.trim() && !photo)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg></button>
           </div>
+          {talking && <div className="speech"><label>I speak <select value={voice.language} disabled={voice.talk === "hearing" && !!voice.heard} onChange={event => { voice.speakIn(event.target.value); if (voice.talk === "hearing") voice.start(); }}>{LANGUAGES.map(([id, title]) => <option key={id} value={id}>{title}</option>)}</select></label><button type="button" onClick={() => voice.stop()}>Stop talking</button></div>}
           {canSearch && <label className="tick"><input type="checkbox" checked={search} disabled={busy || left?.searches === 0} onChange={event => setSearch(event.target.checked)} /><span>Search the internet</span></label>}
           {messages.length >= 24 && <p className="quiet">This chat is long, so Bakshi reads only its newest part. For a new topic, start a new chat.</p>}
           <p className="quiet">Bakshi can make mistakes. Check important answers.</p>
@@ -232,12 +249,13 @@ export default function Study({ name, owner, google, search: canSearch }: { name
         <div hidden={shown !== "files"}><Files files={files} setFiles={setFiles} shared={shared} setShared={setShared} google={google} onRead={loadChats} /></div>
         <div hidden={shown !== "pdfs"}><Papers files={files} shared={shared} left={left?.pdfs} onMade={loadChats} /></div>
         <div hidden={shown !== "today"}>{left && most && <LeftToday left={left} most={most} search={canSearch} />}</div>
+        <div hidden={shown !== "tell"}><Tell /></div>
         <div hidden={shown !== "account"}>
           <section aria-labelledby="account">
             <h2 id="account">{name}</h2>
             {note && <p role="status">{note}</p>}
             {owner && <a className="button" href="/admin">Friends' test</a>}
-            <button type="button" onClick={feedback}>Send feedback</button>
+            <button type="button" onClick={() => setShown("tell")}>Send feedback</button>
             <button type="button" onClick={() => leave(false)}>Sign out</button>
             {!owner && <button type="button" onClick={() => leave(true)}>Delete my account</button>}
           </section>

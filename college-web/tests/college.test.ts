@@ -21,6 +21,7 @@ import { ai, cost as costOf } from "../lib/model.ts";
 import { deskOf } from "../lib/desk.ts";
 import { site } from "../lib/site.ts";
 import { recent } from "../lib/teacher.ts";
+import { aloud, finished, languageOf } from "../app/aloud.ts";
 import { classFiles, writeClass } from "../server/class-files.mjs";
 import { startPretend, pretend } from "./pretend-model.mjs";
 
@@ -161,9 +162,11 @@ test("the owner's page shows use but no words, and only to the owner", async t =
   assert.equal((await riya.ask(admin.GET)).status, 404);
   assert.equal((await riya.ask(admin.POST, "POST", { body: { action: "site", off: true } })).status, 404);
   await riya.ask(feedback.POST, "POST", { body: { text: "I like it" } });
+  await riya.ask(feedback.POST, "POST", { body: { kind: "join", text: "I can design", contact: "riya@college.example" } });
   const view = await (await owner.ask(admin.GET)).text();
   assert.doesNotMatch(view, /VERY-PRIVATE/);
   assert.match(view, /I like it/);
+  assert.match(view, /"kind":"join","contact":"riya@college\.example","text":"I can design"/);
 
   // Switched off: she is stopped, the owner is not.
   await owner.ask(admin.POST, "POST", { body: { action: "student", student: riya.id, off: true } });
@@ -298,6 +301,23 @@ test("class files: everyone can ask about them, nobody can change them, and noth
   // New class files are used without a restart.
   writeClass(path.join(folder, "class"), classFiles(study, "Term", { Rivrs: "Water" }));
   assert.equal((await (await (await person("Mira")).ask(files.GET)).json()).shared[1].subject, "Water");
+});
+
+test("talking: the answer is read as a person says it, and formulas, tables and code are only shown", async t => {
+  const answer = "### Joint tables\nHere $P(X=1) = \\frac{3}{21}$, so it is **small**. Look at the table:\n\n| x | P |\n| --- | --- |\n| 1 | 3/21 |\n\n$$\\sum_x f(x) = 1$$\n\n```\nint x = 4;\n```\n1. Is it clear? 🙂";
+  assert.deepEqual(aloud(answer), ["Joint tables", "Here P(X equals 1) equals 3 over 21, so it is small.", "Look at the table:", "Is it clear?"]);
+  assert.deepEqual(aloud("यह $x^2$ है। ठीक है?"), ["यह x² है।", "ठीक है?"]);
+  assert.deepEqual([languageOf("ঠিক আছে?"), languageOf("ठीक है?"), languageOf("Fine?")], ["bn", "hi", "en"]);
+  // Read while it is still written: what was said once never changes, and nothing is said twice.
+  const all = aloud(answer);
+  for (let end = 0; end <= answer.length; end++) { const so = aloud(finished(answer.slice(0, end))); assert.deepEqual(so, all.slice(0, so.length), answer.slice(0, end)); }
+
+  const { person, api } = await world(t);
+  const riya = await person("Riya");
+  await riya.say("What is a stack?", { spoken: true });
+  await riya.say("What is a stack?");
+  assert.match(JSON.stringify(api.asked[0].system), /read aloud/);
+  assert.doesNotMatch(JSON.stringify(api.asked[1].system), /read aloud/);
 });
 
 test("uploads: only readable kinds, no zip, no way out of the folder, and a size limit", async t => {

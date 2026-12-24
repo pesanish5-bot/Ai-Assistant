@@ -42,10 +42,12 @@ export class Db {
       CREATE TABLE IF NOT EXISTS chats (student TEXT NOT NULL REFERENCES students (id) ON DELETE CASCADE, id TEXT NOT NULL, title TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (student, id)) STRICT;
       CREATE TABLE IF NOT EXISTS messages (student TEXT NOT NULL, chat TEXT NOT NULL, n INTEGER NOT NULL, role TEXT NOT NULL, text TEXT NOT NULL, sources TEXT, at INTEGER NOT NULL, PRIMARY KEY (student, chat, n), FOREIGN KEY (student, chat) REFERENCES chats (student, id) ON DELETE CASCADE) STRICT;
       CREATE TABLE IF NOT EXISTS used (day TEXT NOT NULL, student TEXT NOT NULL, kind TEXT NOT NULL, amount INTEGER NOT NULL, PRIMARY KEY (day, student, kind)) STRICT;
-      CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY, name TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY, name TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL DEFAULT 'feedback', contact TEXT NOT NULL DEFAULT '') STRICT;
       CREATE TABLE IF NOT EXISTS problems (id INTEGER PRIMARY KEY, place TEXT NOT NULL, what TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
     `);
+    const columns = this.sql.prepare("PRAGMA table_info(feedback)").all().map(({ name }) => name);
+    for (const [name, first] of [["kind", "feedback"], ["contact", ""]]) if (!columns.includes(name!)) this.sql.exec(`ALTER TABLE feedback ADD COLUMN ${name} TEXT NOT NULL DEFAULT '${first}'`);
   }
 
   close(): void { this.sql.close(); }
@@ -121,7 +123,10 @@ export class Db {
   }
 
   /** Chats, sessions and links go with it; what was spent stays counted, without a name. */
-  deleteStudent(id: string): void { this.sql.prepare("DELETE FROM students WHERE id = ? AND owner = 0").run(id); }
+  deleteStudent(id: string): void {
+    this.sql.prepare("UPDATE feedback SET contact = '' WHERE name = (SELECT name FROM students WHERE id = ? AND owner = 0)").run(id);
+    this.sql.prepare("DELETE FROM students WHERE id = ? AND owner = 0").run(id);
+  }
 
   // The owner's switches
 
@@ -208,7 +213,7 @@ export class Db {
 
   // Feedback and the owner's overview: how much, never what.
 
-  saveFeedback(name: string, text: string): void { this.sql.prepare("INSERT INTO feedback (name, text, at) VALUES (?, ?, ?)").run(name, text, Date.now()); }
+  saveFeedback(name: string, kind: string, text: string, contact: string): void { this.sql.prepare("INSERT INTO feedback (name, kind, text, contact, at) VALUES (?, ?, ?, ?, ?)").run(name, kind, text, contact, Date.now()); }
 
   saveProblem(place: string, what: string): void {
     this.sql.prepare("INSERT INTO problems (place, what, at) VALUES (?, ?, ?)").run(place, what, Date.now());
@@ -225,7 +230,7 @@ export class Db {
         last: this.sql.prepare("SELECT MAX(day) AS day FROM used WHERE student = ?").get(String(row.id))?.day as string | null,
       })),
       problems: this.sql.prepare("SELECT place, what, COUNT(*) AS times, MAX(at) AS at FROM problems WHERE at > ? GROUP BY place, what ORDER BY at DESC LIMIT 20").all(Date.now() - 7 * DAY).map(row => ({ place: String(row.place), what: String(row.what), times: Number(row.times), at: Number(row.at) })),
-      feedback: this.sql.prepare("SELECT name, text, at FROM feedback ORDER BY id DESC LIMIT 100").all().map(row => ({ name: String(row.name), text: String(row.text), at: Number(row.at) })),
+      feedback: this.sql.prepare("SELECT name, kind, text, contact, at FROM feedback ORDER BY id DESC LIMIT 100").all().map(row => ({ name: String(row.name), kind: String(row.kind), contact: String(row.contact), text: String(row.text), at: Number(row.at) })),
     };
   }
 }

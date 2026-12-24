@@ -14,6 +14,12 @@ A private study website for a few invited friends (18+). Separate from the PC ap
 - Students see what is left today beside their chats and under the message box.
 - Settings: `.env.example`.
 
+## Talking
+
+`app/voice.ts` listens and speaks by turns with the browser's own speech (Chrome, Edge, Safari; not Brave or Firefox), so it costs nothing and needs no graphics card. It is not the voice of the PC app: how it sounds, and whether there is a Hindi or Bengali voice, depends on the device. `app/aloud.ts` decides what is read; formulas, tables and code on their own lines are only shown. A tap interrupts. The microphone closes when nobody speaks.
+
+Friends send feedback, ideas and offers to help under "Tell us"; the owner reads them on `/admin`. Not tried: a real microphone, a phone, a real model's spoken answers.
+
 ## Class files
 
 Course files of the owner's class that every student can ask about and make PDFs from. Only their text is shared, nobody can download them, and student numbers, email addresses and phone numbers are taken out. They live in `data/class`, never in git:

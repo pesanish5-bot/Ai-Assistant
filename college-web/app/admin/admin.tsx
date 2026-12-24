@@ -7,7 +7,7 @@ interface Overview {
   off: boolean; spent: number; budget: number; free: boolean;
   students: Array<{ id: string; name: string; owner: boolean; off: boolean; messages: number; pdfs: number; searches: number; cost: number; last: string | null }>;
   problems: Array<{ place: string; what: string; times: number; at: number }>;
-  feedback: Array<{ name: string; text: string; at: number }>;
+  feedback: Array<{ name: string; kind: string; text: string; contact: string; at: number }>;
 }
 const money = (value: number) => `$${(value / 1e6).toFixed(2)}`;
 
@@ -71,8 +71,8 @@ export default function Admin() {
       </section>
 
       <section>
-        <h2>Feedback</h2>
-        {view.feedback.length ? view.feedback.map(({ name, text, at }) => <blockquote key={at}><p>{text}</p><footer>{name}, {new Date(at).toLocaleDateString("en-IN")}</footer></blockquote>) : <p className="quiet">Nothing yet.</p>}
+        <h2>What friends tell you</h2>
+        {view.feedback.length ? view.feedback.map(({ name, kind, text, contact, at }) => <blockquote key={at}><p><strong>{kind === "idea" ? "Idea" : kind === "join" ? "Wants to work with you" : "Feedback"}:</strong> {text}</p><footer>{name}{contact && ` (${contact})`}, {new Date(at).toLocaleDateString("en-IN")}</footer></blockquote>) : <p className="quiet">Nothing yet.</p>}
       </section>
     </main>
   );
