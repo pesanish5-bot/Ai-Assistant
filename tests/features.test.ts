@@ -27,7 +27,10 @@ test("features API applies the existing trust rule, only lets trusted requests e
   try {
     const initial = await GET(new Request(url));
     assert.equal(initial.headers.get("Cache-Control"), "no-store");
-    assert.deepEqual((await initial.json()).features.screenShare, { available: false, enabled: false });
+    const { features } = await initial.json();
+    assert.deepEqual(features.screenShare, { available: false, enabled: false });
+    assert.deepEqual(features.webSearch, { available: true, enabled: false }, "it can cost money, so it starts off");
+    assert.equal((await post({ webSearch: true }, {})).status, 401);
     assert.equal((await post({ screenShare: false })).status, 200);
     assert.equal((await post({ screenShare: true })).status, 409);
     assert.equal((await post({ clipboardRead: false }, {})).status, 200);
@@ -49,6 +52,7 @@ test("features API applies the existing trust rule, only lets trusted requests e
     });
     await writeFile(join(dir, "state", "features.json"), "{damaged");
     const damaged = (await (await GET(new Request(url))).json()).features;
+    assert.equal(damaged.webSearch.enabled, false);
     assert.equal(damaged.clipboardRead.enabled, false, "corruption cannot silently enable tools");
     assert.equal((await post({ clipboardRead: false })).status, 200);
     assert.equal((await (await GET(new Request(url))).json()).features.windowRead.enabled, false);
@@ -88,11 +92,33 @@ test("the same runtime offers tools only when enabled for this turn, without reb
   }
 });
 
+test("the Google search switch works for the very next question, and its saved choice beats the launch setting", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "bakshi-features-search-"));
+  const searched: boolean[] = [];
+  const provider: LanguageModelProvider = {
+    id: "test",
+    async generate(request) { searched.push(request.geminiSearch === true); return { model: "test", text: "Fixture response." }; },
+  };
+  const runtime = new BakshiRuntime({
+    config: loadConfig({ BAKSHI_DATA_DIR: dir, BAKSHI_LLM_PROVIDER: "gemini", GEMINI_API_KEY: "fixture", BAKSHI_MEMORY_JOURNAL: "0", BAKSHI_GEMINI_SEARCH: "on" }),
+    provider, logger: new MemoryLogger(),
+  });
+  try {
+    for (const webSearch of [undefined, false, true]) {
+      if (webSearch !== undefined) writeFeatures(dir, { webSearch });
+      await runtime.execute({ message: "Who won the match?" });
+    }
+    assert.deepEqual(searched, [true, false, true]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("the full HUD renders the feature settings and explains per-use approval", async () => {
   const hud = await readFile(new URL("../components/HudStatusPanels.tsx", import.meta.url), "utf8");
   const panel = await readFile(new URL("../components/hud/FeaturesPanel.tsx", import.meta.url), "utf8");
   assert.match(hud, /<FeaturesPanel\s*\/>/);
-  for (const key of ["screenShare", "windowRead", "uiAction", "clipboardRead"]) assert.match(panel, new RegExp(key));
+  for (const key of ["screenShare", "windowRead", "uiAction", "clipboardRead", "webSearch"]) assert.match(panel, new RegExp(key));
   assert.match(panel, /Windows approval.*every time/);
   assert.match(panel, /deviceAuthHeaders/);
   assert.match(panel, /aria-pressed=\{setting\.enabled\}/);

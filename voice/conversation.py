@@ -54,6 +54,10 @@ STREAM_IDLE_SECONDS = 0.25
 #: a 1,356-character list was read out for 47 s until the owner stopped it (2026-12-19).
 #: How often a wait for the brain or speech checks for Cancel (target: free within 250 ms).
 CANCEL_POLL_SECONDS = 0.05
+#: A ready answer waits at most this long for the user to finish; a TV never finishes.
+USER_FINISH_SECONDS = 8.0
+#: How often in a row words heard while thinking may replace the question being answered.
+MAX_LATE_IN_A_ROW = 3
 SPOKEN_REPLY_CHARACTERS = 600
 REST_ON_SCREEN = "You can read the rest on screen."
 
@@ -81,6 +85,7 @@ def capped_text(text: str, limit: int = SPOKEN_REPLY_CHARACTERS) -> str:
     return f"{head.strip()} {REST_ON_SCREEN}"
 from .tuning import VoiceTuningFile
 from .state import VoiceState, VoiceStateMachine
+from .thinking_listener import ThinkingListener
 from .turn_control import TurnControl, TurnLatencySession, language_label, voice_interrupt_path
 from .windows_activation import MicrophoneUnavailableError
 from .windows_activation import ConversationStoppedError, ListeningPipelineError
@@ -375,6 +380,12 @@ class LocalConversationalVoicePipeline:
         #: Text of the reply being spoken, used to recognize Bakshi's own echo.
         self._speaking_text = ""
         self._after_barge_in = False
+        #: A second recorder for the time Bakshi thinks; None = the microphone stays closed then.
+        self.thinking_capture: object | None = None
+        self._thinking: ThinkingListener | None = None
+        #: What the user said while Bakshi was thinking: the next request, already recognised.
+        self._late_words: str | None = None
+        self._late_in_a_row = 0
         self.state_machine = state_machine
         self.idle_state = idle_state
         #: Speaks the answer after a Windows-dialog approval of a voice request.
@@ -576,9 +587,56 @@ class LocalConversationalVoicePipeline:
             self._emit_marker(f"barge_in_monitor_failure_{monitor.failure}")
 
     def _discard_handoff(self) -> None:
+        self._late_words = None
         handoff, self._handoff = self._handoff, None
         if handoff is not None:
             handoff.close()
+
+    # -- listening while thinking ---------------------------------------
+
+    def _listen_while_thinking(self, command: str, tool_turn: threading.Event) -> None:
+        if self.thinking_capture is None:
+            return
+
+        def on_words(text: str) -> bool:
+            from .local_conversation_audio import VIDEO_BOILERPLATE
+
+            stop = is_stop_phrase(text)
+            if VIDEO_BOILERPLATE.search(text) or (is_small_talk(text) and not stop):
+                return False  # noise, or "okay" / "thanks" to himself: the answer goes on
+            if not stop and self._late_in_a_row >= MAX_LATE_IN_A_ROW:
+                return False  # a TV or a song in the room must not hold the answer back for ever
+            self._late_in_a_row += 1
+            # One question in two parts. After a tool started, only the new words: the first
+            # part must not be carried out twice (the brain still has it in the conversation).
+            alone = stop or is_goodbye(text) or is_stop_listening(text) or tool_turn.is_set()
+            self._late_words = text if alone else f"{command} {text}"
+            self._emit_marker("heard_while_thinking")
+            self.turn_control.request_cancel()
+            return True
+
+        self._thinking = ThinkingListener(
+            self.thinking_capture, self.stt.transcribe, on_words, allowed=self.conversation_allowed,
+        )
+        self._thinking.start()
+
+    def _stop_thinking_listener(self) -> None:
+        listener, self._thinking = self._thinking, None
+        if listener is not None:
+            listener.close()
+
+    def wait_for_the_user(self) -> None:
+        """Just before the first sound of an answer: never start talking over the user."""
+
+        listener = self._thinking
+        if listener is None or self._filler_playing:
+            return
+        deadline = time.monotonic() + USER_FINISH_SECONDS
+        while listener.speaking and not self.turn_control.is_cancelled() and time.monotonic() < deadline:
+            if self.conversation_allowed is not None and not self.conversation_allowed():
+                break
+            time.sleep(CANCEL_POLL_SECONDS)
+        self._stop_thinking_listener()
 
     def _emit_marker(self, name: str) -> None:
         if self.timing_reporter is None:
@@ -710,7 +768,7 @@ class LocalConversationalVoicePipeline:
                 note_interrupted(spoken or "")
             return VoiceTurnResult(
                 mode, transcript, command, spoken, True,
-                cancelled=True, barge_in=self._handoff is not None,
+                cancelled=True, barge_in=self._handoff is not None or self._late_words is not None,
             )
 
     def _follow_pending_approval(self) -> bool:
@@ -838,6 +896,7 @@ class LocalConversationalVoicePipeline:
         in answer to "hi" sounds robotic (owner, 2026-12-09). A tool's working
         signal still fills at once.
         """
+        listener = self._thinking
         after = self.filler_after_seconds
         if after and after > 0 and command and is_small_talk(command):
             after = max(after, SMALL_TALK_FILLER_SECONDS)
@@ -859,8 +918,12 @@ class LocalConversationalVoicePipeline:
         threading.Thread(target=pull, name="BakshiFirstUnit", daemon=True).start()
         if filler:
             self._wait_or_cancel(wake, after)
-            if not ready.is_set() and not self.turn_control.is_cancelled():
+            if not ready.is_set() and not self.turn_control.is_cancelled() and not (listener and listener.speaking):
+                if listener:
+                    listener.close()  # it must not hear Bakshi's own "one moment"
                 self._speak_filler()
+                if listener:
+                    listener.start(self.tts_gate.post_playback_ms / 1000)
         # Cancel-aware: the turn is free again within ~50 ms; a late unit is dropped.
         self._wait_or_cancel(ready)
         error = box.get("error")
@@ -914,11 +977,25 @@ class LocalConversationalVoicePipeline:
             raise VoiceConversationStoppedError("playback stopped because voice was switched off") from error
 
     def _speak_streamed_reply(self, command: str) -> str:
+        try:
+            reply = self._streamed_reply(command)
+            self._late_in_a_row = 0
+            return reply
+        finally:
+            self._stop_thinking_listener()
+
+    def _streamed_reply(self, command: str) -> str:
         """Speak sentence units as model deltas arrive so first audio is not gated on full text."""
 
         core_started = time.perf_counter()
         final_holder: list[str] = []
         wake = threading.Event()
+        tool_turn = threading.Event()
+
+        def on_working() -> None:
+            tool_turn.set()
+            wake.set()
+
         if self._latency is not None:
             self._latency.mark("model_request")
 
@@ -927,7 +1004,7 @@ class LocalConversationalVoicePipeline:
             try:
                 stream_reply = self.core.execute_stream  # type: ignore[attr-defined]
                 if getattr(self.core, "supports_working_status", False):
-                    stream = stream_reply(command, on_working=wake.set)
+                    stream = stream_reply(command, on_working=on_working)
                 else:
                     stream = stream_reply(command)
                 while True:
@@ -958,6 +1035,7 @@ class LocalConversationalVoicePipeline:
         with self._state(EventName.VOICE_THINKING, "core"):
             # A pause in the model's stream releases the first words already received.
             units = speakable_language_units(iter_speakable_units(idle_ticks(produce(), STREAM_IDLE_SECONDS)), bengali_voice=self._bengali_voice())
+            self._listen_while_thinking(command, tool_turn)
             try:
                 first = self._first_unit_with_filler(units, wake, command)
             except VoiceCancelledError as error:
@@ -1092,7 +1170,7 @@ class LocalConversationalVoicePipeline:
         return box.get("value")
 
     def _publish_cancelled(self) -> None:
-        self._set_state(VoiceState.INTERRUPTED, "barge_in" if self._handoff is not None else "user_stop")
+        self._set_state(VoiceState.INTERRUPTED, "barge_in" if self._handoff is not None or self._late_words else "user_stop")
         try:
             self._publish(InteractionEvent(
                 EventName.VOICE_CANCELLED,
@@ -1104,6 +1182,15 @@ class LocalConversationalVoicePipeline:
             pass
 
     def _capture_and_transcribe(self, timeout_seconds: float | None = None) -> str:
+        late, self._late_words = self._late_words, None
+        if late is not None:
+            self._after_barge_in = True
+            with self._state(EventName.VOICE_LISTENING, "microphone"):
+                pass  # already heard while Bakshi was thinking
+            if self._latency is not None:
+                self._latency.mark("end_of_turn")
+                self._latency.mark("final_transcript")
+            return late
         # An early job may still be reading a stale snapshot when this closes.
         with tempfile.TemporaryDirectory(prefix="bakshi-conversation-", ignore_cleanup_errors=True) as temporary:
             audio_path = Path(temporary) / "utterance.wav"
@@ -1425,6 +1512,16 @@ def build_local_conversation_pipeline(
         state_machine=state_machine,
         idle_state=idle_state,
     )
+    pipeline.thinking_capture = SileroVadMicrophoneCapture(
+        model_path=root / "sherpa-onnx" / "silero_vad.onnx",
+        device=microphone_device,
+        threshold=settings.vad_threshold,
+        silence_seconds=settings.end_silence_ms / 1000,
+        silence_seconds_provider=lambda: tuning.end_silence_seconds(settings.end_silence_ms / 1000),
+        max_utterance_seconds=settings.max_utterance_seconds,
+        capture_allowed=conversation_allowed,
+    )
+    pipeline.tts.before_sound = pipeline.wait_for_the_user  # type: ignore[attr-defined]
     # The HUD orb spins with Bakshi's own voice (same throttled meter as the mic).
     if hasattr(pipeline.tts, "on_speaker_meter"):
         pipeline.tts.on_speaker_meter = level_publisher.publish_level  # type: ignore[attr-defined]

@@ -25,6 +25,7 @@ import { HEART_RULES, type Heart } from "./heart.ts";
 import { STUDY_CHANGES, type StudyChange, type StudyPlan } from "./studyPlan.ts";
 import type { BrowserJobInput } from "./browserJob.ts";
 import { youtubeMusicQuery, type YoutubeMusicSource } from "./integrations/youtubeMusic.ts";
+import { abilityHint, describeAbilities } from "./abilities.ts";
 import { warmWindowsHelper } from "./integrations/windowsHelper.ts";
 import { withoutPoliteLead } from "./skills/router.ts";
 
@@ -368,6 +369,8 @@ export function needsScreenLook(message: string): boolean {
   return /\b(?:on|at|of|in)\s+(?:my|the|this)\s+(?:screen|display|monitor)\b/i.test(message)
     || /\b(?:see|look\s+at|read|check)\s+(?:my|the|this)\s+(?:screen|display)\b/i.test(message)
     || /\b(?:take|grab)\s+a\s+screenshot\b/i.test(message)
+    || /\b(?:(?:can|could|do)\s+you\s+(?:see|watch)\s+(?:my|this|that|what)|watch\s+(?:my|the)\s+screen)\b/i.test(message)
+    || /(?:स्क्रीन|screen)\s*(?:को\s*|ko\s*)?(?:देख|dekh)|স্ক্রিন(?:টা)?\s*দেখ/iu.test(message)
     || /(?:स्क्रीन\s*(?:पर|पे|में)|স্ক্রিনে)/i.test(message)
     // Hindi/Hinglish "what's on my screen / device / PC?" ("मेरे DEVICE पे क्या
     // चल रहा है?", "screen pe kya hai"). This only offers the tool; the user
@@ -1220,6 +1223,8 @@ const BINDINGS: BrainToolBinding[] = [
 ];
 
 const BINDING_BY_NAME = new Map(BINDINGS.map((binding) => [binding.name, binding]));
+/** Every tool the brain can have; tests/abilities.test.ts checks that each is in his own feature list. */
+export const BRAIN_TOOL_NAMES: readonly string[] = [...BINDING_BY_NAME.keys()];
 
 /** Model-visible tool names, for diagnostics and documentation. */
 export function brainToolNames(): string[] {
@@ -1285,6 +1290,16 @@ interface PendingTurn {
   remaining: number;
 }
 
+/** Everything one question brings along: tools, and what the system text says about them. */
+interface TurnOffer {
+  tools?: ModelFunctionTool[];
+  unconfigured: string[];
+  studyNote?: string;
+  about: string;
+  search: boolean;
+  lookUp: boolean;
+}
+
 export class BrainChangedError extends Error {
   constructor() {
     super("You switched brains, so I didn't share it. Ask again.");
@@ -1334,7 +1349,8 @@ export interface ConversationBrainOptions {
   talkLanguage?: () => string;
   setReminder?: (minutes: number, text: string) => Promise<unknown>;
   pcSettings?: ReturnType<typeof createPcSettingsTool>;
-  geminiSearchEnabled?: boolean;
+  /** The owner's switch for Google Search, read every turn. */
+  geminiSearchEnabled?: () => boolean;
   /** IANA time zone; when set, every turn tells the model the local date and time. */
   timezone?: string;
   /** Clock for the date/time line (tests). */
@@ -1374,7 +1390,7 @@ export class ConversationBrain {
   private readonly pcMedia: ReturnType<typeof createPcMediaTool>;
   private readonly youtubeMusic?: YoutubeMusicSource;
   private readonly pcSettings: ReturnType<typeof createPcSettingsTool>;
-  private readonly geminiSearchEnabled: boolean;
+  private readonly geminiSearchEnabled: () => boolean;
   private readonly timezone?: string;
   private readonly now: () => Date;
   private companionGuidance = "";
@@ -1422,7 +1438,7 @@ export class ConversationBrain {
     this.pcSettings = options.pcSettings ?? createPcSettingsTool();
     this.pcSettings.register(tools);
     if (!options.pcMedia || !options.pcSettings) warmWindowsHelper();
-    this.geminiSearchEnabled = options.geminiSearchEnabled === true;
+    this.geminiSearchEnabled = options.geminiSearchEnabled ?? (() => false);
     this.timezone = options.timezone;
     this.now = options.now ?? (() => new Date());
   }
@@ -1478,48 +1494,63 @@ export class ConversationBrain {
     return subjects.some(subject => (subject.toLowerCase().match(/[\p{L}\p{M}\p{N}]{3,}/gu) ?? []).some(word => word !== "and" && word !== "the" && said.has(word)));
   }
 
-  /** Tools for this turn, plus a note for requested capabilities that have nothing configured. */
-  private async toolsFor(message: string): Promise<{ tools?: ModelFunctionTool[]; unconfigured: string[]; studyNote?: string }> {
+  /** Whether this tool's switch is on and its source exists; its schema still decides about allowlists. */
+  private hasSource(name: string, catalog: BrainToolCatalog): boolean {
+    if (name === "play_on_youtube_music") return catalog.youtubeMusicEnabled === true;
+    if (name === "study_files") return !!this.studyFiles;
+    if (name === "save_study") return !!this.studyPlan;
+    if (name === "check_my_account") return !!catalog.loginSites?.length && !!this.checkAccount;
+    if (name === "do_on_website") return !!this.siteJob;
+    if (name === "set_reminder") return !!this.setReminder;
+    if (PATCH_NAMES.has(name)) return catalog.patchToolsEnabled === true;
+    if (name === "look_at_screen") return catalog.screenShare === true && !!this.screen;
+    if (name === "read_app_window") return catalog.windowRead === true && !!this.windowText;
+    if (name === "act_in_app") return catalog.uiAction === true && !!this.uiAction;
+    if (name === "read_clipboard") return catalog.clipboardRead === true && !!this.clipboard;
+    return true;
+  }
+
+  /** Tools for this turn, what Bakshi can do right now, and notes for what has nothing configured. */
+  private async toolsFor(message: string): Promise<TurnOffer> {
     const wanted = BINDINGS.filter((binding) => binding.offered(message));
-    if (!wanted.length) return { unconfigured: [] };
     const catalog = await this.loadCatalog();
+    const search = this.geminiSearchEnabled();
+    const about = describeAbilities((name) => {
+      if (name === "search_web" && search) return true;
+      const binding = BINDING_BY_NAME.get(name);
+      return !!binding && this.hasSource(name, catalog) && binding.schema(catalog) !== null;
+    }, catalog.apps);
     const tools: ModelFunctionTool[] = [];
     const unconfigured: string[] = [];
     const studying = this.isStudyTurn(message, catalog.studySubjects ?? []);
+    // Without Google, a live fact can still be looked up for free in Bakshi's own browser.
+    const lookUp = !search && !catalog.webSearch && !studying && catalog.ownBrowserEnabled === true && !!this.siteJob && needsLiveWebFacts(message);
     for (const binding of wanted) {
+      if (!this.hasSource(binding.name, catalog)) continue;
       if (binding.name === "play_media_search" && catalog.youtubeMusicEnabled && needsYoutubeMusicPlay(message)) continue;
-      if (binding.name === "play_on_youtube_music" && !catalog.youtubeMusicEnabled) continue;
-      if (binding.name === "study_files" && (!this.studyFiles || !studying)) continue;
+      if ((binding.name === "study_files" || binding.name === "save_study") && !studying) continue;
       if (binding.name === "pc_media" && this.inLesson(message)) continue;
-      if (binding.name === "save_study" && (!this.studyPlan || !studying)) continue;
       if (binding.name === "read_document" && !documentRead(message) && !this.isDocumentFollowUp(message)) continue;
       if (binding.name === "change_document" && !documentChange(message) && !this.isDocumentFollowUp(message)) continue;
-      if (binding.name === "check_my_account" && (!catalog.loginSites?.length || !this.checkAccount)) continue;
-      if (binding.name === "do_on_website" && (!this.siteJob || !wantsSiteJob(message, catalog.ownBrowserSites))) continue;
-      if (binding.name === "set_reminder" && !this.setReminder) continue;
+      if (binding.name === "do_on_website" && !lookUp && !wantsSiteJob(message, catalog.ownBrowserSites)) continue;
       if (binding.name === "read_web_page" && catalog.ownBrowserEnabled && BARE_LINK.test(message)) continue;
       if (binding.name === "open_own_browser" && !catalog.ownBrowserEnabled && !needsOwnBrowser(message) && !needsSiteOpen(message)) continue;
-      if (PATCH_NAMES.has(binding.name) && catalog.patchToolsEnabled !== true) continue;
-      if (binding.name === "look_at_screen" && (catalog.screenShare !== true || !this.screen)) continue;
-      if (binding.name === "read_app_window" && (catalog.windowRead !== true || !this.windowText)) continue;
-      if (binding.name === "act_in_app" && (catalog.uiAction !== true || !this.uiAction)) continue;
-      if (binding.name === "read_clipboard" && (catalog.clipboardRead !== true || !this.clipboard)) continue;
       const schema = binding.schema(catalog);
       if (schema) tools.push(schema);
       else unconfigured.push(binding.name);
     }
-    return { ...(tools.length ? { tools } : {}), unconfigured, ...(studying && this.studyPlan ? { studyNote: this.studyPlan.note(catalog.studySubjects ?? []) } : {}) };
+    return { about, search, lookUp, ...(tools.length ? { tools } : {}), unconfigured, ...(studying && this.studyPlan ? { studyNote: this.studyPlan.note(catalog.studySubjects ?? []) } : {}) };
   }
 
   private language(message: string, messages: LanguageModelRequest["messages"], source: "text" | "voice"): { language: ReplyLanguage | null; note: string } {
     const choice = source === "voice" ? this.talkLanguage?.() ?? "auto" : "auto";
     const earlier = messages.filter(({ role }) => role === "user").slice(0, -1).map(({ content }) => content);
     const language = replyLanguage(message, choice, earlier);
-    return { language, note: replyLanguageNote(language, source, choice !== "auto") };
+    return { language, note: [replyLanguageNote(language, source, choice !== "auto"), abilityHint(message)].filter(Boolean).join(" ") };
   }
 
-  private systemFor(source: "text" | "voice", unconfigured: string[] = [], languageNote = ""): string {
-    const parts = [INSTRUCTIONS, HEART_RULES];
+  private systemFor(source: "text" | "voice", { about, search, lookUp, unconfigured }: TurnOffer, languageNote = ""): string {
+    const parts = [INSTRUCTIONS, about, HEART_RULES];
     const notebook = this.heart?.note();
     if (notebook) parts.push(notebook);
     if (this.timezone) {
@@ -1530,16 +1561,21 @@ export class ConversationBrain {
       }
     }
     if (this.companionGuidance) parts.push(this.companionGuidance);
-    if (this.geminiSearchEnabled) {
+    if (search) {
       parts.push(
         "When Gemini's built-in Google Search tool is offered, use it to verify public live facts. "
         + "Keep private information out of search queries and say when a current fact cannot be verified.",
       );
+    } else if (lookUp) {
+      parts.push(
+        "Live Google search is off (the user's own choice), but you can still look things up: if this needs a live or recent fact, call do_on_website with one well-known public site that shows it, "
+        + "such as the official site or Wikipedia. Never say that you cannot look it up, and never invent current news, scores, weather, or prices.",
+      );
     } else if (unconfigured.includes("search_web")) {
       parts.push(
         "The user asked for live web facts, but live web search is switched off. "
-        + "Say so plainly, and that it can be turned on by adding BAKSHI_GEMINI_SEARCH=on to .env.local "
-        + "(it needs a Gemini key with billing turned on; Google may charge for searches) or a BRAVE_SEARCH_API_KEY, then restarting Bakshi. "
+        + "Say so plainly, and that they can turn it on in Menu, Features, Live Google search, or with BAKSHI_GEMINI_SEARCH=on in .env.local "
+        + "(it needs a Gemini key with billing turned on; Google may charge for searches). "
         + "Do not invent current news, scores, weather, or prices.",
       );
     }
@@ -1614,9 +1650,9 @@ export class ConversationBrain {
     // tool call as text, which must never be shown or spoken (reliability sprint P1-12).
     let held = "";
     for await (const delta of provider.streamText({
-      system: this.systemFor(source, offer.unconfigured, note),
+      system: this.systemFor(source, offer, note),
       messages: withNote(messages, source, note),
-      ...(this.geminiSearchEnabled ? { geminiSearch: true as const } : {}),
+      ...(offer.search ? { geminiSearch: true as const } : {}),
       ...this.tier(invocation.message, source),
     })) {
       if (!delta) continue;
@@ -1710,7 +1746,7 @@ export class ConversationBrain {
     const { language, note } = this.language(invocation.message, messages, source);
     const off = invocation.confirmationId || offer.tools?.length ? undefined : ownBrowserOffReply(offer.unconfigured, language);
     if (off) return off;
-    const system = [this.systemFor(source, offer.unconfigured, note), ...(offer.studyNote ? [offer.studyNote] : []),
+    const system = [this.systemFor(source, offer, note), ...(offer.studyNote ? [offer.studyNote] : []),
       // "Okay" to his question had no tool, and he said songs need an app list (owner, 2026-12-24).
       ...(this.youtubeMusic?.waits?.() ? ["The song they asked for waits only for one click on Yes, on the card on Bakshi's screen. If they say yes or ask about it, tell them that; nothing else is missing."] : [])].join("\n");
     // A lesson may save an answer and look in two files before it can reply.
@@ -1723,7 +1759,7 @@ export class ConversationBrain {
       const response = await provider.generate({
         system,
         messages: withNote(messages, source, note), continuation,
-        ...(this.geminiSearchEnabled ? { geminiSearch: true as const } : {}),
+        ...(offer.search ? { geminiSearch: true as const } : {}),
         ...(offered?.length ? { tools: offered } : {}),
         ...(clipboardTerminal ? { noProviderFallback: true as const } : {}),
         ...tier,

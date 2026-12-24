@@ -82,6 +82,10 @@ test("screen look is offered only for the user's own request about their screen"
     "can you see my screen",
     "read the message on my display",
     "take a screenshot and explain it",
+    "can you see that Claude is working right now?",
+    "Watch my screen and tell me when it is done",
+    "क्या तुम मेरी स्क्रीन देख सकते हो?",
+    "তুমি কি আমার স্ক্রিন দেখতে পারো?",
   ]) assert.equal(needsScreenLook(yes), true, yes);
   for (const no of [
     "Give me screen time tips",

@@ -114,6 +114,24 @@ test("Older Gemini models keep search and function tools on separate requests", 
   assert.ok(bodies.every(({ toolConfig }) => toolConfig === undefined));
 });
 
+test("when Google refuses the search, the answer still comes, without search and saying so", async () => {
+  const bodies: Record<string, any>[] = []; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const provider = new GeminiGenerateProvider(options, async (url, init) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    if (bodies.length % 2) return Response.json({ error: { status: "RESOURCE_EXHAUSTED" } }, { status: 429 });
+    return String(url).includes("stream") ? new Response(`data: ${JSON.stringify(payload)}\n\n`) : Response.json(payload);
+  });
+  assert.equal((await provider.generate({ ...prompt, geminiSearch: true })).text, "The score is 2–1.");
+  assert.deepEqual(await Array.fromAsync(provider.streamText({ ...prompt, geminiSearch: true })), ["The score is 2–1."]);
+  assert.deepEqual(bodies.map(({ tools }) => Boolean(tools)), [true, false, true, false]);
+  assert.match(bodies[1].systemInstruction.parts[0].text, /could not check it/);
+
+  let asked = 0;
+  const down = new GeminiGenerateProvider(options, async () => { asked += 1; return new Response("", { status: 500 }); });
+  await assert.rejects(down.generate({ ...prompt, geminiSearch: true }));
+  assert.equal(asked, 1, "other errors are not asked twice");
+});
+
 test("Runtime enables Gemini Search and updates the live-facts prompt for text and voice", async (t) => {
   const dataDir = await mkdtemp(path.join(process.cwd(), ".gemini-search-test-"));
   t.after(() => rm(dataDir, { recursive: true, force: true }));

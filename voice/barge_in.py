@@ -44,6 +44,7 @@ BLOCK_SIZE = 512
 # Bengali or Hindi "stop" after a barge-in silences Bakshi like "stop" does.
 _STOP_WORDS = (
     r"stop|stop it|stop talking|stop speaking|wait|hold on|pause|cancel|quiet|be quiet|silence|"
+    r"listen|listen to me|don't speak|don't talk|one second|one sec|one minute|hang on|let me finish|"
     r"enough|that's enough|that is enough|shut up|never mind|nevermind|okay stop|ok stop|"
     # Bengali: thamo / thamun / theme jao / chup / chup koro / ar na / darao / ek minute
     r"থামো|থামুন|থাম|থেমে যাও|থামো তো|চুপ|চুপ করো|চুপ কর|চুপ করুন|আর না|দাঁড়াও|এক মিনিট|"
@@ -52,10 +53,10 @@ _STOP_WORDS = (
     r"ruko|ruk jao|bas|bas karo|chup|chup karo|chup koro|thamo|thamun|rehne do"
 )
 _STOP_PHRASE = re.compile(
-    r"^(?:(?:hey|ok|okay|please|just|bakshi|বকশী|বকশি|बख्शी|ভাই|भाई)[\s,.!]+)*"
+    r"^(?:(?:hey|ok|okay|please|just|bro|no|bakshi|বকশী|বকশি|बख्शी|ভাই|भाई)[\s,.!]+)*"
     rf"(?:{_STOP_WORDS})"
     # Any run of stop words: "wait, stop", "stop stop", "bas, ruk jao" (reliability sprint P1-4).
-    rf"(?:[\s,.!?।]+(?:{_STOP_WORDS}|please|bakshi|now|এবার|এখন|প্লিজ|অব|अब|प्लीज़|प्लीज|ভাই|भाई))*[.!?।]*$",
+    rf"(?:[\s,.!?।]+(?:{_STOP_WORDS}|please|bakshi|bro|now|এবার|এখন|প্লিজ|অব|अब|प्लीज़|प्लीज|ভাই|भाई))*[.!?।]*$",
     re.IGNORECASE,
 )
 

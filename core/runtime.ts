@@ -321,7 +321,7 @@ export class BakshiRuntime {
       this.brain = new ConversationBrain(() => this.switchable?.current ?? provider, this.tools, {
         maxToolSteps: this.config.agent?.maxToolSteps ?? 4,
         timezone: this.config.timezone,
-        geminiSearchEnabled: this.config.web?.geminiSearchEnabled,
+        geminiSearchEnabled: () => readFeatures(this.config).webSearch.enabled,
         ...(this.providerStack?.routed ? {
           tierFor: (message, source) => {
             const decision = selectModelTier(message, source, tiers);
@@ -716,7 +716,13 @@ export class BakshiRuntime {
   > {
     const sessionId = request.sessionId ?? "local";
     const source = request.source ?? "text";
-    if (!this.conversation.begin(sessionId)) {
+    let free = this.conversation.begin(sessionId);
+    // The user spoke on while the last question was being answered: that answer is dropped, but still finishing.
+    for (let waited = 0; !free && source === "voice" && typeof request.interruptedReply === "string" && waited < 10_000; waited += 100) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      free = this.conversation.begin(sessionId);
+    }
+    if (!free) {
       yield {
         type: "error",
         response: { status: "error", requestId: randomUUID(), human: "Bakshi is already working on this conversation. Try again when it finishes." },

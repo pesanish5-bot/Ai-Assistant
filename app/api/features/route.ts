@@ -15,7 +15,7 @@ export async function GET(request: Request) {
   return hudSettingsResponse({ features: readFeatures(loadConfig()) });
 }
 
-/** Idempotent on/off patch over the four supported feature names. */
+/** Idempotent on/off patch over the supported feature names. */
 export async function POST(request: Request) {
   const auth = await authorizeRuntimeRequest(request);
   if (!auth.ok) {

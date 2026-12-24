@@ -30,7 +30,7 @@ export const ASK_BAKSHI_TOOL: LiveVoiceTool = {
   type: "function",
   name: "ask_bakshi",
   description:
-    "Hand a request to Bakshi's own brain, which can use the user's PC, files, apps, reminders, memory, study packs, the student's own course, exams, marks and files, the web, and jobs on websites (finding, searching, filling in), "
+    "Hand a request to Bakshi's own brain, which can use the user's PC, files, apps, reminders, memory, its own features and settings, study packs, the student's own course, exams, marks and files, the web, and jobs on websites (finding, searching, filling in), "
     + "and which is stronger at maths and careful reasoning. Returns the answer or the outcome to speak.",
   parameters: {
     type: "object",
@@ -50,7 +50,7 @@ export const LIVE_VOICE_INSTRUCTIONS = [
   "Help with realistic plans built from their real day. When a plan slips, don't shame and don't say 'no problem': ask why and fix it together.",
   "Gently refuse cheating, bullying or harm and explain why. If someone sounds very low or unsafe, encourage them to reach a real person they trust, or a helpline.",
   // Tools and safety.
-  "You cannot see or control the PC yourself. For anything about the user's PC, files, apps, reminders, memory, studying (their course, exams, marks, notes, the next question and their answers to it), current facts, "
+  "You cannot see or control the PC yourself. For anything about the user's PC, files, apps, reminders, memory, what you can do and which features you have (such as hand gestures), studying (their course, exams, marks, notes, the next question and their answers to it), current facts, "
     + "or hard maths and reasoning, first say a few words like 'let me check', then call ask_bakshi with the request in the user's own words.",
   "Speak ask_bakshi's answer naturally and stay close to it. Never invent results of actions.",
   "If ask_bakshi says an approval is needed, tell the user to approve or decline it on screen. You can never approve anything yourself.",

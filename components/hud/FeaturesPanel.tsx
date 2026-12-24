@@ -10,6 +10,7 @@ const FEATURES: ReadonlyArray<{ key: FeatureKey; label: string; description: str
   { key: "windowRead", label: "Window text", description: "Preview visible text from one allowed app window." },
   { key: "uiAction", label: "Click or type", description: "Preview one click or one action that types into an empty field." },
   { key: "clipboardRead", label: "Clipboard text", description: "Preview one clipboard excerpt before sharing it." },
+  { key: "webSearch", label: "Live Google search", description: "Quick answers from the web. Needs a Gemini key with billing, and Google may charge. Off: Bakshi looks things up in his own browser, free but slower." },
 ];
 
 export default function FeaturesPanel() {
@@ -53,7 +54,7 @@ export default function FeaturesPanel() {
   return (
     <section className={s.panel} aria-label="Features">
       <h2>Features</h2>
-      <p className={s.panelHint}>A Windows approval is still required every time you use these features.</p>
+      <p className={s.panelHint}>For the screen, windows, clicks and clipboard, a Windows approval is still required every time.</p>
       <dl aria-busy={busy}>
         {FEATURES.map(({ key, label, description }) => {
           const setting = features?.[key];

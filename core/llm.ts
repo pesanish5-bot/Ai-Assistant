@@ -206,6 +206,13 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 }
 
 /** Gemini's 400 can mean an invalid key or an unrelated bad request. Read only bounded machine codes. */
+/** Google refuses Search without billing or past its limit; the talk goes on without it. Any other error stays an error. */
+function searchRefused(request: LanguageModelRequest, error: unknown): LanguageModelRequest {
+  if (!request.geminiSearch || !(error instanceof ModelProviderError) || !["rate_limit", "configuration", "authentication"].includes(error.code)) throw error;
+  return { ...request, geminiSearch: undefined,
+    system: request.system + "\nGoogle refused the live search this time (it needs billing, or its limit is reached). If the answer needs a live fact, say that you could not check it; never invent it." };
+}
+
 async function geminiErrorCode(response: Response): Promise<ModelProviderError["code"]> {
   const code = statusToErrorCode(response.status);
   if (response.status !== 400 || !response.body) {
@@ -317,7 +324,10 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
     const body = this.requestBody(request);
     // Choosing a tool only returns text, so asking again cannot run anything twice. A search may be
     // billed, and a long answer without tools is slow for a good reason: those are asked once.
-    if (!request.tools?.length || request.geminiSearch) return this.generateOnce(body, new AbortController().signal);
+    if (!request.tools?.length || request.geminiSearch) {
+      try { return await this.generateOnce(body, new AbortController().signal); }
+      catch (error) { return this.generate(searchRefused(request, error)); }
+    }
     return (await firstAnswer((signal) => this.generateOnce(body, signal), this.options.slowStartMs ?? SLOW_START_MS)).value;
   }
 
@@ -349,8 +359,14 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
     if (request.tools?.length) throw new ModelProviderError("invalid_response");
     const open = (signal: AbortSignal) => this.openStream(request, signal);
     // A search is slow for a good reason and may be billed, so it is never asked twice.
-    if (request.geminiSearch) yield* open(new AbortController().signal);
-    else yield* firstToStart(open, this.options.slowStartMs ?? SLOW_START_MS);
+    if (request.geminiSearch) {
+      let started = false;
+      try { for await (const text of open(new AbortController().signal)) { started = true; yield text; } }
+      catch (error) {
+        if (started) throw error;
+        yield* this.streamText(searchRefused(request, error));
+      }
+    } else yield* firstToStart(open, this.options.slowStartMs ?? SLOW_START_MS);
   }
 
   private async *openStream(request: LanguageModelRequest, signal: AbortSignal): AsyncGenerator<string> {

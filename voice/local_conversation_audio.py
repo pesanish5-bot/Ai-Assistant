@@ -177,11 +177,15 @@ class SileroVadMicrophoneCapture:
         self, destination: Path, *, timeout_seconds: float | None = None,
         on_early: Callable[[Path], None] | None = None,
         turn_end: Callable[[Path], str | None] | None = None,
+        on_speech: Callable[[], None] | None = None,
+        allowed: Callable[[], bool] | None = None,
     ) -> None:
         """``turn_end(snapshot)`` gives the ``voice.turn_end`` verdict on a snapshot's
-        text, or ``None`` while it is still being recognised."""
+        text, or ``None`` while it is still being recognised. ``on_speech`` is called
+        when a voice is first heard; ``allowed`` ends this one recording when False."""
 
-        self._capture(destination, timeout_seconds=timeout_seconds, source=None, on_early=on_early, turn_end=turn_end)
+        self._capture(destination, timeout_seconds=timeout_seconds, source=None, on_early=on_early, turn_end=turn_end,
+                      on_speech=on_speech, allowed=allowed)
 
     def capture_from(
         self, source: object, destination: Path, *, timeout_seconds: float | None = None,
@@ -199,6 +203,8 @@ class SileroVadMicrophoneCapture:
         self, destination: Path, *, timeout_seconds: float | None, source: object | None,
         on_early: Callable[[Path], None] | None = None,
         turn_end: Callable[[Path], str | None] | None = None,
+        on_speech: Callable[[], None] | None = None,
+        allowed: Callable[[], bool] | None = None,
     ) -> None:
         start_deadline_seconds = self.timeout_seconds if timeout_seconds is None else timeout_seconds
         if start_deadline_seconds <= 0:
@@ -311,6 +317,8 @@ class SileroVadMicrophoneCapture:
                 elif now - speech_started_at >= utterance_budget:
                     return False
                 self._require_capture_allowed()
+                if allowed is not None and not allowed():
+                    raise VoiceConversationStoppedError("this recording is no longer needed")
                 block = read_block()
                 if block is None:
                     return False  # A handed-over source ended.
@@ -327,6 +335,8 @@ class SileroVadMicrophoneCapture:
                 vad.accept_waveform(samples)
                 if speech_started_at is None and self._speech_active(vad):
                     speech_started_at = self.clock()
+                    if on_speech is not None:
+                        on_speech()
                 if early_vad is not None:
                     recorded.append(samples)
                     early_vad.accept_waveform(samples)
@@ -805,6 +815,7 @@ RECENT_LANGUAGE_SECONDS = 180.0
 #: With a fixed Hindi or Bengali, only unmistakable English is written as English.
 CLEAR_ENGLISH_SCORE, CLEAR_ENGLISH_OTHER_SHARE = 0.6, 0.1
 #: Whisper writes these over noise and unclear speech, and is very sure of itself.
+#: Whisper writes this for noise and silence.
 VIDEO_BOILERPLATE = re.compile(r"\bthanks? (?:you )?for watching\b|\bsubscribe\b.*\blike\b|\blike\b.*\bsubscribe\b", re.IGNORECASE)
 # Hindi gets the same confidence-first check (reliability sprint P1-7: hi 0.80 /
 # bn 0.17 went to the Bengali-only model). shortcut: the English bar is reused,
@@ -1072,6 +1083,8 @@ class KokoroMichaelAdapter:
         self.on_playback_level: Callable[[float], None] | None = None
         #: Asked before every block: below 1.0 while the barge-in detector checks for the user.
         self.playback_scale: Callable[[], float] | None = None
+        #: Called before every block: may wait while the user is still talking.
+        self.before_sound: Callable[[], None] | None = None
         self._last_scale = 1.0
         #: Receives Bakshi's own speaking level (0..1) for the HUD orb.
         self.on_speaker_meter: Callable[[float], None] | None = None
@@ -1386,7 +1399,7 @@ class KokoroMichaelAdapter:
                         data = data * min(self.gain, 0.9 / peak)
                     for offset in range(0, len(data), block_size):  # type: ignore[arg-type]
                         try:
-                            self._require_playback_allowed()
+                            self._require_sound_allowed()
                         except VoicePipelineError:
                             stopped = True
                             break
@@ -1613,7 +1626,7 @@ class KokoroMichaelAdapter:
                     data = data * min(self.gain, 0.9 / peak)
                 for offset in range(0, len(data), block_size):
                     try:
-                        self._require_playback_allowed()
+                        self._require_sound_allowed()
                     except VoicePipelineError:
                         stopped = True
                         return 0
@@ -1738,6 +1751,11 @@ class KokoroMichaelAdapter:
                 callback(value)
             except Exception:
                 pass  # Level reporting must never interrupt playback.
+
+    def _require_sound_allowed(self) -> None:
+        if self.before_sound is not None:
+            self.before_sound()
+        self._require_playback_allowed()
 
     def _require_playback_allowed(self) -> None:
         if self.playback_allowed is None:
