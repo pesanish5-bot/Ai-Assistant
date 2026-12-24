@@ -12,6 +12,6 @@ const OWNER_CODE = "try-bakshi-on-this-pc-only";
 console.log(`Pretend model. Make the owner's account here: http://localhost:${port}/join#${OWNER_CODE}`);
 const next = spawn(process.execPath, [createRequire(import.meta.url).resolve("next/dist/bin/next"), "dev", "--webpack", "--hostname", "localhost", "--port", port], {
   cwd: path.join(import.meta.dirname, ".."), stdio: "inherit",
-  env: { ...process.env, COLLEGE_DATA_DIR: mkdtempSync(path.join(tmpdir(), "bakshi-college-try-")), COLLEGE_TEST_MODEL: url, OWNER_CODE, ANTHROPIC_API_KEY: "pretend" },
+  env: { ...process.env, COLLEGE_DATA_DIR: mkdtempSync(path.join(tmpdir(), "bakshi-college-try-")), COLLEGE_TEST_MODEL: url, OWNER_CODE, GEMINI_API_KEY: "pretend", GEMINI_PLAN: "free" },
 });
 next.on("exit", code => process.exit(code ?? 0));

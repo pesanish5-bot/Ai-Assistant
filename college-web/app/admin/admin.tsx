@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { call, said } from "../call.ts";
 
 interface Overview {
-  off: boolean; spent: number; budget: number;
+  off: boolean; spent: number; budget: number; free: boolean;
   students: Array<{ id: string; name: string; owner: boolean; off: boolean; messages: number; pdfs: number; searches: number; cost: number; last: string | null }>;
   problems: Array<{ place: string; what: string; times: number; at: number }>;
   feedback: Array<{ name: string; text: string; at: number }>;
@@ -39,9 +39,9 @@ export default function Admin() {
       {note && <p className="error" role="alert">{note}</p>}
 
       <section>
-        <h2>{money(view.spent)} of {money(view.budget)} spent</h2>
-        <div className="meter" role="img" aria-label={`${Math.round(share)} percent of the budget is spent`}><span style={{ width: `${share}%` }} /></div>
-        <p className="quiet">At {money(view.budget)} nothing more is asked of the AI. Chats, files and finished PDFs stay open.</p>
+        <h2>{view.free ? "Google's free plan: nothing is spent" : `${money(view.spent)} of ${money(view.budget)} spent`}</h2>
+        {!view.free && <div className="meter" role="img" aria-label={`${Math.round(share)} percent of the budget is spent`}><span style={{ width: `${share}%` }} /></div>}
+        <p className="quiet">{view.free ? "All friends share one free limit a day. When it is used up, answers pause until about 1:30 pm." : `At ${money(view.budget)} nothing more is asked of the AI.`} Chats, files and finished PDFs stay open.</p>
         <button type="button" onClick={() => act({ action: "site", off: !view.off })}>{view.off ? "Open Bakshi again" : "Pause Bakshi for everyone"}</button>
       </section>
 

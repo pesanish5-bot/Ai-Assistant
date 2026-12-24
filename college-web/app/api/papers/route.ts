@@ -1,6 +1,6 @@
 import { PAPER_KINDS, type PaperKind } from "../../../../core/studyPapers.ts";
-import { configured } from "../../../lib/claude.ts";
 import { deskOf } from "../../../lib/desk.ts";
+import { ai } from "../../../lib/model.ts";
 import { asStudent, BadRequest, json, problem, readJson, words } from "../../../lib/site.ts";
 
 export const runtime = "nodejs";
@@ -12,7 +12,7 @@ export const POST = (request: Request) => asStudent(request, async ({ id }) => {
   const kind = PAPER_KINDS.find(entry => entry === body.kind) as PaperKind | undefined;
   const subject = words(body.subject, 60);
   if (!kind || !subject) throw new BadRequest("Choose what to make and write the subject.");
-  if (!configured()) return problem("Bakshi isn't connected yet. Please tell the person who invited you.", 503);
+  if (!ai()) return problem("Bakshi isn't connected yet. Please tell the person who invited you.", 503);
   const desk = deskOf(id);
   const wanted = Array.isArray(body.files) ? body.files : [];
   // Only names from the student's own list are used.

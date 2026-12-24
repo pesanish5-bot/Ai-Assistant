@@ -42,11 +42,15 @@ install -d -m 755 "$HOME_DIR" "$HOME_DIR/versions"
 install -d -m 700 -o bakshi -g bakshi "$DATA" "$COPIES"
 if [ ! -f "$SETTINGS" ]; then
   key=""
-  if [ -t 0 ]; then read -rsp "Paste the Anthropic key (nothing is shown), then Enter: " key; echo; fi
+  if [ -t 0 ]; then read -rsp "Paste the Gemini key from Google's free plan (nothing is shown), then Enter: " key; echo; fi
   install -m 600 /dev/null "$SETTINGS"
   cat > "$SETTINGS" <<END
 # After a change: sudo systemctl restart bakshi-college
-ANTHROPIC_API_KEY=$key
+GEMINI_API_KEY=$key
+# free or paid: what the key's project in Google AI Studio is. It decides what students are told.
+GEMINI_PLAN=free
+# To use Claude: leave the Gemini key empty.
+ANTHROPIC_API_KEY=
 OWNER_CODE=$(head -c 24 /dev/urandom | base64 | tr '+/' '-_')
 SITE_BUDGET_DOLLARS=5
 STUDENT_DAY_DOLLARS=0.40
@@ -142,5 +146,5 @@ systemctl reload-or-restart caddy
 find "$HOME_DIR/versions" -mindepth 1 -maxdepth 1 -type d | sort | head -n -3 | xargs -r rm -r
 
 echo "Ready: https://$ADDRESS"
-grep -q '^ANTHROPIC_API_KEY=.' "$SETTINGS" || echo "The key is still missing: sudo nano $SETTINGS"
+grep -qE '^(GEMINI|ANTHROPIC)_API_KEY=.' "$SETTINGS" || echo "The key is still missing: sudo nano $SETTINGS"
 echo "Your owner account (works once): https://$ADDRESS/join#$(sed -n 's/^OWNER_CODE=//p' "$SETTINGS")"

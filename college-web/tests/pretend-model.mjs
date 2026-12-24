@@ -36,11 +36,25 @@ export async function startPretend({ port = 0, slow = 0, reply = pretend, usage 
   const server = createServer(async (request, response) => {
     let body = "";
     for await (const chunk of request) body += chunk;
-    const ask = JSON.parse(body);
+    const gemini = request.url.includes("generateContent") || request.url.includes("streamGenerateContent");
+    const sent = JSON.parse(body);
+    const ask = gemini ? { ...sent, path: request.url, key: request.headers["x-goog-api-key"], system: sent.systemInstruction.parts[0].text } : sent;
     asked.push(ask);
     const text = await reply(ask);
+    if (typeof text === "object") return response.writeHead(text.status).end(JSON.stringify(text.body));
     if (typeof text === "number") return response.writeHead(text).end("{}");
     response.writeHead(200, { "Content-Type": "text/event-stream" });
+    if (gemini) {
+      const say = event => response.write(`data: ${JSON.stringify(event)}\r\n\r\n`);
+      if (slow) await new Promise(done => setTimeout(done, slow * 20));
+      for (const part of text.match(/[\s\S]{1,24}/g) ?? []) {
+        say({ candidates: [{ content: { role: "model", parts: [{ text: part }] } }], usageMetadata: { promptTokenCount: usage.input_tokens } });
+        if (slow) await new Promise(done => setTimeout(done, slow));
+      }
+      const finishReason = reply.finish ? reply.finish() : "STOP";
+      if (finishReason) say({ candidates: [{ content: { parts: [{ text: "", thoughtSignature: "x" }] }, finishReason }], usageMetadata: { promptTokenCount: usage.input_tokens, candidatesTokenCount: usage.output_tokens - 100, thoughtsTokenCount: 100 } });
+      return response.end();
+    }
     const send = event => response.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
     send({ type: "message_start", message: { usage: { input_tokens: usage.input_tokens, output_tokens: 1 } } });
     if (slow) await new Promise(done => setTimeout(done, slow * 20));

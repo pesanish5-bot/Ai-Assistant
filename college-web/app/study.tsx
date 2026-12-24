@@ -5,12 +5,12 @@ import { markdown } from "../../core/studyPage.ts";
 import { preparePhoto } from "../../student-web/lib/photo.ts";
 import { call, said } from "./call.ts";
 import Files, { type DeskFile } from "./files.tsx";
+import LeftToday, { type Left } from "./left.tsx";
 import Papers from "./papers.tsx";
 
 interface Source { title: string; url: string }
 interface Message { role: "user" | "assistant"; text: string; sources?: Source[] }
 interface Chat { id: string; title: string; updated: number }
-export interface Left { messages: number; searches: number; pdfs: number; scans: number }
 type Pane = "chats" | "chat" | "files" | "pdfs";
 type Line = { text?: string; error?: string; done?: { chat?: string; text: string; sources: Source[]; left: Left } };
 
@@ -38,7 +38,7 @@ const base64 = async (blob: Blob) => {
   return btoa(text);
 };
 
-export default function Study({ name, owner }: { name: string; owner: boolean }) {
+export default function Study({ name, owner, google, search: canSearch }: { name: string; owner: boolean; google: boolean; search: boolean }) {
   const [pane, setPane] = useState<Pane>("chat");
   const [chats, setChats] = useState<Chat[]>([]);
   const [chat, setChat] = useState<string>();
@@ -49,6 +49,7 @@ export default function Study({ name, owner }: { name: string; owner: boolean })
   const [writing, setWriting] = useState<{ question: string; text: string }>();
   const [error, setError] = useState("");
   const [left, setLeft] = useState<Left>();
+  const [most, setMost] = useState<Left>();
   const [files, setFiles] = useState<DeskFile[]>([]);
   const [note, setNote] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
@@ -57,7 +58,7 @@ export default function Study({ name, owner }: { name: string; owner: boolean })
   const showing = useRef<string>(undefined);
   const busy = writing !== undefined;
 
-  const loadChats = useCallback(() => call<{ chats: Chat[]; left: Left }>("/api/chats").then(answer => { setChats(answer.chats); setLeft(answer.left); }, problem => setError(said(problem))), []);
+  const loadChats = useCallback(() => call<{ chats: Chat[]; left: Left; most: Left }>("/api/chats").then(answer => { setChats(answer.chats); setLeft(answer.left); setMost(answer.most); }, problem => setError(said(problem))), []);
   useEffect(() => { void loadChats(); }, [loadChats]);
 
   // Follows the answer only while the student is reading at the end of it.
@@ -148,6 +149,7 @@ export default function Study({ name, owner }: { name: string; owner: boolean })
             <button type="button" aria-current={entry.id === chat || undefined} disabled={busy} onClick={() => open(entry.id)}>{entry.title}</button>
             <button className="drop" type="button" aria-label={`Delete ${entry.title}`} disabled={busy} onClick={() => remove(entry)}>×</button>
           </li>))}</ul>
+        {left && most && <LeftToday left={left} most={most} search={canSearch} />}
         <div className="foot">
           {note && <p role="status">{note}</p>}
           <p>Signed in as {name}</p>
@@ -180,15 +182,16 @@ export default function Study({ name, owner }: { name: string; owner: boolean })
           <div className="row">
             <input ref={picker} type="file" accept="image/*" hidden onChange={event => { const file = event.target.files?.[0]; if (file) void addPhoto(file); event.target.value = ""; }} />
             <button type="button" disabled={busy} onClick={() => picker.current?.click()}>Add photo</button>
-            <label className="tick"><input type="checkbox" checked={search} disabled={busy || left?.searches === 0} onChange={event => setSearch(event.target.checked)} /><span>Search the internet</span></label>
+            {canSearch && <label className="tick"><input type="checkbox" checked={search} disabled={busy || left?.searches === 0} onChange={event => setSearch(event.target.checked)} /><span>Search the internet</span></label>}
             <button className="main" type="submit" disabled={busy || (!draft.trim() && !photo)}>Send</button>
           </div>
-          <p className="quiet">Bakshi can make mistakes. Check important answers.{left && left.messages <= 10 ? ` ${left.messages} questions left today.` : ""}</p>
+          {messages.length >= 24 && <p className="quiet">This chat is long, so Bakshi reads only its newest part. For a new topic, start a new chat.</p>}
+          <p className="quiet">{left && most && <strong>{left.messages} of {most.messages} questions left today. </strong>}Bakshi can make mistakes. Check important answers.</p>
         </form>
       </main>
 
       <aside className="desk">
-        <Files files={files} setFiles={setFiles} />
+        <Files files={files} setFiles={setFiles} google={google} onRead={loadChats} />
         <Papers files={files} left={left?.pdfs} onMade={loadChats} />
       </aside>
 

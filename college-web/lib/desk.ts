@@ -6,9 +6,9 @@ import { STUDY_TYPES } from "../../core/integrations/studyReader.ts";
 import { StudyFiles } from "../../core/studyFiles.ts";
 import { StudyPapers, type PaperRequest } from "../../core/studyPapers.ts";
 import { cleanPhoto } from "../../student-web/lib/photo-clean.ts";
-import { askClaude, picture } from "./claude.ts";
 import { dataDir } from "./config.ts";
 import { LimitReached } from "./db.ts";
+import { askModel, picture } from "./model.ts";
 import { pagePictures, printOne, studyReader } from "./reader.ts";
 import { BadRequest, site } from "./site.ts";
 
@@ -37,10 +37,10 @@ export class Desk {
     const look = (jpeg: Buffer) => this.look(jpeg);
     this.files = new StudyFiles({ dataDir: this.folder, describe: () => look, read: studyReader(look), pictures: pagePictures });
     const model: LanguageModelProvider = {
-      id: "claude", generate: async ({ system, messages }) => {
+      id: "college", generate: async ({ system, messages }) => {
         try {
-          const { text, usage } = await askClaude({ student, system, messages });
-          return { text, usage, model: "claude-haiku-5-5" };
+          const { text, usage, model } = await askModel({ student, system, messages });
+          return { text, usage, model };
         } catch (error) {
           // Asking again cannot help today, and half a PDF would look finished.
           if (error instanceof LimitReached) { this.papers.stop(); this.said = [`Your PDF was not finished. ${error.message}`]; }
@@ -56,7 +56,7 @@ export class Desk {
     if (this.closed) throw new ModelProviderError("unavailable");
     const { db } = site();
     db.take(this.student, "scans");
-    try { return (await askClaude({ student: this.student, system: STUDY_PAGE_PROMPT, messages: [{ role: "user", content: [picture(jpeg), { type: "text", text: "Write out this page." }] }], maxTokens: 8_000, effort: "low" })).text; }
+    try { return (await askModel({ student: this.student, system: STUDY_PAGE_PROMPT, messages: [{ role: "user", content: [picture(jpeg), { type: "text", text: "Write out this page." }] }], maxTokens: 8_000, effort: "low" })).text; }
     catch (error) { db.giveBack(this.student, "scans"); throw error; }
   }
 

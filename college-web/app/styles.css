@@ -42,6 +42,14 @@ small, .quiet { color: var(--soft); font-size: .875rem; }
 .chats li button { border: 0; background: none; }
 .chats li button:first-child { flex: 1; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .drop { flex: none; width: 44px; padding: 0; border: 0; background: none; color: var(--soft); font-size: 1.25rem; }
+.left { display: grid; gap: .5rem; font-size: .875rem; }
+.left h2 { font-size: 1rem; }
+.chats .left ul { flex: none; display: grid; gap: .5rem; overflow: visible; }
+.chats .left li { display: grid; grid-template-columns: 1fr auto; gap: .15rem .6rem; }
+.left .meter { grid-column: 1 / -1; height: 6px; background: var(--room); }
+.left .meter span { background: var(--teal); }
+.left [data-low] .meter span { background: var(--warm); }
+.ask strong { color: var(--text); font-weight: 600; }
 .foot { display: grid; justify-items: start; color: var(--soft); font-size: .875rem; }
 .foot button, .foot a { min-height: 36px; padding: .3rem 0; border: 0; background: none; color: var(--text); display: flex; align-items: center; }
 

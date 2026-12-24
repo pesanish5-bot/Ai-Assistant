@@ -17,12 +17,13 @@ import * as login from "../app/api/login/route.ts";
 import * as logout from "../app/api/logout/route.ts";
 import * as papers from "../app/api/papers/route.ts";
 import * as onePaper from "../app/api/papers/[id]/route.ts";
-import { cost } from "../lib/claude.ts";
+import { ai, cost as costOf } from "../lib/model.ts";
 import { deskOf } from "../lib/desk.ts";
 import { site } from "../lib/site.ts";
 import { recent } from "../lib/teacher.ts";
 import { startPretend, pretend } from "./pretend-model.mjs";
 
+const cost = (input: number, output: number) => costOf({ company: "Anthropic", free: false, search: true }, input, output);
 const OWNER = "owner-code-only-for-this-test";
 const PASSWORD = "four plain little words";
 type Handler = (request: Request, context: { params: Promise<{ id: string }> }) => Promise<Response>;
@@ -32,7 +33,7 @@ async function world(t: TestContext, env: Record<string, string> = {}, model: ob
   const folder = await mkdtemp(path.join(tmpdir(), "bakshi-college-"));
   const api = await startPretend(model);
   const old = { ...process.env };
-  Object.assign(process.env, { COLLEGE_DATA_DIR: folder, OWNER_CODE: OWNER, ANTHROPIC_API_KEY: "test-key", COLLEGE_TEST_MODEL: api.url, ...env });
+  Object.assign(process.env, { COLLEGE_DATA_DIR: folder, OWNER_CODE: OWNER, ANTHROPIC_API_KEY: "test-key", GEMINI_API_KEY: "", GEMINI_PLAN: "", COLLEGE_TEST_MODEL: api.url, ...env });
   const { db } = site();
   t.mock.method(console, "error", () => undefined);
   t.after(async () => { db.close(); api.close(); process.env = old; await rm(folder, { recursive: true, force: true, maxRetries: 5 }); });
@@ -283,4 +284,72 @@ test("removing one file keeps the others", async t => {
   await riya.ask(oneFile.DELETE, "DELETE", { id: (await list()).find(({ name }) => name === "one.txt")!.id });
   await deskOf(riya.id)["files"].settled();
   assert.deepEqual((await list()).map(({ name }) => name), ["two.txt"]);
+});
+
+const FREE = { GEMINI_API_KEY: "gemini-test-key", GEMINI_PLAN: "free" };
+
+test("Gemini on the free plan answers, reads photos and makes PDFs, and nothing is counted as spent", async t => {
+  const { person, api, db } = await world(t, { ...FREE, SITE_BUDGET_DOLLARS: "0" });
+  assert.deepEqual(ai(), { company: "Google", free: true, search: false });
+  const riya = await person("Riya");
+  const { last } = await riya.say("Teach me", { search: true });
+  assert.match(last.done.text, /Conditional probability/);
+  assert.equal(last.done.left.searches, 8, "there is no search on the free plan, so none is taken");
+  const [ask] = api.asked;
+  assert.equal(ask.path, "/v1beta/models/gemini-3.5-flash-lite:streamGenerateContent");
+  assert.equal(ask.key, "gemini-test-key");
+  assert.equal(ask.tools, undefined);
+  assert.doesNotMatch(JSON.stringify(ask), /Riya/, "the name stays here");
+  await riya.say("go on", { chat: last.done.chat });
+  assert.deepEqual(api.asked[1].contents.map(({ role }: { role: string }) => role), ["user", "model", "user"]);
+
+  await riya.ask(files.POST, "POST", { raw: "1a. Explain how an oxbow lake forms near a slow river. 5 marks", query: "?name=rivers.txt" });
+  await deskOf(riya.id)["files"].settled();
+  const { files: [file] } = await (await riya.ask(files.GET)).json();
+  deskOf(riya.id).papers["options"].print = async () => ({ pdf: Buffer.from("%PDF-riya"), pages: ["oxbow lake forms near a slow river. Find the sum of 2 and 3. The river cuts its bend, and the old loop stays behind as a lake."] });
+  await riya.ask(papers.POST, "POST", { body: { kind: "solved_questions", subject: "Rivers", files: [file.id] } });
+  await deskOf(riya.id).papers.settled();
+  assert.equal((await (await riya.ask(papers.GET)).json()).papers.length, 1);
+  assert.equal(await deskOf(riya.id)["look"](Buffer.from("jpeg")), "1a. Explain how an oxbow lake forms near a slow river. 5 marks");
+  assert.equal(api.asked.at(-1).contents[0].parts[0].inlineData.mimeType, "image/jpeg");
+  assert.equal(db.spent(), 0);
+  const { left, most } = await (await riya.ask(chats.GET)).json();
+  assert.deepEqual([left.messages, most.messages, left.pdfs, most.pdfs, left.scans, most.scans], [38, 40, 2, 3, 59, 60]);
+  assert.deepEqual(Object.keys(most).sort(), ["messages", "pdfs", "scans", "searches"], "students do not see the money caps");
+});
+
+test("a Gemini key works only with its plan named, and a paid one is counted", async t => {
+  const { person, db } = await world(t, { ...FREE, GEMINI_PLAN: "" });
+  const riya = await person("Riya");
+  assert.equal((await riya.say("hi")).status, 503);
+  process.env.GEMINI_PLAN = "paid";
+  await riya.say("hi");
+  assert.equal(db.spent(), 1_000 * 0.3 + 500 * 2.5);
+});
+
+test("Google's daily limit is told as it is, does not use up a question, and stops a PDF at once", async t => {
+  const { person, api } = await world(t, FREE, { reply: () => ({ status: 429, body: { error: { details: [{ violations: [{ quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier" }] }] } } }) });
+  const riya = await person("Riya");
+  assert.match((await riya.say("hi")).last.error, /free answers for today are used up/);
+  assert.equal((await (await riya.ask(chats.GET)).json()).left.messages, 40);
+  await riya.ask(files.POST, "POST", { raw: "1a. Explain how an oxbow lake forms.", query: "?name=rivers.txt" });
+  await deskOf(riya.id)["files"].settled();
+  const before = api.asked.length;
+  await riya.ask(papers.POST, "POST", { body: { kind: "solved_questions", subject: "Rivers", files: [(await (await riya.ask(files.GET)).json()).files[0].id] } });
+  await deskOf(riya.id).papers.settled();
+  assert.equal(api.asked.length, before + 1);
+  assert.match((await (await riya.ask(papers.GET)).json()).said[0], /not finished.*used up/);
+});
+
+test("Gemini: an answer it refuses, one that is too long, and one that breaks off", async t => {
+  let finish: string | undefined = "SAFETY";
+  const reply = Object.assign(() => finish === "SAFETY" ? "" : "Half an answer", { finish: () => finish });
+  const { person, db } = await world(t, FREE, { reply });
+  const riya = await person("Riya");
+  assert.match((await riya.say("one")).last.done.text, /can't help with that/);
+  finish = "MAX_TOKENS";
+  assert.match((await riya.say("two")).last.done.text, /Half an answer[^]*cut off/);
+  finish = undefined;
+  assert.match((await riya.say("three")).last.error, /didn't come through/);
+  assert.equal(db.chats(riya.id).length, 2);
 });

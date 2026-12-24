@@ -8,8 +8,10 @@ A private study website for a few invited friends (18+). Separate from the PC ap
 
 - One small server with a disk. Accounts, chats and limits are in one SQLite file (built into Node 24); each student has one folder, `students/<id>/`, for files and PDFs.
 - The student always comes from the sign-in cookie, never from the request. Passwords, sessions and invite links are kept only as fingerprints.
-- `lib/claude.ts` is the only place that asks the model. It sets the most a call can cost aside first (`Db.hold`), so the caps hold also when many ask at once.
+- `lib/model.ts` is the only place that asks the model. It sets the most a call can cost aside first (`Db.hold`), so the caps hold also when many ask at once.
 - The owner's page (`/admin`) shows use, cost, problems and feedback, never chats, file names or PDFs. Whoever runs the server could open the disk; the invite page says so.
+- **The AI:** Gemini 3.5 Flash-Lite, the PC's model, for the test (owner, 2026-12-24); Claude Haiku 5.5 when only an Anthropic key is set. `GEMINI_PLAN` must say `free` or `paid`. On the free plan Google may use and read what is sent (the invite page says so), there is no internet search, and one daily limit counts for everybody together; Google shows its size only in AI Studio. Changing the company or the plan later means asking the students again.
+- Students see what is left today beside their chats and under the message box.
 - Settings: `.env.example`.
 
 ## Putting it online (Azure for Students)
@@ -30,6 +32,7 @@ Every new version is step 4 again. If it does not start, the version before runs
 
 ## Known limits
 
+- The Gemini key must come from its own Google project, not from the owner's Bakshi: limits count per project, so friends would use up his.
 - A PDF being made is lost when the server restarts; its place in today's limit stays used.
 - Someone who knows a friend's name can block sign-in with that name for 15 minutes at a time.
 - No subject spaces and no memory across chats yet.

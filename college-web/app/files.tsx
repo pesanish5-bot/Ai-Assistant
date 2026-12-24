@@ -9,7 +9,7 @@ interface List { files: DeskFile[]; reading: number }
 
 const BIG = 40 * 1024 * 1024;
 
-export default function Files({ files, setFiles }: { files: DeskFile[]; setFiles: (files: DeskFile[]) => void }) {
+export default function Files({ files, setFiles, google, onRead }: { files: DeskFile[]; setFiles: (files: DeskFile[]) => void; google: boolean; onRead: () => void }) {
   const [reading, setReading] = useState(0);
   const [sending, setSending] = useState("");
   const [problems, setProblems] = useState<string[]>([]);
@@ -19,6 +19,8 @@ export default function Files({ files, setFiles }: { files: DeskFile[]; setFiles
   const load = useCallback(() => call<List>("/api/files").then(show, problem => setProblems([said(problem)])), [show]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { if (!reading) return; const timer = setInterval(load, 3_000); return () => clearInterval(timer); }, [reading, load]);
+  // Scanned pages count, so what is left today is asked again once they are read.
+  useEffect(() => { if (!reading && files.length) onRead(); }, [reading, files.length, onRead]);
 
   async function add(chosen: File[]) {
     const failed: string[] = [];
@@ -50,7 +52,7 @@ export default function Files({ files, setFiles }: { files: DeskFile[]; setFiles
   return (
     <section className="files" aria-labelledby="files">
       <h2 id="files">Files</h2>
-      <p className="quiet">Notes, slides, old papers and photos of pages. Only you can see them.</p>
+      <p className="quiet">Notes, slides, old papers and photos of pages. Other students can't see them.{google && " Google may read what is used for an answer, so nothing personal."}</p>
       <input ref={picker} type="file" multiple hidden accept=".pdf,.docx,.pptx,.txt,.md,.csv,.c,.h,.cpp,.py,.java,.js,image/*" onChange={event => { const chosen = [...event.target.files ?? []]; event.target.value = ""; if (chosen.length) void add(chosen); }} />
       <button type="button" disabled={!!sending} onClick={() => picker.current?.click()}>Add files</button>
       {sending && <p role="status">{sending}</p>}

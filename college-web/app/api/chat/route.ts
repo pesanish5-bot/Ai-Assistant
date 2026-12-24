@@ -1,7 +1,7 @@
 import { cleanPhoto } from "../../../../student-web/lib/photo-clean.ts";
-import { askClaude, configured, picture } from "../../../lib/claude.ts";
 import { LimitReached } from "../../../lib/db.ts";
 import { deskOf } from "../../../lib/desk.ts";
+import { ai, askModel, picture } from "../../../lib/model.ts";
 import { asStudent, BadRequest, logProblem, problem, readJson, site, words } from "../../../lib/site.ts";
 import { recent, teacher } from "../../../lib/teacher.ts";
 
@@ -19,19 +19,20 @@ function photoFrom(value: unknown): Buffer | undefined {
 }
 
 /** Answers line by line as JSON: {text} while it is written, then {done} or {error}. The answer is saved even when the page is closed meanwhile. */
-export const POST = (request: Request) => asStudent(request, async ({ id: student, name }) => {
+export const POST = (request: Request) => asStudent(request, async ({ id: student }) => {
   const body = await readJson(request, MAX_BODY);
   const question = words(body.text, MAX_QUESTION + 1);
   const photo = photoFrom(body.photo);
   if (!question && !photo) throw new BadRequest("Write a question first.");
   if (question.length > MAX_QUESTION) throw new BadRequest("This message is too long. Add long texts as a file.");
-  const search = body.search === true;
   const { db } = site();
   const chat = typeof body.chat === "string" ? body.chat : undefined;
   const before = chat ? db.messages(student, chat) : [];
   if (!before) return problem("This chat isn't here any more.", 404);
-  if (!configured()) return problem("Bakshi isn't connected yet. Please tell the person who invited you.", 503);
+  const facts = ai();
+  if (!facts) return problem("Bakshi isn't connected yet. Please tell the person who invited you.", 503);
 
+  const search = facts.search && body.search === true;
   const desk = deskOf(student);
   const [{ files }, pages] = await Promise.all([desk.list(), desk.pagesAbout(question.length < 60 ? `${before.at(-2)?.text ?? ""} ${question}` : question)]);
   db.take(student, "messages");
@@ -48,7 +49,7 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
       let open = true;
       const send = (line: object) => { if (open) try { controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`)); } catch { open = false; } };
       try {
-        const answer = await askClaude({ student, search, system: teacher(name, files.map(file => file.name), today), onText: part => send({ text: part }),
+        const answer = await askModel({ student, search, system: teacher(files.map(file => file.name), today, facts.search), onText: part => send({ text: part }),
           messages: [...recent(before).map(({ role, text: said }) => ({ role, content: said })), { role: "user", content: photo ? [picture(photo), { type: "text", text }] : text }] });
         const full = answer.cut ? `${answer.text}\n\n> This answer was cut off. Write “go on” for the rest.` : answer.text;
         const saved = db.saveTurn(student, chat, photo ? `${asked}\n\n[Photo attached]` : asked, full, answer.sources);
