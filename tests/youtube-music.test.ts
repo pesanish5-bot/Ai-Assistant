@@ -171,6 +171,26 @@ for (const [label, options, expected] of [
   });
 }
 
+test("while a song waits for the click, a spoken yes is told about the button and plays nothing", async t => {
+  const f = await fixture(t, { play: undefined });
+  let system = "";
+  const provider: LanguageModelProvider = { id: "mock", async generate(request) { system = request.system ?? ""; return { text: "ok", model: "mock" }; } };
+  const brain = new ConversationBrain(provider, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), f.logger), {
+    catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false, ownBrowserEnabled: true }), youtubeMusic: f.music,
+  });
+  const say = (message: string) => brain.reply("local", [{ role: "user", content: message }], { requestId: message, message });
+  await say("Okay.");
+  assert.doesNotMatch(system, /one click on Yes/);
+  assert.match(await f.music.play("Kesariya"), /^May I play songs/);
+  await say("Okay.");
+  assert.match(system, /one click on Yes/);
+  assert.match(await f.music.play("Kesariya"), /^The Yes button is on my screen/);
+  assert.equal(f.browser.takeWaitingSong(), "Kesariya");
+  await say("Okay.");
+  assert.doesNotMatch(system, /one click on Yes/);
+  assert.deepEqual(f.commands, []);
+});
+
 test("brain returns the verified result locally and does not give page text to the model", async t => {
   const f = await fixture(t);
   let calls = 0;

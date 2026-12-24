@@ -1539,7 +1539,7 @@ export class ConversationBrain {
       parts.push(
         "The user asked for live web facts, but live web search is switched off. "
         + "Say so plainly, and that it can be turned on by adding BAKSHI_GEMINI_SEARCH=on to .env.local "
-        + "(uses the Gemini key; Google may charge for searches) or a BRAVE_SEARCH_API_KEY, then restarting Bakshi. "
+        + "(it needs a Gemini key with billing turned on; Google may charge for searches) or a BRAVE_SEARCH_API_KEY, then restarting Bakshi. "
         + "Do not invent current news, scores, weather, or prices.",
       );
     }
@@ -1710,7 +1710,9 @@ export class ConversationBrain {
     const { language, note } = this.language(invocation.message, messages, source);
     const off = invocation.confirmationId || offer.tools?.length ? undefined : ownBrowserOffReply(offer.unconfigured, language);
     if (off) return off;
-    const system = [this.systemFor(source, offer.unconfigured, note), ...(offer.studyNote ? [offer.studyNote] : [])].join("\n");
+    const system = [this.systemFor(source, offer.unconfigured, note), ...(offer.studyNote ? [offer.studyNote] : []),
+      // "Okay" to his question had no tool, and he said songs need an app list (owner, 2026-12-24).
+      ...(this.youtubeMusic?.waits?.() ? ["The song they asked for waits only for one click on Yes, on the card on Bakshi's screen. If they say yes or ask about it, tell them that; nothing else is missing."] : [])].join("\n");
     // A lesson may save an answer and look in two files before it can reply.
     if (offer.studyNote && !invocation.confirmationId) remaining += 2;
     const tier = invocation.confirmationId ? { tier: previous!.tier } : this.tier(invocation.message, source);

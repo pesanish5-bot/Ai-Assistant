@@ -209,6 +209,8 @@ export class OwnBrowser {
     this.waitingSong = { query, until: Date.now() + 5 * 60_000 };
   }
 
+  get songWaits(): boolean { return !!this.waitingSong && Date.now() < this.waitingSong.until; }
+
   takeWaitingSong(): string | undefined {
     const song = this.waitingSong;
     this.waitingSong = undefined;
@@ -512,7 +514,7 @@ export class OwnBrowser {
   /** What the HUD should ask the owner: may Bakshi play songs, or use the login they just made by hand. Each is asked once. */
   async question(): Promise<{ about: "login" | "play"; id: string; host: string } | null> {
     if (this.closedByOwner && !this.operation && !this.closing) await this.exclusive(() => this.closeSession()).catch(() => undefined);
-    if (this.waitingSong && Date.now() < this.waitingSong.until) {
+    if (this.songWaits) {
       const music = (await loadBrowserAllowlist(this.dataDir)).find(entry => hostMatches(YOUTUBE_MUSIC_HOST, entry.domains));
       if (music && music.play === undefined) return { about: "play", id: music.id, host: YOUTUBE_MUSIC_HOST };
     }

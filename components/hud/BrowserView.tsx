@@ -23,9 +23,10 @@ export default function BrowserView({ onOpen }: { onOpen: () => void }) {
   const running = job?.phase === "working" || job?.phase === "asking";
   const questionId = job?.question?.id;
   const image = useRef<HTMLImageElement>(null);
+  const asking = ask && `${ask.about} ${ask.id}`;
 
   // His question must be seen, also from the chat.
-  useEffect(() => { if (questionId) onOpen(); }, [questionId, onOpen]);
+  useEffect(() => { if (questionId || asking) onOpen(); }, [questionId, asking, onOpen]);
 
   useEffect(() => {
     if (showing) onOpen();

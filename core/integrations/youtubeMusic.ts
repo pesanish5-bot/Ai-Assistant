@@ -37,29 +37,33 @@ export function firstMusicPlayControl(refs: Record<string, unknown>, snapshot: s
 }
 
 const REPLIES = {
-  en: { ask: "May I play songs on YouTube Music when you ask? Click Yes on my screen once, and it starts.", none: "I couldn't find that song on YouTube Music.",
+  en: { ask: "May I play songs on YouTube Music when you ask? Click Yes on my screen once, and it starts.", again: "The Yes button is on my screen. I need that one click; saying yes is not enough for this. Then the song starts.", none: "I couldn't find that song on YouTube Music.",
     playing: (song: string) => `Playing ${song}.`, advert: (song: string) => `Starting ${song}. An advert plays first.`, unsure: "I opened the song, but I can't tell whether it is playing." },
-  hi: { ask: "क्या मैं YouTube Music पर गाने चला सकता हूँ? मेरी स्क्रीन पर एक बार Yes दबा दो, गाना शुरू हो जाएगा।", none: "यह गाना YouTube Music पर नहीं मिला।",
+  hi: { ask: "क्या मैं YouTube Music पर गाने चला सकता हूँ? मेरी स्क्रीन पर एक बार Yes दबा दो, गाना शुरू हो जाएगा।", again: "Yes बटन मेरी स्क्रीन पर है। बस एक क्लिक चाहिए, बोलकर हाँ कहना काफ़ी नहीं है। फिर गाना शुरू हो जाएगा।", none: "यह गाना YouTube Music पर नहीं मिला।",
     playing: (song: string) => `${song} चला दिया।`, advert: (song: string) => `${song} लगा दिया है, पहले एक विज्ञापन चलेगा।`, unsure: "गाना खोल दिया है, पर पता नहीं चल रहा कि वह बज रहा है या नहीं।" },
-  bn: { ask: "আমি কি YouTube Music-এ গান চালাতে পারি? আমার স্ক্রিনে একবার Yes চাপো, গান শুরু হয়ে যাবে।", none: "এই গানটা YouTube Music-এ পেলাম না।",
+  bn: { ask: "আমি কি YouTube Music-এ গান চালাতে পারি? আমার স্ক্রিনে একবার Yes চাপো, গান শুরু হয়ে যাবে।", again: "Yes বোতামটা আমার স্ক্রিনে আছে। শুধু একটা ক্লিক চাই, মুখে হ্যাঁ বললে হবে না। তারপর গান শুরু হবে।", none: "এই গানটা YouTube Music-এ পেলাম না।",
     playing: (song: string) => `${song} চালিয়ে দিয়েছি।`, advert: (song: string) => `${song} দিয়েছি, আগে একটা বিজ্ঞাপন চলবে।`, unsure: "গানটা খুলেছি, কিন্তু বাজছে কি না বুঝতে পারছি না।" },
 };
 
 export interface YoutubeMusicSource {
   available(): Promise<boolean>;
+  /** A song waits for the owner's one-time Yes on the screen. */
+  waits?(): boolean;
   play(query: string, language?: keyof typeof REPLIES): Promise<string>;
 }
 
 /** One answer in the HUD covers every song; before that, nothing is opened. */
-export function createYoutubeMusic(browser: Pick<OwnBrowser, "musicPermission" | "askMusic" | "playMusic">): YoutubeMusicSource {
+export function createYoutubeMusic(browser: Pick<OwnBrowser, "musicPermission" | "askMusic" | "playMusic" | "songWaits">): YoutubeMusicSource {
   return {
     available: async () => await browser.musicPermission() !== "no",
+    waits: () => browser.songWaits,
     async play(query, language = "en") {
       const reply = REPLIES[language];
       const song = youtubeMusicQuery({ query });
       if (await browser.musicPermission() !== "yes") {
+        const again = browser.songWaits;
         browser.askMusic(song);
-        return reply.ask;
+        return again ? reply.again : reply.ask;
       }
       const player = await browser.playMusic(song);
       if (!player) return reply.none;
