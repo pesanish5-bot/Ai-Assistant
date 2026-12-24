@@ -1,7 +1,7 @@
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { apiKeyVariable, loadConfig, type BakshiConfig } from "./config.ts";
-import { BrainChangedError, ConversationBrain, type BrainToolCatalog } from "./brain.ts";
+import { BrainChangedError, ConversationBrain, safeToolError, type BrainToolCatalog } from "./brain.ts";
 import { ConversationMemory } from "./conversationMemory.ts";
 import { openConversation } from "./conversationStore.ts";
 import { createBrainVaultTool } from "./integrations/brainVault.ts";
@@ -837,7 +837,7 @@ export class BakshiRuntime {
           yield { type: "done", response };
           return;
         }
-        this.logger.log("error", "brain.failed", { requestId, code });
+        this.logger.log("error", "brain.failed", { requestId, code, reason: safeToolError(error) });
         const response: RuntimeResponse = { status: "error", requestId, human: this.brainFailureMessage(code) };
         await this.finalizeSession(sessionId, request, response, source, { startedAt, firstTextAt, streamed: true });
         yield { type: "error", response };
@@ -1019,7 +1019,7 @@ export class BakshiRuntime {
       if (error instanceof PermissionRequiredError) return { status: "confirmation_required", requestId, route, confirmation: error.challenge };
       if (error instanceof BrainChangedError) return { status: "error", requestId, human: error.message };
       const code = error instanceof ModelProviderError ? error.code : error instanceof PermissionConfirmationError ? "approval_missing" : "conversation_failed";
-      this.logger.log("error", "brain.failed", { requestId, code });
+      this.logger.log("error", "brain.failed", { requestId, code, reason: safeToolError(error) });
       return { status: "error", requestId, human: this.brainFailureMessage(code) };
     }
   }

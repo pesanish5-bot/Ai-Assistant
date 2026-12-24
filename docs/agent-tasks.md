@@ -164,6 +164,7 @@ git switch -c deepseek/<card-id>
 | D-154 | The whole conversation stays until Clear, with search and earlier messages | Core + HUD + tests | done (Claude, v0.2.53) |
 | D-155 | Study view beside the orb, PDF beside the lesson, Wide | HUD | done (Claude, v0.2.53) |
 | D-156 | No pictures of private pages; lesson, search and progress fixes from the first real lesson | Core + brain + tests | done (Claude, v0.2.53) |
+| D-158 | A badly formed course-file request no longer ends the answer; failures log their reason | Core + brain + tests | done (Claude, v0.2.54) |
 | D-118 | Brain: an approval stays with the brain it was shown for | TypeScript + tests | done (T-106 `09c936b`) |
 | D-119 | Student Mode: maths shows correctly in more answers | Web app + tests | done (T-107 `14e8773`) |
 | D-120 | HUD: the mini panel says when Stop didn't work | HUD | todo |
