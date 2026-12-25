@@ -287,7 +287,7 @@ test("class files: everyone can ask about them, nobody can change them, and noth
   assert.match(messages[0].content, /\[class file, Rivers: Unit 1\.pdf \| page 1\]\nOxbow lakes form/);
   assert.match(messages[0].content, /End 2025\.pdf \| page 1 \| roughly read scan\]/);
   assert.doesNotMatch(JSON.stringify(messages), /24ABCD001234|teacher\.one|43210|OWNER-ONLY/);
-  assert.match(JSON.stringify(system), /start teaching at once from what you know/);
+  assert.match(JSON.stringify(system), /no files on it yet and ask them to add their PDFs.*in the same answer start teaching/);
 
   // Asked for old papers, the papers come first, before notes with the same words.
   assert.match(await deskOf(riya.id).pagesAbout("What came about oxbow lakes in old papers?"), /^\[class file, Rivers: End 2025\.pdf/);
@@ -462,6 +462,22 @@ test("memory: a new chat knows what an old one was told, in the same single requ
   const view = await (await riya.ask(memory.GET)).json();
   assert.deepEqual(view.exams[0], { subject: "DBMS", exam: "Exam", date, when: "in 12 days", left: 12, counts: "60 marks", mark: "" });
   assert.equal(view.days[0].tasks[0].text, "Work through Normalization");
+});
+
+test("a plan from a chat: the table comes from what is saved, is kept with the chat, and waits for a yes", async t => {
+  const model = noting();
+  const { person } = await world(t, FREE, model);
+  const riya = await person("Riya");
+  const date = inDays(10);
+  model.lines = block({ kind: "exam", subject: "DBMS", exam: "End semester", date }, { kind: "topic", subject: "DBMS", topic: "Joins", value: "to_do" }, { kind: "time", value: "2" }, { kind: "show_plan" });
+  const { last } = await riya.say(`Make a plan. DBMS exam on ${spoken(date)}, joins is open, I have 2 hours a day.`);
+  assert.match(last.done.text, /^Good, let us begin\.\n\n\| Day \| What to do \|\n\| --- \| --- \|\n\| .+ \| \*\*DBMS:\*\* Learn Joins \|/);
+  const { messages } = await (await riya.ask(oneChat.GET, "GET", { id: last.done.chat })).json();
+  assert.equal(messages.at(-1).text, last.done.text);
+  model.lines = block({ kind: "agree" });
+  assert.deepEqual((await riya.say("yes", { chat: last.done.chat })).last.done.kept, ["This is your plan now"]);
+  assert.equal((await (await riya.ask(memory.GET)).json()).time.agreed, true);
+  assert.equal((await (await riya.ask(memory.POST, "POST", { body: { kind: "time", value: "3", topic: "0" } })).json()).time.agreed, false);
 });
 
 test("memory: another student and the owner see and change nothing of it, and it goes with the account", async t => {

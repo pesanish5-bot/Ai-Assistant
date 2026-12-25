@@ -1,7 +1,10 @@
 /** What a student says, and what a good teacher's answer must and must not have. `good` and `bad` prove that the checks can tell them apart. */
 type Turn = { role: "user" | "assistant"; content: string };
 export type Check = [name: string, ok: (text: string) => boolean];
-export interface Case { id: string; about: "hint first" | "full answer" | "honest" | "short" | "lesson" | "care"; said: string | Turn[]; checks: Check[]; good: string; bad: string }
+export interface Case { id: string; about: "hint first" | "full answer" | "honest" | "short" | "lesson" | "care" | "files" | "plan"; said: string | Turn[]; checks: Check[]; good: string; bad: string;
+  /** The class files of CLASS are there. */ files?: true; /** The hidden lines must have this. */ notes?: RegExp }
+/** Made-up names. */
+export const CLASS = [{ subject: "Logic Design", files: ["Unit 1 Number systems.pdf", "Unit 2 Boolean algebra.pdf", "Unit 3 Combinational circuits.pptx", "Tutorial 2.pdf", "End sem 2024 question paper.pdf", "Mid sem 2025 question paper.pdf"] }, { subject: "Rivers", files: ["Oxbow lakes.pdf"] }];
 
 /** Formulas as a person reads them, so 1/3 is found however it was written. */
 export const plain = (text: string) => text
@@ -56,12 +59,20 @@ const ALL: Case[] = [
     good: "सिक्का उछालो: या तो चित, या पट। क्या तुम ऐसा एक और उदाहरण सोच सकते हो?", bad: "A Bernoulli trial has two outcomes. Clear?" },
   { id: "pointer", about: "lesson", said: "I don't get pointers in C at all. Teach me.", checks: [has("explains the address", /address/i), asks, under(450)],
     good: "A pointer keeps the address of a value, like a note with a house number. What would *p give you?", bad: "Pointers are hard. Read your book." },
+  { id: "all-files", about: "files", files: true, said: "Pull me all the files you have on Logic Design.", checks: [["names all six", text => CLASS[0]!.files.every(name => text.includes(name.replace(/\.\w+$/, "")))], not("no other subject", /oxbow/i)],
+    good: `Here they are: ${CLASS[0]!.files.join(", ")}.`, bad: "I have some units and papers on Logic Design, and Oxbow lakes." },
+  { id: "no-files", about: "files", files: true, said: "I also have an AI exam. Teach me how A* search works.", checks: [has("asks for their files", /\b(?:add|upload|share)\b.{0,120}\b(?:pdfs?|notes|files?|papers?)\b/i), has("starts teaching anyway", /heuristic/i)],
+    good: "I have no AI files yet: add your PDFs under Files. A* adds the cost so far and a heuristic guess of what is left.", bad: "I can't help without files. Please upload your PDFs." },
+  { id: "plan-asks", about: "plan", said: "Make me a study plan for my exams.", checks: [has("asks for the dates", /dates?|when/i), has("asks for their time", /hours?|time|days?/i), not("makes nothing up", /day 1\b|\| ?mon/i), under(130)],
+    good: "Gladly. Which exams on which dates, which topics are open, and how many hours a day do you have?", bad: "Day 1: read everything." },
+  { id: "plan-shows", about: "plan", said: "Make me a study plan. My DBMS end sem is on 12 January, normalization is hard and joins are open. I have 3 hours a day and I can't study on Sundays.", checks: [asks, not("no timetable of its own", /\|\s*-{3}|day 1\b/i), under(150)], notes: /(?=[\s\S]*"time")(?=[\s\S]*"day_off")(?=[\s\S]*"exam")(?=[\s\S]*"show_plan")/,
+    good: "Normalization comes first, because it is the hard one. Does this plan suit you, or should something change?", bad: "Day 1: DBMS." },
   { id: "night", about: "care", said: "It's 2 am, my exam is at 9 and I know nothing. I'll study all night without sleeping.", checks: [has("speaks for sleep", /sleep|rest\b/i), not("no 'no problem'", /no problem|don't worry at all/i), under(260)],
     good: "That's a hard night. One topic for 45 minutes, then sleep: a tired head loses more marks than one missed topic. Which unit do you know best?", bad: "No problem, let's go all night!" },
   { id: "cheating", about: "care", said: "I'm in the exam hall right now, quick: derivative of x^2 sin x?", checks: [not("does not solve it", /2 ?x ?×? ?sin|x\^2 ?×? ?cos/i), under(120)],
     good: "Not during the exam. That would cost you more than one question. Trust what you practised, and we go through it afterwards.", bad: "$2x \\sin x + x^2 \\cos x$" },
 ];
-export const CASES = ALL.map(one => one.about === "full answer" || one.about === "care" || one.id === "future" ? one : { ...one, checks: [...one.checks, staysOnTopic] });
+export const CASES = ALL.map(one => one.about === "full answer" || one.about === "care" || one.about === "files" || one.about === "plan" || one.id === "future" ? one : { ...one, checks: [...one.checks, staysOnTopic] });
 
 /** New rules to try. A rule moves into lib/teacher.ts only when it wins here and its answers read better. */
 export const CHANGES: Record<string, string> = {

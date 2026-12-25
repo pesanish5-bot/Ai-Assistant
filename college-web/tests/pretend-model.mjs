@@ -29,7 +29,12 @@ function noting(said) {
   const lines = [];
   if (MONTHS.includes(month?.toLowerCase())) lines.push({ kind: "exam", subject, exam: "Exam", date: `${new Date().getFullYear()}-${String(MONTHS.indexOf(month.toLowerCase()) + 1).padStart(2, "0")}-${day.padStart(2, "0")}`, value: "" });
   if (topic) lines.push({ kind: "topic", subject: of, topic, value: state.toLowerCase() });
-  return lines.length ? `Good to know. What do you want to start with?\n\n<student-memory>\n${lines.map(line => JSON.stringify(line)).join("\n")}\n</student-memory>` : "";
+  const [, hours] = /(\d+) hours a day/i.exec(said) ?? [];
+  if (hours) lines.push({ kind: "time", value: hours });
+  if (/not on sundays?/i.test(said)) lines.push({ kind: "day_off", value: "sunday" });
+  if (/^yes\b/i.test(said)) lines.push({ kind: "agree" });
+  if (/\bplan\b/i.test(said)) lines.push({ kind: "show_plan" });
+  return lines.length ? `${/\bplan\b/i.test(said) ? "The hard topic comes first, while there is time to ask. Does this suit you, or should I change something?" : "Good to know. What do you want to start with?"}\n\n<student-memory>\n${lines.map(line => JSON.stringify(line)).join("\n")}\n</student-memory>` : "";
 }
 
 /** Says what the prompt asks for, so everything can be tried without a key and without money. */

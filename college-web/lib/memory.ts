@@ -1,9 +1,11 @@
 import { StudyPlan, type StudyChange } from "../../core/studyPlan.ts";
 import { today } from "./db.ts";
-import { daysUntil, planDays } from "./plan.ts";
+import { ANY_TIME, daysUntil, GOAL, planDays, type Time } from "./plan.ts";
 
-type Kind = StudyChange["kind"];
-type Plan = StudyPlan["plan"];
+/** The last four are only for the website's plan. */
+type Kind = StudyChange["kind"] | "time" | "day_off" | "day_on" | "agree" | "show_plan";
+type Wanted = Omit<StudyChange, "kind"> & { kind: Kind };
+type Plan = StudyPlan["plan"] & { time?: Time };
 type Subject = Plan["subjects"][number];
 export class NotSaved extends Error {}
 
@@ -11,6 +13,9 @@ const NOTES = 2_000;
 const RULES = 6;
 const RULE = 160;
 const NAME = 80;
+/** So many days of a plan stand in a chat; all of it is under Exams. */
+const IN_CHAT = 14;
+const WEEK = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 /** What a student sees; "practised" and "revise" are only set on the PC. */
 export const STATES = ["later", "started", "hard", "done"] as const;
 
@@ -20,7 +25,7 @@ export const STATES = ["later", "started", "hard", "done"] as const;
 const OPEN = /<student[-_ ]?memory[^>]*(?:>|$)/i;
 const CLOSE = /<\/student[-_ ]?memory\s*>?/i;
 /** The same lines when the model forgets the tag. */
-const BARE = /^[ \t]*\[?[ \t]*\{[ \t]*"kind"[ \t]*:[ \t]*"(?:course|year|subject|exam|mark|past_mark|topic|rule|remove_exam|remove_topic|remove_rule)".*$/gm;
+const BARE = /^[ \t]*\[?[ \t]*\{[ \t]*"kind"[ \t]*:[ \t]*"(?:course|year|subject|exam|mark|past_mark|topic|rule|remove_exam|remove_topic|remove_rule|time|day_off|day_on|agree|show_plan)".*$/gm;
 
 /** An answer without its hidden lines. Whatever comes back wrong, the answer itself is kept. */
 export function split(raw: string): { text: string; notes: string } {
@@ -57,8 +62,8 @@ export function shown(raw: string): string {
 }
 
 /** Each {…} is read by itself, so one bad line does not lose the others. */
-function read(notes: string): StudyChange[] {
-  return (notes.match(/\{[^{}]*\}/g) ?? []).slice(0, 15).flatMap(line => {
+function read(notes: string): Wanted[] {
+  return (notes.match(/\{[^{}]*\}/g) ?? []).slice(0, 40).flatMap(line => {
     let found: Record<string, unknown>;
     try { found = JSON.parse(line) as Record<string, unknown>; } catch { return []; }
     const field = (name: string) => ["string", "number"].includes(typeof found[name]) ? String(found[name]).replace(/[\p{Cc}\s]+/gu, " ").trim().slice(0, 300) : "";
@@ -74,6 +79,9 @@ const DONE = any("done|finish*|complete*|clear|covered|understood|understand|kno
 const HARD = any("hard|harder|hardest|difficult|tough|confus*|stuck|weak|struggl*|(?:don['’]?t|do not|didn['’]?t|can['’]?t|cannot|not)(?: \\p{L}+)? (?:get|understand|clear|follow|remember)|mushkil|kathin|samajh nahi*|samajh nhi|nahi samajh*|मुश्किल|कठिन|समझ नहीं|नहीं समझ*|কঠিন|বুঝি না|বুঝতে পার*");
 const GONE = any("remove|delete|forget|cancel*|drop|dropped|no longer|not|don['’]?t|stop|wrong|hata*|bhul*|हटा*|भूल*|रद्द|नहीं|মুছ*|ভুল*|বাতিল|না");
 const MARKED = any("got|get|scored?|marks?|grade|result|cgpa|sgpa|gpa|percent|mile|mila|aaye|aaya|मिले|मिला|आए|आये|अंक|नंबर|পেয়েছি|নম্বর");
+/** A yes at the start of a message: "yes, but not on Sunday" is one, "not good" is not. */
+const YES = new RegExp(`^(?!\\W*(?:no|not|nahi|nhi|नहीं|না)(?![\\p{L}\\p{M}]))(?:[^\\s]+\\s+){0,3}?${any("yes|yeah|yep|yup|ok|okay|sure|good|great|perfect|fine|agreed|works|suits|go ahead|haan|haa|ha|theek|thik|sahi|हाँ|हां|ठीक|सही|হ্যাঁ|ঠিক").source}`, "iu");
+const READY = any("finish*|complete*|ready|done|khatam|पूरा|खत्म|ख़त्म|तैयार|শেষ");
 const LASTING = any("always|never|every|each|whenever|from now on|remember|prefer|har|hamesha|yaad|हर|हमेशा|याद|প্রতি*|সবসময়|মনে");
 const EXAM = any("exams?|tests?|papers?|quiz*|viva|midsem*|endsem*|pariksha|परीक्षा*|एग्जाम|एग्ज़ाम|पेपर|পরীক্ষা*");
 const PRIVATE = any("ill|illness|sick*|fever|hospital*|doctor|medicines?|medication|depress*|anxi*|panic|adhd|autis*|dyslexi*|disab*|pregnan*|cancer|disease|surgery|therap*|mother|father|mom|mum|dad|papa|mummy|parents?|brother|sister|family|wife|husband|girlfriend|boyfriend|divorc*|died|death|funeral|religio*|hindu|muslim|christian|sikh|caste|gay|lesbian|salary|loan|bimar*|tabiyat|बीमार*|तबीयत|तबियत|माँ|मां|मम्मी|पापा|पिता|परिवार|भाई|बहन|অসুস্থ|বাবা|মায়ের|পরিবার");
@@ -132,11 +140,12 @@ function dayIn(said: string, date: string, now: string): string | undefined {
     || number(d, `\\s*[/.-]\\s*0?${m}(?!\\d)`) || number(m, `\\s*-\\s*0?${d}(?!\\d)`) && text.includes(year)
     || !named && left >= 0 && left <= 31 && number(d, "\\s*(?:st|nd|rd|th|tarikh|तारीख|তারিখ)")
     // "What do I do tomorrow?" names a day too, but no exam.
-    || EXAM.test(text) && (left === 0 && any("today|aaj|आज|আজ").test(text)
+    || (EXAM.test(text) || READY.test(text)) && (left === 0 && any("today|aaj|आज|আজ").test(text)
     || left === 1 && any("tomorrow|kal|कल|কাল|আগামীকাল").test(text)
     || left === 2 && any("parso|parson|day after tomorrow|परसों|পরশু").test(text)
     || left > 0 && number(left, "\\s*(?:more\\s+)?(?:days?|din|दिन|দিন)")
     || left > 0 && left % 7 === 0 && (number(left / 7, "\\s*(?:weeks?|hafte|हफ्ते|हफ़्ते|সপ্তাহ)") || left === 7 && any("a week").test(text))
+    || [1, 2, 3, 4, 5, 6].some(months => Math.abs(left - months * 30.4) <= 3 && (number(months, "\\s*(?:months?|mahin*|महीन*|মাস)") || months === 1 && any("a month").test(text)))
     || left > 0 && left <= 14 && WEEKDAYS[new Date(`${fits}T00:00:00Z`).getUTCDay()]!.test(text));
   return right ? fits : undefined;
 }
@@ -144,7 +153,7 @@ function dayIn(said: string, date: string, now: string): string | undefined {
 // ---- One student's memory
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-const change = (kind: Kind, rest: Partial<StudyChange> = {}): StudyChange => ({ kind, subject: "", exam: "", topic: "", date: "", value: "", ...rest });
+const change = (kind: StudyChange["kind"], rest: Partial<StudyChange> = {}): StudyChange => ({ kind, subject: "", exam: "", topic: "", date: "", value: "", ...rest });
 const short = (list: string[], most: number) => { let text = ""; for (const item of list) { if (text.length + item.length > most) return `${text}, …`; text += `${text && ", "}${item}`; } return text; };
 const dayName = (date: string) => new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", day: "numeric", month: "long" }).format(Date.parse(date));
 
@@ -162,6 +171,10 @@ export class Memory {
 
   close(): void { this.closed = true; }
 
+  private get time(): Time { return this.all.time ?? ANY_TIME; }
+  /** Another date or another week is another plan: the student is asked again. */
+  private setTime(rest: Partial<Time>): void { this.edit(plan => { plan.time = { ...ANY_TIME, ...plan.time, agreed: false, ...rest }; }); }
+
   view() {
     const { course, year, rules, past, subjects } = this.all;
     const now = today();
@@ -170,18 +183,20 @@ export class Memory {
     return {
       course, year, rules, past, exams: exams.sort((a, b) => rank(a) - rank(b)),
       subjects: subjects.map(({ name, topics }) => ({ name, topics: topics.map(({ name, state }) => ({ name, state: STATES.find(one => one === state) ?? "done" })) })),
-      ...planDays(subjects, now),
+      time: this.time, ...planDays(subjects, now, this.time),
     };
   }
 
   /** What goes along with every question: the most useful first, never more than NOTES letters. */
   note(): string {
-    const { course, year, rules, past, exams, subjects, days } = this.view();
+    const { course, year, rules, past, exams, subjects, days, time } = this.view();
     const last = this.all.subjects.flatMap(({ name, topics }) => topics.map(topic => ({ ...topic, subject: name }))).filter(({ state }) => state !== "later").sort((a, b) => b.at - a.at)[0];
     const nearest = (name: string) => exams.findIndex(({ subject }) => subject === name) >>> 0;
     const lines = [
       ...rules.map(rule => `Their rule for every lesson: ${rule}`),
       ...(course || year ? [`Studies: ${[course, year].filter(Boolean).join(", ")}`] : []),
+      ...(time.hours || time.off.length || time.dates.length ? [`Time to study: ${[time.hours && `${time.hours} hours a day`, (time.off.length || time.dates.length) && `never on ${short([...time.off.map(day => WEEK[day]!), ...time.dates], 200)}`].filter(Boolean).join(", ")}`] : []),
+      ...(days.length ? [`Their plan up to the last date is made${time.agreed ? " and they agreed to it" : ", but they have not agreed to it yet"}`] : []),
       ...(last ? [`Last worked on: ${last.name} (${last.subject})`] : []),
       ...(days[0] ? [`Their plan for today: ${short(days[0].tasks.map(({ subject, text }) => `${subject}: ${text}`), 300)}`] : []),
       ...[...subjects].sort((a, b) => nearest(a.name) - nearest(b.name)).map(({ name, topics }) => [
@@ -194,6 +209,15 @@ export class Memory {
     let text = "";
     for (const line of lines) if (text.length + line.length < NOTES) text += `${line}\n`;
     return text.trim();
+  }
+
+  /** The next days as a table for a chat: worked out here, so it is the same plan as under Exams and no model can get it wrong. */
+  table(): string {
+    const { days, tooMuch } = this.view();
+    if (!days.length) return "I still need one date to plan up to: when is the exam, or by when do you want to be ready?";
+    const cell = (text: string) => text.replaceAll("|", "/");
+    const rows = days.slice(0, IN_CHAT).map(({ date, tasks }) => `| ${new Date(date).toLocaleDateString("en-IN", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" }).replaceAll(" ", "\u00a0")} | ${tasks.map(({ subject, text }) => cell(`**${subject}:** ${text}`)).join("; ")} |`);
+    return ["| Day | What to do |\n| --- | --- |", ...rows].join("\n") + (tooMuch.length ? `\n\nThere isn't time for everything. Only the basics of: ${short(tooMuch, 300)}.` : "") + (days.length > IN_CHAT ? "\n\nThe days after are under Exams." : "");
   }
 
   private save(...changes: StudyChange[]): void {
@@ -223,6 +247,15 @@ export class Memory {
     const known = <T>(item: T | undefined): T => { if (!item) throw new NotSaved("This isn't here any more."); return item; };
     if ([subject, exam, topic].some(text => personal(text, true)) || ["course", "year", "exam", "rule", "past_mark"].includes(kind) && personal(value)) throw new NotSaved("Write only about your studies: no health, family, phone numbers or other private things.");
     switch (kind) {
+      case "time": {
+        const hours = Number(value || 0);
+        const off = topic ? topic.split(",").map(Number) : [];
+        if (!(hours >= 0 && hours <= 14) || off.some(day => !WEEK[day]) || new Set(off).size > 6) throw new NotSaved("Write up to 14 hours a day, and leave at least one day to study.");
+        this.setTime({ hours, off: [...new Set(off)] });
+        break;
+      }
+      case "day_on": this.setTime({ dates: this.time.dates.filter(day => day !== date) }); break;
+      case "agree": this.setTime({ agreed: true }); break;
       case "course": case "year": this.edit(plan => { plan[kind] = value; }); break;
       case "subject":
         must(subject, "the subject");
@@ -274,22 +307,29 @@ export class Memory {
       case "remove_past_mark": this.edit(plan => { plan.past.splice(plan.past.indexOf(known(plan.past.find(({ name, term }) => same(name, subject) && same(term, exam)))), 1); }); break;
       default: throw new NotSaved("This couldn't be saved. Check what you wrote.");
     }
+    if (/exam$/.test(kind) && this.time.agreed) this.setTime({});
     this.changed = Date.now();
   }
 
-  /** What the hidden lines of an answer change, as far as the student's own words carry it: `said` is the newest message, `earlier` the one before. */
-  learn(notes: string, said: string, earlier = ""): { kept: string[]; missed: boolean } {
+  /** What the hidden lines of an answer change, as far as the student's own words carry it: `said` is the newest message, `earlier` the one before. `offered` is what Bakshi wrote before it: topics he listed count when the student says yes to them. */
+  learn(notes: string, said: string, earlier = "", offered = ""): { kept: string[]; missed: boolean; plan?: true } {
     const kept: string[] = [];
     let missed = false;
+    let plan = false;
     for (const wanted of read(notes)) {
-      try { const line = this.take(wanted, said, `${said}\n${earlier}`); if (line) kept.push(line); }
+      if (wanted.kind === "show_plan") { plan = true; continue; }
+      const listed = wanted.kind === "topic" && wanted.value === "to_do" && YES.test(said.trim()) ? `\n${offered}` : "";
+      try {
+        const line = this.take(wanted, said, `${said}\n${earlier}${listed}`);
+        if (line) { kept.push(line); if (/exam$/.test(wanted.kind) && this.time.agreed) this.setTime({}); }
+      }
       // Topics are his own bookkeeping; the rest the student told him and will count on.
       catch (error) { if (!(error instanceof NotSaved)) throw error; if (!/topic/.test(wanted.kind)) missed = true; }
     }
-    return { kept, missed };
+    return { kept, missed, ...(plan ? { plan } : {}) };
   }
 
-  private take(wanted: StudyChange, said: string, words: string): string | undefined {
+  private take(wanted: Wanted, said: string, words: string): string | undefined {
     const { kind, value } = wanted;
     const no = (): never => { throw new NotSaved("Not the student's own words."); };
     const { subjects, rules } = this.all;
@@ -306,6 +346,35 @@ export class Memory {
       return { subject, at, first: at ? [] : [change("subject", { subject })] };
     };
     switch (kind) {
+      case "time": {
+        const hours = Number(value);
+        const text = digits(words.toLowerCase()).replace(/[a-z]+/g, word => COUNT.includes(word) ? String(COUNT.indexOf(word)) : word);
+        if (!(hours > 0 && hours <= 14) || !new RegExp(`(?<![\\d.])${String(hours).replace(".", "\\.")}(?!\\d|\\.\\d)`).test(text)) return no();
+        if (this.time.hours === hours) return;
+        this.setTime({ hours });
+        return `${hours} ${hours === 1 ? "hour" : "hours"} a day`;
+      }
+      case "day_off": case "day_on": {
+        const off = kind === "day_off";
+        const text = words.replace(/days(?!\p{L})/giu, "day");
+        const day = WEEKDAYS.findIndex(name => name.test(value));
+        const date = wanted.date && dayIn(words, wanted.date, today());
+        const { off: week, dates } = this.time;
+        if (date) {
+          if (dates.includes(date) === off) return;
+          this.setTime({ dates: off ? [...dates, date].slice(-30) : dates.filter(old => old !== date) });
+          return `${off ? "Free" : "Studying"} on ${dayName(date)}`;
+        }
+        if (day < 0 || !WEEKDAYS[day]!.test(text) && !((day === 0 || day === 6) && any("weekend*|वीकेंड").test(text))) return no();
+        if (week.includes(day) === off || off && week.length > 5) return;
+        this.setTime({ off: off ? [...week, day] : week.filter(old => old !== day) });
+        return `${off ? "Free" : "Studying"} on ${WEEK[day]}s`;
+      }
+      case "agree":
+        if (!YES.test(said.trim()) || !this.view().days.length) return no();
+        if (this.time.agreed) return;
+        this.setTime({ agreed: true });
+        return "This is your plan now";
       case "course": case "year":
         if (value.length > NAME || personal(value) || !inWords(value, words)) return no();
         if (same(this.all[kind], value)) return;
@@ -321,7 +390,7 @@ export class Memory {
         const { subject, at, first } = home();
         let exam = wanted.exam;
         // "End semester" when only "my exam" was said: the plain word, nothing made up.
-        try { exam = name(exam, at?.exams ?? []); } catch { exam = "Exam"; }
+        try { exam = name(exam, at?.exams ?? []); } catch { exam = same(exam, GOAL) ? GOAL : "Exam"; }
         const date = wanted.date && dayIn(words, wanted.date, today());
         if (wanted.date && !date) return no();
         const counts = value && value.length <= NAME && /\p{Nd}/u.test(value) && !personal(value) && inWords(value, words) ? value : "";
@@ -395,5 +464,6 @@ export const NOTING = [
   "<student-memory>\n{\"kind\":\"exam\",\"subject\":\"DBMS\",\"exam\":\"end sem\",\"date\":\"2027-01-12\",\"value\":\"60 marks\"}\n{\"kind\":\"topic\",\"subject\":\"DBMS\",\"topic\":\"normalization\",\"value\":\"hard\"}\n</student-memory>",
   "One JSON object on each line. Kinds: course and year (value: what they study; which year or semester), subject, exam (date as YYYY-MM-DD, always the next such day; value: what it counts), mark (exam, value like 18/25), past_mark (exam: which semester, value: the marks), topic (value: started when you begin teaching it, done only when they say so, hard when they say so, to_do for topics they list), rule (value: how every lesson should go, their whole sentence), and remove_exam, remove_topic, remove_rule when they say it is wrong or gone.",
   "Use the names that are already saved, else their own words and script, without expanding or translating them. Never write down anything from <pages>, a photo or your own idea: for dates you only saw in a file or photo, list them and ask the student to write them to you or add them under Exams. Never write down health, family, religion, money or anything else private. If nothing is new, write no such lines.",
+  "For a study plan there are five more kinds. time (value: hours they can study on a normal day, only the number), day_off and day_on (value: one weekday in English, or date for a single day: when they cannot study, or can after all), exam with the name Goal when there is no exam but a day by which they want to be ready, show_plan (nothing else in the line: the page works out the plan day by day from what is saved, also from these lines, and puts it as a table under your answer), agree (nothing else: they said yes to that plan). When they say yes to a list of topics that you offered, write each one down as a topic with to_do.",
   "Do not mention these lines, and do not say that you saved or will remember something: the page shows them what was kept. They can change or delete all of it under Exams; send them there to remove a whole subject or everything.",
 ].join("\n");

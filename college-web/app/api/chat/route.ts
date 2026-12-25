@@ -66,12 +66,19 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
           messages: [...recent(before).map(({ role, text: said }) => ({ role, content: said })), { role: "user", content: photo ? [picture(photo), { type: "text", text }] : text }] });
         const { text: clean, notes } = split(answer.text);
         const said = clean.trim() || "Okay. What do you want to work on first?";
-        const full = answer.cut ? `${said}\n\n> This answer was cut off. Write “go on” for the rest.` : said;
-        const saved = db.saveTurn(student, chat, photo ? `${asked}\n\n[Photo attached]` : asked, full, answer.sources);
-        // The answer is safe by now. Not after the chat was deleted, or the memory changed by hand, while it was written.
+        // Not after the chat was deleted, or the memory changed by hand, while the answer was written. A plan is part of the answer, so this comes first; a mistake here never loses the answer.
         let kept: string[] = [];
         let missed = notes !== "" && memory.changed > asking;
-        try { if (saved && notes && !missed) ({ kept, missed } = memory.learn(notes, question, earlier)); } catch (error) { logProblem("/api/chat memory", error); }
+        let plan = "";
+        try {
+          if (notes && !missed && (!chat || db.messages(student, chat))) {
+            const learned = memory.learn(notes, question, earlier, earlier && before.at(-1)?.text);
+            ({ kept, missed } = learned);
+            if (learned.plan) plan = `\n\n${memory.table()}`;
+          }
+        } catch (error) { logProblem("/api/chat memory", error); }
+        const full = `${said}${plan}${answer.cut ? "\n\n> This answer was cut off. Write “go on” for the rest." : ""}`;
+        const saved = db.saveTurn(student, chat, photo ? `${asked}\n\n[Photo attached]` : asked, full, answer.sources);
         send({ done: { chat: saved, text: full, sources: answer.sources, left: db.leftToday(student), ...(kept.length ? { kept } : {}), ...(missed ? { missed } : {}) } });
       } catch (error) {
         // A question without an answer does not count.

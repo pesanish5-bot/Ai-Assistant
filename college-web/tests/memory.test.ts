@@ -138,3 +138,58 @@ test("the plan: nearest exam and hard topics first, days to revise, and it says 
   assert.deepEqual(planDays([{ name: "OS", exams: [{ name: "End", date: "2027-01-01" }], topics: topics("hard") }], "2027-01-01"), { days: [{ date: "2027-01-01", tasks: [{ text: "Exam: End", subject: "OS" }] }], tooMuch: [] });
   assert.match(planDays([{ name: "OS", exams: [{ name: "End", date: "2027-01-05" }], topics: [] }], "2027-01-01").days[0]!.tasks[0]!.text, /first part/);
 });
+
+test("a plan keeps to the student's time: hours, free days, and days to revise that can be used", () => {
+  const topics = Array.from({ length: 12 }, (_, i) => ({ name: `T${i}`, state: "later" }));
+  const os = [{ name: "OS", exams: [{ name: "End", date: "2027-01-11" }], topics }]; // A Monday; the 1st is a Friday.
+  const { days } = planDays(os, "2027-01-01", { hours: 3, off: [0], dates: ["2027-01-05"], agreed: false });
+  const on = (day: number) => days[day - 1]!.tasks.map(({ text }) => text).join(" | ");
+  assert.equal(on(1), "Learn T0 | Learn T1");
+  for (const free of [3, 5, 10]) assert.equal(on(free), "No studying today");
+  assert.match(on(8), /^Revise/);
+  assert.match(on(9), /^Revise/, "the Sunday before the exam is free, so revising starts a day earlier");
+  assert.equal(on(11), "Exam: End");
+  // One hour a day is one topic: what does not fit is said, not squeezed in.
+  assert.equal(planDays(os, "2027-01-01", { hours: 1, off: [], dates: [], agreed: false }).tooMuch.length, 4);
+  assert.match(planDays([{ name: "DSA", exams: [{ name: "Goal", date: "2027-01-02" }], topics: [] }], "2027-01-01").days[1]!.tasks[0]!.text, /ready/);
+  assert.equal(planDays(os, "2027-01-01", { hours: 3, off: [0, 1, 2, 3, 4, 5, 6], dates: [], agreed: false }).days.at(-1)!.tasks[0]!.text, "Exam: End");
+});
+
+test("a plan by talking: time, free days, topics that were offered, and a yes that is really one", async t => {
+  const { learn, memory, set } = await memoryOn(t, "2026-12-26");
+  assert.deepEqual(learn("make me a plan", { kind: "show_plan" }), { kept: [], missed: false, plan: true });
+  assert.match(memory.table(), /still need one date/);
+  assert.deepEqual(learn("I want to be ready with DSA in a month", { kind: "exam", subject: "DSA", exam: "Goal", date: "2027-01-26" }).kept, ["DSA, Goal: 26 January"]);
+  assert.deepEqual(learn("I have three hours a day, Sundays I can't", { kind: "time", value: "3" }).kept, ["3 hours a day"]);
+  assert.deepEqual(learn("I have three hours a day", { kind: "time", value: "8" }), { kept: [], missed: true });
+  assert.deepEqual(learn("I have three hours a day, Sundays I can't", { kind: "day_off", value: "sunday" }).kept, ["Free on Sundays"]);
+  assert.deepEqual(learn("I have three hours a day", { kind: "day_off", value: "monday" }).kept, []);
+  assert.deepEqual(learn("not on 31 December please", { kind: "day_off", date: "2026-12-31" }).kept, ["Free on 31 December"]);
+
+  const offered = "I would go in this order: arrays, linked lists, trees. Does that suit you?";
+  const add = (said: string, topic: string) => memory.learn(JSON.stringify({ kind: "topic", subject: "DSA", topic, value: "to_do" }), said, "", offered).kept;
+  assert.deepEqual(add("no, not like this", "Arrays"), []);
+  assert.deepEqual(add("yes, that's good", "Arrays"), ["Arrays: to do"]);
+  assert.deepEqual(add("ok, but not on Sunday", "Linked lists"), ["Linked lists: to do"]);
+  assert.deepEqual(add("yes", "Graphs"), [], "only what was offered");
+
+  assert.match(memory.table().replaceAll("\u00a0", " "), /\| Sat, 26 Dec \| \*\*DSA:\*\* Learn Arrays; \*\*DSA:\*\* Learn Linked lists \|\n\| Sun, 27 Dec \| \*\*Your free day:\*\* No studying today \|/);
+  assert.match(memory.note(), /3 hours a day, never on Sunday, 2026-12-31/);
+  assert.match(memory.note(), /not agreed to it yet/);
+  assert.deepEqual(learn("not good", { kind: "agree" }), { kept: [], missed: true });
+  assert.deepEqual(learn("haan, theek hai", { kind: "agree" }).kept, ["This is your plan now"]);
+  assert.equal(memory.view().time.agreed, true);
+  assert.deepEqual(learn("Sunday works after all", { kind: "day_on", value: "sunday" }).kept, ["Studying on Sundays"]);
+  assert.equal(memory.view().time.agreed, false, "a changed plan needs a new yes");
+
+  set("time", { value: "4.5", topic: "6,0" });
+  assert.deepEqual(memory.view().time, { hours: 4.5, off: [6, 0], dates: ["2026-12-31"], agreed: false });
+  for (const wrong of [{ value: "20" }, { value: "x" }, { value: "2", topic: "9" }, { value: "2", topic: "0,1,2,3,4,5,6" }]) assert.throws(() => set("time", wrong), /14 hours/);
+  set("day_on", { date: "2026-12-31" });
+  set("agree", {});
+  assert.deepEqual([memory.view().time.dates, memory.view().time.agreed], [[], true]);
+  set("exam", { subject: "OS", exam: "End", date: "2027-01-12" });
+  assert.equal(memory.view().time.agreed, false);
+  memory.clear();
+  assert.deepEqual(memory.view().time, { hours: 0, off: [], dates: [], agreed: false });
+});

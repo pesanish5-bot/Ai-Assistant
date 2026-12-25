@@ -175,6 +175,10 @@ input[type=radio] { width: 20px; height: 20px; flex: none; accent-color: var(--g
 .again li details > div { padding-bottom: 10px; }
 .again li button { justify-self: start; }
 .plan .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
+.plan .week { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; border: 0; }
+.plan .week legend { padding: 0 0 6px; }
+.plan .week label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.plan .week input { width: 20px; height: 20px; min-height: 0; margin: 0; }
 
 .door { display: grid; align-content: start; gap: 20px; }
 .sheet.door form { gap: 20px; padding: 0; background: none; }

@@ -10,7 +10,7 @@ import { ai, askModel } from "../lib/model.ts";
 import { LimitReached } from "../lib/db.ts";
 import { site } from "../lib/site.ts";
 import { teacher } from "../lib/teacher.ts";
-import { CASES, CHANGES } from "./teaching-cases.ts";
+import { CASES, CHANGES, CLASS } from "./teaching-cases.ts";
 
 const TIMES = 2; // The same question is not answered the same way twice.
 const change = process.argv[2];
@@ -23,8 +23,8 @@ const code = "teaching-test-on-this-pc-only";
 const student = site().db.join(code, "Riya", "-", code);
 if (typeof student === "string") throw new Error(student);
 
-const rules = teacher([], [], new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "full" }).format(new Date()), false);
-const sides = [{ name: "now", system: rules }, ...(change ? [{ name: change, system: `${rules}\n${CHANGES[change]}` }] : [])];
+const rules = (shared: typeof CLASS) => teacher([], shared, new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "full" }).format(new Date()), false);
+const sides = [{ name: "now", more: "" }, ...(change ? [{ name: change, more: `\n${CHANGES[change]}` }] : [])];
 const score = sides.map(() => new Map<string, { ok: number; of: number }>());
 const failed: string[] = [];
 let tokens = 0;
@@ -37,12 +37,14 @@ try {
   for (const one of CASES) {
     const messages = typeof one.said === "string" ? [{ role: "user" as const, content: one.said }] : one.said;
     report += `\n## ${one.id} (${one.about})\n\n> ${messages.at(-1)!.content}\n`;
-    for (const [side, { name, system }] of sides.entries()) for (let n = 0; n < TIMES; n += 1) {
+    for (const [side, { name, more }] of sides.entries()) for (let n = 0; n < TIMES; n += 1) {
       let text: string;
+      let notes: string;
       try {
-        const answer = await askModel({ student: student.id, system, messages });
+        const answer = await askModel({ student: student.id, system: rules(one.files ? CLASS : []) + more, messages });
         tokens += answer.usage.inputTokens + answer.usage.outputTokens;
-        text = split(answer.text).text.trim();
+        ({ text, notes } = split(answer.text));
+        text = text.trim();
       } catch (error) {
         // An answer that never came says nothing about the teaching.
         unanswered += 1;
@@ -51,10 +53,12 @@ try {
         continue;
       }
       const wrong = one.checks.filter(([, ok]) => !ok(text)).map(([check]) => check);
+      if (one.notes && !one.notes.test(notes)) wrong.push("writes the plan down");
+      const of = one.checks.length + (one.notes ? 1 : 0);
       const sum = score[side]!.get(one.about) ?? { ok: 0, of: 0 };
-      score[side]!.set(one.about, { ok: sum.ok + one.checks.length - wrong.length, of: sum.of + one.checks.length });
+      score[side]!.set(one.about, { ok: sum.ok + of - wrong.length, of: sum.of + of });
       failed.push(...wrong.map(check => `${name}: ${one.id}: ${check}`));
-      report += `\n**${name}${wrong.length ? `, missed: ${wrong.join("; ")}` : ""}**\n\n${text}\n`;
+      report += `\n**${name}${wrong.length ? `, missed: ${wrong.join("; ")}` : ""}**\n\n${text}\n${one.notes ? `\nHidden lines: ${notes.trim() || "none"}\n` : ""}`;
       process.stdout.write(wrong.length ? "x" : ".");
       await new Promise(done => setTimeout(done, pause));
     }

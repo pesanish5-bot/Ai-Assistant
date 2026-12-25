@@ -8,6 +8,7 @@ type View = ReturnType<Memory["view"]>;
 type Exam = View["exams"][number];
 const STATES = [["later", "To do"], ["started", "Started"], ["hard", "Hard"], ["done", "Done"]] as const;
 const WEEK = 7;
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 const dayOf = (date: string, words: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short" }) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-IN", { timeZone: "UTC", ...words });
 
@@ -29,11 +30,11 @@ export default function Plan({ open, google, onAgain }: { open: boolean; google:
     finally { setBusy(false); }
   }
   /** Sends a small form and empties it when it was saved. */
-  const submit = (changes: (field: (name: string) => string) => Array<Record<string, unknown>>, after?: () => void) => async (event: FormEvent<HTMLFormElement>) => {
+  const submit = (changes: (field: (name: string) => string, all: (name: string) => string) => Array<Record<string, unknown>>, after?: () => void) => async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const at = event.currentTarget;
     const fields = new FormData(at);
-    if (await save(...changes(name => String(fields.get(name) ?? "").trim()))) { at.reset(); after?.(); }
+    if (await save(...changes(name => String(fields.get(name) ?? "").trim(), name => fields.getAll(name).join()))) { at.reset(); after?.(); }
   };
   function rename(title: string, old: string, change: (text: string) => Record<string, unknown>) {
     const text = prompt(title, old)?.trim();
@@ -47,7 +48,7 @@ export default function Plan({ open, google, onAgain }: { open: boolean; google:
   }
 
   if (!view) return <section aria-labelledby="plan"><h2 id="plan">Exam plan</h2>{error ? <p className="error" role="alert">{error}</p> : <p role="status">One moment…</p>}</section>;
-  const { exams, subjects, days, tooMuch, course, year, rules, past } = view;
+  const { exams, subjects, days, tooMuch, time, course, year, rules, past } = view;
   const ahead = exams.filter(({ left }) => left === null || left >= 0);
   const over = exams.filter(({ left }) => left !== null && left < 0);
   const dated = ahead.some(({ left }) => left !== null);
@@ -96,8 +97,19 @@ export default function Plan({ open, google, onAgain }: { open: boolean; google:
           {days.length > WEEK && <details><summary>The days after <small>{days.length - WEEK}</small></summary><ul className="days">{days.slice(WEEK).map((entry, i) => day(entry, i + WEEK))}</ul></details>}
           {tooMuch.length > 0 && <p>There isn't time for everything. Learn only the basics of: {tooMuch.join(", ")}.</p>}
           <p className="quiet">Nearest exam and hard topics first, then time to revise. What you don't finish moves to the next day.</p>
+          {time.agreed ? <p role="status">You said yes to this plan.</p> : <div className="row"><span>Does this suit you?</span><button type="button" className="main" disabled={busy} onClick={() => save({ kind: "agree" })}>Yes, this is my plan</button></div>}
         </div>
       ) : ahead.length > 0 && !dated && <p className="quiet">Add a date to an exam and the plan appears here.</p>}
+
+      <div className="part">
+        <h3>Your time</h3>
+        <form key={JSON.stringify(time)} onSubmit={submit((field, all) => [{ kind: "time", value: field("hours"), topic: all("off") }])}>
+          <label>Hours you can study on a normal day<input name="hours" type="number" min="0" max="14" step="0.5" inputMode="decimal" defaultValue={time.hours || ""} placeholder="3" /></label>
+          <fieldset className="week"><legend>Days you can't study</legend>{DAYS.map((name, i) => <label key={name}><input type="checkbox" name="off" value={(i + 1) % 7} defaultChecked={time.off.includes((i + 1) % 7)} />{name}</label>)}</fieldset>
+          <div className="row"><button type="submit" disabled={busy}>Save</button></div>
+        </form>
+        {time.dates.length > 0 && <ul>{time.dates.map(date => <li key={date}><div><span>Free on {dayOf(date)}</span></div><button className="drop" type="button" disabled={busy} aria-label={`Study on ${dayOf(date)} after all`} onClick={() => save({ kind: "day_on", date })}>×</button></li>)}</ul>}
+      </div>
 
       <div className="part">
         <h3>Subjects and topics</h3>
