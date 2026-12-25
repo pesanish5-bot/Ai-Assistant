@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
 import { OPEN_PDF_EVENT } from "@/lib/hudEvents";
+import AskedAgain from "./AskedAgain";
 import s from "./Hud.module.css";
 
 interface StudyView {
@@ -22,7 +23,7 @@ interface StudyView {
 const ACCEPT = ".pdf,.docx,.pptx,.txt,.md,.csv,.c,.h,.cpp,.py,.java,.js,.png,.jpg,.jpeg,.zip";
 
 /** The Files button and card in the chat. Files can be pasted or dropped anywhere on the screen. */
-export default function StudyFiles() {
+export default function StudyFiles({ onPractise }: { onPractise: (question: string) => void }) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<StudyView | null>(null);
   const [held, setHeld] = useState<File[]>([]);
@@ -168,6 +169,7 @@ export default function StudyFiles() {
               </ul>
             </details>
           )}
+          {!isNew && <AskedAgain onPractise={question => { setOpen(false); onPractise(question); }} />}
           {view?.plan && (
             <details>
               <summary>What Bakshi knows about your studies</summary>

@@ -109,6 +109,7 @@ export async function POST(request: Request) {
       // Abort a browser step even if it is waiting for click approval. Manual
       // sign-in and standalone browser tools do not own the current PC plan.
       if (bakshi.ownBrowser.isRunningPlanStep) bakshi.pcPlans.stop();
+      bakshi.ownerTab.stop(); // Its question stands on the same card.
       await bakshi.ownBrowser.close();
     } else {
       return hudSettingsResponse({ error: "Expected a valid browser action." }, 400);

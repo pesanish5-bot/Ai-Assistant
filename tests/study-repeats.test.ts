@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { repeats } from "../lib/repeats.ts";
+import { repeats } from "../core/studyRepeats.ts";
 
 const HEAD = "Reg. No. of Student\nFaculty of Rivers and Lakes\nCourse Title | Rivers\nINSTRUCTIONS TO STUDENTS:\n1. Answer any five full questions from the ones below\nMaximum Marks: 50\n";
 const TABLE = `${HEAD}| Q. No. | Question | Marks | CO |

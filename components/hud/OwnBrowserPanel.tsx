@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
 import { parseOwnBrowserState, suggestedBrowserSites, type OwnBrowserState } from "./ownBrowserPanelState";
+import BrowserHelperSection from "./BrowserHelperSection";
 import s from "./Hud.module.css";
 
 type BrowserAction =
@@ -164,6 +165,7 @@ export default function OwnBrowserPanel() {
           <p className={s.panelHint} role="status">{unavailable ? "Browser settings unavailable. Retrying…" : notice}</p>
         </>
       )}
+      <BrowserHelperSection />
     </section>
   );
 }

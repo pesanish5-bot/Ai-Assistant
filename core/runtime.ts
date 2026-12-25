@@ -34,9 +34,11 @@ import {
   createMediaPlayTool,
   createWindowFocusTool,
 } from "./integrations/computerActions.ts";
-import { createWebSearchTool } from "./integrations/web.ts";
+import { createWebSearchTool, type WebResolver } from "./integrations/web.ts";
 import { createBrowserReadTool, loadBrowserAllowlist } from "./integrations/browser.ts";
+import { BrowserHelper } from "./browserHelper.ts";
 import { BrowserJob } from "./browserJob.ts";
+import { OwnerTab } from "./ownerTab.ts";
 import { Desktop } from "./integrations/openOnPc.ts";
 import { OwnBrowser } from "./integrations/ownBrowser.ts";
 import { ScreenWatch, WATCH_PROMPT } from "./screenWatch.ts";
@@ -131,20 +133,25 @@ interface RuntimeDependencies {
   /** Model calls of the configured brain (tests). */
   fetcher?: typeof fetch;
   ownBrowser?: OwnBrowser;
+  /** Address lookups for the owner's own tabs (tests). */
+  resolver?: WebResolver;
 }
 
 /** Preserve the existing trusted PC-plan Stop entry point for the browser too. */
 class BrowserPcPlanApproval extends PcPlanApproval {
   private readonly browser: OwnBrowser;
-  constructor(config: BakshiConfig, logger: Logger, actionLog: ActionLog, browser: OwnBrowser) {
+  private readonly ownerTab: OwnerTab;
+  constructor(config: BakshiConfig, logger: Logger, actionLog: ActionLog, browser: OwnBrowser, ownerTab: OwnerTab) {
     // Pass the browser on: without it every browser step in an approved plan is refused (T-115).
     super(config, logger, actionLog, undefined, browser);
     this.browser = browser;
+    this.ownerTab = ownerTab;
   }
 
   override stop(id?: string, spokenAt?: number): boolean {
     const stoppedPlan = super.stop(id, spokenAt);
-    return this.browser.stop(spokenAt) || stoppedPlan;
+    const stoppedTab = this.ownerTab.stop(spokenAt);
+    return this.browser.stop(spokenAt) || stoppedTab || stoppedPlan;
   }
 }
 
@@ -208,6 +215,9 @@ export class BakshiRuntime {
   readonly pcPlans: PcPlanApproval;
   readonly ownBrowser: OwnBrowser;
   readonly browserJob?: BrowserJob;
+  /** The extension in the owner's own browser, and what Bakshi does with it. */
+  readonly browserHelper: BrowserHelper;
+  readonly ownerTab: OwnerTab;
   private readonly desktop: Desktop;
   readonly studyFiles: StudyFiles;
   readonly studyPapers: StudyPapers;
@@ -231,7 +241,9 @@ export class BakshiRuntime {
       createDefaultPermissionService(this.config.dataDir, actionLog);
     this.logger = dependencies.logger ?? new ConsoleLogger({ debug: this.config.debug === true });
     this.ownBrowser = dependencies.ownBrowser ?? new OwnBrowser({ dataDir: this.config.dataDir, actionLog, logger: this.logger });
-    this.pcPlans = new BrowserPcPlanApproval(this.config, this.logger, actionLog, this.ownBrowser);
+    this.browserHelper = new BrowserHelper({ dataDir: this.config.dataDir, resolver: dependencies.resolver });
+    this.ownerTab = new OwnerTab({ helper: this.browserHelper, job: () => this.browserJob, actionLog, logger: this.logger, resolver: dependencies.resolver });
+    this.pcPlans = new BrowserPcPlanApproval(this.config, this.logger, actionLog, this.ownBrowser, this.ownerTab);
     this.conversation = openConversation(this.config.dataDir);
     this.journalEnabled = this.config.memory?.journalEnabled ?? true;
     this.journal = dependencies.journal ?? (this.journalEnabled
@@ -269,6 +281,7 @@ export class BakshiRuntime {
     this.tools.register(createWebSearchTool(this.config.web?.braveSearchApiKey));
     this.tools.register(createBrowserReadTool(this.config.dataDir));
     this.ownBrowser.registerTools(this.tools);
+    this.ownerTab.registerTool(this.tools);
     this.desktop = new Desktop({ dataDir: this.config.dataDir });
     this.desktop.registerTool(this.tools);
     // Computer use step 1: one screenshot per request, trusted approval every
@@ -377,6 +390,7 @@ export class BakshiRuntime {
         siteJob: (input) => this.browserJob!.startKnown(input),
         goOnSiteJob: () => this.browserJob!.goOn(),
         desktop: this.desktop,
+        ownerTab: this.ownerTab,
         talkLanguage: () => readVoiceTuning(path.join(this.config.dataDir, "state", "voice-tuning.json")).talkLanguage ?? "auto",
         setReminder: async (minutes, text) => {
           const { fireAt } = await createFileReminderStore(this.config.dataDir)
@@ -540,6 +554,7 @@ export class BakshiRuntime {
       browserSites: browserSites.map((site) => site.id),
       ownBrowserEnabled: this.ownBrowser.enabled,
       desktop: process.platform === "win32",
+      ownerTab: { connected: this.ownerTab.connected, recent: this.ownerTab.recent },
       ...(this.browserJob?.blocked ? { blockedJob: this.browserJob.blocked } : {}),
       studySubjects: this.studyFiles.subjects,
       loginSites: browserSites.filter((site) => site.login).map(({ id, label }) => ({ id, label })),
@@ -588,6 +603,7 @@ export class BakshiRuntime {
     source: "text" | "voice",
     timing: { startedAt: number; firstTextAt?: number; streamed: boolean },
     clipboardReply = false,
+    ownTab = false,
   ): Promise<void> {
     const route = response.status === "ok" ? response.output.skill
       : response.status === "confirmation_required" ? response.route.target.id
@@ -626,9 +642,10 @@ export class BakshiRuntime {
     if (!this.journalEnabled || PRIVATE_TURN.test(request.message)) return;
 
     // Dictation / Vault commands carry private text; never copy their bodies into the journal.
-    if (route === "dictation" || route === "vault") {
+    // A step in the owner's own tab names people, so it is noted only as that.
+    if (route === "dictation" || route === "vault" || ownTab) {
       await this.journal.append({
-        source, route, status: response.status, request: `[${route}]`, outcome: "",
+        source, route, status: response.status, request: ownTab ? "[own browser tab]" : `[${route}]`, outcome: "",
         tools: tools.filter((tool) => tool.ok).map((tool) => tool.tool),
       }).catch(() => undefined);
       return;
@@ -872,7 +889,8 @@ export class BakshiRuntime {
   ): Promise<void> {
     const pending = request.confirmationId ? this.conversation.snapshot(sessionId).pending : null;
     const clipboardReply = pending?.toolName === "computer.clipboard.read" && pending.id === request.confirmationId;
-    await this.recordTurn(request, response, source, timing, clipboardReply);
+    const ownTab = this.brain?.takeTabTurn(response.requestId);
+    await this.recordTurn(request, response, source, timing, clipboardReply, ownTab !== undefined);
     if (response.status === "confirmation_required") {
       this.conversation.pending(sessionId, { message: request.message, challenge: response.confirmation });
       return;
@@ -883,13 +901,13 @@ export class BakshiRuntime {
       this.conversation.showTemporaryReply(sessionId, response.human, source, request.confirmationId);
       return;
     }
-    const cloud = response.status === "ok" && (
+    const cloud = response.status === "ok" && ownTab !== "private" && (
       response.output.skill === "conversation" ||
       (response.output.skill === "teacher" && typeof response.output.data === "object" && response.output.data !== null && "cloudUsed" in response.output.data && response.output.data.cloudUsed === true)
     );
     if (cloud) this.conversation.approveForCloud(sessionId, request.message);
     // An approved answer can hold a file or a page: his notebook only gets what the owner said.
-    if (cloud && response.output.skill === "conversation") this.heart?.heard(request.message, request.confirmationId ? "" : response.human);
+    if (cloud && !ownTab && response.output.skill === "conversation") this.heart?.heard(request.message, request.confirmationId ? "" : response.human);
     this.conversation.add(sessionId, "assistant", response.human, source, cloud, request.confirmationId);
   }
 

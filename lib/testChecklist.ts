@@ -3,6 +3,7 @@ export const TEST_CHECK_NOTE_LIMIT = 200;
 /** The owner's daily worksheet: what was built, in the order to try it. The next one replaces these lines and the title. */
 export const WORKSHEET_TITLE = "Daily worksheet, 24 Dec: exam PDFs";
 export const WORKSHEET = [
+  { id: "w-asked-again", label: "What keeps coming back: click the paperclip and open it, pick a subject and compare two questions with the real papers. Then press Practise it and send. Does he give a hint first?" },
   { id: "w-pdf-photos", label: "PDF from photos: paste 2 or 3 photos of questions, click Add, then say “Solve these and make a PDF”. Are all questions there, with the right numbers? Write how many minutes it took." },
   { id: "w-pdf-answers", label: "PDF answers: check three answers yourself with your notes. Are they right, step by step? Write the number of any wrong one." },
   { id: "w-pdf-important", label: "Important questions: say “Make a PDF of the important questions of unit 4 with answers”. Do the real ones name the right paper and page?" },

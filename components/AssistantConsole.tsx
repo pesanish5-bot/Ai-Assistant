@@ -848,7 +848,7 @@ export default function AssistantConsole() {
             }
           }}
         />
-        <StudyFiles />
+        <StudyFiles onPractise={question => { setInput(`I want to practise this old exam question. Give me a hint first and let me try: ${question}`); document.getElementById("bakshi-command")?.focus(); }} />
         <button type="submit" className={s.send} disabled={working || !input.trim()} aria-label="Send">
           <svg viewBox="0 0 16 16" aria-hidden="true">
             <path d="M2 8h11M9 4l4 4-4 4" />

@@ -5,6 +5,7 @@ import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { MAX_STUDY_FILE, readStudyFile, readZip, STUDY_TYPES, studyPagePictures, type StudyPage } from "./integrations/studyReader.ts";
+import { repeats, type SubjectRepeats } from "./studyRepeats.ts";
 
 /**
  * The owner's own course files. Every file is read once, on this PC, and its text is kept
@@ -21,7 +22,7 @@ export type StudyRequest =
   | { action: "list"; subject: string }
   | { action: "search"; subject: string; query: string }
   | { action: "read"; file: string; page: number }
-  | { action: "old_papers"; subject: string };
+  | { action: "old_papers" | "asked_again"; subject: string };
 
 /** What a PDF is made from. `justAdded`: only what came into the chat last. */
 export interface StudyMaterialRequest { subject: string; topics: string[]; files: string[]; justAdded: boolean; papersOnly: boolean }
@@ -37,6 +38,8 @@ const RESCAN_MS = 10 * 60_000;
 /** What one tool answer may hold. */
 const ANSWER_CHARS = 30_000;
 const PAPER = /(?:^|\/)(?:(?:old|past|previous|question|exam|sample|model)?\s*(?:year\s*)?(?:question\s*)?papers?|pyqs?)\/|\b(?:see|tt\s?\d|pyqs?|(?:term|unit|class|mid\s?sem|end\s?sem)\s?(?:tests?|exams?)|question\s(?:papers?|bank)|(?:model|sample|past|old|previous)\s(?:year\s)?(?:question\s)?(?:papers?|qps?)|qps?)\b/i;
+/** Folders inside one subject, not subjects. */
+const PART = /\b(?:papers?|pyqs?|exams?|tests?|questions?|units?|modules?|chapters?|notes?|slides?|ppts?|pdfs?|lectures?|tutorials?|labs?|assignments?|books?)\b/i;
 /** One PDF: about 90 pages of notes, or 40 calls to the model. */
 const MATERIAL = { pages: 90, chars: 240_000 };
 /** "Solve these photos": everything that came in within this time of the last one. */
@@ -225,14 +228,42 @@ export class StudyFiles {
     return this.all().filter(({ file }) => PAPER.test(plain(file.rel))).map(({ file, subject }) => ({ subject, name: path.basename(file.rel, path.extname(file.rel)), text: file.pages.map(({ text }) => text).join("\n") }));
   }
 
+  /** Subject by subject, the questions of old papers that were asked again. */
+  repeats(): SubjectRepeats[] {
+    return [...Map.groupBy(this.papers(), ({ subject }) => subject)].map(([subject, found]) => ({ subject, ...repeats(found) })).filter(({ papers }) => papers.length);
+  }
+
+  /** The same for the brain: one subject with both wordings, or only how many each subject has. */
+  private askedAgain(subject: string): Record<string, unknown> {
+    const wanted = new Set(this.bySubject(subject).map(entry => entry.subject));
+    const found = this.repeats().filter(entry => wanted.has(entry.subject));
+    if (!found.length) return { error: "No old papers were found.", subjects: this.subjects };
+    if (found.length > 1) return { subjects: found.map(({ subject, papers, repeats }) => ({ subject, papers: papers.length, askedAgain: repeats.length })) };
+    const { papers, repeats: all } = found[0]!;
+    let left = ANSWER_CHARS;
+    const shown = all.map(({ asked }) => asked.map(({ paper, question }) => ({ paper, question: question.slice(0, 500) }))).filter(asked => (left -= JSON.stringify(asked).length) > 0);
+    return { subject: found[0]!.subject, papers, askedAgain: shown, notShown: all.length - shown.length,
+      note: papers.length < 2 ? "Only one paper: nothing to compare. More old papers of this subject are needed." : "Found by comparing words: some only sound alike, and a badly read scan can hide a question. It is what came before, not what will come." };
+  }
+
   private all(): Array<{ source: StudySource; file: StudyFile; subject: string }> {
     return this.sources.flatMap(source => {
       const files = this.files.get(source.id) ?? [];
       const folders = files.map(file => file.rel.split("/").slice(0, -1));
       // "Semester/Subject/papers/x.pdf": the folders every file shares say nothing about the subject.
-      let shared = 0;
-      while (folders.length > 1 && folders.every(parts => parts.length > shared && parts[shared] === folders[0]![shared])) shared++;
-      return files.map((file, i) => ({ source, file, subject: folders[i]![shared] ?? folders[i]![shared - 1] ?? source.label }));
+      // Files without a folder don't count, and each added zip has a folder of its own.
+      const groupOf = (parts: string[]) => source.added ? parts[0] : "";
+      const depths = new Map([...Map.groupBy(folders.filter(parts => parts.length), groupOf)].map(([key, group]) => {
+        let shared = 0;
+        while (group.length > 1 && group.every(parts => parts.length > shared && parts[shared] === group[0]![shared])) shared++;
+        const inside = [...new Set(group.flatMap(parts => parts[shared] ?? []))];
+        // "Rivers/papers" and "Rivers/Unit 1": the shared folder is the subject.
+        return [key, shared && inside.filter(name => PART.test(name)).length * 2 > inside.length ? shared - 1 : shared];
+      }));
+      return files.map((file, i) => {
+        const shared = depths.get(groupOf(folders[i]!)) ?? 0;
+        return { source, file, subject: folders[i]![shared] ?? folders[i]![shared - 1] ?? source.label };
+      });
     });
   }
 
@@ -254,6 +285,7 @@ export class StudyFiles {
     if (!entries.length) return { ...base, error: "No files for that subject.", subjects: this.subjects };
     if (request.action === "list") return { ...base, ...list(entries) };
     if (request.action === "search") return { ...base, ...unitFiles(entries, request.query), results: this.search(entries, request.query) };
+    if (request.action === "asked_again") return { ...base, ...this.askedAgain(request.subject) };
     return { ...base, ...await this.oldPapers(entries, request.subject) };
   }
 

@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Bakshi Browser Helper",
+  "version": "1.0.0",
+  "description": "Lets Bakshi, on this PC only, click and type in the open tabs of sites you allow one by one.",
+  "minimum_chrome_version": "121",
+  "incognito": "not_allowed",
+  "permissions": ["activeTab", "alarms", "scripting", "storage"],
+  "host_permissions": ["http://localhost:3000/*"],
+  "optional_host_permissions": ["https://*/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html", "default_title": "Bakshi" }
+}

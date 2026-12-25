@@ -2,19 +2,17 @@
 
 import { useEffect, useState } from "react";
 import { markdown } from "../../core/studyPage.ts";
-import type { Repeat } from "../lib/repeats.ts";
+import type { SubjectRepeats } from "../../core/studyRepeats.ts";
 import { call, said } from "./call.ts";
-
-interface Subject { subject: string; papers: string[]; repeats: Repeat[] }
 
 // Everything in the text is escaped by markdown(); only its own tags come out.
 const Question = ({ text }: { text: string }) => <div className="answer" dangerouslySetInnerHTML={{ __html: markdown(text) }} />;
 
 export default function Again({ open, onFiles, onPractise }: { open: boolean; onFiles: () => void; onPractise: (question: string) => void }) {
-  const [subjects, setSubjects] = useState<Subject[]>();
+  const [subjects, setSubjects] = useState<SubjectRepeats[]>();
   const [error, setError] = useState("");
   // Each time it opens: a paper may have been added since.
-  useEffect(() => { if (open) call<{ subjects: Subject[] }>("/api/repeats").then(answer => { setSubjects(answer.subjects); setError(""); }, problem => setError(said(problem))); }, [open]);
+  useEffect(() => { if (open) call<{ subjects: SubjectRepeats[] }>("/api/repeats").then(answer => { setSubjects(answer.subjects); setError(""); }, problem => setError(said(problem))); }, [open]);
 
   return (
     <section className="again" aria-labelledby="again">

@@ -3,6 +3,8 @@ export interface OldPaper { name: string; text: string }
 /** The newest first, each in its own words: the student can see whether it really is the same question. */
 export interface Repeat { asked: Array<{ paper: string; question: string }> }
 
+export interface SubjectRepeats { subject: string; papers: string[]; repeats: Repeat[] }
+
 /** Stands on every paper and is no question. */
 const PRINTED = /\b(?:question paper for future|maximum (?:marks|duration)|time allowed|answer (?:any|all) |is compulsory|missing data|usual meaning|calculators?\b.{0,30}\b(?:permitted|allowed)|use (?:only|of) (?:si|sl|data)\b|data handbook|reg(?:istration|\.)? ?no\b|roll no|course (?:code|title|outcome)|programme|department|faculty|university|b\. ?tech|(?:semester|term test|examination)\b.{0,30}(?:[|:/-]|20\d\d)|question paper|date of|questions?\b.{0,6}\bmarks|course ?leader|\bdean\b|^\W*no\W*$|^\W*c[o0][-\s]?[\dil][\s.:|]+[a-z]{3}|page \d+ of|q\. ?no|instructions)/i;
 /** What the course wants to teach stands beside the questions in the same words every year. It ends where the paper goes on. */

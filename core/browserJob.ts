@@ -46,6 +46,8 @@ export interface BrowserJobInput { url: string; name: string; goal: string }
 export type BrowserJobReply = { state: "done" | "stopped"; answer: string } | { state: "working" | "asking"; label?: string };
 
 class NoClick extends Error {}
+/** The answer when the owner said no, or nothing, to one press in their own browser. */
+const NO_CLICK = "No click, so I pressed nothing.";
 
 /** Look, do one step, check, and again: one job at a time in Bakshi's own browser. */
 export class BrowserJob {
@@ -111,12 +113,34 @@ export class BrowserJob {
     const url = assertPublicHttpsUrl(input.url.trim());
     const job: BrowserJobView = { id: randomUUID(), goal: plainLine(input.goal, 600), host: url.hostname, phase: "working", steps: [], question: null, answer: "" };
     if (!job.goal) throw new Error("The job needs a goal.");
+    // The start page only: a query could carry private words out of the talk without the owner seeing it.
+    return this.run(job, asked => this.options.browser.runJob(`${url.origin}${url.pathname}`, (hands, signal) => this.loop(job, hands, signal, asked, () => { this.waiting = { input, host: job.host, at: Date.now() }; }), goOn));
+  }
+
+  /**
+   * One press on a page in the owner's own browser, on the same card and with the same click as a step of a job.
+   * `label` and `filled` are what the page showed; `press` checks them again. No answer and no news repeats them.
+   */
+  async pressOnce(input: { host: string; goal: string; label: string; filled: { label: string; text: string }[] }, signal: AbortSignal, press: () => Promise<string>, ended: () => void): Promise<BrowserJobReply> {
+    if (this.running) throw new Error("Another browser job is still running. Stop it or wait for it.");
+    const job: BrowserJobView = { id: randomUUID(), goal: input.goal, host: input.host, phase: "working", steps: [], question: null, answer: "" };
+    return this.run(job, async asked => {
+      try { await this.askOwner(job, input.label, input.filled, signal, asked, "I need your click in the browser panel before I press that."); }
+      catch (error) {
+        ended();
+        if (error instanceof NoClick) return NO_CLICK;
+        throw error;
+      }
+      try { return await press(); } finally { ended(); }
+    });
+  }
+
+  private async run(job: BrowserJobView, work: (asked: () => void) => Promise<string>): Promise<BrowserJobReply> {
     this.current = job;
     this.listening = true;
     let asked = () => {};
     const click = new Promise<void>(resolve => { asked = resolve; });
-    // The start page only: a query could carry private words out of the talk without the owner seeing it.
-    const work = this.options.browser.runJob(`${url.origin}${url.pathname}`, (hands, signal) => this.loop(job, hands, signal, asked, () => { this.waiting = { input, host: job.host, at: Date.now() }; }), goOn)
+    const running = work(asked)
       .then(answer => { job.answer = answer; job.phase = "done"; }, (error: unknown) => {
         const reason = error instanceof ModelProviderError ? "My AI model did not answer." : error instanceof Error ? plainLine(error.message, 200) : "";
         job.answer = /was stopped/.test(reason) ? "Stopped." : `I had to stop. ${reason}`.trim();
@@ -127,7 +151,7 @@ export class BrowserJob {
         if (!this.listening && job.answer !== "Stopped.") await this.options.tell(job.answer);
       }).catch(() => undefined);
     let timer: ReturnType<typeof setTimeout> | undefined;
-    await Promise.race([work, click, new Promise(resolve => { timer = setTimeout(resolve, this.options.replyWaitMs ?? REPLY_WAIT_MS); })]);
+    await Promise.race([running, click, new Promise(resolve => { timer = setTimeout(resolve, this.options.replyWaitMs ?? REPLY_WAIT_MS); })]);
     clearTimeout(timer);
     this.listening = false;
     return this.reply(job);
@@ -187,12 +211,13 @@ export class BrowserJob {
     } catch { return null; }
   }
 
-  private async askOwner(job: BrowserJobView, label: string, filled: { label: string; text: string }[], signal: AbortSignal, onQuestion: () => void): Promise<void> {
+  private async askOwner(job: BrowserJobView, label: string, filled: { label: string; text: string }[], signal: AbortSignal, onQuestion: () => void,
+    news = `I need your click in the browser panel before I press ${plainLine(label, 60)}.`): Promise<void> {
     signal.throwIfAborted();
     job.question = { id: randomUUID(), label, filled };
     job.phase = "asking";
     if (this.listening) onQuestion();
-    else void this.options.tell(`I need your click in the browser panel before I press ${plainLine(label, 60)}.`).catch(() => undefined);
+    else void this.options.tell(news).catch(() => undefined);
     let timer: ReturnType<typeof setTimeout> | undefined;
     let stop = () => {};
     try {

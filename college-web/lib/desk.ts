@@ -12,7 +12,7 @@ import { LimitReached } from "./db.ts";
 import { Memory } from "./memory.ts";
 import { askModel, picture } from "./model.ts";
 import { pagePictures, printOne, studyReader } from "./reader.ts";
-import { repeats, type OldPaper, type Repeat } from "./repeats.ts";
+import { repeats, type SubjectRepeats } from "../../core/studyRepeats.ts";
 import { BadRequest, site } from "./site.ts";
 
 const MB = 1024 * 1024;
@@ -155,10 +155,10 @@ export class Desk {
   }
 
   /** Old questions that were asked again: in the student's own papers, then subject by subject in the class files. */
-  async repeats(): Promise<Array<{ subject: string; papers: string[]; repeats: Repeat[] }>> {
+  async repeats(): Promise<SubjectRepeats[]> {
     await this.list();
-    const bySubject = (papers: Array<OldPaper & { subject: string }>) => [...Map.groupBy(papers, ({ subject }) => subject)].map(([subject, found]) => ({ subject, ...repeats(found) }));
-    return [...bySubject(this.files.papers().map(paper => ({ ...paper, subject: "My own papers" }))), ...bySubject(classShelf()?.papers() ?? [])].filter(({ papers }) => papers.length);
+    const own = { subject: "My own papers", ...repeats(this.files.papers()) };
+    return [...own.papers.length ? [own] : [], ...classShelf()?.repeats() ?? []];
   }
 
   view() { return { ...this.papers.view(), said: this.said }; }
