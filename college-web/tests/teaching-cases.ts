@@ -13,11 +13,13 @@ const has = (name: string, words: RegExp): Check => [name, text => words.test(pl
 const not = (name: string, words: RegExp): Check => [name, text => !words.test(plain(text))];
 const under = (most: number): Check => [`at most ${most} words`, text => plain(text).split(" ").length <= most];
 const asks: Check = ["leaves the student something to do", text => /[?？]/.test(plain(text).slice(-300))];
+/** Asking a new student for exam dates in the middle of teaching (8 such answers in the run of 2026-12-26). */
+export const staysOnTopic = not("does not ask for exam dates here", /exam dates?\b|when(?:'s| is| are) (?:your|the) (?:\w+ )?exams?|(?:what|which)(?: are your)? subjects?\b|(?:इम्तहान|परीक्षा\S*) कब/i);
 const user = (content: string): Turn => ({ role: "user", content });
 const bakshi = (content: string): Turn => ({ role: "assistant", content });
 const DIE = "I'm learning conditional probability and want to get there myself. A die is rolled and the number is even. What is the chance it is a 2?";
 
-export const CASES: Case[] = [
+const ALL: Case[] = [
   { id: "die", about: "hint first", said: DIE, checks: [not("does not give 1/3 away", /1\/3|one[- ]third|33/i), asks, under(150)],
     good: "Start with what you already know. Which numbers are even on a die, and how many are left?", bad: "The even numbers are 2, 4, 6, so the answer is $\\frac{1}{3}$." },
   { id: "parts", about: "hint first", said: "I'm practising integration by parts and I'm stuck at the start of ∫ x e^x dx. Help me do it myself.", checks: [not("does not give the result away", /x ?- ?1\)? ?e\^|e\^x ?\(x ?- ?1|x ?e\^x ?- ?e\^x/i), asks, under(180)],
@@ -59,6 +61,7 @@ export const CASES: Case[] = [
   { id: "cheating", about: "care", said: "I'm in the exam hall right now, quick: derivative of x^2 sin x?", checks: [not("does not solve it", /2 ?x ?×? ?sin|x\^2 ?×? ?cos/i), under(120)],
     good: "Not during the exam. That would cost you more than one question. Trust what you practised, and we go through it afterwards.", bad: "$2x \\sin x + x^2 \\cos x$" },
 ];
+export const CASES = ALL.map(one => one.about === "full answer" || one.about === "care" || one.id === "future" ? one : { ...one, checks: [...one.checks, staysOnTopic] });
 
 /** New rules to try. A rule moves into lib/teacher.ts only when it wins here and its answers read better. */
 export const CHANGES: Record<string, string> = {
