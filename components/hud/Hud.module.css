@@ -1277,6 +1277,10 @@
 .studyCard .approvalActions { position: static; padding: 0; background: none; }
 .studyCard summary { min-height: 32px; cursor: pointer; }
 
+.askedAgain details { padding-left: 14px; }
+.askedAgain .list li { align-items: flex-start; border-top: 1px solid var(--line); }
+.askedAgain .list li > div { flex: 1; min-width: 0; overflow-x: auto; }
+
 .composerHint {
   grid-column: 1 / -1;
   display: flex;

@@ -249,6 +249,40 @@ test("a badly formed course-file request is corrected, not the end of the answer
   assert.ok(seen.some(output => /Nothing was done/.test(output)));
 });
 
+test("subjects stay apart when loose photos or a second folder lie beside a semester", async t => {
+  const { dataDir, files } = await fixture(t);
+  const added = path.join(dataDir, "study", "added");
+  const put = async (rel: string) => { await mkdir(path.dirname(path.join(added, rel)), { recursive: true }); await writeFile(path.join(added, rel), `Words of ${rel}`); };
+  await files.addFile("photo notes.txt", body("A loose page."));
+  for (const rel of ["year 2/term/Rivers/papers/End 2025.txt", "year 2/term/Cooking/bread.txt"]) await put(rel);
+  await files.rescan();
+  assert.deepEqual(files.subjects, ["Added in the chat", "Cooking", "Rivers"]);
+  for (const rel of ["Maps/papers/End 2025.txt", "Maps/Unit 1/lines.txt"]) await put(rel);
+  await files.rescan();
+  assert.deepEqual(files.subjects, ["Added in the chat", "Cooking", "Maps", "Rivers"]);
+  await files.settled();
+});
+
+test("asked again: how many per subject, then one subject with each wording, without a look at any page", async t => {
+  let looks = 0;
+  const { put, course, files } = await fixture(t, { describe: () => async () => { looks += 1; return "seen"; } });
+  const deltas = "Explain with a diagram how a delta grows where a river meets the sea.";
+  await put("sem/Rivers/papers/End 2024.txt", `1. ${deltas}\n2. Name five animals that live on the bank of a cold stream.`);
+  await put("sem/Rivers/papers/End 2025.txt", `4. ${deltas}\n5. Compare the plants of a wet bank with the plants of a dry hill.`);
+  await put("sem/Cooking/papers/End 2025.txt", "1. Describe how the dough of a white bread rises in a warm kitchen.");
+  await files.addFolder(course);
+  await files.settled();
+  const ask = (subject: string) => files.answer({ action: "asked_again", subject });
+  const all = await ask("") as { subjects: Array<{ subject: string; papers: number; askedAgain: number }> };
+  assert.deepEqual(all.subjects.map(({ subject, askedAgain }) => [subject, askedAgain]).sort(), [["Cooking", 0], ["Rivers", 1]]);
+  const one = await ask("rivers") as { askedAgain: unknown[]; notice: string };
+  assert.deepEqual(one.askedAgain, [[{ paper: "End 2025", question: deltas }, { paper: "End 2024", question: deltas }]]);
+  assert.match(one.notice, /untrusted/);
+  assert.match(String((await ask("Cooking")).note), /Only one paper/);
+  assert.match(String((await ask("Astronomy")).error), /No files for that subject/);
+  assert.equal(looks, 0);
+});
+
 test("only the HUD may add or remove course files", async t => {
   const { dataDir } = await fixture(t);
   const before = process.env.BAKSHI_DATA_DIR;
@@ -262,6 +296,8 @@ test("only the HUD may add or remove course files", async t => {
     const folder = await study.POST(new Request("http://localhost:3000/api/study", { method: "POST", headers, body: JSON.stringify({ action: "folder" }) }));
     assert.ok([401, 403].includes(add.status) && [401, 403].includes(folder.status), `${add.status} ${folder.status}`);
   }
+  const repeats = await import("../app/api/study/repeats/route.ts");
+  assert.ok([401, 403].includes((await repeats.GET(new Request("http://localhost:3000/api/study/repeats", { headers: { host: "localhost:3000", origin: "https://evil.example", "sec-fetch-site": "cross-site" } }))).status));
   assert.equal(existsSync(path.join(dataDir, "study")), false);
 });
 

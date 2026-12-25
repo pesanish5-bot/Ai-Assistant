@@ -61,7 +61,7 @@ export const ABILITIES: readonly Ability[] = [
     what: "write a Word or PDF file, turn a PDF into editable Word and back, change words in one; the original stays as it is.",
     off: "It needs the allowed folders in config/file-folders.json." },
   { name: "Course files", words: /\b(?:course|college|notes|slides|papers?|syllabus|files?|paste|paperclip)|नोट्स|নোট/i, tools: ["study_files"],
-    what: "answer from the notes, slides and old exam papers they added with the paperclip next to the message box (or by pasting or dropping them on the window), and say the file and page.",
+    what: "answer from the notes, slides and old exam papers they added with the paperclip next to the message box (or by pasting or dropping them on the window), and say the file and page. \"What keeps coming back in Logic Design?\" lists the questions that came in more than one old paper; the list is also behind the paperclip, with Practise it.",
     off: "No course files have been added yet; the paperclip next to the message box adds them." },
   { name: "Exam PDFs", words: /\b(?:pdf|print|photos?|solve|sheet|important|formulas?|notes|mock)|पीडीएफ|পিডিএফ/i, tools: ["make_study_pdf"],
     what: "real PDFs for studying from their files or photos: \"Solve this question paper and make a PDF\", important questions, a formula sheet, notes, a revision sheet, an exam guide or a mock exam, for a whole subject or one PDF per unit. Each answer is checked a second time. Made in the background in a few minutes, then in the chat and under the paperclip; \"question 3b is wrong, correct it\" changes only that part. Drawings are described in words, not drawn.",

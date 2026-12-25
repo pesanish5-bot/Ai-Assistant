@@ -1,10 +1,11 @@
 # Bakshi status — where we are
 
-Updated 2026-12-25. Keep this to one page; replace old lines instead of
+Updated 2026-12-26. Keep this to one page; replace old lines instead of
 adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
 
+- **v0.2.60** (2026-12-26, D-164): (1) **What keeps coming back**: the paperclip card lists the questions that came in more than one old paper of a subject, with every paper's wording and a Practise it button; or ask him ("what keeps coming back in Logic Design?", `study_files` action `asked_again`). `core/studyRepeats.ts` only compares words on the PC: no model, no prediction; a few pairs only sound alike. (2) Fix: loose photos beside a semester folder hid the subjects inside it, so the whole semester was one subject for search, old papers and PDFs (`all()` in `core/studyFiles.ts`). 813 Node tests pass; tried in the HUD on a copy of the real library; not yet asked by voice or with the real Gemini.
 - **v0.2.59** (2026-12-25, D-163): Bakshi can act in the owner's own open tabs through a small extension (`browser-helper/`, `core/ownerTab.ts`, guide `docs/BROWSER-HELPER.md`); 809 Node tests pass on the PC; tried only on made-up pages, not yet with the real WhatsApp Web, Brave or voice. Built in the cloud, reviewed here.
 - **v0.2.58** (2026-12-24, D-162): a lesson rule said as "Remember, after each topic …" went to the notes, not to the lessons; now it reaches the study plan.
 - **v0.2.57** (2026-12-24, D-160 to D-162), after "open YouTube Music in Brave" opened his own browser: (1) **The owner's own apps** (`core/integrations/openOnPc.ts`, tool `open_on_pc`): any app in the Start menu, or a page in the owner's own Brave, Edge or Chrome where they are signed in, up to four side by side on the main screen. One click the first time for each app and each site per browser, kept in the data folder's `state/desktop-allowed.json`. It cannot see or press anything inside them. (2) **After a robot check**: the job keeps its page open, never touches the check, and `continue_on_website` looks again when the owner says it is done; until then he may not say what the page shows. Plain lookups stay off search engines. (3) **Lesson rules** ("after every topic we solve its tutorial") are saved word for word (`rule` in `core/studyPlan.ts`), come with every lesson and show under the paperclip; before, only a topic called "Tutorial workflow rule" was saved.
