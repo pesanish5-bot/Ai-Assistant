@@ -41,6 +41,8 @@ Course files of the owner's class that every student can ask about and make PDFs
 
 `npm run try` and the next `server/send.ps1` take them along. Each folder is a subject. Pages that are only pictures have the rough text of the owner's PC until his Bakshi has looked at them once; the answer then says that symbols may be wrong. For subjects without files Bakshi teaches from what he knows and asks for nothing.
 
+**How well does he teach?** `npm run teaching` asks the real model the 20 questions of `tests/teaching-cases.ts`, twice each, scores the answers by fixed checks and saves them all in `data/teaching`. `npm run teaching -- guess-first` puts the rules with one change next to it. The score only says what broke; read the answers before a change goes into `lib/teacher.ts`. It uses the key's daily limit, never students' data.
+
 ## Putting it online (Azure for Students)
 
 Only with the owner's OK. The owner signs up, types the model key and gives the invites; nobody else sees the key.

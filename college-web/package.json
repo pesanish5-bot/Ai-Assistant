@@ -11,6 +11,7 @@
     "pack": "next build --webpack && node server/pack.mjs",
     "try": "node tests/try.mjs",
     "test": "node --test tests/*.test.ts",
+    "teaching": "node tests/teaching.ts",
     "typecheck": "tsc --noEmit --incremental false"
   },
   "dependencies": {
