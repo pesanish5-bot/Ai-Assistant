@@ -21,11 +21,25 @@ $$P(A \\mid B) = \\frac{P(A \\cap B)}{P(B)}$$
 
 In an exam this often comes as a word problem. Is any step unclear?`;
 
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+/** "My DBMS exam is on 12 January" and "normalization in DBMS is hard" are written down as the real model is asked to. */
+function noting(said) {
+  const [, subject, day, month] = /my (\w+) exam is on (\d{1,2}) (\w+)/i.exec(said) ?? [];
+  const [, topic, of, state] = /([\w ]+) in (\w+) is (hard|done)/i.exec(said) ?? [];
+  const lines = [];
+  if (MONTHS.includes(month?.toLowerCase())) lines.push({ kind: "exam", subject, exam: "Exam", date: `${new Date().getFullYear()}-${String(MONTHS.indexOf(month.toLowerCase()) + 1).padStart(2, "0")}-${day.padStart(2, "0")}`, value: "" });
+  if (topic) lines.push({ kind: "topic", subject: of, topic, value: state.toLowerCase() });
+  return lines.length ? `Good to know. What do you want to start with?\n\n<student-memory>\n${lines.map(line => JSON.stringify(line)).join("\n")}\n</student-memory>` : "";
+}
+
 /** Says what the prompt asks for, so everything can be tried without a key and without money. */
-export function pretend({ system, messages, tools }) {
+export function pretend({ system, messages, contents, tools }) {
   if (/Write out this scanned page/.test(system)) return "1a. Explain how an oxbow lake forms near a slow river. 5 marks";
   if (/Copy every/.test(system)) return COPIED;
   if (/model answers a student/.test(system)) return "=== 1\nThe river **cuts** its bend, and the old loop stays behind as a lake.\n=== 2\n$$2+3=5$$\n=== END";
+  const asked = contents ? contents.at(-1).parts.at(-1).text : messages?.at(-1).content;
+  const noted = /You are Bakshi/.test(system) && typeof asked === "string" && noting(asked.split("\n\n<pages>")[0]);
+  if (noted) return noted;
   if (/You are Bakshi/.test(system)) return tools ? "The newest syllabus is on the university's page." : LESSON;
   return "=== 1 | WORK\nyes\n=== 1 | OK\n=== 2 | OK\n=== END";
 }

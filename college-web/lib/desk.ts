@@ -9,6 +9,7 @@ import { StudyPapers, type PaperRequest } from "../../core/studyPapers.ts";
 import { cleanPhoto } from "../../student-web/lib/photo-clean.ts";
 import { dataDir } from "./config.ts";
 import { LimitReached } from "./db.ts";
+import { Memory } from "./memory.ts";
 import { askModel, picture } from "./model.ts";
 import { pagePictures, printOne, studyReader } from "./reader.ts";
 import { BadRequest, site } from "./site.ts";
@@ -43,12 +44,13 @@ export async function classList(): Promise<Array<{ subject: string; files: strin
   }));
 }
 
-/** One student's private table: their folder, their files, their PDFs. Nothing here takes another student's id. */
+/** One student's private table: their folder, their files, their PDFs, what Bakshi remembers. Nothing here takes another student's id. */
 export class Desk {
   private readonly student: string;
   private readonly folder: string;
   private readonly files: StudyFiles;
   readonly papers: StudyPapers;
+  readonly memory: Memory;
   /** What could not be made and why; what was made shows in the list itself. */
   private said: string[] = [];
   private closed = false;
@@ -57,6 +59,7 @@ export class Desk {
     if (!/^[a-f0-9]{32}$/.test(student)) throw new Error("Not a student.");
     this.student = student;
     this.folder = path.join(dataDir(), "students", student);
+    this.memory = new Memory(this.folder);
     const look = (jpeg: Buffer) => this.look(jpeg);
     this.files = new StudyFiles({ dataDir: this.folder, describe: () => look, read: studyReader(look), pictures: pagePictures });
     const model: LanguageModelProvider = {
@@ -169,6 +172,7 @@ export class Desk {
   /** Everything of this student on the disk. What is being made stops first, so nothing is written again. */
   async close(): Promise<void> {
     this.closed = true;
+    this.memory.close();
     this.papers.stop();
     await this.empty();
   }

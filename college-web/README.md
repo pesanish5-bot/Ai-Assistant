@@ -20,6 +20,19 @@ A private study website for a few invited friends (18+). Separate from the PC ap
 
 Friends send feedback, ideas and offers to help under "Tell us"; the owner reads them on `/admin`. Not tried: a real microphone, a phone, a real model's spoken answers.
 
+## Memory and exam plan
+
+Under "Exams" a student sees their exams, a plan for each day, and everything Bakshi remembers; each thing can be changed or deleted, and all of it at once.
+
+- **What:** course and semester, subjects, exams (date, what they count, marks), topics (to do, started, hard, done), earlier marks, and up to six rules for lessons. It is the PC's own `core/studyPlan.ts`, one per student, in `students/<id>/study/plan.json`. It goes with the account. The owner's page never shows it.
+- **From a chat, without a second request:** Bakshi ends his answer with hidden lines (`NOTING` in `lib/memory.ts`). The server takes them out while the answer is written, so they are never shown, read aloud or saved with the chat. A bad line is dropped; the answer stays. Under the answer stands what was kept, or that something could not be noted.
+- **Only the student's own words:** pages from files come with the same question, so the model is not trusted. A name, date, number or mark is kept only if it is in the newest message or the one before it; "done", "hard" and deleting need such a word in the newest message; a rule is kept as the student's own sentence. So dates on a photo or in a file have to be typed. A file could still make the model misread the student's own words; what was kept is shown at once.
+- **Every question** takes at most 2,000 letters of it along, rules and the nearest exam first.
+- **The plan** (`lib/plan.ts`) is worked out without the model, from today, each time it is opened: nearest exam first, hard topics first, two topics a day (three when time is short), the last one or two days before an exam to revise. What does not fit is said.
+- **Not kept:** contacts, and sentences with words about health, family, religion or money. This is a word list in English, Hindi and Bengali and not perfect; the invite page asks students to leave such things out.
+
+**Not tested:** whether the real Gemini writes the hidden lines well, above all in Hindi and Bengali or after speech recognition (a subject said in one script and saved in another is not recognised as the same); a real phone.
+
 ## Class files
 
 Course files of the owner's class that every student can ask about and make PDFs from. Only their text is shared, nobody can download them, and student numbers, email addresses and phone numbers are taken out. They live in `data/class`, never in git:
@@ -51,4 +64,4 @@ The class files are other people's work (teachers, the college): share the site 
 - The Gemini key must come from its own Google project, not from the owner's Bakshi: limits count per project, so friends would use up his.
 - A PDF being made is lost when the server restarts; its place in today's limit stays used.
 - Someone who knows a friend's name can block sign-in with that name for 15 minutes at a time.
-- No subject spaces and no memory across chats yet.
+- No subject spaces yet.

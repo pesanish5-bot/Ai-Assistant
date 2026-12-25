@@ -193,6 +193,11 @@ export class Db {
       .map(row => ({ role: row.role === "user" ? "user" : "assistant", text: String(row.text), ...(row.sources ? { sources: JSON.parse(String(row.sources)) as Source[] } : {}) }));
   }
 
+  /** The student's own last message in a chat, unless it is older than `since`. */
+  lastSaid(student: string, chat: string, since: number): string {
+    return String(this.sql.prepare("SELECT text FROM messages WHERE student = ? AND chat = ? AND role = 'user' AND at > ? ORDER BY n DESC LIMIT 1").get(student, chat, since)?.text ?? "");
+  }
+
   /** Saves a question with its answer; without a chat it starts a new one. */
   saveTurn(student: string, chat: string | undefined, question: string, answer: string, sources: Source[]): string | undefined {
     return this.whole(() => {

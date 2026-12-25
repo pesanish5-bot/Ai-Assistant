@@ -63,8 +63,8 @@ small, .quiet { color: var(--muted); font-size: .875rem; }
 .corner { right: var(--gutter); gap: 8px; }
 .corner [aria-expanded=true] { border-color: var(--gold); background: var(--gold); color: var(--on-gold); }
 
-/* Seven bubbles: one turn is 360 / 7 degrees. */
-.ring { z-index: 6; --cell: 92px; --step: 51.43deg; }
+/* Eight bubbles: one turn is 360 / 8 degrees. */
+.ring { z-index: 6; --cell: 92px; --step: 45deg; }
 .cell { --a: calc(var(--i) * var(--step) - 120deg); --r: min(50cqw - var(--cell) * .6, 50cqh - var(--cell) * .52); position: absolute; top: 50%; left: 50%; display: grid; place-content: center; justify-items: center; gap: 3px; width: var(--cell); height: var(--cell); min-height: 0; padding: 0; margin: calc(var(--cell) / -2); border: 1.5px solid color-mix(in srgb, var(--mood) 65%, transparent); border-radius: 46% 54% 52% 48% / 53% 47% 53% 47%; background: rgba(4, 32, 40, .82); font-size: 15px; line-height: 1.2; visibility: hidden; opacity: 0; scale: .15;
   transition: translate 520ms var(--spring) calc(var(--i) * 28ms), scale 520ms var(--spring) calc(var(--i) * 28ms), opacity 200ms ease calc(var(--i) * 28ms), visibility 0s 520ms, border-radius 420ms ease, background-color 180ms ease; }
 .cell:nth-child(even) { border-radius: 53% 47% 47% 53% / 46% 54% 46% 54%; }
@@ -155,6 +155,21 @@ input[type=radio] { width: 20px; height: 20px; flex: none; accent-color: var(--g
 .left .meter { grid-column: 1 / -1; }
 .left .meter span { background: #35d6c2; }
 .left [data-low] .meter span { background: var(--gold); }
+
+.log .kept { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .7rem; margin-block: -.2rem 1rem; color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
+.kept button, .name { display: inline; min-height: 44px; padding: 0; border: 0; border-radius: 6px; background: none; text-align: left; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: .2em; overflow-wrap: anywhere; }
+.kept button { color: var(--gold); }
+.kept button:hover:enabled, .name:hover:enabled { background: none; text-decoration-color: currentColor; }
+.plan { gap: 26px !important; }
+.plan .part { display: grid; gap: 12px; }
+.plan .part > :is(button, .row) { justify-self: start; }
+.plan .days > li { align-items: flex-start; padding: 12px 0; }
+.plan .days ul { display: grid; gap: 8px; }
+.plan .days ul li { min-height: 0; padding: 0; border: 0; }
+.plan .topics li { flex-wrap: wrap; gap: 0 .6rem; }
+.plan .topics .name { flex: 1 1 100%; }
+.plan .topics select { flex: 1; width: auto; }
+.plan .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
 
 .door { display: grid; align-content: start; gap: 20px; }
 .sheet.door form { gap: 20px; padding: 0; background: none; }

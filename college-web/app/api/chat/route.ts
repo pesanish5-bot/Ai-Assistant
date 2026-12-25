@@ -1,6 +1,7 @@
 import { cleanPhoto } from "../../../../student-web/lib/photo-clean.ts";
 import { LimitReached } from "../../../lib/db.ts";
 import { classList, deskOf } from "../../../lib/desk.ts";
+import { shown, split } from "../../../lib/memory.ts";
 import { ai, askModel, picture } from "../../../lib/model.ts";
 import { asStudent, BadRequest, logProblem, problem, readJson, site, words } from "../../../lib/site.ts";
 import { recent, teacher } from "../../../lib/teacher.ts";
@@ -43,17 +44,35 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
   const asked = question || "Solve or explain what is on this photo.";
   const text = pages ? `${asked}\n\n<pages>\n${pages.replaceAll("</pages>", "")}\n</pages>` : asked;
 
+  // Read before the answer: what the student changes or clears meanwhile is not undone by it.
+  const { memory } = desk;
+  const asking = Date.now();
+  const earlier = chat ? db.lastSaid(student, chat, memory.changed) : "";
+
   const encoder = new TextEncoder();
   return new Response(new ReadableStream<Uint8Array>({
     async start(controller) {
       let open = true;
       const send = (line: object) => { if (open) try { controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`)); } catch { open = false; } };
+      let raw = "";
+      let sent = 0;
+      const show = (part: string) => {
+        raw += part;
+        const now = shown(raw);
+        if (now.length > sent) { send({ text: now.slice(sent) }); sent = now.length; }
+      };
       try {
-        const answer = await askModel({ student, search, system: teacher(files.map(file => file.name), shared, today, facts.search, body.spoken === true), onText: part => send({ text: part }),
+        const answer = await askModel({ student, search, system: teacher(files.map(file => file.name), shared, today, facts.search, body.spoken === true, memory.note()), onText: show,
           messages: [...recent(before).map(({ role, text: said }) => ({ role, content: said })), { role: "user", content: photo ? [picture(photo), { type: "text", text }] : text }] });
-        const full = answer.cut ? `${answer.text}\n\n> This answer was cut off. Write “go on” for the rest.` : answer.text;
+        const { text: clean, notes } = split(answer.text);
+        const said = clean.trim() || "Okay. What do you want to work on first?";
+        const full = answer.cut ? `${said}\n\n> This answer was cut off. Write “go on” for the rest.` : said;
         const saved = db.saveTurn(student, chat, photo ? `${asked}\n\n[Photo attached]` : asked, full, answer.sources);
-        send({ done: { chat: saved, text: full, sources: answer.sources, left: db.leftToday(student) } });
+        // The answer is safe by now. Not after the chat was deleted, or the memory changed by hand, while it was written.
+        let kept: string[] = [];
+        let missed = notes !== "" && memory.changed > asking;
+        try { if (saved && notes && !missed) ({ kept, missed } = memory.learn(notes, question, earlier)); } catch (error) { logProblem("/api/chat memory", error); }
+        send({ done: { chat: saved, text: full, sources: answer.sources, left: db.leftToday(student), ...(kept.length ? { kept } : {}), ...(missed ? { missed } : {}) } });
       } catch (error) {
         // A question without an answer does not count.
         db.giveBack(student, "messages");

@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { markdown } from "../../core/studyPage.ts";
 import { preparePhoto } from "../../student-web/lib/photo.ts";
 import { call, said } from "./call.ts";
@@ -8,13 +8,15 @@ import Files, { type ClassFiles, type DeskFile } from "./files.tsx";
 import LeftToday, { type Left } from "./left.tsx";
 import Orb from "./orb.tsx";
 import Papers from "./papers.tsx";
+import Plan from "./plan.tsx";
 import Tell from "./tell.tsx";
 import { LANGUAGES, useVoice } from "./voice.ts";
 
 interface Source { title: string; url: string }
-interface Message { role: "user" | "assistant"; text: string; sources?: Source[] }
+/** `kept` and `missed`: what this answer changed in the memory; shown once, not kept with the chat. */
+interface Message { role: "user" | "assistant"; text: string; sources?: Source[]; kept?: string[]; missed?: boolean }
 interface Chat { id: string; title: string; updated: number }
-type Line = { text?: string; error?: string; done?: { chat?: string; text: string; sources: Source[]; left: Left } };
+type Line = { text?: string; error?: string; done?: { chat?: string; text: string; sources: Source[]; left: Left; kept?: string[]; missed?: boolean } };
 
 const STARTS = [
   ["Teach me a topic", "Teach me this topic from the beginning, for my exam: "],
@@ -26,6 +28,7 @@ const STARTS = [
 const CELLS = [
   ["new", "New chat", "M12 5v14M5 12h14"],
   ["chats", "Chats", "M4.5 5.5h15v10h-8l-4 3.5v-3.5h-3z"],
+  ["plan", "Exams", "M5 6h14v13.5H5zM5 10h14M9 3.5V7M15 3.5V7M9 14.5l2 2 4-3.5"],
   ["files", "Files", "M6 3.5h8l4 4v13H6zM14 3.5v4h4"],
   ["pdfs", "PDFs", "M5 4.5h5.5a2 2 0 0 1 1.5 1 2 2 0 0 1 1.5-1H19v14h-5.5a2 2 0 0 0-1.5 1 2 2 0 0 0-1.5-1H5zM12 5.5v14"],
   ["today", "Today", "M12 7v5l3.2 2M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z"],
@@ -153,7 +156,7 @@ export default function Study({ name, owner, google, search: canSearch }: { name
         if (spoken) voice.say(so, false);
       }
       if (!done) throw new Error("The answer was interrupted. Open the chat again in a minute: it may have been saved.");
-      setMessages(old => [...old, { role: "user", text: question }, { role: "assistant", text: done!.text, sources: done!.sources }]);
+      setMessages(old => [...old, { role: "user", text: question }, { role: "assistant", text: done!.text, sources: done!.sources, kept: done!.kept, missed: done!.missed }]);
       showing.current = done.chat;
       setChat(done.chat); setLeft(done.left); setDraft(""); dropPhoto(); setSearch(false);
       void loadChats();
@@ -173,7 +176,7 @@ export default function Study({ name, owner, google, search: canSearch }: { name
     else voice.stop();
   }
   async function leave(forever: boolean) {
-    if (forever && prompt("This deletes your account with every chat, file and PDF. It can't be undone. Type DELETE to go on.") !== "DELETE") return;
+    if (forever && prompt("This deletes your account with every chat, file and PDF, and everything Bakshi remembers. It can't be undone. Type DELETE to go on.") !== "DELETE") return;
     try { await call(forever ? "/api/account" : "/api/logout", { method: forever ? "DELETE" : "POST" }); location.assign("/login"); } catch (problem) { setNote(said(problem)); }
   }
 
@@ -201,7 +204,11 @@ export default function Study({ name, owner, google, search: canSearch }: { name
       <main className="console">
         {view === "chat" && (
           <div className="log" ref={log} onScroll={({ currentTarget: at }) => { near.current = at.scrollHeight - at.scrollTop - at.clientHeight < 80; }}>
-            {messages.map((message, i) => message.role === "user" ? <p className="mine" key={i}>{message.text}</p> : <Answer key={i} text={message.text} sources={message.sources} />)}
+            {messages.map((message, i) => message.role === "user" ? <p className="mine" key={i}>{message.text}</p> : (
+              <Fragment key={i}>
+                <Answer text={message.text} sources={message.sources} />
+                {(message.kept || message.missed) && <p className="kept" role="status"><span>{[message.kept && `Remembered: ${message.kept.join("; ").replace(/[.!?।]$/, "")}.`, message.missed && "Something you told me couldn't be noted. You can add it yourself."].filter(Boolean).join(" ")}</span> <button type="button" onClick={() => setShown("plan")}>Open my exam plan</button></p>}
+              </Fragment>))}
             {writing && <><p className="mine">{writing.question}</p>{writing.text ? <Answer text={writing.text} /> : <p className="typing" aria-hidden="true"><i /><i /><i /></p>}</>}
           </div>
         )}
@@ -246,6 +253,7 @@ export default function Study({ name, owner, google, search: canSearch }: { name
               </li>))}</ul> : <p className="quiet">Your chats will be here. Ask your first question.</p>}
           </section>
         </div>
+        <div hidden={shown !== "plan"}><Plan open={shown === "plan"} google={google} /></div>
         <div hidden={shown !== "files"}><Files files={files} setFiles={setFiles} shared={shared} setShared={setShared} google={google} onRead={loadChats} /></div>
         <div hidden={shown !== "pdfs"}><Papers files={files} shared={shared} left={left?.pdfs} onMade={loadChats} /></div>
         <div hidden={shown !== "today"}>{left && most && <LeftToday left={left} most={most} search={canSearch} />}</div>
