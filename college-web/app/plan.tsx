@@ -12,7 +12,7 @@ const WEEK = 7;
 const dayOf = (date: string, words: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short" }) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-IN", { timeZone: "UTC", ...words });
 
 /** The days up to the exams, and everything Bakshi remembers: all of it can be changed or deleted here. */
-export default function Plan({ open, google }: { open: boolean; google: boolean }) {
+export default function Plan({ open, google, onAgain }: { open: boolean; google: boolean; onAgain: () => void }) {
   const [view, setView] = useState<View>();
   const [form, setForm] = useState<Exam | "new">();
   const [busy, setBusy] = useState(false);
@@ -66,6 +66,7 @@ export default function Plan({ open, google }: { open: boolean; google: boolean 
     <section className="plan" aria-labelledby="plan">
       <h2 id="plan">Exam plan</h2>
       <p className="quiet">Your days until the exams, and everything Bakshi remembers about your studies. Other students and the person who invited you don't see it on this site. A short version goes to {google ? "Google" : "the AI company"} with each question, so nothing private.</p>
+      <button type="button" onClick={onAgain}>What keeps coming back in old papers</button>
       {error && <p className="error" role="alert">{error}</p>}
 
       <div className="part">

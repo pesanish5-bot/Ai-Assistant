@@ -220,6 +220,11 @@ export class StudyFiles {
       .sort((a, b) => b.file.changed - a.file.changed).map(({ source, file }) => path.join(source.folder, file.rel))[0];
   }
 
+  /** The old papers by subject, as far as they are read: only text that is here already, so no model is asked. */
+  papers(): Array<{ subject: string; name: string; text: string }> {
+    return this.all().filter(({ file }) => PAPER.test(plain(file.rel))).map(({ file, subject }) => ({ subject, name: path.basename(file.rel, path.extname(file.rel)), text: file.pages.map(({ text }) => text).join("\n") }));
+  }
+
   private all(): Array<{ source: StudySource; file: StudyFile; subject: string }> {
     return this.sources.flatMap(source => {
       const files = this.files.get(source.id) ?? [];

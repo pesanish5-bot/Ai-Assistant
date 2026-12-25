@@ -169,6 +169,11 @@ input[type=radio] { width: 20px; height: 20px; flex: none; accent-color: var(--g
 .plan .topics li { flex-wrap: wrap; gap: 0 .6rem; }
 .plan .topics .name { flex: 1 1 100%; }
 .plan .topics select { flex: 1; width: auto; }
+.again > details > ul > li { padding: 18px 0; }
+.again li > div { gap: 10px; }
+.again li details { border: 0; }
+.again li details > div { padding-bottom: 10px; }
+.again li button { justify-self: start; }
 .plan .pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
 
 .door { display: grid; align-content: start; gap: 20px; }
@@ -197,6 +202,7 @@ input[type=radio] { width: 20px; height: 20px; flex: none; accent-color: var(--g
   .room[data-view=chat] .glance time { display: none; }
   .corner button { padding: 0 16px; }
   .ring { --cell: 84px; }
+  .room:has(#question:not(:placeholder-shown)) .hello { display: none; }
   .room[data-view=chat] { grid-template: "orb" 13dvh "console" minmax(0, 1fr) / minmax(0, 1fr); }
   .room[data-view=sheet] { grid-template: "orb" 15dvh "ring" auto "sheet" minmax(0, 1fr) / minmax(0, 1fr); row-gap: 10px; }
   .room[data-view=sheet] .anchor { width: min(80cqw, 80cqh); }

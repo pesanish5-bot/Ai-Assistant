@@ -33,6 +33,10 @@ Under "Exams" a student sees their exams, a plan for each day, and everything Ba
 
 **Not tested:** whether the real Gemini writes the hidden lines well, above all in Hindi and Bengali or after speech recognition (a subject said in one script and saved in another is not recognised as the same); a real phone.
 
+## What keeps coming back
+
+`lib/repeats.ts` compares the questions of a student's own old papers, and of the class's papers subject by subject, and shows those that were asked again, each in its own words. Only words are compared: no model, no cost, nothing predicted. A paper is known by its file name or its `papers` folder. Tried on 35 real papers of six subjects on 2026-12-26: 48 groups. Read by hand, a few only sound alike (a 4:2 encoder and a 2:4 decoder), and badly read scans can hide a question. A student's own papers are not yet compared with the class's.
+
 ## Class files
 
 Course files of the owner's class that every student can ask about and make PDFs from. Only their text is shared, nobody can download them, and student numbers, email addresses and phone numbers are taken out. They live in `data/class`, never in git:

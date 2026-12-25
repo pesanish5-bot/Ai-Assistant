@@ -18,6 +18,7 @@ import * as logout from "../app/api/logout/route.ts";
 import * as memory from "../app/api/memory/route.ts";
 import * as papers from "../app/api/papers/route.ts";
 import * as onePaper from "../app/api/papers/[id]/route.ts";
+import * as again from "../app/api/repeats/route.ts";
 import { ai, cost as costOf } from "../lib/model.ts";
 import { deskOf } from "../lib/desk.ts";
 import { today } from "../lib/db.ts";
@@ -105,7 +106,7 @@ test("every private route refuses a stranger and another website", async t => {
   const { person, stranger } = await world(t);
   const riya = await person("Riya");
   const routes: Array<[Handler, string]> = [[account.DELETE, "DELETE"], [admin.GET, "GET"], [admin.POST, "POST"], [chatRoute.POST, "POST"], [chats.GET, "GET"], [oneChat.GET, "GET"], [oneChat.DELETE, "DELETE"], [feedback.POST, "POST"],
-    [files.GET, "GET"], [files.POST, "POST"], [oneFile.DELETE, "DELETE"], [memory.GET, "GET"], [memory.POST, "POST"], [memory.DELETE, "DELETE"], [papers.GET, "GET"], [papers.POST, "POST"], [papers.DELETE, "DELETE"], [onePaper.GET, "GET"], [onePaper.DELETE, "DELETE"]];
+    [files.GET, "GET"], [files.POST, "POST"], [oneFile.DELETE, "DELETE"], [memory.GET, "GET"], [memory.POST, "POST"], [memory.DELETE, "DELETE"], [again.GET, "GET"], [papers.GET, "GET"], [papers.POST, "POST"], [papers.DELETE, "DELETE"], [onePaper.GET, "GET"], [onePaper.DELETE, "DELETE"]];
   for (const [handler, method] of routes) {
     assert.equal((await stranger(handler, method)).status, 401);
     if (method === "GET") continue;
@@ -115,7 +116,7 @@ test("every private route refuses a stranger and another website", async t => {
   for (const handler of [join.POST, login.POST, logout.POST]) assert.equal((await stranger(handler, "POST", { headers: { "sec-fetch-site": "cross-site" } })).status, 403);
   // Every route file is in the list above.
   const found = (await readdir(path.join(import.meta.dirname, "../app/api"), { recursive: true })).filter(name => name.endsWith("route.ts"));
-  assert.equal(found.length, 14);
+  assert.equal(found.length, 15);
 });
 
 test("an invite works once, and only the first owner code makes an owner", async t => {
@@ -303,6 +304,23 @@ test("class files: everyone can ask about them, nobody can change them, and noth
   // New class files are used without a restart.
   writeClass(path.join(folder, "class"), classFiles(study, "Term", { Rivrs: "Water" }));
   assert.equal((await (await (await person("Mira")).ask(files.GET)).json()).shared[1].subject, "Water");
+});
+
+test("asked again: the student's own papers and the class's, without a model and without another student's", async t => {
+  const { person, api, folder } = await world(t);
+  const paper = (rel: string, text: string) => ({ id: "ab12cd34", rel, size: 1, changed: 1, pages: [{ text, how: "text" }] });
+  const lake = "1. Explain how an oxbow lake forms near a slow river, with a diagram.";
+  writeClass(path.join(folder, "class"), [paper("Rivers/papers/End 2025.pdf", lake), paper("Rivers/papers/End 2026.pdf", `${lake}\n2. Compare the plants of a river bank with the plants of a dry hill.`), paper("Rivers/Unit 1.pdf", lake), paper("Maps/papers/End 2026.pdf", "1. Draw the contour lines of a hill that is steep on one side.")]);
+  const riya = await person("Riya");
+  const dev = await person("Dev");
+  await riya.ask(files.POST, "POST", { raw: "1. RIYA-ONLY question about the salt in the water of a closed sea.", query: "?name=Question paper 2024.txt" });
+  await riya.ask(files.POST, "POST", { raw: "2. RIYA-ONLY question about the salt in the water of a closed sea.\n3. Name five towns on the coast that lost their harbour.", query: "?name=Question paper 2025.txt" });
+  await deskOf(riya.id)["files"].settled();
+  const shown = async (who: typeof riya) => ((await (await who.ask(again.GET)).json()) as { subjects: Array<{ subject: string; papers: string[]; repeats: Array<{ asked: Array<{ paper: string }> }> }> }).subjects.map(({ subject, papers, repeats }) => [subject, papers.length, repeats.map(({ asked }) => asked.map(({ paper }) => paper).join())]);
+  const everyone = [["Rivers", 2, ["End 2026,End 2025"]], ["Maps", 1, []]];
+  assert.deepEqual(await shown(riya), [["My own papers", 2, ["Question paper 2025,Question paper 2024"]], ...everyone]);
+  assert.deepEqual(await shown(dev), everyone);
+  assert.equal(api.asked.length, 0);
 });
 
 test("talking: the answer is read as a person says it, and formulas, tables and code are only shown", async t => {
