@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bakshi</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { width: 270px; margin: 0; padding: 14px; font: 14px/1.45 system-ui, sans-serif; }
+  h1 { margin: 0 0 8px; font-size: 15px; }
+  p { margin: 0 0 10px; }
+  button, input { box-sizing: border-box; width: 100%; padding: 8px; margin: 0 0 8px; font: inherit; border-radius: 6px; border: 1px solid #8886; }
+  button { cursor: pointer; font-weight: 600; }
+  input { text-transform: uppercase; letter-spacing: 3px; text-align: center; }
+  small { opacity: .75; }
+  #note { color: #c2410c; min-height: 1em; }
+</style>
+</head>
+<body>
+  <h1>Bakshi Browser Helper</h1>
+  <p id="state">Looking for Bakshi…</p>
+  <form id="pair" hidden>
+    <input id="code" maxlength="9" autocomplete="off" spellcheck="false" aria-label="Code from Bakshi" placeholder="CODE">
+    <button>Connect</button>
+  </form>
+  <button id="allow" hidden></button>
+  <button id="remove" hidden></button>
+  <p id="note" role="status"></p>
+  <small id="hint"></small>
+  <script src="bakshi.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

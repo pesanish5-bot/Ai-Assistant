@@ -864,7 +864,7 @@
 .jobCard dl { display: grid; gap: 6px; margin: 12px 0; }
 .jobCard dl div { display: flex; gap: 12px; }
 .jobCard dt { flex: 0 1 40%; color: var(--muted); }
-.jobCard dd { flex: 1; margin: 0; overflow-wrap: anywhere; }
+.jobCard dd { flex: 1; margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 
 .shell[data-sheet] .browserView,
 .shell[data-view="chat"] .browserView { display: none; }

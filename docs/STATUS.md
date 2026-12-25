@@ -1,10 +1,11 @@
 # Bakshi status — where we are
 
-Updated 2026-12-24. Keep this to one page; replace old lines instead of
+Updated 2026-12-25. Keep this to one page; replace old lines instead of
 adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
 
+- **On branch `claude/zealous-dirac-34uthf`, not released** (2026-12-25, D-163): Bakshi can act in the owner's own open tabs through a small extension (`browser-helper/`, `core/ownerTab.ts`, guide `docs/BROWSER-HELPER.md`); tried only on made-up pages, not on the real WhatsApp Web.
 - **v0.2.58** (2026-12-24, D-162): a lesson rule said as "Remember, after each topic …" went to the notes, not to the lessons; now it reaches the study plan.
 - **v0.2.57** (2026-12-24, D-160 to D-162), after "open YouTube Music in Brave" opened his own browser: (1) **The owner's own apps** (`core/integrations/openOnPc.ts`, tool `open_on_pc`): any app in the Start menu, or a page in the owner's own Brave, Edge or Chrome where they are signed in, up to four side by side on the main screen. One click the first time for each app and each site per browser, kept in the data folder's `state/desktop-allowed.json`. It cannot see or press anything inside them. (2) **After a robot check**: the job keeps its page open, never touches the check, and `continue_on_website` looks again when the owner says it is done; until then he may not say what the page shows. Plain lookups stay off search engines. (3) **Lesson rules** ("after every topic we solve its tutorial") are saved word for word (`rule` in `core/studyPlan.ts`), come with every lesson and show under the paperclip; before, only a topic called "Tutorial workflow rule" was saved.
 - **v0.2.56** (2026-12-24, D-159), course-file search: "unit 4" now means files named "Unit IV" or "Unit_4" (before, any 4 on any page counted, so "unit 4 tutorial" gave the Unit I tutorial first); a file added twice no longer takes two of the six results; "chi" in chi-square is not read as chapter 1; a search that names a unit also lists every file named for it (v0.2.55 still answered with the notes only).
