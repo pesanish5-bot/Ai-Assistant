@@ -19,6 +19,25 @@ export function asksToRemember(said: string): string | undefined {
   return telling(text) < 2 || text.length > MOST ? undefined : text;
 }
 
+const ASK = "(?:(?:please|pls|plz|ok|okay|bro|now|and|so|hey|bakshi|can you|could you|you can|i want you to|just)[\\s,]+)*";
+const FORGET = new RegExp(`^\\W*${ASK}(?:forget|delete|remove|drop|cancel|erase)\\b.*\\brules?\\b`, "i");
+const FORGET_HINGLISH = /\brules?\b.*\b(?:bhool ja\p{L}*|hata\p{L}*|nikal\p{L}*|delete kar\p{L}*|remove kar\p{L}*)/iu;
+const NO_CONTENT = new Set("please pls plz okay bro now and so hey bakshi can could you want just forget delete remove drop cancel erase the that this rule rules about for with where which says said saying tell told gave give saved your from every lesson lessons always never remember when what have has not any more anymore last wala jao jana hata hatao nikalo karo kar".split(" "));
+const wordsOf = (text: string) => (text.toLowerCase().match(/[\p{L}\p{M}\d]{3,}/gu) ?? []).filter(word => !NO_CONTENT.has(word));
+
+/** The saved rules a plain "forget the rule about …" means, found in code: the real model just went on with the lesson (2026-12-26). `rules`: oldest first; of two that fit alike, the newest. */
+export function rulesToForget(said: string, rules: readonly string[]): string[] {
+  if (!rules.length || said.trim().split(/\s+/).length > 14 || !FORGET.test(said) && !FORGET_HINGLISH.test(said)) return [];
+  // It asks for something else as well: that is for the model.
+  if (/\brules?\b.*[,;.!?]\s*(?:\S+\s+){2}/iu.test(said)) return [];
+  if (/\ball\b[^.!?]*\brules\b/i.test(said)) return [...rules];
+  const about = wordsOf(said);
+  if (!about.length) return rules.slice(-1);
+  const fits = rules.map(rule => { const has = wordsOf(rule); return about.filter(word => has.some(other => other === word || word.length > 4 && other.length > 4 && word.slice(0, 5) === other.slice(0, 5))).length; });
+  const best = Math.max(...fits);
+  return best ? [rules[fits.lastIndexOf(best)]!] : [];
+}
+
 /** `what`: how things stand after it, as in "the rule “…” is deleted". */
 export interface Loss { what: string; run: () => void }
 

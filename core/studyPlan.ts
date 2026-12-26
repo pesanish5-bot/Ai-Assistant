@@ -86,6 +86,7 @@ export class StudyPlan {
   }
 
   get subjects(): string[] { return this.plan.subjects.map(({ name }) => name); }
+  get rules(): readonly string[] { return this.plan.rules; }
 
   /** For study mode: the nearest exam, and words that show a page belongs to their subjects. */
   next(): { subject?: string; when?: string; words: string[] } {

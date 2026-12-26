@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AskTwice, asksToRemember, withoutClaims } from "../core/remember.ts";
+import { AskTwice, asksToRemember, rulesToForget, withoutClaims } from "../core/remember.ts";
 
 test("what someone asks to remember is found in their own words, and nothing else is", () => {
   for (const said of [
@@ -41,4 +41,14 @@ test("while a change waits for a yes, the answer does not say it is done, and th
   const lesson = "A row is deleted with DELETE. The pointer is moved.\n\n```\nI removed x.\n```\n\nIs any step unclear?";
   assert.equal(withoutClaims(lesson), lesson);
   assert.equal(withoutClaims("Done!"), "");
+});
+
+test("a plain order to forget a rule is found without the model, and lesson talk is not", () => {
+  const rules = ["In a lesson, explain the method and its formula first.", "Use tables.", "Always give me the formula first."];
+  assert.deepEqual(rulesToForget("Forget the rule about the formula", rules), [rules[2]]);
+  assert.deepEqual(rulesToForget("bro please delete the rule about tables", rules), [rules[1]]);
+  assert.deepEqual(rulesToForget("tables wala rule hata do", rules), [rules[1]]);
+  assert.deepEqual(rulesToForget("remove that rule", rules), [rules[2]]);
+  assert.deepEqual(rulesToForget("forget all the rules", rules), rules);
+  for (const said of ["Don't forget the rule about tables", "I forget the rule of total probability", "I always forget the rule about tables", "Forget the rule of total probability", "Teach me the product rule", "what is the rule about tables?", "forget it, next question"]) assert.deepEqual(rulesToForget(said, rules), [], said);
 });

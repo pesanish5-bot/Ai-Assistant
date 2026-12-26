@@ -22,7 +22,7 @@ import { createPcMediaTool, pcMediaAction, PC_MEDIA_ACTIONS, type PcMediaAction 
 import { createPcSettingsTool, isBrightnessLevel, isPowerAction, isRiskyPcSettingsAction, pcSettingsInput, PC_SETTINGS_ACTIONS, type PcSettingsInput, type PcSettingsAction } from "./integrations/pcSettings.ts";
 import type { StudyFiles, StudyRequest } from "./studyFiles.ts";
 import { inventedAgain, inventedWarning } from "./studyLesson.ts";
-import { AskTwice, asksToRemember, withoutClaims } from "./remember.ts";
+import { AskTwice, asksToRemember, rulesToForget, withoutClaims } from "./remember.ts";
 import { sumAgain, sumNote, wrongSum } from "./sums.ts";
 import { HEART_RULES, type Heart } from "./heart.ts";
 import { STUDY_CHANGES, type StudyChange, type StudyPlan } from "./studyPlan.ts";
@@ -1605,7 +1605,7 @@ export interface ConversationBrainOptions {
   /** His own notebook about the owner; empty until they say yes in the HUD. */
   heart?: Pick<Heart, "note">;
   /** What the student told Bakshi about their course; kept on this PC. */
-  studyPlan?: Pick<StudyPlan, "started" | "subjects" | "note" | "save" | "loses">;
+  studyPlan?: Pick<StudyPlan, "started" | "subjects" | "note" | "save" | "loses"> & { rules?: readonly string[] };
   /** Calls the student back from distractions; starts and ends by what they say. */
   studyMode?: Pick<StudyMode, "hear" | "note">;
   studyPapers?: Pick<StudyPapers, "start" | "change">;
@@ -1976,7 +1976,7 @@ export class ConversationBrain {
     }
     const own = await this.hearOwnerTab(messages, invocation, source);
     if (own) { yield own; return; }
-    const sure = invocation.confirmationId ? undefined : this.askTwice.hear(sessionId, invocation.message);
+    const sure = invocation.confirmationId ? undefined : this.hearMemory(sessionId, invocation.message);
     if (sure) { yield sure; return; }
     if (!invocation.confirmationId) this.studyMode?.hear(invocation.message);
     const offer = await this.toolsFor(invocation.message);
@@ -2095,7 +2095,7 @@ export class ConversationBrain {
 
     const own = await this.hearOwnerTab(messages, invocation, source);
     if (own) return own;
-    const sure = invocation.confirmationId ? undefined : this.askTwice.hear(sessionId, invocation.message);
+    const sure = invocation.confirmationId ? undefined : this.hearMemory(sessionId, invocation.message);
     if (sure) return sure;
     if (!invocation.confirmationId) this.studyMode?.hear(invocation.message);
     const offer = await this.toolsFor(invocation.message);
@@ -2173,6 +2173,19 @@ export class ConversationBrain {
       }
     }
     throw new Error("Conversation tool limit reached. Please narrow the request.");
+  }
+
+  /** What needs no model: a yes or no to a warning, and "forget the rule about …". */
+  private hearMemory(sessionId: string, message: string): string | undefined {
+    const plan = this.studyPlan;
+    const answer = this.askTwice.hear(sessionId, message);
+    if (answer || !plan) return answer;
+    const gone = rulesToForget(message, plan.rules ?? []);
+    if (!gone.length) return undefined;
+    return this.askTwice.start(sessionId, gone.map(rule => ({ what: `the rule “${rule}” is deleted`, run: () => {
+      const [problem] = plan.save([{ kind: "remove_rule", subject: "", exam: "", topic: "", date: "", value: rule }]).problems;
+      if (problem) throw new Error(problem);
+    } })));
   }
 
   /** He says "saved" also when he saved nothing, so what they asked to keep is saved here. */
