@@ -332,7 +332,7 @@ export class StudyFiles {
   /**
    * For a lesson: the exercise sheets of the unit they are in, whole, on every turn. What a tool read is
    * gone by the next message, so "one more question" was answered from memory, and invented (2026-12-26).
-   * `replies`: his own last ones, newest first.
+   * `replies`: his own last ones, newest first, then what the study plan says was last worked on.
    */
   async lesson(message: string, replies: readonly string[]): Promise<string> {
     const all = this.all();
@@ -344,10 +344,13 @@ export class StudyFiles {
     if (gone.length) lines.push(`You worked with ${gone.slice(0, 5).join("; ")} earlier in this chat, but it is not among their files any more. If it matters, say exactly that and ask them to add it again with the paperclip. Never say it was never there, and never write a question or page from it.`);
 
     const unit = [message, ...replies].map(text => unitsIn(text)[0]).find(Boolean);
-    const said = new Set(words(message));
-    const subject = all.find(entry => words(entry.subject).some(word => word.length > 3 && said.has(word)))?.subject ?? cited.map(name => this.named(name)).find(Boolean)?.subject;
-    const sheets = unit && subject ? [...new Map(all.filter(entry => entry.subject === subject && entry.file.pages.length && SHEET.test(plain(path.basename(entry.file.rel))) && unitsIn(plain(entry.file.rel)).includes(unit))
-      .map(entry => [path.basename(entry.file.rel).toLowerCase(), entry])).values()] : [];
+    const ofUnit = unit ? all.filter(({ file }) => file.pages.length && SHEET.test(plain(path.basename(file.rel))) && unitsIn(plain(file.rel)).includes(unit)) : [];
+    // Loose papers from the paperclip are no subject with sheets, so the search goes on to the lesson before them.
+    const subject = [message, ...replies].flatMap(text => {
+      const said = new Set(words(text));
+      return [...citedNames(text).map(name => this.named(name)?.subject), ofUnit.find(entry => words(entry.subject).some(word => word.length > 3 && said.has(word)))?.subject];
+    }).find(name => ofUnit.some(entry => entry.subject === name));
+    const sheets = [...new Map(ofUnit.filter(entry => entry.subject === subject).map(entry => [path.basename(entry.file.rel).toLowerCase(), entry])).values()];
     if (!sheets.length) return lines.join("\n");
     await this.look(sheets.map(entry => ({ entry, pages: entry.file.pages.slice(0, 12).map((_, i) => i + 1) })));
     let left = LESSON_CHARS;

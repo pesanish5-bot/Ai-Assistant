@@ -338,6 +338,8 @@ test("in a lesson the unit's own exercise sheets lie open, also for \"one more\"
   await files.addFile("model paper.txt", body("Question 1. 5 marks"));
   await files.settled();
   assert.match(await files.lesson("got them?", []), /in the last minutes.*model paper\.txt/);
+  // His last replies were about the loose paper; the lesson before it is still the lesson.
+  assert.match(await files.lesson("next", ["Ref: model paper.txt, page 1", "Last worked on: Unit 4 depth in Rivers (started)"]), /\[Unit IV Tutorial\.txt, page 1 of 1\]/);
 });
 
 test("a question that is not in the file it names is found, a real one is left alone (2026-12-26: made-up tutorial questions)", () => {
@@ -358,14 +360,14 @@ test("the brain opens the sheets each study turn, warns about an invented questi
   const provider: LanguageModelProvider = { id: "mock", async generate(request) { systems.push(request.system); return { text: "```\nTutorial Question\nRef: A.pdf, page 9\n```", model: "mock" }; } };
   const brain = new ConversationBrain(provider, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), {
     catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false, studySubjects: ["Rivers"] }),
-    studyFiles: async () => ({}), studyPlan: { started: true, subjects: ["Rivers"], note: () => "STUDY", save: () => ({ saved: 0, problems: [] }) },
+    studyFiles: async () => ({}), studyPlan: { started: true, subjects: ["Rivers"], note: () => "STUDY\nLast worked on: Unit 4 in Rivers (done)", save: () => ({ saved: 0, problems: [] }) },
     studyLesson: { lesson: async (_message, replies) => `SHEETS after ${replies.join("|")}`, invented: reply => /page 9/.test(reply) ? "A.pdf" : undefined },
   });
   const say = (message: string) => brain.reply("local", [{ role: "assistant", content: "older" }, { role: "assistant", content: "newer" }, { role: "user", content: message }], { requestId: message, message });
   let now = 1_800_000_000_000;
   t.mock.method(Date, "now", () => now);
   assert.match(await say("Teach me rivers for my exam"), /I can't find this question in A\.pdf/);
-  assert.match(systems.at(-1)!, /STUDY\nSHEETS after newer\|older/);
+  assert.match(systems.at(-1)!, /\nSHEETS after newer\|older\|Last worked on: Unit 4 in Rivers \(done\)/);
   for (const answer of ["is 1/4 the ans", "3/2", "next"]) { now += 30 * 60_000; await say(answer); assert.match(systems.at(-1)!, /STUDY/, answer); }
   now += 50 * 60_000;
   assert.doesNotMatch(await say("How are you?"), /can't find/);

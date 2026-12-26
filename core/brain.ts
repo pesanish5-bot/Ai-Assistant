@@ -2093,7 +2093,8 @@ export class ConversationBrain {
     const { language, note } = this.language(invocation.message, messages, source);
     const off = invocation.confirmationId || offer.tools?.length ? undefined : ownBrowserOffReply(offer.unconfigured, language) ?? this.ownerTabOff(offer.unconfigured, language);
     if (off) return off;
-    const sheets = offer.studyNote && await this.studyLesson?.lesson(invocation.message, messages.filter(({ role }) => role === "assistant").slice(-4).reverse().map(({ content }) => content));
+    const sheets = offer.studyNote && await this.studyLesson?.lesson(invocation.message, [
+      ...messages.filter(({ role }) => role === "assistant").slice(-4).reverse().map(({ content }) => content), .../^Last worked on: .+$/m.exec(offer.studyNote) ?? []]);
     const system = [this.systemFor(source, offer, note), ...(offer.studyNote ? [offer.studyNote] : []), ...(sheets ? [sheets] : []),
       // "Okay" to his question had no tool, and he said songs need an app list (owner, 2026-12-24).
       ...(this.youtubeMusic?.waits?.() ? ["The song they asked for waits only for one click on Yes, on the card on Bakshi's screen. If they say yes or ask about it, tell them that; nothing else is missing."] : []),
