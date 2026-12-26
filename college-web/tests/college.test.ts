@@ -636,6 +636,20 @@ test("memory: an order to forget a rule is answered by the server itself, also a
   assert.deepEqual((await (await riya.ask(memory.GET)).json()).rules, STARTING_RULES.slice(0, 3));
 });
 
+test("when the model is busy for a moment, the question is asked again and counts once", async t => {
+  const replies: unknown[] = [503, { status: 429, body: { error: { details: [{ retryDelay: "3s" }] } } }];
+  const { person, api } = await world(t, FREE, { reply: () => replies.shift() ?? "Here it is." });
+  const riya = await person("Riya");
+  const { last } = await riya.say("hi");
+  assert.equal(last.done.text, "Here it is.");
+  assert.equal(api.asked.length, 3);
+  assert.equal(last.done.left.messages, 39);
+  // A long wait is told at once.
+  replies.push({ status: 429, body: { error: { details: [{ retryDelay: "50s" }] } } });
+  assert.match((await riya.say("hi")).last.error, /Try again in a minute/);
+  assert.equal(api.asked.length, 4);
+});
+
 test("memory: clearing while an answer is being written is not undone by that answer", async t => {
   let clear = async () => {};
   const { person } = await world(t, FREE, { reply: async () => { await clear(); return `Fine.\n${block({ kind: "subject", subject: "Geology" })}`; } });

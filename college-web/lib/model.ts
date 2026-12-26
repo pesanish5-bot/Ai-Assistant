@@ -119,11 +119,15 @@ function address(real: string): string {
   return real;
 }
 
-/** Google says in the refusal which limit it was. Only that is read from it. */
-async function dayIsFull(response: Response): Promise<boolean> {
-  if (response.status !== 429) { await response.body?.cancel(); return false; }
-  return /PerDay/.test((await response.text().catch(() => "")).slice(0, 16_384));
+/** Google says in the refusal which limit it was and how long to wait. Only that is read from it. */
+async function refusal(response: Response): Promise<{ day: boolean; wait: number }> {
+  if (response.status !== 429) { await response.body?.cancel(); return { day: false, wait: 0 }; }
+  const text = (await response.text().catch(() => "")).slice(0, 16_384);
+  return { day: /PerDay/.test(text), wait: Number(/"retryDelay":\s*"(\d+)/.exec(text)?.[1] ?? 0) * 1_000 };
 }
+/** "Busy" is often over in seconds: the first real lesson got one with nobody else there (2026-12-26). */
+const WAITS = [2_000, 6_000, 15_000];
+const LONGEST = 30_000;
 
 /** The only place that asks a model: every call is paid for from the caps first. */
 export async function askModel(asked: Ask): Promise<Answer> {
@@ -139,16 +143,23 @@ export async function askModel(asked: Ask): Promise<Answer> {
 
   const { path, headers, body } = request(ask);
   let response: Response;
-  try {
-    response = await fetch(address(path), { method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(240_000), headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
-  } catch (error) {
-    // Never reached it: nothing was spent. After a timeout nobody knows, so the money stays set aside.
-    if (["ENOTFOUND", "ECONNREFUSED", "EAI_AGAIN"].includes(String((error as { cause?: { code?: unknown } }).cause?.code))) settle(0);
-    throw new ModelProviderError((error as Error).name === "TimeoutError" ? "timeout" : "unavailable");
-  }
-  if (!response.ok || !response.body) {
+  for (let tries = 0; ; tries++) {
+    try {
+      response = await fetch(address(path), { method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(240_000), headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
+    } catch (error) {
+      // Never reached it: nothing was spent. After a timeout nobody knows, so the money stays set aside.
+      if (["ENOTFOUND", "ECONNREFUSED", "EAI_AGAIN"].includes(String((error as { cause?: { code?: unknown } }).cause?.code))) settle(0);
+      throw new ModelProviderError((error as Error).name === "TimeoutError" ? "timeout" : "unavailable");
+    }
+    if (response.ok && response.body) break;
+    const { day, wait } = await refusal(response);
+    if (!day && wait <= LONGEST && tries < WAITS.length && [429, 500, 503, 529].includes(response.status)) {
+      console.log(JSON.stringify({ at: new Date().toISOString(), what: `the model answered ${response.status}, trying again` }));
+      await new Promise(done => setTimeout(done, process.env.COLLEGE_TEST_MODEL ? 5 : Math.max(wait, WAITS[tries]!)));
+      continue;
+    }
     settle(0);
-    if (await dayIsFull(response)) throw new LimitReached("Bakshi's free answers for today are used up for everyone. They come back at about 1:30 pm. Your chats, files and PDFs stay open.");
+    if (day) throw new LimitReached("Bakshi's free answers for today are used up for everyone. They come back at about 1:30 pm. Your chats, files and PDFs stay open.");
     throw new ModelProviderError(statusToErrorCode(response.status));
   }
 
