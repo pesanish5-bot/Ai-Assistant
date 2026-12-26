@@ -389,6 +389,17 @@ test("the brain opens the sheets each study turn, warns about an invented questi
   second.mock.restore();
   now += 50 * 60_000;
   assert.doesNotMatch(await say("How are you?"), /can't find/);
+  // A wrong sum is thrown away too; if the second try is wrong as well, the right number stands under it.
+  now += 1_000;
+  await say("Teach me rivers for my exam");
+  const sums = t.mock.method(provider, "generate", async (request: Parameters<LanguageModelProvider["generate"]>[0]) =>
+    ({ text: /is 0\.88889, not 4\/9/.test(request.system) ? "E = (1 * 0.20/0.45) + (2 * 0.10/0.45) = 8/9" : "E = (1 * 0.20/0.45) + (2 * 0.10/0.45) = 4/9", model: "mock" }));
+  assert.match(await say("solve question 2"), /= 8\/9$/);
+  sums.mock.restore();
+  const always = t.mock.method(provider, "generate", async () => ({ text: "3 * 4 = 13", model: "mock" }));
+  assert.match(await say("solve question 3"), /= 13\n\nCareful, I worked it out again: 3 \* 4 = 12, not 13\.$/);
+  always.mock.restore();
+  now += 50 * 60_000;
   // A lesson also starts with asking for a question, and "one more" belongs to it.
   await say("Give me a tutorial question on depth");
   for (const more of ["one more please, save nothing", "and another"]) { await say(more); assert.match(systems.at(-1)!, /SHEETS after/, more); }

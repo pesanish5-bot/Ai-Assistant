@@ -19,7 +19,7 @@ export function citedNames(reply: string): string[] {
 }
 
 /** Fractions and decimals in reading order; a table keeps its neighbours even when its lines are jumbled. */
-const numbers = (text: string) => (text.replaceAll("⁄", "/").match(/\d+\s*\/\s*\d+|\d*\.\d+/g) ?? []).map(number => number.replace(/\s/g, "").replace(/^0\./, "."));
+const numbers = (text: string) => (text.replaceAll("⁄", "/").replace(/\/_\{(\d+)\}/g, "/$1").replace(/\\d?frac\{(\d+)\}\{(\d+)\}/g, "$1/$2").match(/\d+\s*\/\s*\d+|\d*\.\d+/g) ?? []).map(number => number.replace(/\s/g, "").replace(/^0\./, "."));
 const neighbours = (list: string[]) => list.slice(1).map((number, i) => `${list[i]} ${number}`);
 
 const triples = (text: string) => {
@@ -47,15 +47,17 @@ export function inventedQuestion(reply: string, find: (name: string) => CitedFil
     const text = file.pages.map(page => page.text).join("\n");
     const asked = numbers(board!);
     const there = numbers(text);
+    // In his real lessons real questions shared 63% and more of their wording, invented ones 42% at most.
+    const wording = [...triples(lines.slice(/^(?:Q\.?\s*)?\d/i.test(title) ? 0 : 1).join("\n"))];
+    const known = triples(text);
+    const same = wording.length >= 8 && known.size >= 8 ? wording.filter(triple => known.has(triple)).length / wording.length : undefined;
     if (asked.length < 3 || there.length < 3) {
-      // Too few numbers to go by: the wording. In his real lessons real questions shared 63% and more, invented ones 40% at most.
-      const wording = [...triples(lines.slice(/^(?:Q\.?\s*)?\d/i.test(title) ? 0 : 1).join("\n"))];
-      const known = triples(text);
-      if (wording.length >= 8 && known.size >= 8 && wording.filter(triple => known.has(triple)).length < wording.length / 2) return file.name;
+      if (same !== undefined && same < 0.5) return file.name;
       continue;
     }
     const pairs = new Set(neighbours(there));
-    if (!neighbours(asked).some(pair => pairs.has(pair))) return file.name;
+    // A table can be stored in a form these numbers are not found in; then the wording speaks for it.
+    if (!neighbours(asked).some(pair => pairs.has(pair)) && !(same !== undefined && same >= 0.75)) return file.name;
   }
   return undefined;
 }

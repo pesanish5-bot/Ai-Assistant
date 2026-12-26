@@ -22,6 +22,7 @@ import { createPcMediaTool, pcMediaAction, PC_MEDIA_ACTIONS, type PcMediaAction 
 import { createPcSettingsTool, isBrightnessLevel, isPowerAction, isRiskyPcSettingsAction, pcSettingsInput, PC_SETTINGS_ACTIONS, type PcSettingsInput, type PcSettingsAction } from "./integrations/pcSettings.ts";
 import type { StudyFiles, StudyRequest } from "./studyFiles.ts";
 import { inventedAgain, inventedWarning } from "./studyLesson.ts";
+import { sumAgain, sumNote, wrongSum } from "./sums.ts";
 import { HEART_RULES, type Heart } from "./heart.ts";
 import { STUDY_CHANGES, type StudyChange, type StudyPlan } from "./studyPlan.ts";
 import { PAPER_KINDS, type PaperChange, type PaperKind, type PaperRequest, type StudyPapers } from "./studyPapers.ts";
@@ -2128,8 +2129,12 @@ export class ConversationBrain {
         const answer = plainMath(response.text);
         const invented = offer.studyNote && this.studyLesson?.invented(answer);
         // With the sheet open in front of him he still made up "question 2" (2026-12-26), so he gets one more try.
-        if (invented && sheets && remaining > 1 && !system.endsWith(AGAIN)) { system += `\n${inventedAgain(invented, answer)}\n${AGAIN}`; continue; }
-        return invented ? `${answer}\n\n${inventedWarning(invented, language ?? "en")}` : answer;
+        const wrong = offer.studyNote ? wrongSum(answer) : undefined;
+        if ((invented && sheets || wrong) && remaining > 1 && !system.endsWith(AGAIN)) {
+          system += `\n${invented && sheets ? inventedAgain(invented, answer) : sumAgain(wrong!, answer)}\n${AGAIN}`;
+          continue;
+        }
+        return [answer, ...(invented ? [inventedWarning(invented, language ?? "en")] : []), ...(wrong ? [sumNote(wrong, language ?? "en")] : [])].join("\n\n");
       }
       if (lastTool === "read_owner_tab") return tabLine("afterRead", language ?? "en");
       if (lastTool) throw new Error("Clipboard results cannot trigger an additional tool.");
