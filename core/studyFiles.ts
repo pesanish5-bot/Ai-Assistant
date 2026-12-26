@@ -368,7 +368,7 @@ export class StudyFiles {
       `Their exercise sheets for unit ${unit} of ${subject}, open in front of you now${cut.length ? ` (not shown: ${cut.join("; ")}; read those with study_files)` : ", complete"}.`
       + " A question you call a tutorial question comes only from here, word for word, with its heading, its printed number and the page in the brackets above it: also for \"next\", \"one more\", \"all of them\" and \"how many\". Go in order and leave out what was already solved above; skip nothing silently."
       + " If nothing here fits the topic, say so; a question you make up is titled \"My own question\" and has no Ref. An earlier \"tutorial question\" that is not in this text was made up by mistake: say so if it comes up."
-      + " Tables were read by a machine and can be jumbled: rebuild them with their totals, and if the probabilities of one do not add up to 1, tell them the sheet has a mistake before solving it.",
+      + " Tables were read by a machine and can be jumbled: rebuild them with their totals, keep which name is on the rows and which on the columns (swapping them changes the answer) and write it as \"rows X, columns Y\", and if the probabilities of one do not add up to 1, tell them the sheet has a mistake before solving it.",
       `${NOTICE}\n<sheets>\n${parts.join("\n")}\n</sheets>`);
     return lines.join("\n");
   }
