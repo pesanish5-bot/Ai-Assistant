@@ -389,18 +389,21 @@ test("the brain opens the sheets each study turn, warns about an invented questi
   second.mock.restore();
   now += 50 * 60_000;
   assert.doesNotMatch(await say("How are you?"), /can't find/);
+  // A lesson also starts with asking for a question, and "one more" belongs to it.
+  await say("Give me a tutorial question on depth");
+  for (const more of ["one more please, save nothing", "and another"]) { await say(more); assert.match(systems.at(-1)!, /SHEETS after/, more); }
 });
 
 test("a page whose formulas lost their letters is read once from its picture (2026-12-26)", async t => {
   let looks = 0;
   const { put, course, files } = await fixture(t, {
     pictures: async (_file: string, pages: number[]) => new Map(pages.map(page => [page, Buffer.from("jpeg")])),
-    describe: () => async () => { looks += 1; return "1. Let f(x, y) = 2 - x - y"; },
+    describe: () => async () => { looks += 1; return "1. Let f(x, y) = 2 - x - y\n[Figure: A table with fractions.]"; },
   });
-  await put("sem/Rivers/Unit 4 Tutorial.txt", "1. Let \uFFFD\uFFFD(\uFFFD\uFFFD) = {2 - \uFFFD\uFFFD");
+  await put("sem/Rivers/Unit 4 Tutorial.txt", "1. Let \uFFFD\uFFFD(\uFFFD\uFFFD) = {2 - \uFFFD\uFFFD\n0 1/10 2/10");
   await put("sem/Rivers/Unit 4 Exercises.txt", "1. How deep is it?");
   await files.addFolder(course);
   await files.settled();
-  for (let i = 0; i < 2; i++) assert.match(await files.lesson("next question of unit 4 rivers", []), /f\(x, y\) = 2 - x - y/);
+  for (let i = 0; i < 2; i++) assert.match(await files.lesson("next question of unit 4 rivers", []), /f\(x, y\) = 2 - x - y[^]*0 1\/10 2\/10/);
   assert.equal(looks, 1);
 });

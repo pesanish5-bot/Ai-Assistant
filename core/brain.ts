@@ -162,13 +162,15 @@ const STUDY_QUESTION = /\b(?:stud(?:y|ying)|exams?|syllabus|notes?|slides?|lectu
 /** Clear enough to start being someone's teacher before anything about their course is known. */
 const STUDY_HELP = /\b(?:study\s+mode|(?:begin|continue)\s+study(?:ing)?|let'?s\s+(?:study|revise)|exams?|syllabus|semester|revis(?:e|ion)|pyqs?|question\s+papers?|teach\s+me|personal\s+teacher|(?:help\s+(?:me\s+)?(?:with\s+)?(?:my\s+)?|start\s+|(?:have|need|want)\s+to\s+)(?:study|studying|studies|prepare)|study\s+(?:plan|with\s+me|for)|my\s+(?:studies|marks|course|subjects))\b|पढ़ाई|पढ़ा\s*(?:ओ|दो|दे)|परीक्षा|एग्ज़?ाम|सिलेबस|পড়াশোনা|পড়া(?:ও|বে)|পরীক্ষা|সিলেবাস/iu;
 /** What a student says to go on, maybe a day later. */
-const STUDY_GO_ON = /^\W*(?:(?:ok(?:ay)?|yes|so|and)[\s,]+)?(?:next(?:\s+(?:one|topic|question))?|answer|done|finished|continue|(?:what'?s|what\s+is)\s+(?:left|next|remaining)|where\s+(?:did|were)\s+we.*|आगे|हो\s+गया|क्या\s+बचा.*|পরেরটা|হয়ে\s+গেছে|কী\s+বাকি.*)\W*$/iu;
+const STUDY_GO_ON = /^\W*(?:(?:ok(?:ay)?|yes|so|and)[\s,]+)?(?:next(?:\s+(?:one|topic|question))?|(?:one\s+more|another)(?:\s+(?:one|question))?|answer|done|finished|continue|(?:what'?s|what\s+is)\s+(?:left|next|remaining)|where\s+(?:did|were)\s+we.*|आगे|हो\s+गया|क्या\s+बचा.*|পরেরটা|হয়ে\s+গেছে|কী\s+বাকি.*)\W*$/iu;
 /** "Next question", "unit 3?": follow-ups name neither a subject nor a study word. */
 /** Long enough to solve a question on paper: after 10 minutes his answers came without the teacher, and "next" skipped a song (2026-12-26). */
 const STUDY_FOLLOW_UP_MS = 45 * 60_000;
 const AGAIN = "This is your last try.";
+/** Asking for exercises opens a lesson: "one more" after it had no sheet and no check, and was made up (2026-12-26). */
+const LESSON_START = /\b(?:tutorials?|exercises?|worksheets?|quiz|practi[cs]e|questions?|units?|chapters?)\b/i;
 /** An answer or a wish inside a lesson; it keeps the lesson open, other talk does not. */
-const LESSON_WORDS = /\d|\b(?:next|ans(?:wers?)?|hints?|steps?|questions?|correct|wrong|right)\b|सवाल|जवाब|उत्तर|প্রশ্ন|উত্তর/iu;
+const LESSON_WORDS = /\d|\b(?:next|more|another|ans(?:wers?)?|hints?|steps?|questions?|correct|wrong|right)\b|सवाल|जवाब|उत्तर|প্রশ্ন|উত্তর/iu;
 const CORRECTABLE = new Set(["study_files", "save_study", "make_study_pdf"]);
 
 const ACCOUNT_QUESTION = /\b(?:portal|att?[ae]nd[ae]n[cs]e?|assignments?|deadlines?|due|submissions?|marks|grades?|results?|time\s?table|notices?|dashboard|my\s+(?:account|college|classes|courses?|tasks?))\b|पोर्टल|अटेंडेंस|हाज़?िरी|उपस्थिति|असाइनमेंट|मार्क्स|रिज़?ल्ट|नोटिस|পোর্টাল|অ্যাটেনডেন্স|উপস্থিতি|অ্যাসাইনমেন্ট|মার্কস|রেজাল্ট|নোটিশ/iu;
@@ -1777,7 +1779,10 @@ export class ConversationBrain {
       return true;
     }
     if (!subjects.length && !teacher?.started) return false;
-    if (STUDY_QUESTION.test(message) || (teacher?.started && STUDY_GO_ON.test(message))) return true;
+    if (STUDY_QUESTION.test(message) || (teacher?.started && STUDY_GO_ON.test(message))) {
+      if (teacher?.started && (LESSON_START.test(message) || STUDY_GO_ON.test(message))) this.studyUntil = Date.now() + STUDY_FOLLOW_UP_MS;
+      return true;
+    }
     const said = new Set(message.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu));
     return subjects.some(subject => (subject.toLowerCase().match(/[\p{L}\p{M}\p{N}]{3,}/gu) ?? []).some(word => word !== "and" && word !== "the" && said.has(word)));
   }

@@ -474,8 +474,10 @@ export class StudyFiles {
         try {
           const pictures = await this.pictures(path.join(source.folder, file.rel), pages);
           await Promise.all([...pictures].map(async ([page, jpeg]) => {
-            const text = await describe(jpeg);
-            if (text.trim()) file.pages[page - 1] = { text: text.trim(), how: "seen" };
+            const text = (await describe(jpeg)).trim();
+            // "[Figure: a table with fractions]" lost the numbers the PDF's own text still had (2026-12-26).
+            const before = /\[Figure:[^\]]*\btable\b/i.test(text) ? `\n\n[The tables of this page, as the PDF reader saw them]\n${file.pages[page - 1]!.text}` : "";
+            if (text) file.pages[page - 1] = { text: text + before, how: "seen" };
           }));
         } catch { failed = true; } // No internet or a busy model: do not make the owner wait for every page.
       }
