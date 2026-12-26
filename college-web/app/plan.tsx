@@ -4,16 +4,16 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { Memory } from "../lib/memory.ts";
 import { call, said } from "./call.ts";
 
-type View = ReturnType<Memory["view"]>;
+export type View = ReturnType<Memory["view"]>;
 type Exam = View["exams"][number];
 const STATES = [["later", "To do"], ["started", "Started"], ["hard", "Hard"], ["done", "Done"]] as const;
 const WEEK = 7;
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-const dayOf = (date: string, words: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short" }) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-IN", { timeZone: "UTC", ...words });
+export const dayOf = (date: string, words: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short" }) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-IN", { timeZone: "UTC", ...words });
 
 /** The days up to the exams, and everything Bakshi remembers: all of it can be changed or deleted here. */
-export default function Plan({ open, google, onAgain }: { open: boolean; google: boolean; onAgain: () => void }) {
+export default function Plan({ open, google, onAgain, onDays }: { open: boolean; google: boolean; onAgain: () => void; onDays: () => void }) {
   const [view, setView] = useState<View>();
   const [form, setForm] = useState<Exam | "new">();
   const [busy, setBusy] = useState(false);
@@ -93,6 +93,7 @@ export default function Plan({ open, google, onAgain }: { open: boolean; google:
       {days.length > 0 ? (
         <div className="part">
           <h3>Day by day</h3>
+          <button type="button" onClick={onDays}>Open my calendar</button>
           <ul className="days">{days.slice(0, WEEK).map(day)}</ul>
           {days.length > WEEK && <details><summary>The days after <small>{days.length - WEEK}</small></summary><ul className="days">{days.slice(WEEK).map((entry, i) => day(entry, i + WEEK))}</ul></details>}
           {tooMuch.length > 0 && <p>There isn't time for everything. Learn only the basics of: {tooMuch.join(", ")}.</p>}

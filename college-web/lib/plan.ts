@@ -9,6 +9,9 @@ export const ANY_TIME: Time = { hours: 0, off: [], dates: [], agreed: false };
 /** An exam with this name is only a day to be ready by. */
 export const GOAL = "Goal";
 
+/** What stands for the subject on a day without studying. */
+export const FREE = "Your free day";
+
 const DAY = 86_400_000;
 /** Two topics a day leave room for lectures, meals and sleep; three only when it does not fit otherwise. */
 const USUAL = 2;
@@ -18,7 +21,7 @@ const inHours = (hours: number) => Math.min(5, Math.max(1, Math.round(hours / 1.
 const SHOWN = 60;
 
 export const daysUntil = (date: string, today: string) => Math.round((Date.parse(date) - Date.parse(today)) / DAY);
-const plus = (today: string, days: number) => new Date(Date.parse(today) + days * DAY).toISOString().slice(0, 10);
+export const plus = (today: string, days: number) => new Date(Date.parse(today) + days * DAY).toISOString().slice(0, 10);
 const ORDER = ["hard", "started", "later"];
 const VERB: Record<string, string> = { hard: "Work through", started: "Finish", later: "Learn" };
 
@@ -46,7 +49,7 @@ export function planDays(subjects: readonly PlanSubject[], today: string, time =
     const days: Day[] = [];
     for (let day = 0; day <= exams.at(-1)!.left; day++) {
       const now = exams.filter(({ left }) => left === day);
-      if (free(day) && !now.length) { days.push({ date: plus(today, day), tasks: [{ text: "No studying today", subject: "Your free day" }] }); continue; }
+      if (free(day) && !now.length) { days.push({ date: plus(today, day), tasks: [{ text: "No studying today", subject: FREE }] }); continue; }
       const soon = exams.filter(({ left, revise }) => day >= revise && day < left);
       const tasks: Task[] = now.map(({ subject, name }) => ({ text: name === GOAL ? "Be ready by today" : name === "Exam" ? name : `Exam: ${name}`, subject: subject.name }));
       for (const { subject } of soon) {

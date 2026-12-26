@@ -5,6 +5,7 @@ import { markdown } from "../../core/studyPage.ts";
 import { preparePhoto } from "../../student-web/lib/photo.ts";
 import { call, said } from "./call.ts";
 import Again from "./again.tsx";
+import Calendar from "./calendar.tsx";
 import Files, { type ClassFiles, type DeskFile } from "./files.tsx";
 import LeftToday, { type Left } from "./left.tsx";
 import Orb from "./orb.tsx";
@@ -36,8 +37,8 @@ const CELLS = [
   ["tell", "Tell us", "M12 19.5c-5-3.6-8-6.4-8-9.8A4.2 4.2 0 0 1 12 7.6a4.2 4.2 0 0 1 8 2.1c0 3.4-3 6.2-8 9.8z"],
   ["account", "Account", "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.5 20c1-4 4-5.5 7.5-5.5s6.5 1.5 7.5 5.5"],
 ] as const;
-/** "again" opens from the start page and from Exams. */
-type Open = "" | "menu" | "again" | (typeof CELLS)[number][0];
+/** "again" and "days" open from the start page and from Exams. */
+type Open = "" | "menu" | "again" | "days" | (typeof CELLS)[number][0];
 
 // Everything in the text is escaped by markdown(); only its own tags come out.
 const Answer = memo(function Answer({ text, sources }: { text: string; sources?: Source[] }) {
@@ -182,7 +183,7 @@ export default function Study({ name, owner, google, search: canSearch }: { name
     try { await call(forever ? "/api/account" : "/api/logout", { method: forever ? "DELETE" : "POST" }); location.assign("/login"); } catch (problem) { setNote(said(problem)); }
   }
 
-  const sheet = shown !== "" && shown !== "menu";
+  const sheet = shown !== "" && shown !== "menu" && shown !== "days";
   const view = sheet ? "sheet" : shown || (messages.length || busy || chat ? "chat" : "home");
   const mood = voice.talk === "hearing" ? "listening" : voice.talk === "speaking" ? "speaking" : writing ? writing.text ? "speaking" : "thinking" : error ? "error" : "idle";
   const word = voice.talk === "hearing" ? "Listening" : voice.talk === "speaking" ? "Speaking" : writing ? writing.text ? "Answering" : search ? "Searching" : "Thinking" : view === "home" ? `What are we studying, ${name}?` : "";
@@ -221,6 +222,7 @@ export default function Study({ name, owner, google, search: canSearch }: { name
               <button className="main" type="button" onClick={talkTap}>{talking ? "Stop" : "Talk with Bakshi"}</button>
               {!files.length && <button type="button" onClick={() => setShown("files")}>Add my notes</button>}
               {STARTS.map(([title, text]) => <button key={title} type="button" onClick={() => { setDraft(text); box.current?.focus(); }}>{title}</button>)}
+              <button type="button" onClick={() => setShown("days")}>My calendar</button>
               <button type="button" onClick={() => setShown("again")}>What keeps coming back</button>
             </div>
           </div>
@@ -244,6 +246,8 @@ export default function Study({ name, owner, google, search: canSearch }: { name
         </form>
       </main>
 
+      {shown === "days" && <Calendar onPlan={() => setShown("plan")} onStart={text => { void open(); setDraft(text); }} canStart={!busy} />}
+
       {/* Every sheet stays mounted, so files go on being read and PDFs being made while it is closed. */}
       <aside className="sheet" hidden={!sheet}>
         <div hidden={shown !== "chats"}>
@@ -256,7 +260,7 @@ export default function Study({ name, owner, google, search: canSearch }: { name
               </li>))}</ul> : <p className="quiet">Your chats will be here. Ask your first question.</p>}
           </section>
         </div>
-        <div hidden={shown !== "plan"}><Plan open={shown === "plan"} google={google} onAgain={() => setShown("again")} /></div>
+        <div hidden={shown !== "plan"}><Plan open={shown === "plan"} google={google} onAgain={() => setShown("again")} onDays={() => setShown("days")} /></div>
         <div hidden={shown !== "again"}><Again open={shown === "again"} onFiles={() => setShown("files")} onPractise={question => { setDraft(`I want to practise this old exam question. Give me a hint first and let me try: ${question}`); setShown(""); setTimeout(() => box.current?.focus()); }} /></div>
         <div hidden={shown !== "files"}><Files files={files} setFiles={setFiles} shared={shared} setShared={setShared} google={google} onRead={loadChats} /></div>
         <div hidden={shown !== "pdfs"}><Papers files={files} shared={shared} left={left?.pdfs} onMade={loadChats} /></div>
