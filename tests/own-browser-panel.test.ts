@@ -150,7 +150,7 @@ test("manual sign-in uses the allowed domain, returns no page data and Stop clos
   const opened = await f.post({ action: "sign-in", id: EXISTING.id, domain: EXISTING.domains[1] });
   assert.equal(opened.status, 200);
   assert.deepEqual(await opened.json(), { enabled: true, sites: [EXISTING], isOpen: true });
-  assert.deepEqual(f.commands, [["open", "https://example.org/"], ["get", "url"]]);
+  assert.deepEqual(f.commands.slice(-2), [["open", "https://example.org/"], ["get", "url"]]);
   assert.equal(f.ownBrowser.isOpen, true);
   await assert.rejects(f.ownBrowser.read({}), /manual sign-in/);
   assert.equal((await f.post({ action: "stop" }, {})).status, 401);

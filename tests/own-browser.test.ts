@@ -5,7 +5,7 @@ import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { AppendOnlyActionLog } from "../core/actionLog.ts";
 import { loadConfig } from "../core/config.ts";
-import { OWN_BROWSER_POLICY, OwnBrowser } from "../core/integrations/ownBrowser.ts";
+import { KEEP_LOGINS_POLICY, OWN_BROWSER_POLICY, OwnBrowser } from "../core/integrations/ownBrowser.ts";
 import type { BrowserView } from "../core/integrations/browserView.ts";
 import type { AgentBrowserRunner } from "../core/integrations/browser.ts";
 import { MemoryLogger } from "../core/observability.ts";
@@ -28,7 +28,11 @@ async function fixture(t: TestContext, settings: { enabled?: boolean; empty?: bo
   await mkdir(configDir);
   const allowlist = path.join(configDir, "browser-allowlist.json");
   await writeFile(allowlist, JSON.stringify({ sites: settings.empty ? [] : SITES }));
+  const settingsFile = path.join(dataDir, "browser-profile", "Default", "Secure Preferences");
+  await mkdir(path.dirname(settingsFile), { recursive: true });
+  await writeFile(settingsFile, JSON.stringify({ session: { restore_on_startup: 1 } }));
   const calls: string[][] = [];
+  let earlier: { url: string; signedOut: boolean } | undefined;
   let current = HOME;
   let redirect: string | undefined;
   let onOpen: (() => Promise<void>) | undefined;
@@ -75,6 +79,11 @@ async function fixture(t: TestContext, settings: { enabled?: boolean; empty?: bo
     }
     if (command.join(" ") === "get count input[type=password]") return ok({ count: passwordFields });
     if (command.join(" ") === "stream status") return ok({ port: 4567 });
+    if (command[0] === "eval") return ok({ result: true });
+    if (command[0] === "back") {
+      if (earlier) { current = earlier.url; passwordFields = earlier.signedOut ? 1 : 0; }
+      return ok({ url: current });
+    }
     if (command[0] === "close") return closeFails ? { success: false, error: "PRIVATE_PAGE_TEXT" } : ok();
     assert.fail(`Unexpected browser command: ${command[0]}`);
   };
@@ -89,7 +98,8 @@ async function fixture(t: TestContext, settings: { enabled?: boolean; empty?: bo
     await browser.close();
     await rm(dataDir, { recursive: true, force: true });
   });
-  return { browser, calls, edge, dataDir, options, allowlist, logger,
+  return { browser, calls, edge, dataDir, settingsFile,
+    openedBefore: (url: string, signedOut = false) => { earlier = { url, signedOut }; }, options, allowlist, logger,
     commands: () => calls.map(args => args.slice(args.indexOf("--json") + 1).join(" ")),
     redirect: (url: string) => { redirect = url; },
     setCurrent: (url: string) => { current = url; },
@@ -115,6 +125,7 @@ function flag(args: string[], name: string): string {
 
 test("own browser is off by default and does not start the runner or create a profile", async t => {
   const f = await fixture(t);
+  await rm(path.join(f.dataDir, "browser-profile"), { recursive: true });
   const previous = process.env.BAKSHI_OWN_BROWSER;
   delete process.env.BAKSHI_OWN_BROWSER;
   try {
@@ -714,6 +725,39 @@ test("a login is used only after the owner's own yes, and only shown links can b
   const out = await f.browser.checkSite({ site: "music", url: "" });
   assert.deepEqual([out.signedOut, out.text, out.links], [true, "", []]);
   assert.ok((await f.readLog()).some(entry => entry.toolName === "browser.own.read" && entry.host === "music.example.com"));
+});
+
+test("a portal whose front page always shows the login is read from the page the owner had open", async t => {
+  const f = await fixture(t);
+  await f.allowLogin(true);
+  f.signedOut(true);
+  f.openedBefore("https://music.example.com/home");
+  const page = await f.browser.checkSite({ site: "music", url: "" });
+  assert.equal(page.signedOut, false);
+  assert.match(page.text, /PRIVATE_PAGE_TEXT/);
+
+  f.signedOut(true);
+  f.openedBefore("https://evil.example.net/home");
+  const away = await f.browser.checkSite({ site: "music", url: "" });
+  assert.deepEqual([away.signedOut, away.text], [true, ""], "never a page of another site");
+});
+
+test("before the first sign-in window Edge is told to keep logins, once and with nothing else allowed (2026-12-26)", async t => {
+  const f = await fixture(t);
+  await rm(f.settingsFile);
+  await f.browser.open({ url: HOME });
+  await f.browser.close();
+  assert.ok(!f.commands().some(command => command.startsWith("eval")), "only a window the owner can close needs it");
+  await f.browser.open({ url: HOME }, true);
+  const setup = f.calls.filter(args => args.some(arg => arg.includes("restore_on_startup") || arg.startsWith("chrome:")));
+  assert.deepEqual(setup.map(args => args.slice(args.indexOf("--json") + 1)[0]), ["open", "eval"]);
+  assert.deepEqual(JSON.parse(await readFile(flag(setup[0], "--action-policy"), "utf8")), KEEP_LOGINS_POLICY);
+  assert.notEqual(flag(f.calls.at(-1)!, "--session"), flag(setup[0], "--session"));
+  assert.deepEqual(JSON.parse(await readFile(flag(f.calls.at(-1)!, "--action-policy"), "utf8")), OWN_BROWSER_POLICY);
+  await f.browser.close();
+  await writeFile(f.settingsFile, JSON.stringify({ session: { restore_on_startup: 1 } }));
+  await f.browser.open({ url: HOME }, true);
+  assert.equal(f.commands().filter(command => command.startsWith("eval")).length, 1);
 });
 
 test("after a sign-in by hand the owner is asked once whether Bakshi may use that login", async t => {
