@@ -223,7 +223,7 @@ export default function Study({ name, owner, google, search: canSearch, brain }:
             {messages.map((message, i) => message.role === "user" ? <p className="mine" key={i}>{message.text}</p> : (
               <Fragment key={i}>
                 <Answer text={message.text} sources={message.sources} />
-                {(message.kept || message.missed) && <p className="kept" role="status"><span>{[message.kept && `Remembered: ${message.kept.join("; ").replace(/[.!?।]$/, "")}.`, message.missed && "Something you told me couldn't be noted. You can add it yourself."].filter(Boolean).join(" ")}</span> <button type="button" onClick={() => setShown("plan")}>Open my exam plan</button></p>}
+                {(message.kept || message.missed) && <p className="kept" role="status"><span>{[message.kept && `Remembered: ${message.kept.join("; ").replace(/[.!?।]$/, "")}.`, message.missed && "Something you told me couldn't be kept. You can write it there yourself."].filter(Boolean).join(" ")}</span> <button type="button" onClick={() => setShown("plan")}>See what I remember</button></p>}
               </Fragment>))}
             {writing && <><p className="mine">{writing.question}</p>{writing.text ? <Answer text={writing.text} /> : <p className="typing" aria-hidden="true"><i /><i /><i /></p>}</>}
           </div>

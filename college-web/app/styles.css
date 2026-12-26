@@ -162,6 +162,7 @@ input[type=radio] { width: 20px; height: 20px; flex: none; accent-color: var(--g
 .kept button:hover:enabled, .name:hover:enabled { background: none; text-decoration-color: currentColor; }
 .files + .pdfs { margin-top: 34px; padding-top: 28px; border-top: 1px solid var(--line); }
 .sheet li > button { flex: none; }
+.sheet li > .name { flex: 0 1 auto; line-height: 1.4; }
 .sheet [aria-pressed=true] { border-color: var(--gold); background: var(--gold); color: var(--on-gold); }
 .sheet .row > * { flex: 1; white-space: nowrap; }
 .camera { position: absolute; z-index: 5; top: 82px; left: var(--gutter); width: 112px; overflow: hidden; border: 1px solid var(--line); border-radius: 18px 18px 18px 6px; background: var(--void); pointer-events: none; }

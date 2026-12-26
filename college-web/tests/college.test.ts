@@ -24,6 +24,7 @@ import * as again from "../app/api/repeats/route.ts";
 import { ai, cost as costOf } from "../lib/model.ts";
 import { mistake } from "../lib/check.ts";
 import { deskOf } from "../lib/desk.ts";
+import { STARTING_RULES } from "../lib/memory.ts";
 import { today } from "../lib/db.ts";
 import { site } from "../lib/site.ts";
 import { recent } from "../lib/teacher.ts";
@@ -497,7 +498,7 @@ test("memory: a new chat knows what an old one was told, in the same single requ
   model.lines = "";
   await riya.say("What now?");
   const { system } = api.asked[1];
-  for (const known of [/3rd semester/, new RegExp(`${date} \\(in 12 days\\), counts 60 marks`), /hard: Normalization/, /Their rule for every lesson: After every topic we solve its tutorial/, /plan for today: DBMS: Work through Normalization/]) assert.match(system, known);
+  for (const known of [/3rd semester/, new RegExp(`${date} \\(in 12 days\\), counts 60 marks`), /hard: Normalization/, /They asked you to remember: After every topic we solve its tutorial/, /plan for today: DBMS: Work through Normalization/]) assert.match(system, known);
   const view = await (await riya.ask(memory.GET)).json();
   assert.deepEqual(view.exams[0], { subject: "DBMS", exam: "Exam", date, when: "in 12 days", left: 12, counts: "60 marks", mark: "" });
   assert.equal(view.days[0].tasks[0].text, "Work through Normalization");
@@ -563,7 +564,7 @@ test("memory: the student changes and deletes each thing, and all of it", async 
   await set({ kind: "topic", subject: "Mathematics", topic: "Matrix algebra", was: "Matrices", value: "hard" });
   await set({ kind: "rule", value: "Always two examples", was: "Always one example first" });
   let view = await (await riya.ask(memory.GET)).json();
-  assert.deepEqual([view.course, view.rules, view.past, view.subjects], ["B.Tech", ["Always two examples"], [{ name: "Physics", term: "Sem 1", mark: "71" }], [{ name: "Mathematics", topics: [{ name: "Matrix algebra", state: "hard" }] }]]);
+  assert.deepEqual([view.course, view.rules, view.past, view.subjects], ["B.Tech", [...STARTING_RULES, "Always two examples"], [{ name: "Physics", term: "Sem 1", mark: "71" }], [{ name: "Mathematics", topics: [{ name: "Matrix algebra", state: "hard" }] }]]);
   assert.deepEqual(view.exams, [{ subject: "Mathematics", exam: "End", date: inDays(10), when: "in 10 days", left: 10, counts: "", mark: "" }]);
 
   for (const [body, said] of [[{ kind: "exam", subject: "Maths", exam: "End", date: "2027-02-31" }, /date/], [{ kind: "exam", subject: "Maths", exam: "End", date: "9999-01-01" }, /date/], [{ kind: "exam", subject: "Maths", exam: "Mid", mark: "30/25" }, /18\/25/],
@@ -579,7 +580,7 @@ test("memory: the student changes and deletes each thing, and all of it", async 
   await set({ kind: "remove_topic", subject: "Mathematics", topic: "Matrix algebra" });
   await set({ kind: "remove_exam", subject: "Mathematics", exam: "End" });
   view = await set({ kind: "remove_subject", subject: "Mathematics" });
-  assert.deepEqual([view.course, view.rules, view.past, view.subjects, view.exams, view.days], ["", [], [], [], [], []]);
+  assert.deepEqual([view.course, view.rules, view.past, view.subjects, view.exams, view.days], ["", [...STARTING_RULES], [], [], [], []]);
 
   // Cleared: gone from the disk and from the next question, and an old message does not bring it back.
   model.lines = block({ kind: "subject", subject: "Geology" });
@@ -591,6 +592,35 @@ test("memory: the student changes and deletes each thing, and all of it", async 
   await riya.say("And now?", { chat: last.done.chat });
   assert.doesNotMatch(api.asked.at(-1).system, /Geology/);
   assert.deepEqual((await (await riya.ask(memory.GET)).json()).subjects, []);
+});
+
+test("memory: a saved rule changes only after two warnings and two yeses, which cost no question and no model", async t => {
+  const model = noting();
+  const { person, api } = await world(t, FREE, model);
+  const riya = await person("Riya");
+  const rules = async () => (await (await riya.ask(memory.GET)).json()).rules as string[];
+  const { last } = await riya.say("Teach me joins. Always remember to use tables.");
+  assert.deepEqual(last.done.kept, ["Rule: Always remember to use tables."], "the model noted nothing");
+  assert.match(api.asked[0].system, /Rules for lessons that hold until the student changes them[^\n]*explain the method and its formula/);
+
+  model.lines = block({ kind: "remove_rule", value: "Always remember to use tables." });
+  const chat = (await riya.say("forget the rule about tables")).last.done;
+  assert.match(chat.text, /Good, let us begin\.\n\n\*\*Wait, this changes something I remember for you\. If I do it, the rule “Always remember to use tables\.” is deleted.*Say yes or no\.\*\*$/);
+  assert.ok((await rules()).includes("Always remember to use tables."));
+  model.lines = "";
+  const [asked, left] = [api.asked.length, chat.left];
+  // In another chat a yes means something else.
+  const again = async (text: string, id = chat.chat) => (await riya.say(text, { chat: id })).last.done;
+  assert.match((await again("yes")).text, /^Last check/);
+  assert.ok((await rules()).includes("Always remember to use tables."));
+  assert.match((await again("yes")).text, /^Done/);
+  assert.ok(!(await rules()).includes("Always remember to use tables."));
+  const { text, left: after } = await again("next");
+  assert.equal(text, "Good, let us begin.");
+  assert.equal(api.asked.length, asked + 1);
+  assert.equal(left.messages - after.messages, 1);
+  const { messages } = await (await riya.ask(oneChat.GET, "GET", { id: chat.chat })).json();
+  assert.equal(messages.length, 8, "the warnings stand in the chat");
 });
 
 test("memory: clearing while an answer is being written is not undone by that answer", async t => {

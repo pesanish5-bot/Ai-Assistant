@@ -32,11 +32,17 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
   const chat = typeof body.chat === "string" ? body.chat : undefined;
   const before = chat ? db.messages(student, chat) : [];
   if (!before) return problem("This chat isn't here any more.", 404);
+  const desk = deskOf(student);
+  // A yes or no to one of the two warnings: no model, and it takes no question from the day.
+  const sure = photo || !chat ? undefined : desk.askTwice.hear(chat, question);
+  if (sure) {
+    db.saveTurn(student, chat, question, sure, []);
+    return new Response(`${JSON.stringify({ done: { chat, text: sure, sources: [], left: db.leftToday(student) } })}\n`, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store, no-transform" } });
+  }
   const facts = ai();
   if (!facts) return problem("Bakshi isn't connected yet. Please tell the person who invited you.", 503);
 
   const search = facts.search && body.search === true;
-  const desk = deskOf(student);
   const [{ files }, shared, sheets, pages] = await Promise.all([desk.list(), classList(), desk.lesson(question, before.slice(-8).reverse().map(({ text }) => text)), desk.pagesAbout(question.length < 60 ? `${before.at(-2)?.text ?? ""} ${question}` : question)]);
   db.take(student, "messages");
   if (search) {
@@ -70,7 +76,7 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
         const read = page && !("problem" in page) ? page : undefined;
         if (read) text += `\n\n<website>\n${read.title}\n${read.text.replace(/<\/website>/gi, "")}\n</website>`;
         if (unread) text += "\n\n(The page at this address could not be read. Say nothing about what is on it.)";
-        const system = teacher(files.map(file => file.name), shared, today, facts.search, body.spoken === true, memory.note());
+        const system = teacher(files.map(file => file.name), shared, today, facts.search, body.spoken === true, memory.note(), memory.startingRules);
         const write = (more = "") => askModel({ student, search: search && !more, system: system + more, onText: show,
           messages: [...recent(before).map(({ role, text: said }) => ({ role, content: said })), { role: "user", content: photo ? [picture(photo), { type: "text", text }] : text }] });
         let answer = await write();
@@ -99,15 +105,19 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
         let kept: string[] = [];
         let missed = notes !== "" && memory.changed > asking;
         let plan = "";
+        let warning = "";
         try {
-          if (notes && !missed && (!chat || db.messages(student, chat))) {
+          // Also without notes: he forgets them now and then, and what they asked to remember is kept all the same.
+          if (!missed && memory.changed <= asking && (!chat || db.messages(student, chat))) {
             const learned = memory.learn(notes, question, earlier, earlier && before.at(-1)?.text);
             ({ kept, missed } = learned);
+            if (learned.losses) warning = `\n\n**${desk.askTwice.start(chat, learned.losses)}**`;
             if (learned.plan) plan = `\n\n${memory.table()}`;
           }
         } catch (error) { logProblem("/api/chat memory", error); }
-        const full = `${unread ? `> I couldn't read that page: ${unread}.\n\n` : ""}${said}${wrong ? `\n\n> ${wrong.note}` : ""}${plan}${answer.cut ? "\n\n> This answer was cut off. Write “go on” for the rest." : ""}`;
+        const full = `${unread ? `> I couldn't read that page: ${unread}.\n\n` : ""}${said}${wrong ? `\n\n> ${wrong.note}` : ""}${plan}${answer.cut ? "\n\n> This answer was cut off. Write “go on” for the rest." : ""}${warning}`;
         const saved = db.saveTurn(student, chat, photo ? `${asked}\n\n[Photo attached]` : asked, full, answer.sources);
+        if (warning) desk.askTwice.named(saved);
         send({ done: { chat: saved, text: full, sources: answer.sources, left: db.leftToday(student), ...(kept.length ? { kept } : {}), ...(missed ? { missed } : {}) } });
       } catch (error) {
         // A question without an answer does not count.

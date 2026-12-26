@@ -4,6 +4,7 @@ import path from "node:path";
 import { ModelProviderError, type LanguageModelProvider } from "../../core/llm.ts";
 import { STUDY_PAGE_PROMPT } from "../../core/integrations/vision.ts";
 import { STUDY_TYPES } from "../../core/integrations/studyReader.ts";
+import { AskTwice } from "../../core/remember.ts";
 import type { CitedFile } from "../../core/studyLesson.ts";
 import { StudyFiles, type StudyMaterial, type StudyMaterialRequest } from "../../core/studyFiles.ts";
 import { StudyPapers, type PaperRequest } from "../../core/studyPapers.ts";
@@ -53,6 +54,8 @@ export class Desk {
   private readonly files: StudyFiles;
   readonly papers: StudyPapers;
   readonly memory: Memory;
+  /** Before something remembered is changed from a chat. */
+  readonly askTwice = new AskTwice();
   /** What could not be made and why; what was made shows in the list itself. */
   private said: string[] = [];
   private closed = false;

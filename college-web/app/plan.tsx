@@ -29,19 +29,23 @@ export default function Plan({ open, google, onAgain, onDays }: { open: boolean;
     finally { setBusy(false); }
   }
   /** Sends a small form and empties it when it was saved. */
-  const submit = (changes: (field: (name: string) => string, all: (name: string) => string) => Array<Record<string, unknown>>, after?: () => void) => async (event: FormEvent<HTMLFormElement>) => {
+  const submit = (changes: (field: (name: string) => string, all: (name: string) => string) => Array<Record<string, unknown>>, after?: () => void, saved: Record<string, string> = {}) => async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const at = event.currentTarget;
     const fields = new FormData(at);
+    const other = Object.entries(saved).filter(([name, old]) => old && String(fields.get(name) ?? "").trim() !== old).map(([name, old]) => `“${old}” to “${String(fields.get(name) ?? "").trim() || "nothing"}”`);
+    if (other.length && !sure(`Change ${other.join(" and ")}`)) return;
     if (await save(...changes(name => String(fields.get(name) ?? "").trim(), name => fields.getAll(name).join()))) { at.reset(); after?.(); }
   };
+  /** Two warnings before anything he remembers is changed or deleted (the owner's rule, 2026-12-26). */
+  const sure = (what: string) => confirm(`${what}? This changes what Bakshi remembers, in every chat.`) && confirm(`Last check: ${what}? The old one can't be brought back.`);
   function rename(title: string, old: string, change: (text: string) => Record<string, unknown>) {
     const text = prompt(title, old)?.trim();
-    if (text && text !== old) void save(change(text));
+    if (text && text !== old && sure(`Change “${old}” to “${text}”`)) void save(change(text));
   }
-  const remove = (what: string, change: Record<string, unknown>) => { if (confirm(`Delete ${what}? Bakshi forgets it.`)) void save(change); };
+  const remove = (what: string, change: Record<string, unknown>) => { if (sure(`Delete ${what}`)) void save(change); };
   async function forget() {
-    if (!confirm("Delete everything Bakshi remembers about your studies, with your exams and topics? This can't be undone. Your chats, files and PDFs stay.")) return;
+    if (!confirm("Delete everything Bakshi remembers about your studies, with your exams and topics? This can't be undone. Your chats, files and PDFs stay.") || !confirm("Last check: really delete all of it?")) return;
     setError("");
     try { setView(await call<View>("/api/memory", { method: "DELETE" })); setForm(undefined); } catch (problem) { setError(said(problem)); }
   }
@@ -74,7 +78,7 @@ export default function Plan({ open, google, onAgain, onDays }: { open: boolean;
         {ahead.length ? <ul>{ahead.map(exam)}</ul> : <p className="quiet">{over.length ? "No exam ahead. Add the next one." : "Add your exams here, or tell Bakshi in a chat: “My DBMS exam is on 12 January.”"}</p>}
         {!form && <button type="button" className={ahead.length ? undefined : "main"} onClick={() => setForm("new")}>Add an exam</button>}
         {form && (
-          <form key={editing ? `${editing.subject}/${editing.exam}` : "new"} onSubmit={submit(field => [{ kind: "exam", subject: editing?.subject ?? field("subject"), exam: field("exam"), date: field("date"), value: field("counts"), mark: field("mark"), was: editing?.exam ?? "" }], () => setForm(undefined))}>
+          <form key={editing ? `${editing.subject}/${editing.exam}` : "new"} onSubmit={submit(field => [{ kind: "exam", subject: editing?.subject ?? field("subject"), exam: field("exam"), date: field("date"), value: field("counts"), mark: field("mark"), was: editing?.exam ?? "" }], () => setForm(undefined), editing && { exam: editing.exam, date: editing.date, counts: editing.counts, mark: editing.mark })}>
             {editing ? <strong>{editing.subject}</strong> : <label>Subject<input name="subject" required maxLength={80} list="my-subjects" autoFocus /></label>}
             <datalist id="my-subjects">{subjects.map(({ name }) => <option key={name} value={name} />)}</datalist>
             <label>Which exam<input name="exam" required maxLength={80} defaultValue={editing?.exam ?? "End semester"} /></label>
@@ -135,7 +139,7 @@ export default function Plan({ open, google, onAgain, onDays }: { open: boolean;
 
       <div className="part">
         <h3>What else Bakshi remembers</h3>
-        <form key={`${course}/${year}`} onSubmit={submit(field => [{ kind: "course", value: field("course") }, { kind: "year", value: field("year") }])}>
+        <form key={`${course}/${year}`} onSubmit={submit(field => [{ kind: "course", value: field("course") }, { kind: "year", value: field("year") }], undefined, { course, year })}>
           <div className="pair">
             <label>Course<input name="course" maxLength={80} defaultValue={course} /></label>
             <label>Year or semester<input name="year" maxLength={80} defaultValue={year} /></label>
@@ -145,12 +149,13 @@ export default function Plan({ open, google, onAgain, onDays }: { open: boolean;
         {past.length > 0 && <><h4>Earlier marks</h4><ul>{past.map(({ name, term, mark }) => (
           <li key={`${name}/${term}`}><button className="name" type="button" disabled={busy} aria-label={`Change the marks of ${name}, ${term}`} onClick={() => rename(`Marks for ${name}, ${term}`, mark, value => ({ kind: "past_mark", subject: name, exam: term, value }))}>{name}, {term}: {mark}</button>
             <button className="drop" type="button" disabled={busy} aria-label={`Delete the marks of ${name}, ${term}`} onClick={() => remove(`the marks of ${name}, ${term}`, { kind: "remove_past_mark", subject: name, exam: term })}>×</button></li>))}</ul></>}
-        <h4>Rules for your lessons</h4>
+        <h4>What Bakshi keeps to in every chat</h4>
+        <p className="quiet">Say “remember that …” in a chat, or add it here. He starts with a few rules for good lessons; change them if you like it another way. Before anything here changes, you are asked twice.</p>
         {rules.length > 0 && <ul>{rules.map(rule => (
-          <li key={rule}><button className="name" type="button" disabled={busy} aria-label={`Change the rule ${rule}`} onClick={() => rename("Your rule", rule, value => ({ kind: "rule", value, was: rule }))}>{rule}</button>
+          <li key={rule}><button className="name" type="button" disabled={busy} aria-label={`Change the rule ${rule}`} onClick={() => rename("What should he keep to?", rule, value => ({ kind: "rule", value, was: rule }))}>{rule}</button>
             <button className="drop" type="button" disabled={busy} aria-label={`Delete the rule ${rule}`} onClick={() => remove("this rule", { kind: "remove_rule", value: rule })}>×</button></li>))}</ul>}
         <form onSubmit={submit(field => [{ kind: "rule", value: field("rule") }])}>
-          <label>How should every lesson go?<input name="rule" required maxLength={160} placeholder="After every topic we solve its tutorial" /></label>
+          <label>Something to remember<input name="rule" required maxLength={300} placeholder="Always give me two examples" /></label>
           <div className="row"><button type="submit" disabled={busy}>Add</button></div>
         </form>
       </div>
