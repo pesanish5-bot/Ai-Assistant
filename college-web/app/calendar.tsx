@@ -10,6 +10,8 @@ import { dayOf, type View } from "./plan.tsx";
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const ask = ({ text, subject, topic }: Task) => topic ? `Teach me ${topic} (${subject}) from the beginning, for my exam.` : `Help me with this for ${subject}: ${text}.`;
 
+const localToday = () => new Date().toLocaleDateString("en-CA");
+
 /** The days of the plan around Bakshi: a spiral to pull, or the month. Where there is no 3D, the same days are a plain month. */
 export default function Calendar({ onPlan, onStart, canStart }: { onPlan: () => void; onStart: (question: string) => void; canStart: boolean }) {
   const [view, setView] = useState<View>();
@@ -25,12 +27,13 @@ export default function Calendar({ onPlan, onStart, canStart }: { onPlan: () => 
   const scene = useRef<CalendarScene>(undefined);
   const [ready, setReady] = useState(false);
 
-  useEffect(() => { call<View>("/api/memory").then(answer => { setView(answer); setChosen(answer.days[0]?.date ?? ""); }, problem => setError(said(problem))); }, []);
+  useEffect(() => { call<View>("/api/memory").then(answer => { setView(answer); setChosen(answer.days[0]?.date ?? localToday()); }, problem => setError(said(problem))); }, []);
 
-  const today = view?.days[0]?.date ?? "";
+  // Without an exam there is no plan yet: the next four weeks are shown empty.
+  const today = view ? view.days[0]?.date ?? localToday() : "";
   const month = flat || design === "month";
   // The plan covers the next 60 days; a later exam is still in its month.
-  const end = [view?.days.at(-1)?.date ?? "", ...(month ? view?.exams.map(({ date }) => date) ?? [] : [])].reduce((a, b) => a > b ? a : b);
+  const end = [view?.days.at(-1)?.date ?? (today && plus(today, 27)), ...(month ? view?.exams.map(({ date }) => date) ?? [] : [])].reduce((a, b) => a > b ? a : b);
   const [from, to] = !today ? ["", ""] : month ? monthOf(chosen) : [today, end];
   const list = useMemo(() => view && from ? cells(view.days, view.exams, today, from, to) : [], [view, today, from, to]);
   const at = Math.max(0, list.findIndex(({ date }) => date === chosen));
@@ -86,7 +89,7 @@ export default function Calendar({ onPlan, onStart, canStart }: { onPlan: () => 
   if (!some) return (
     <section className="day-card" aria-labelledby="day">
       <h2 id="day">My calendar</h2>
-      {error ? <p className="error" role="alert">{error}</p> : !view ? <p role="status">One moment…</p> : <><p>Add an exam with its date, and your days until then appear here.</p><button type="button" className="main" onClick={onPlan}>Add an exam</button></>}
+      {error ? <p className="error" role="alert">{error}</p> : <p role="status">One moment…</p>}
     </section>);
 
   const day = list[at]!;
@@ -108,7 +111,8 @@ export default function Calendar({ onPlan, onStart, canStart }: { onPlan: () => 
       </div>
       <section className="day-card" ref={card} aria-live="polite" aria-labelledby="day">
         <h2 id="day">{day.today ? "Today" : day.date === plus(today, 1) ? "Tomorrow" : dayOf(day.date, { weekday: "long" })}, {dayOf(day.date, { day: "numeric", month: "short" })}</h2>
-        <p className="quiet">{day.past ? "This day is over." : day.exam ? "Exam day" : next ? `${left} ${left === 1 ? "day" : "days"} to ${next.subject}` : "After your last exam"}</p>
+        <p className="quiet">{day.past ? "This day is over." : day.exam ? "Exam day" : next ? `${left} ${left === 1 ? "day" : "days"} to ${next.subject}` : !view!.days.length ? "Add an exam with its date, and your days until then fill up here." : "After your last exam"}</p>
+        {!view!.days.length && <button type="button" className="main" onClick={onPlan}>Add an exam</button>}
         {day.tasks.length > 0 && <ul>{day.tasks.map(({ text, subject }, i) => <li key={i}><span>{text}</span><small>{subject}</small></li>)}</ul>}
         {first && !day.free && !day.exam && <button type="button" className="main" disabled={!canStart} onClick={() => onStart(ask(first))}>Start with this</button>}
       </section>

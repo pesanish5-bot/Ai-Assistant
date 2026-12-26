@@ -64,7 +64,7 @@ small, .quiet { color: var(--muted); font-size: .875rem; }
 .corner [aria-expanded=true] { border-color: var(--gold); background: var(--gold); color: var(--on-gold); }
 
 /* Eight bubbles: one turn is 360 / 8 degrees. */
-.ring { z-index: 6; --cell: 92px; --step: 45deg; }
+.ring { z-index: 6; --cell: 88px; --step: 40deg; }
 .cell { --a: calc(var(--i) * var(--step) - 120deg); --r: min(50cqw - var(--cell) * .6, 50cqh - var(--cell) * .52); position: absolute; top: 50%; left: 50%; display: grid; place-content: center; justify-items: center; gap: 3px; width: var(--cell); height: var(--cell); min-height: 0; padding: 0; margin: calc(var(--cell) / -2); border: 1.5px solid color-mix(in srgb, var(--mood) 65%, transparent); border-radius: 46% 54% 52% 48% / 53% 47% 53% 47%; background: rgba(4, 32, 40, .82); font-size: 15px; line-height: 1.2; visibility: hidden; opacity: 0; scale: .15;
   transition: translate 520ms var(--spring) calc(var(--i) * 28ms), scale 520ms var(--spring) calc(var(--i) * 28ms), opacity 200ms ease calc(var(--i) * 28ms), visibility 0s 520ms, border-radius 420ms ease, background-color 180ms ease; }
 .cell:nth-child(even) { border-radius: 53% 47% 47% 53% / 46% 54% 46% 54%; }
@@ -244,7 +244,7 @@ input[type=radio] { width: 20px; height: 20px; flex: none; accent-color: var(--g
   .room[data-view=chat] .glance { max-width: 34vw; }
   .room[data-view=chat] .glance time { display: none; }
   .corner button { padding: 0 16px; }
-  .ring { --cell: 84px; }
+  .ring { --cell: 80px; }
   .room:has(#question:not(:placeholder-shown)) .hello { display: none; }
   .room[data-view=chat] { grid-template: "orb" 13dvh "console" minmax(0, 1fr) / minmax(0, 1fr); }
   .room[data-view=sheet] { grid-template: "orb" 15dvh "ring" auto "sheet" minmax(0, 1fr) / minmax(0, 1fr); row-gap: 10px; }
@@ -255,6 +255,7 @@ input[type=radio] { width: 20px; height: 20px; flex: none; accent-color: var(--g
   .day-card { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); align-content: start; gap: 10px; height: clamp(200px, 34dvh, 310px); padding: 16px 18px; border-radius: 26px; }
   .day-card h2 { font-size: 1.35rem; }
   .day-card li { padding: 8px 0; }
+  .heads span { font-size: .75rem; }
   .hint { right: 0; bottom: calc(max(12px, env(safe-area-inset-bottom)) + clamp(200px, 34dvh, 310px) + 8px); font-size: .8rem; }
   .days .wide:not(:only-child) { display: none; } .days .thin { display: inline; }
   [data-flat] :is(.days, .heads) { inset-inline: var(--gutter); } [data-flat] .days button { min-height: 44px; font-size: 16px; }

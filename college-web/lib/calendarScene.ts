@@ -101,11 +101,14 @@ export function createCalendar(container: HTMLElement, labels: HTMLElement, opti
     renderer.setSize(width, height);
     const month = design === "month", area = options.free();
     // The spiral gets narrower where the screen is.
-    wide = clamp((area.right - area.left) / (area.bottom - area.top) * 0.9, 0.6, 1); gap = narrow ? 1.3 : 1.16;
+    wide = clamp((area.right - area.left) / (area.bottom - area.top) * 0.9, 0.6, 1); 
+    // A low window: the month needs the room more than Bakshi does.
+    const low = narrow && area.bottom - area.top < 340;
+    gap = narrow && !low ? 1.3 : 1.16;
     thread.uWide.value = wide; thread.uPx.value = ratio * (narrow ? 0.8 : 1.1);
-    const size = Math.min((area.bottom - area.top) * 0.27, (area.right - area.left) * 0.42);
+    const size = Math.min((area.bottom - area.top) * (low ? 0.2 : 0.27), (area.right - area.left) * 0.42);
     if (month) { orb.x = (area.left + area.right) / 2; orb.y = area.top + size / 2; orb.r = size / 2; area.top += size + (narrow ? 32 : 44); }
-    const steep = (month ? (narrow ? 56 : 47) : narrow ? 56 : 40) * Math.PI / 180, z = rows / 2 * TILE * gap;
+    const steep = (month ? (narrow && !low ? 56 : 47) : narrow ? 56 : 40) * Math.PI / 180, z = rows / 2 * TILE * gap;
     const corners: Array<[number, number, number]> = month ? [[-3.9, 0, -z], [3.9, 0, -z], [-3.9, 0.3, z], [3.9, 0.3, z]] : [[-(R0 + 0.1) * wide - 0.35, 0, 0], [(R0 + 0.1) * wide + 0.35, 0, 0], [0, 0, R0 + 0.75], [0, 0.2, -R0 - 0.3]];
     camera.aspect = width / height; camera.clearViewOffset();
     for (let far = 5; far < 80; far += 0.2) {

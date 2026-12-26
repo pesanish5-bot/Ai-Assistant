@@ -30,15 +30,16 @@ const STARTS = [
 const CELLS = [
   ["new", "New chat", "M12 5v14M5 12h14"],
   ["chats", "Chats", "M4.5 5.5h15v10h-8l-4 3.5v-3.5h-3z"],
-  ["plan", "Exams", "M5 6h14v13.5H5zM5 10h14M9 3.5V7M15 3.5V7M9 14.5l2 2 4-3.5"],
+  ["plan", "Exams", "M2.5 9.5L12 5l9.5 4.5L12 14zM6.5 11.7V16c3 2.3 8 2.3 11 0v-4.3"],
+  ["days", "Calendar", "M5 6h14v13.5H5zM5 10h14M9 3.5V7M15 3.5V7M9 14.5l2 2 4-3.5"],
   ["files", "Files", "M6 3.5h8l4 4v13H6zM14 3.5v4h4"],
   ["pdfs", "PDFs", "M5 4.5h5.5a2 2 0 0 1 1.5 1 2 2 0 0 1 1.5-1H19v14h-5.5a2 2 0 0 0-1.5 1 2 2 0 0 0-1.5-1H5zM12 5.5v14"],
   ["today", "Today", "M12 7v5l3.2 2M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z"],
   ["tell", "Tell us", "M12 19.5c-5-3.6-8-6.4-8-9.8A4.2 4.2 0 0 1 12 7.6a4.2 4.2 0 0 1 8 2.1c0 3.4-3 6.2-8 9.8z"],
   ["account", "Account", "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.5 20c1-4 4-5.5 7.5-5.5s6.5 1.5 7.5 5.5"],
 ] as const;
-/** "again" and "days" open from the start page and from Exams. */
-type Open = "" | "menu" | "again" | "days" | (typeof CELLS)[number][0];
+/** "again" opens from the start page and from Exams. */
+type Open = "" | "menu" | "again" | (typeof CELLS)[number][0];
 
 // Everything in the text is escaped by markdown(); only its own tags come out.
 const Answer = memo(function Answer({ text, sources }: { text: string; sources?: Source[] }) {
