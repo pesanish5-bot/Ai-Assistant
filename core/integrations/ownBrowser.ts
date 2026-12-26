@@ -28,6 +28,8 @@ const INSIDE_ARGS = `${SHARED_ARGS}\n--window-position=-32000,-32000\n--window-s
 export const KEEP_LOGINS_POLICY = { default: "deny", allow: ["launch", "navigate", "evaluate", "close"] };
 const KEEP_LOGINS = "new Promise(done => chrome.settingsPrivate.setPref('session.restore_on_startup', 1, '', done))";
 
+/** Only someone who is signed in can sign out, so a page with one of these is not a login page. */
+const SIGN_OUT = ["logout", "log-out", "logoff", "signout", "sign-out"].flatMap(word => [`a[href*="${word}" i]`, `[onclick*="${word}" i]`, `form[action*="${word}" i]`]).join(",");
 const MUSIC_PAUSE = "ytmusic-player-bar #play-pause-button";
 
 type BrowserAction = "open" | "navigate" | "close" | "read" | "play" | "snapshot" | "click" | "type" | "press" | "scroll" | "fill" | "choose" | "back";
@@ -578,7 +580,17 @@ export class OwnBrowser {
         try {
           let before = await this.verifyUrl(session);
           if (!hostMatches(before.hostname, site.domains)) throw new Error("The site sent Bakshi to another address.");
-          const asksPassword = async () => Number((await this.command(session, ["get", "count", "input[type=password]"])).count) > 0;
+          // A signed-in home page can hold a hidden "change password" form: he then said "you are signed out" (owner, 2026-12-26).
+          const asksPassword = async () => {
+            if (!Number((await this.command(session, ["get", "count", "input[type=password]"])).count)) return false;
+            if (Number((await this.command(session, ["get", "count", SIGN_OUT])).count) > 0) return false;
+            // The snapshot holds only what can be seen.
+            const { refs } = await this.command(session, ["snapshot", "-i"]);
+            for (const [ref, { role }] of Object.entries((refs ?? {}) as Record<string, { role?: string }>)) {
+              if (role === "textbox" && (await this.command(session, ["get", "attr", `@${ref}`, "type"])).value === "password") return true;
+            }
+            return false;
+          };
           let signedOut = await asksPassword();
           if (signedOut && !alreadyOpen && !input.url) {
             // Some portals always show the login on their front page. One step back is the page the owner had open when they signed in.
