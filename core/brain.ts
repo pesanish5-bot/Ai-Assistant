@@ -21,7 +21,7 @@ import { createDocumentTool, type DocumentChangeInput, type DocumentInput, type 
 import { createPcMediaTool, pcMediaAction, PC_MEDIA_ACTIONS, type PcMediaAction } from "./integrations/pcMedia.ts";
 import { createPcSettingsTool, isBrightnessLevel, isPowerAction, isRiskyPcSettingsAction, pcSettingsInput, PC_SETTINGS_ACTIONS, type PcSettingsInput, type PcSettingsAction } from "./integrations/pcSettings.ts";
 import type { StudyFiles, StudyRequest } from "./studyFiles.ts";
-import { inventedWarning } from "./studyLesson.ts";
+import { inventedAgain, inventedWarning } from "./studyLesson.ts";
 import { HEART_RULES, type Heart } from "./heart.ts";
 import { STUDY_CHANGES, type StudyChange, type StudyPlan } from "./studyPlan.ts";
 import { PAPER_KINDS, type PaperChange, type PaperKind, type PaperRequest, type StudyPapers } from "./studyPapers.ts";
@@ -166,6 +166,7 @@ const STUDY_GO_ON = /^\W*(?:(?:ok(?:ay)?|yes|so|and)[\s,]+)?(?:next(?:\s+(?:one|
 /** "Next question", "unit 3?": follow-ups name neither a subject nor a study word. */
 /** Long enough to solve a question on paper: after 10 minutes his answers came without the teacher, and "next" skipped a song (2026-12-26). */
 const STUDY_FOLLOW_UP_MS = 45 * 60_000;
+const AGAIN = "This is your last try.";
 /** An answer or a wish inside a lesson; it keeps the lesson open, other talk does not. */
 const LESSON_WORDS = /\d|\b(?:next|ans(?:wers?)?|hints?|steps?|questions?|correct|wrong|right)\b|सवाल|जवाब|उत्तर|প্রশ্ন|উত্তর/iu;
 const CORRECTABLE = new Set(["study_files", "save_study", "make_study_pdf"]);
@@ -2095,7 +2096,7 @@ export class ConversationBrain {
     if (off) return off;
     const sheets = offer.studyNote && await this.studyLesson?.lesson(invocation.message, [
       ...messages.filter(({ role }) => role === "assistant").slice(-4).reverse().map(({ content }) => content), .../^Last worked on: .+$/m.exec(offer.studyNote) ?? []]);
-    const system = [this.systemFor(source, offer, note), ...(offer.studyNote ? [offer.studyNote] : []), ...(sheets ? [sheets] : []),
+    let system = [this.systemFor(source, offer, note), ...(offer.studyNote ? [offer.studyNote] : []), ...(sheets ? [sheets] : []),
       // "Okay" to his question had no tool, and he said songs need an app list (owner, 2026-12-24).
       ...(this.youtubeMusic?.waits?.() ? ["The song they asked for waits only for one click on Yes, on the card on Bakshi's screen. If they say yes or ask about it, tell them that; nothing else is missing."] : []),
       ...(seen ? [seen.note] : [])].join("\n");
@@ -2121,6 +2122,8 @@ export class ConversationBrain {
         if (written) return toolMisuseReply(written);
         const answer = plainMath(response.text);
         const invented = offer.studyNote && this.studyLesson?.invented(answer);
+        // With the sheet open in front of him he still made up "question 2" (2026-12-26), so he gets one more try.
+        if (invented && sheets && remaining > 1 && !system.endsWith(AGAIN)) { system += `\n${inventedAgain(invented, answer)}\n${AGAIN}`; continue; }
         return invented ? `${answer}\n\n${inventedWarning(invented, language ?? "en")}` : answer;
       }
       if (lastTool === "read_owner_tab") return tabLine("afterRead", language ?? "en");

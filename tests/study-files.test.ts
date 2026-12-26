@@ -353,6 +353,11 @@ test("a question that is not in the file it names is found, a real one is left a
   const words = { name: "Unit IV Tutorial.pdf", pages: [{ text: "1. Let X and Y are the two continuous random variables having the following joint probability density function: f = 2. Show that the expectation holds.", how: "text" }] };
   assert.equal(check("Tutorial Question 1\nLet X and Y be continuous random variables having the following joint probability density function: f = 2.\nRef: Unit IV Tutorial.pdf, page 1", words), undefined);
   assert.equal(check("Tutorial Question 2\nA factory makes bulbs and a random bulb is taken from the box. How long does it burn on average?\nRef: Unit IV Tutorial.pdf, page 1", words), "Unit IV Tutorial.pdf");
+  // Copied with the sheet's own heading instead of "Ref:", and without the word "question".
+  const heading = (question: string, sheet = true) => check(`[Unit IV Tutorial.pdf, page 1 of 1]\nExpectation\n${question}`, { ...words, sheet } as typeof words);
+  assert.equal(heading("1. Let X and Y are the two continuous random variables having the following joint probability density function: f = 2."), undefined);
+  assert.equal(heading("2. Let X and Y be random variables with joint density f = 2x + 3y. Find the conditional expectation of X given Y and compute it."), "Unit IV Tutorial.pdf");
+  assert.equal(heading("2. Let X and Y be random variables with joint density f = 2x + 3y. Find the conditional expectation of X given Y and compute it.", false), undefined, "notes have numbered points too");
   // Worked answers have numbers of their own, his own questions claim nothing, and a scan may have been read badly.
   assert.equal(check("Solution to the question\n1/12 5/12 9/12\nRef: Unit IV Tutorial.pdf, page 1"), undefined);
   assert.equal(check("My own question\n1/9 5/9 3/9"), undefined);
@@ -373,6 +378,29 @@ test("the brain opens the sheets each study turn, warns about an invented questi
   assert.match(await say("Teach me rivers for my exam"), /I can't find this question in A\.pdf/);
   assert.match(systems.at(-1)!, /\nSHEETS after newer\|older\|Last worked on: Unit 4 in Rivers \(done\)/);
   for (const answer of ["is 1/4 the ans", "3/2", "next"]) { now += 30 * 60_000; await say(answer); assert.match(systems.at(-1)!, /STUDY/, answer); }
+  // Told that it is made up, he answers once more before the owner sees anything.
+  const second = t.mock.method(provider, "generate", async (request: Parameters<LanguageModelProvider["generate"]>[0]) => {
+    systems.push(request.system);
+    return { text: /thrown away/.test(request.system) ? "```\nTutorial Question\nRef: A.pdf, page 2\n```" : "```\nTutorial Question\nRef: A.pdf, page 9\n```", model: "mock" };
+  });
+  const before = systems.length;
+  assert.equal(await say("one more question"), "```\nTutorial Question\nRef: A.pdf, page 2\n```");
+  assert.equal(systems.length - before, 2);
+  second.mock.restore();
   now += 50 * 60_000;
   assert.doesNotMatch(await say("How are you?"), /can't find/);
+});
+
+test("a page whose formulas lost their letters is read once from its picture (2026-12-26)", async t => {
+  let looks = 0;
+  const { put, course, files } = await fixture(t, {
+    pictures: async (_file: string, pages: number[]) => new Map(pages.map(page => [page, Buffer.from("jpeg")])),
+    describe: () => async () => { looks += 1; return "1. Let f(x, y) = 2 - x - y"; },
+  });
+  await put("sem/Rivers/Unit 4 Tutorial.txt", "1. Let \uFFFD\uFFFD(\uFFFD\uFFFD) = {2 - \uFFFD\uFFFD");
+  await put("sem/Rivers/Unit 4 Exercises.txt", "1. How deep is it?");
+  await files.addFolder(course);
+  await files.settled();
+  for (let i = 0; i < 2; i++) assert.match(await files.lesson("next question of unit 4 rivers", []), /f\(x, y\) = 2 - x - y/);
+  assert.equal(looks, 1);
 });

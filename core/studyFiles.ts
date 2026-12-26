@@ -5,7 +5,7 @@ import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { MAX_STUDY_FILE, readStudyFile, readZip, STUDY_TYPES, studyPagePictures, type StudyPage } from "./integrations/studyReader.ts";
-import { citedNames, inventedQuestion } from "./studyLesson.ts";
+import { citedNames, inventedQuestion, lostLetters } from "./studyLesson.ts";
 import { repeats, type SubjectRepeats } from "./studyRepeats.ts";
 
 /**
@@ -377,7 +377,7 @@ export class StudyFiles {
   invented(reply: string): string | undefined {
     return inventedQuestion(reply, name => {
       const file = this.named(name)?.file;
-      return file && { name: path.basename(file.rel), pages: file.pages };
+      return file && { name: path.basename(file.rel), pages: file.pages, sheet: SHEET.test(plain(path.basename(file.rel))) };
     });
   }
 
@@ -462,11 +462,11 @@ export class StudyFiles {
     return { papers: result, notShown: papers.length - result.length };
   }
 
-  /** Scanned pages are looked at once by the vision model, then kept. If that fails, the scan's text is used. */
+  /** Scanned pages, and pages whose formulas lost their letters, are looked at once by the vision model, then kept. If that fails, the scan's text is used. */
   private async look(wanted: Array<{ entry: { source: StudySource; file: StudyFile }; pages: number[] }>): Promise<void> {
     const describe = this.describe?.();
     if (!describe) return;
-    const jobs = wanted.map(({ entry, pages }) => ({ ...entry, pages: pages.filter(page => entry.file.pages[page - 1]?.how === "scan") })).filter(({ pages }) => pages.length);
+    const jobs = wanted.map(({ entry, pages }) => ({ ...entry, pages: pages.filter(page => badlyRead(entry.file.pages[page - 1])) })).filter(({ pages }) => pages.length);
     let failed = false;
     const next = async (): Promise<void> => {
       for (let job = jobs.shift(); job && !failed; job = jobs.shift()) {
@@ -498,9 +498,11 @@ function unitFiles(entries: ReturnType<StudyFiles["all"]>, query: string) {
   return files.length ? { allFilesOfThisUnit: files } : {};
 }
 
+const badlyRead = (page?: StudyFile["pages"][number]) => !!page && (page.how === "scan" || page.how !== "seen" && lostLetters(page.text));
+
 function shown(file: StudyFile, page: number) {
   const stored = file.pages[page - 1]!;
-  return { page, ...(stored.how === "scan" ? { scan: true } : {}), text: stored.text.slice(0, 7_000) };
+  return { page, ...(badlyRead(stored) ? { scan: true } : {}), text: stored.text.slice(0, 7_000) };
 }
 
 function list(entries: ReturnType<StudyFiles["all"]>) {
