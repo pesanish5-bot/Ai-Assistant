@@ -36,6 +36,7 @@
     "test:agents": "node --test \"tools/agent-room/test/*.test.cjs\"",
     "agents:room": "node tools/agent-room/room.cjs --shared-board",
     "agents:wall": "node tools/agent-room/room.cjs --shared-board --wall",
+    "agents:debate": "node tools/agent-room/debate.cjs",
     "test": "npm run test:node && npm run test:voice && npm run test:launcher",
     "verify:windows": "npm run typecheck && npm test && npm run build"
   },

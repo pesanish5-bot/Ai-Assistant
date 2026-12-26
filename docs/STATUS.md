@@ -1,10 +1,11 @@
 # Bakshi status — where we are
 
-Updated 2026-12-26. Keep this to one page; replace old lines instead of
+Updated 2026-12-27. Keep this to one page; replace old lines instead of
 adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
 
+- **Agent Room, no new version** (2026-12-27): **Ask both** (`tools/agent-room/debate.cjs`, `Ask Both.cmd`): Claude and Astra argue over one question and give one checked result; tried with two real questions.
 - **v0.2.72** (2026-12-26, D-168): "Forget the rule about …" is found in code (`rulesToForget`), because the real model went on with the lesson instead; then the two warnings as before.
 - **v0.2.71** (2026-12-26, D-168): while a change waits for the two yeses, sentences like "Done, I have removed it" are cut from the answer (`withoutClaims`). Tried with the real model: warning, last check, "no", and the saved file stayed the same.
 - **v0.2.70** (2026-12-26, D-168), after Bakshi said "Rule saved" twice in a lesson and had saved nothing: (1) a sentence that asks to remember something is saved by the code when the model did not do it, and the reply shows it ("Remembered for every lesson: …"); (2) before a saved rule, exam, topic, subject or mark is deleted or replaced, he warns twice and waits for two plain yeses; anything else changes nothing. The forget buttons ask twice too. `core/remember.ts`, shared with the website; `StudyPlan.loses()`. The warnings are in English only. Tried with a pretend model, not with the real one.
