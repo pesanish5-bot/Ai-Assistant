@@ -9,7 +9,7 @@ import {
   readStoredDeviceToken,
   storeDeviceToken,
 } from "@/lib/deviceToken";
-import { APPROVAL_EVENT, OPEN_PDF_EVENT, WRITE_RESOLVED_EVENT } from "@/lib/hudEvents";
+import { APPROVAL_EVENT, DRAFT_EVENT, OPEN_PDF_EVENT, WRITE_RESOLVED_EVENT } from "@/lib/hudEvents";
 import s from "./hud/Hud.module.css";
 import StudyFiles from "./hud/StudyFiles";
 import DiffView from "./hud/DiffView";
@@ -269,6 +269,11 @@ export default function AssistantConsole() {
 
   const lastId = messages[messages.length - 1]?.id;
   // Whoever scrolled up to read is left there; a new message does not pull them down.
+  useEffect(() => {
+    const draft = (event: Event) => { setInput((event as CustomEvent<{ text: string }>).detail.text); document.getElementById("bakshi-command")?.focus(); };
+    window.addEventListener(DRAFT_EVENT, draft);
+    return () => window.removeEventListener(DRAFT_EVENT, draft);
+  }, []);
   useEffect(() => { if (atEnd.current) messagesEnd.current?.scrollIntoView({ block: "nearest" }); }, [lastId]);
   const kept = messages.filter(({ id }) => typeof id === "string");
   const hidden = kept.length ? Math.max(total - kept.length, 0) : 0;

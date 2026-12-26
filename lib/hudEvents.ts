@@ -26,5 +26,8 @@ export const ORB_TAP_EVENT = "bakshi:orb-tap";
 /** Study mode began: the lesson opens beside the orb. */
 export const STUDY_START_EVENT = "bakshi:study-start";
 
+/** Put words into the message box for the owner to send or change (detail: { text }). */
+export const DRAFT_EVENT = "bakshi:draft";
+
 /** Show a PDF Bakshi made (detail: { id }). */
 export const OPEN_PDF_EVENT = "bakshi:open-pdf";

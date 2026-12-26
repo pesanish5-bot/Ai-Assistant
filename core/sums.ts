@@ -30,7 +30,8 @@ function value(text: string): number | undefined {
   try { const result = sum(); return at === parts.length && Number.isFinite(result) ? result : undefined; } catch { return undefined; }
 }
 
-const plain = (text: string) => text.replace(/[×·∙]/g, "*").replace(/÷/g, "/").replace(/[−–]/g, "-").replace(/⁄/g, "/").replace(/(\d),(?=\d{3}(?!\d))/g, "$1").trim();
+/** "**8/9**" is a bold number; "2**3" is a power in code and stays unread. */
+const plain = (text: string) => text.replace(/(?<!\d)\*\*|\*\*(?!\d)/g, "").replace(/[×·∙]/g, "*").replace(/÷/g, "/").replace(/[−–]/g, "-").replace(/⁄/g, "/").replace(/(\d),(?=\d{3}(?!\d))/g, "$1").trim();
 /** How far a rounded or cut-off number may be from the real one; a fraction is not rounded. */
 const rounding = (text: string) => { const number = /^-?\d*(?:\.(\d+))?$/.exec(text); return !number ? 0 : number[1] ? 1.01 * 10 ** -number[1].length : 0.51; };
 
@@ -43,6 +44,8 @@ export function wrongSum(text: string): WrongSum | undefined {
       const left = plain(sides[i]!.split(/:|->|→|⇒|;|,\s/).at(-1)!);
       const right = plain(sides[i + 2]!.split(/:|->|→|⇒|;|,\s|\.(?!\d)/)[0]!);
       if (!/\d\s*\)*\s*[-+*/^(]/.test(left)) continue;
+      // "1/6 / 3/6" and "10 ÷ 1/2" are read in two ways.
+      if (/\/\s*[\d.]+\s*\//.test(left) || /\/\s*[\d.]+\s*\//.test(right)) continue;
       const [real, said] = [value(left), value(right)];
       if (real === undefined || said === undefined) continue;
       // 1 + 1 = 1 and 11 + 1 = 100 are right in logic design; 7/2 = 3 is right in C.
@@ -62,4 +65,4 @@ const NOTE = {
   hi: ({ sum, said, real }: WrongSum) => `ध्यान दो, मैंने दोबारा हिसाब किया: ${sum} = ${real}, ${said} नहीं।`,
   bn: ({ sum, said, real }: WrongSum) => `খেয়াল করো, আমি আবার হিসাব করলাম: ${sum} = ${real}, ${said} নয়।`,
 };
-export const sumNote = (wrong: WrongSum, language: "en" | "hi" | "bn") => NOTE[language](wrong);
+export const sumNote = (wrong: WrongSum, language: "en" | "hi" | "bn") => NOTE[language]({ ...wrong, sum: wrong.sum.replaceAll("*", "×") });

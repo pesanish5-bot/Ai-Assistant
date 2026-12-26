@@ -3,6 +3,7 @@ export const TEST_CHECK_NOTE_LIMIT = 200;
 /** The owner's daily worksheet: what was built, in the order to try it. The next one replaces these lines and the title. */
 export const WORKSHEET_TITLE = "Daily worksheet, 24 Dec: exam PDFs";
 export const WORKSHEET = [
+  { id: "w-calendar", label: "Calendar: Menu → Calendar. Pull the days, tap “Month”, tap an exam day. Are your exam dates and topics right? Then “Start with this”: the question must stand in the message box, not sent yet." },
   { id: "w-real-questions", label: "Tutorial questions: say “show me all the questions in the unit 4 tutorial about conditional expectation”, then “next”. Hold two of them against the real tutorial. Same words, same page number?" },
   { id: "w-keep-login", label: "Portal: Menu, Browser, press Sign in for your portal, sign in and close the window with its X. Then ask “What is my attendance?”. Does he read it? Ask again after lunch: is he still signed in?" },
   { id: "w-asked-again", label: "What keeps coming back: click the paperclip and open it, pick a subject and compare two questions with the real papers. Then press Practise it and send. Does he give a hint first?" },

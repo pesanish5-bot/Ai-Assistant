@@ -1,0 +1,66 @@
+/* The calendar's own look, for the PC and the website. Colours, --display and --gutter come from the page around it. */
+.calendar :is(h2, p, ul) { margin: 0; padding: 0; list-style: none; }
+.calendar h2 { font-family: var(--display); font-weight: 400; line-height: 1.2; text-wrap: balance; }
+.calendar :is(.when, .day-card) button { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 1.25rem; border: 1px solid var(--line); border-radius: 23px; background: rgba(4, 28, 35, .72); color: var(--text); cursor: pointer; }
+.calendar :is(.when, .day-card) button:hover:enabled { border-color: var(--mood); background: rgba(11, 50, 59, .9); }
+.calendar :is(.when, .day-card) button:disabled { opacity: .45; cursor: default; }
+.calendar .day-card button.main { border-color: var(--gold); background: var(--gold); color: var(--on-gold); font-weight: 600; }
+.calendar .day-card button.main:hover:enabled { background: #ffd896; }
+.calendar button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.calendar :is(small, .quiet) { color: var(--muted); font-size: .875rem; }
+
+.calendar :is(.pull, .days, .heads) { position: absolute; inset: 0; z-index: 3; overflow: hidden; }
+.calendar .pull { cursor: grab; touch-action: none; user-select: none; }
+.calendar .pull:active { cursor: grabbing; }
+.calendar .pull canvas { display: block; }
+.calendar :is(.days, .heads) { pointer-events: none; }
+.calendar .days button { position: absolute; top: 0; left: 0; display: block; min-height: 0; padding: 0 .2em; border: 0; border-radius: 10px; background: none; font-family: var(--display); line-height: 1.1; text-shadow: 0 1px 8px var(--void), 0 0 3px var(--void); transition: none; }
+.calendar .days small { display: block; max-width: 8em; color: var(--soft); font: 500 .62em/1.2 "Segoe UI", system-ui, sans-serif; }
+.calendar .days [data-exam] { color: #ffe0ab; } .calendar .days [data-exam] small { color: #fff1d8; }
+.calendar .days .thin { display: none; }
+.calendar .days .wide:not(:only-child) { display: block; max-width: 4.8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calendar .heads span { position: absolute; margin: -.8em 0 0 -2em; width: 4em; text-align: center; color: var(--muted); font-size: .9rem; }
+.calendar .when, .calendar .day-card { position: absolute; z-index: 5; right: var(--gutter); width: 340px; }
+.calendar .when { top: 94px; display: flex; align-items: center; gap: 4px; }
+.calendar .when h2 { min-width: 5.2em; font-size: 1.4rem; white-space: nowrap; }
+.calendar .when button[aria-label] { flex: none; width: 46px; padding: 0; font-size: 1.3rem; }
+.calendar .when [aria-label] + h2 { text-align: center; }
+.calendar .when button { padding: 0 .8rem; white-space: nowrap; }
+.calendar .when button:last-child:not([aria-label]) { margin-left: auto; }
+.calendar .day-card { top: 160px; display: grid; gap: 14px; justify-items: start; max-height: calc(100dvh - 160px - var(--gutter)); padding: 26px; border: 1px solid var(--line); border-radius: 32px 32px 10px 32px; background: rgba(3, 24, 31, .86); overflow-y: auto; }
+.calendar .day-card h2 { font-size: 1.7rem; }
+.calendar .day-card p { margin-top: -8px; }
+.calendar .day-card ul { width: 100%; }
+.calendar .day-card li { display: grid; padding: 12px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.calendar .hint { position: absolute; z-index: 4; right: calc(340px + var(--gutter)); bottom: 28px; left: 0; color: var(--muted); font-size: .9rem; text-align: center; pointer-events: none; }
+
+/* Without 3D: a plain month. */
+.calendar[data-flat] :is(.days, .heads) { inset: 160px calc(340px + var(--gutter) * 2) auto var(--gutter); display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; overflow: visible; }
+.calendar[data-flat] .heads { top: 124px; }
+.calendar[data-flat] .heads span { position: static; width: auto; margin: 0; }
+.calendar[data-flat] .days button { position: static; min-height: 58px; border: 1px solid var(--line); background: var(--wall); font-size: 20px; pointer-events: auto; }
+.calendar[data-flat] .days button:first-child { grid-column-start: var(--lead); }
+.calendar[data-flat] .days button[data-planned] { background: #11525c; }
+.calendar[data-flat] .days button[data-exam] { background: #7a4300; }
+.calendar[data-flat] .days button[aria-current] { border-color: var(--gold); }
+
+@media (max-width: 640px), (max-width: 900px) and (orientation: portrait) {
+  .calendar .when, .calendar .day-card { right: var(--gutter); left: var(--gutter); width: auto; }
+  .calendar .when { top: 66px; }
+  .calendar .day-card { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); align-content: start; gap: 10px; height: clamp(200px, 34dvh, 310px); padding: 16px 18px; border-radius: 26px; }
+  .calendar .day-card h2 { font-size: 1.35rem; }
+  .calendar .day-card li { padding: 8px 0; }
+  .calendar .heads span { font-size: .75rem; }
+  .calendar .hint { right: 0; bottom: calc(max(12px, env(safe-area-inset-bottom)) + clamp(200px, 34dvh, 310px) + 8px); font-size: .8rem; }
+  .calendar .days .wide:not(:only-child) { display: none; }
+  .calendar .days .thin { display: inline; }
+  .calendar[data-flat] :is(.days, .heads) { inset-inline: var(--gutter); }
+  .calendar[data-flat] .days button { min-height: 44px; font-size: 16px; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .calendar .when, .calendar .day-card { width: 280px; }
+  .calendar .when { top: 62px; }
+  .calendar .when h2 { font-size: 1.1rem; }
+  .calendar .day-card { top: 114px; max-height: calc(100dvh - 128px); padding: 14px 18px; }
+  .calendar .hint, .calendar .days button:not([aria-current]) small { display: none; }
+}

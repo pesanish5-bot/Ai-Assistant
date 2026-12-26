@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { daysUntil, planDays } from "./dayPlan.ts";
 
 /** What a student told Bakshi about their own course. Courses and colleges differ, so nothing here is a fixed list. */
 export const STUDY_CHANGES = ["course", "year", "college", "style", "subject", "remove_subject", "exam", "remove_exam", "mark", "past_mark", "scope", "topic", "remove_topic", "attempt", "correction", "rule", "remove_rule", "skip_question"] as const;
@@ -107,6 +108,19 @@ export class StudyPlan {
         hard: topics.filter(({ state }) => state === "hard").map(topic => topic.name),
       })),
     };
+  }
+
+  /** The days up to the exams, worked out from today without a model. What the teacher said is not coming takes no day. */
+  calendar() {
+    const today = this.today();
+    const exams = this.plan.subjects.flatMap(({ name: subject, exams }) => exams.map(({ date }) => ({ subject, date, left: date ? daysUntil(date, today) : null })))
+      .sort((a, b) => (a.left ?? Infinity) - (b.left ?? Infinity) || 0);
+    const subjects = this.plan.subjects.map(({ name, exams, topics }) => {
+      const next = exams.filter(({ date }) => date > today).sort((a, b) => a.date.localeCompare(b.date))[0];
+      const out = next?.topics.filter(({ scope }) => scope === "not_coming") ?? [];
+      return { name, exams, topics: topics.filter(topic => !out.some(other => same(other.name, topic.name))) };
+    });
+    return { exams, days: planDays(subjects, today).days };
   }
 
   forget(): void {
@@ -262,8 +276,11 @@ export class StudyPlan {
 
   private days(date: string): number | undefined {
     if (!date) return undefined;
-    const today = new Intl.DateTimeFormat("en-CA", { timeZone: this.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(this.now());
-    return Math.round((Date.parse(date) - Date.parse(today)) / 86_400_000);
+    return daysUntil(date, this.today());
+  }
+
+  private today(): string {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: this.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(this.now());
   }
 
   private when(date: string): string {

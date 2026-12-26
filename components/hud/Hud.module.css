@@ -215,8 +215,9 @@
 }
 
 .cell {
-  --a: calc(var(--i) * 60deg - 120deg);
-  --r: min(50cqw - var(--cell) * 0.6, (50cqh - var(--cell) * 0.52) / 0.866);
+  /* Seven cells: one turn is 360 / 7 degrees. */
+  --a: calc(var(--i) * 51.43deg - 116deg);
+  --r: min(50cqw - var(--cell) * 0.6, 50cqh - var(--cell) * 0.52);
   position: absolute;
   top: 50%;
   left: 50%;
@@ -249,8 +250,8 @@
 
 @container (max-aspect-ratio: 1) {
   .cell {
-    --a: calc(var(--i) * 60deg - 90deg);
-    --r: min((50cqw - var(--cell) * 0.52) / 0.866, 50cqh - var(--cell) * 0.55);
+    --a: calc(var(--i) * 51.43deg - 90deg);
+    --r: min(50cqw - var(--cell) * 0.52, 50cqh - var(--cell) * 0.55);
   }
 }
 
@@ -1364,6 +1365,15 @@
 .shell[data-wide]:has(.pdfView) { grid-template-columns: minmax(0, 2.2fr) minmax(360px, 1fr); }
 .shell[data-wide]:not(:has(.pdfView)) { grid-template-columns: minmax(220px, 0.24fr) minmax(0, 1fr); }
 .shell[data-wide]:not(:has(.pdfView)) .message { max-width: 82ch; margin-inline: auto; }
+
+/* The calendar: the orb stands where its scene puts it (--x, --y, --size). Only an approval may lie over it. */
+.shell[data-view="calendar"] { --soft: var(--text-soft); --wall: var(--deep); --on-gold: var(--on-accent); }
+.shell[data-view="calendar"] .orbSpace { grid-area: auto; position: absolute; inset: 0; margin: 0; }
+.shell[data-view="calendar"] .orbAnchor { inset: auto; left: var(--x, 50%); top: var(--y, 40%); width: var(--size, 200px); margin: 0; translate: -50% -50%; }
+.shell[data-view="calendar"] :is(.stage, .dock, .hint, .browserView),
+.shell[data-view="calendar"] .console:not(:has(.approval)),
+.shell[data-view="calendar"]:has([data-flat]) .flatOrb { display: none; }
+.shell[data-view="calendar"] .console { z-index: 9; }
 
 /* Phones and narrow windows: one column, the orb floats up to make room. */
 @media (max-width: 640px), (max-width: 900px) and (orientation: portrait) {

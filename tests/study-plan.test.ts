@@ -178,3 +178,16 @@ test("a rule for every lesson is saved word for word and comes with each lesson 
   again.save([change("remove_rule", rule)]);
   assert.doesNotMatch(again.note([]), /follow them each time/);
 });
+
+test("the calendar is made from what is saved: every day to the exam, and nothing on what is not coming", async t => {
+  const { plan } = await fixture(t);
+  assert.deepEqual(plan.calendar(), { exams: [], days: [] });
+  plan.save([change("subject", { subject: "Maths" }), change("subject", { subject: "Physics" }), change("exam", { subject: "Maths", exam: "End", date: "2027-03-05" }), change("exam", { subject: "Physics", exam: "End" }),
+    change("topic", { subject: "Maths", topic: "Limits", value: "hard" }), change("topic", { subject: "Maths", topic: "Matrices", value: "later" }),
+    change("scope", { subject: "Maths", exam: "End", topic: "Matrices", value: "not_coming" })]);
+  const { exams, days } = plan.calendar();
+  assert.deepEqual(exams, [{ subject: "Maths", date: "2027-03-05", left: 4 }, { subject: "Physics", date: "", left: null }]);
+  assert.deepEqual([days[0]!.date, days.at(-1)!.date, days.length], ["2027-03-01", "2027-03-05", 5]);
+  assert.equal(days[0]!.tasks[0]!.topic, "Limits");
+  assert.doesNotMatch(JSON.stringify(days), /Matrices/);
+});
