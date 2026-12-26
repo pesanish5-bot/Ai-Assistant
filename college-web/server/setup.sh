@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs on the server, as root, for the first time and for every new version:
-#   sudo bash setup.sh my-name.malaysiawest.cloudapp.azure.com
+#   sudo bash setup.sh my-name.indiasouthcentral.cloudapp.azure.com
 # Needs Debian 13 on a normal (x86_64) machine with 2 GB memory or more.
 set -euo pipefail
 umask 027

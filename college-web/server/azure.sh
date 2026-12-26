@@ -3,7 +3,7 @@
 #   bash azure.sh <name for the address> "<public key from the PC>" [region]
 set -euo pipefail
 
-NAME="${1:-}"; KEY="${2:-}"; REGION="${3:-malaysiawest}"
+NAME="${1:-}"; KEY="${2:-}"; REGION="${3:-indiasouthcentral}"
 GROUP=bakshi-college
 [[ "$NAME" =~ ^[a-z][a-z0-9-]{2,40}[a-z0-9]$ ]] || { echo "Give a name of small letters, numbers and -, for example: study-room-27"; exit 1; }
 [[ "$KEY" =~ ^ssh-(ed25519|rsa)\  ]] || { echo "Give the public key from the PC in quotes. It begins with ssh-ed25519."; exit 1; }
@@ -15,7 +15,7 @@ if [ -n "$allowed" ] && ! grep -qx "$REGION" <<<"$allowed"; then
   echo "Start again with one of them at the end."; exit 1
 fi
 echo "This makes a server with 1 processor, 2 GB memory and a 32 GB disk in $REGION."
-echo "It costs about 23 dollars a month from your credit, from now until you delete it."
+echo "It costs about 23 to 28 dollars a month from your credit, from now until you delete it. Azure lists no price for this size here; look under Cost Management after a day."
 read -rp "Type yes to make it: " answer
 [ "$answer" = yes ] || { echo "Nothing was made."; exit 0; }
 

@@ -1,5 +1,5 @@
 # Runs on the PC: builds the website, copies it to the server and starts it there. Also for every new version.
-#   powershell -ExecutionPolicy Bypass -File send.ps1 -Address study-room-27.malaysiawest.cloudapp.azure.com
+#   powershell -ExecutionPolicy Bypass -File send.ps1 -Address study-room-27.indiasouthcentral.cloudapp.azure.com
 param([Parameter(Mandatory)][ValidatePattern('^[a-z0-9.-]+$')][string]$Address, [string]$User = 'azureuser', [string]$Key = "$HOME\.ssh\bakshi_college")
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path $Key)) { throw "The key $Key is missing." }
