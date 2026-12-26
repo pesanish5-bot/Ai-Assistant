@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs on the server, as root, for the first time and for every new version:
-#   sudo bash setup.sh my-name.centralindia.cloudapp.azure.com
+#   sudo bash setup.sh my-name.malaysiawest.cloudapp.azure.com
 # Needs Debian 13 on a normal (x86_64) machine with 2 GB memory or more.
 set -euo pipefail
 umask 027
@@ -23,6 +23,10 @@ fail() { echo "STOPPED: $*" >&2; exit 1; }
 [ "${ID:-}" = debian ] && [ "${VERSION_ID:-0}" -ge 13 ] || fail "this needs Debian 13"
 
 echo "1/5 Programs"
+# A small server gets 2 GB of disk as spare memory, for the moment a PDF is made.
+if [ -z "$(swapon --noheadings)" ] && [ ! -e /swapfile ] && [ "$(awk '/MemTotal/ {print $2}' /proc/meminfo)" -lt 3000000 ]; then
+  (umask 077; fallocate -l 2G /swapfile) && mkswap /swapfile >/dev/null && swapon /swapfile && echo "/swapfile none swap sw 0 0" >> /etc/fstab
+fi
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq --no-install-recommends ca-certificates curl xz-utils caddy chromium chromium-sandbox poppler-utils fonts-noto-core fonts-lmodern unattended-upgrades >/dev/null
