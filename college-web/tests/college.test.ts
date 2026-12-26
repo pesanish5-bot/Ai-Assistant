@@ -7,6 +7,8 @@ import path from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { test, type TestContext } from "node:test";
 import * as account from "../app/api/account/route.ts";
+import { contactOf, messageLink } from "../lib/contact.ts";
+import * as askRoute from "../app/api/ask/route.ts";
 import * as admin from "../app/api/admin/route.ts";
 import * as chatRoute from "../app/api/chat/route.ts";
 import * as chats from "../app/api/chats/route.ts";
@@ -118,10 +120,10 @@ test("every private route refuses a stranger and another website", async t => {
     assert.equal((await riya.ask(handler, method, { headers: { "sec-fetch-site": "cross-site" } })).status, 403);
     assert.equal((await riya.ask(handler, method, { headers: { "sec-fetch-site": "", origin: "https://evil.example", host: "localhost" } })).status, 403);
   }
-  for (const handler of [join.POST, login.POST, logout.POST]) assert.equal((await stranger(handler, "POST", { headers: { "sec-fetch-site": "cross-site" } })).status, 403);
+  for (const handler of [askRoute.POST, join.POST, login.POST, logout.POST]) assert.equal((await stranger(handler, "POST", { headers: { "sec-fetch-site": "cross-site" } })).status, 403);
   // Every route file is in the list above.
   const found = (await readdir(path.join(import.meta.dirname, "../app/api"), { recursive: true })).filter(name => name.endsWith("route.ts"));
-  assert.equal(found.length, 15);
+  assert.equal(found.length, 16);
 });
 
 test("an invite works once, and only the first owner code makes an owner", async t => {
@@ -665,6 +667,72 @@ test("an invite link that was used leads back in instead of asking for a new one
   db.join(code, "Dev", "x", undefined);
   assert.deepEqual(await look(), { closed: true, inside: true });
   assert.deepEqual(await look({ cookie: "" }), { closed: true, inside: false });
+});
+
+test("contacts: a number or an address, ready for a message", () => {
+  for (const [typed, kept] of [["98765 43210", "+919876543210"], ["098765-43210", "+919876543210"], ["+91 98765 43210", "+919876543210"], ["919876543210", "+919876543210"], ["+1 (415) 555-0100", "+14155550100"], [" Riya@Example.com ", "riya@example.com"]]) assert.equal(contactOf(typed!), kept, typed);
+  for (const typed of ["", "12345", "1234567890", "riya", "riya@", "a@b", "x@y.com?bcc=z@y.com", "javascript:alert(1)", "+0123456789012"]) assert.equal(contactOf(typed), undefined, typed);
+  assert.equal(messageLink("+919876543210", "Hi & bye"), "https://wa.me/919876543210?text=Hi%20%26%20bye");
+  assert.match(messageLink("riya@example.com", "Hi"), /^mailto:riya@example\.com\?subject=.*&body=Hi$/);
+});
+
+test("asking for an invite: the owner sees it, invites, and can follow who came in", async t => {
+  const { person, db } = await world(t, FREE);
+  const owner = await person("Owner", OWNER);
+  const wish = (more: object, headers = {}) => owner.ask(askRoute.POST, "POST", { headers: { cookie: "", ...headers }, body: { name: "Riya", contact: "98765 43210", study: "Maths", heard: "Dev", adult: true, agree: true, ...more } });
+  const act = async (body: object) => (await owner.ask(admin.POST, "POST", { body })).json();
+  const view = async () => (await owner.ask(admin.GET)).json();
+
+  assert.equal((await wish({}, { "sec-fetch-site": "cross-site" })).status, 403);
+  for (const wrong of [{ name: "" }, { contact: "12" }, { adult: false }, { agree: false }]) assert.equal((await wish(wrong)).status, 400);
+  assert.equal((await wish({ website: "spam.example" })).status, 200);
+  assert.deepEqual((await view()).asks, []);
+
+  // Asked twice is one request, and the answer is the same both times.
+  assert.deepEqual(await (await wish({})).json(), { ok: true });
+  assert.deepEqual(await (await wish({ contact: "+919876543210", name: "Someone" })).json(), { ok: true });
+  await wish({ name: "Stranger", contact: "s@example.com" });
+  const { asks } = await view();
+  assert.deepEqual(asks.map(({ name, contact, study, heard, invited }: Record<string, unknown>) => [name, contact, study, heard, invited]).sort(), [["Riya", "+919876543210", "Maths", "Dev", null], ["Stranger", "s@example.com", "Maths", "Dev", null]]);
+  const id = asks.find(({ name }: { name: string }) => name === "Riya").id;
+
+  // No: the details are gone.
+  assert.equal((await act({ action: "refuse", ask: asks.find(({ name }: { name: string }) => name === "Stranger").id })).asks.length, 1);
+
+  // A second link replaces the first.
+  const first = await act({ action: "invite", ask: id });
+  const second = await act({ action: "invite", ask: id });
+  assert.equal(db.inviteFor(first.code), undefined);
+  assert.equal(typeof second.asks[0].invited, "number");
+  const riya = await person("riya.k", second.code);
+  const after = await view();
+  assert.deepEqual(after.asks, []);
+  assert.equal(after.students.find(({ id }: { id: string }) => id === riya.id).contact, "+919876543210");
+  assert.equal((await act({ action: "refuse", ask: id })).students.length, 2, "who has joined is not removed here");
+
+  // Invited by hand: the same list. A taken back link stops working.
+  assert.match((await act({ action: "invite", name: "Dev", contact: "nonsense" })).error, /Check the WhatsApp number/);
+  const dev = await act({ action: "invite", name: "Dev", contact: "" });
+  await act({ action: "refuse", ask: dev.asks[0].id });
+  assert.equal(db.inviteFor(dev.code), undefined);
+
+  // The contact goes with the account, and what nobody answered goes after 30 days.
+  db.deleteStudent(riya.id);
+  await wish({ name: "Late", contact: "late@example.com" });
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 31 * 86_400_000 });
+  assert.doesNotMatch(JSON.stringify(db.overview()), /9876543210|late@example/);
+  t.mock.timers.reset();
+  assert.equal((await owner.ask(admin.GET, "GET", { headers: { cookie: "" } })).status, 401);
+});
+
+test("one network cannot flood the list", async t => {
+  const { person, db } = await world(t, FREE);
+  const owner = await person("Owner", OWNER);
+  const wish = async (n: number, from: string) => (await owner.ask(askRoute.POST, "POST", { headers: { cookie: "", "x-forwarded-for": `1.1.1.${n}, ${from}` }, body: { name: "Riya", contact: `r${n}@example.com`, adult: true, agree: true } })).status;
+  for (let n = 0; n < 20; n++) assert.equal(await wish(n, "10.0.0.1"), 200);
+  assert.equal(await wish(20, "10.0.0.1"), 429);
+  assert.equal(await wish(21, "10.0.0.2"), 200);
+  assert.equal(db.overview().asks.length, 21);
 });
 
 test("memory: clearing while an answer is being written is not undone by that answer", async t => {

@@ -13,6 +13,9 @@ export class LimitReached extends Error {}
 
 const DAY = 86_400_000;
 const SESSION = 30 * DAY;
+/** Said on the privacy page. */
+const ASK_KEPT = 30 * DAY;
+const MOST_ASKS = 300;
 const indiaDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" });
 export const today = () => indiaDate.format(new Date());
 
@@ -44,6 +47,7 @@ export class Db {
       CREATE TABLE IF NOT EXISTS used (day TEXT NOT NULL, student TEXT NOT NULL, kind TEXT NOT NULL, amount INTEGER NOT NULL, PRIMARY KEY (day, student, kind)) STRICT;
       CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY, name TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL DEFAULT 'feedback', contact TEXT NOT NULL DEFAULT '') STRICT;
       CREATE TABLE IF NOT EXISTS problems (id INTEGER PRIMARY KEY, place TEXT NOT NULL, what TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
+      CREATE TABLE IF NOT EXISTS asks (id INTEGER PRIMARY KEY, name TEXT NOT NULL, contact TEXT NOT NULL, study TEXT NOT NULL, heard TEXT NOT NULL, at INTEGER NOT NULL, invited INTEGER, code TEXT, student TEXT REFERENCES students (id) ON DELETE CASCADE) STRICT;
       CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
     `);
     const columns = this.sql.prepare("PRAGMA table_info(feedback)").all().map(({ name }) => name);
@@ -94,6 +98,7 @@ export class Db {
       const id = randomBytes(16).toString("hex");
       this.sql.prepare("INSERT INTO students (id, name, secret, owner, created) VALUES (?, ?, ?, ?, ?)").run(id, name, secret, first ? 1 : 0, Date.now());
       this.sql.prepare("DELETE FROM invites WHERE code = ?").run(fingerprint(code));
+      this.sql.prepare("UPDATE asks SET student = ?, code = NULL WHERE code = ?").run(id, fingerprint(code));
       return { id, name, owner: first };
     });
   }
@@ -126,6 +131,44 @@ export class Db {
   deleteStudent(id: string): void {
     this.sql.prepare("UPDATE feedback SET contact = '' WHERE name = (SELECT name FROM students WHERE id = ? AND owner = 0)").run(id);
     this.sql.prepare("DELETE FROM students WHERE id = ? AND owner = 0").run(id);
+  }
+
+  // Who wants in. A person's details go when the owner says no, when their account is deleted, or by themselves.
+
+  private forgetOldAsks(): void { this.sql.prepare("DELETE FROM asks WHERE student IS NULL AND COALESCE(invited, at) < ?").run(Date.now() - ASK_KEPT); }
+
+  /** The number of the request, a new one or the one this contact already has; nothing when the list is full. */
+  ask({ name, contact, study = "", heard = "" }: { name: string; contact: string; study?: string; heard?: string }): number | undefined {
+    return this.whole(() => {
+      this.forgetOldAsks();
+      const known = contact && this.sql.prepare("SELECT id FROM asks WHERE contact = ? AND student IS NULL").get(contact);
+      if (known) {
+        // Their link ran out and they ask again: back to the top of the owner's list.
+        this.sql.prepare("UPDATE asks SET invited = NULL, at = ? WHERE id = ? AND invited < ?").run(Date.now(), known.id!, Date.now() - 7 * DAY);
+        return Number(known.id);
+      }
+      if (Number(this.sql.prepare("SELECT COUNT(*) AS n FROM asks WHERE student IS NULL").get()!.n) >= MOST_ASKS) return undefined;
+      return Number(this.sql.prepare("INSERT INTO asks (name, contact, study, heard, at) VALUES (?, ?, ?, ?, ?)").run(name, contact, study, heard, Date.now()).lastInsertRowid);
+    });
+  }
+
+  /** A link for this person. An older link of theirs stops working. */
+  inviteAsk(id: number): string | undefined {
+    return this.whole(() => {
+      const row = this.sql.prepare("SELECT name, code FROM asks WHERE id = ? AND student IS NULL").get(id);
+      if (!row) return undefined;
+      this.sql.prepare("DELETE FROM invites WHERE code = ?").run(row.code ?? "");
+      const code = this.invite(String(row.name));
+      this.sql.prepare("UPDATE asks SET invited = ?, code = ? WHERE id = ?").run(Date.now(), fingerprint(code), id);
+      return code;
+    });
+  }
+
+  dropAsk(id: number): void {
+    this.whole(() => {
+      this.sql.prepare("DELETE FROM invites WHERE code = (SELECT code FROM asks WHERE id = ? AND student IS NULL)").run(id);
+      this.sql.prepare("DELETE FROM asks WHERE id = ? AND student IS NULL").run(id);
+    });
   }
 
   // The owner's switches
@@ -226,10 +269,16 @@ export class Db {
   }
 
   overview() {
+    this.forgetOldAsks();
     const sum = (kind: string, student: string) => Number(this.sql.prepare("SELECT COALESCE(SUM(amount), 0) AS total FROM used WHERE kind = ? AND student = ?").get(kind, student)!.total);
     return {
       off: this.off, spent: this.spent(), budget: limits().site,
-      students: this.sql.prepare("SELECT id, name, owner, off, created FROM students ORDER BY created").all().map(row => ({
+      asks: this.sql.prepare("SELECT id, name, contact, study, heard, at, invited FROM asks WHERE student IS NULL ORDER BY at DESC, id DESC").all().map(row => ({
+        id: Number(row.id), name: String(row.name), contact: String(row.contact), study: String(row.study), heard: String(row.heard), at: Number(row.at),
+        invited: row.invited === null ? null : Number(row.invited),
+      })),
+      students: this.sql.prepare("SELECT students.id AS id, students.name AS name, owner, off, created, contact, at, invited FROM students LEFT JOIN asks ON asks.student = students.id ORDER BY created").all().map(row => ({
+        contact: String(row.contact ?? ""), asked: row.at as number | null, invited: row.invited as number | null, joined: Number(row.created),
         id: String(row.id), name: String(row.name), owner: row.owner === 1, off: row.off === 1,
         messages: sum("messages", String(row.id)), pdfs: sum("pdfs", String(row.id)), searches: sum("searches", String(row.id)), cost: sum("cost", String(row.id)),
         last: this.sql.prepare("SELECT MAX(day) AS day FROM used WHERE student = ?").get(String(row.id))?.day as string | null,

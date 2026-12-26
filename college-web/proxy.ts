@@ -24,4 +24,4 @@ export function proxy(request: Request) {
   return response;
 }
 
-export const config = { matcher: ["/", "/login", "/join", "/admin"] };
+export const config = { matcher: ["/", "/login", "/join", "/admin", "/privacy", "/welcome"] };

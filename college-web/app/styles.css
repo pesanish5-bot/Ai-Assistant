@@ -211,7 +211,15 @@ input[type=radio] { width: 20px; height: 20px; flex: none; accent-color: var(--g
 .meter { width: 100%; height: 12px; border-radius: 6px; background: var(--wall); overflow: hidden; }
 .meter span { display: block; height: 100%; background: var(--gold); }
 .link { display: grid; gap: .6rem; width: 100%; max-width: 40rem; }
+.link { padding: 18px 20px; border: 1px solid var(--gold); border-radius: 24px; background: var(--raised); }
 .link button { justify-self: start; }
+.button.go { border-color: var(--gold); background: var(--gold); color: var(--on-gold); font-weight: 600; }
+.asks { display: grid; gap: 10px; width: 100%; max-width: 40rem; }
+.asks li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-radius: 24px; background: var(--raised); }
+.asks li > :first-child { flex: 1 1 14rem; display: grid; overflow-wrap: anywhere; }
+.admin details { width: 100%; max-width: 40rem; } .admin summary { min-height: 46px; padding: 11px 0; cursor: pointer; }
+.admin details form { display: grid; gap: 14px; justify-items: start; } .admin details label { width: 100%; }
+.notice section { justify-items: stretch; max-width: 42rem; } .notice ul { display: grid; gap: .5rem; padding-left: 1.2rem; list-style: disc; }
 
 @media (max-width: 640px), (max-width: 900px) and (orientation: portrait) {
   .room { --gutter: 16px; padding-top: 68px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }

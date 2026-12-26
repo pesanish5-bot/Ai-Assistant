@@ -3,14 +3,14 @@ import { Db, LimitReached, type Student } from "./db.ts";
 import type { Desk } from "./desk.ts";
 import type { StudyFiles } from "../../core/studyFiles.ts";
 
-interface Site { folder: string; db: Db; desks: Map<string, Desk>; failures: Map<string, { count: number; until: number }>; shelf?: { made: number; files: StudyFiles } }
+interface Site { folder: string; db: Db; desks: Map<string, Desk>; failures: Map<string, { count: number; until: number }>; asks: Map<string, { count: number; until: number }>; shelf?: { made: number; files: StudyFiles } }
 const KEY = Symbol.for("bakshi.college.site");
 const shared = globalThis as { [KEY]?: Site };
 
 /** One for the whole process: Next loads each route apart, and a second copy would not know what the first is making. */
 export function site(): Site {
   const folder = dataDir();
-  if (shared[KEY]?.folder !== folder) shared[KEY] = { folder, db: new Db(folder), desks: new Map(), failures: new Map() };
+  if (shared[KEY]?.folder !== folder) shared[KEY] = { folder, db: new Db(folder), desks: new Map(), failures: new Map(), asks: new Map() };
   return shared[KEY]!;
 }
 

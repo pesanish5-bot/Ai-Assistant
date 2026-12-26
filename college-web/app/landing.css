@@ -1,0 +1,161 @@
+/* The public page, in the design the owner chose (2026-12-26). One living orb swims down the page; it uses the same colours as the study room. */
+html:has(.landing) { scroll-behavior: smooth; background: linear-gradient(#0a3c45, #03141b 85%) fixed var(--void); }
+.landing { --gold-hover: #ffd896; --edge: clamp(20px, 5vw, 88px); font-size: 18px; overflow-x: clip; -webkit-font-smoothing: antialiased; }
+.landing .sea { position: fixed; inset: 0; z-index: -1; }
+.landing .sea canvas { display: block; pointer-events: none; }
+.landing .berth { position: fixed; left: 0; top: 0; pointer-events: none; visibility: hidden; }
+.landing.no-gl .berth { visibility: visible; z-index: -1; border-radius: 50%; background: radial-gradient(circle, #fff3d0 0 5%, #ffc46b 12%, transparent 42%), radial-gradient(circle, transparent 52%, var(--mood) 68%, transparent 72%); }
+.landing p { margin: 0; }
+.landing a { color: inherit; }
+.landing h1, .landing h2, .landing h3, .landing .wordmark { font-family: var(--display); font-weight: 600; text-wrap: balance; }
+.landing h1 { white-space: nowrap; font-size: clamp(2.9rem, 6.9vw, 8rem); line-height: .96; letter-spacing: -.02em; }
+.landing h2 { font-size: clamp(2.3rem, 4.8vw, 4.75rem); line-height: 1.02; letter-spacing: -.015em; }
+.landing h3 { font-size: clamp(1.6rem, 2.4vw, 2.3rem); line-height: 1.12; }
+.landing p { max-width: 34em; text-wrap: pretty; }
+.landing .lead { font-size: clamp(1.15rem, 1.5vw, 1.45rem); color: var(--soft); max-width: 25em; }
+.landing a { color: inherit; text-underline-offset: .25em; }
+.landing button, .landing input { font: inherit; color: inherit; }
+.landing :focus-visible { outline: 3px solid var(--gold); outline-offset: 4px; }
+.landing .skip { position: fixed; left: 12px; top: -80px; z-index: 9; background: var(--gold); color: var(--on-gold); padding: 10px 18px; border-radius: 99px; }
+.landing .skip:focus { top: 12px; }
+
+.landing .pill { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 8px 22px; border-radius: 99px; border: 1px solid var(--line); background: rgba(6, 34, 42, .7); text-decoration: none; cursor: pointer; transition: background .2s, border-color .2s; }
+.landing .pill:hover { border-color: var(--text); }
+.landing .pill--go { background: var(--gold); border-color: transparent; color: var(--on-gold); font-weight: 600; }
+.landing .pill--go:hover { background: var(--gold-hover); border-color: transparent; }
+.landing .pill--big { min-height: 58px; padding: 12px 30px; font-size: 1.1rem; }
+
+.landing .top { position: fixed; inset: 0 0 auto; z-index: 5; display: flex; align-items: center; gap: 28px; padding: 18px var(--edge); }
+.landing .top::before { content: ""; position: absolute; inset: 0 0 -28px; z-index: -1; background: linear-gradient(rgba(3, 20, 27, .96) 50%, transparent); pointer-events: none; }
+.landing .wordmark { padding: 6px 0; font-size: 1.55rem; text-decoration: none; margin-right: auto; }
+.landing .top nav { display: flex; gap: 28px; }
+.landing .top nav a { text-decoration: none; padding: 10px 0; color: var(--soft); }
+.landing .top nav a:hover { color: var(--text); }
+
+.landing section { padding-inline: var(--edge); }
+.landing .hero { min-height: 100svh; display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-items: center; gap: 3vw; padding-top: 90px; }
+.landing .hero__words { display: grid; gap: 28px; }
+.landing .hero__orb { display: grid; justify-items: center; gap: 30px; }
+.landing .touch { width: min(40vw, 66svh); aspect-ratio: 1; border-radius: 50%; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
+.landing .demo { display: grid; justify-items: center; gap: 2px; min-height: 4.2em; text-align: center; color: var(--soft); }
+.landing #demo-who { color: var(--mood); font-weight: 600; transition: color .5s; }
+.landing #demo-line { font-size: 1.2rem; color: var(--text); }
+
+.landing .request { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 4vw; padding-top: 12vh; }
+.landing .request__orb { position: sticky; top: 0; height: 100svh; display: grid; place-items: center; }
+.landing .step[data-mood="listening"] { --tone: #4ff09a; } .landing .step[data-mood="thinking"] { --tone: #b9a4ff; } .landing .step[data-mood="authenticating"] { --tone: #ffc46b; } .landing .step[data-mood="speaking"] { --tone: #8ccfff; }
+.landing .intro.step { opacity: 1; min-height: 62vh; display: grid; align-content: center; gap: 30px; }
+.landing .langs { display: flex; flex-wrap: wrap; gap: 8px; }
+.landing .langs button { min-height: 46px; padding: 6px 20px; border-radius: 99px; border: 1px solid var(--line); background: rgba(6, 34, 42, .6); cursor: pointer; }
+.landing .langs button[aria-pressed="true"] { background: var(--text); color: var(--void); border-color: transparent; }
+.landing .step { min-height: 88vh; display: grid; align-content: center; gap: 20px; opacity: .22; transition: opacity .5s; }
+.landing .step.now { opacity: 1; }
+.landing .step h3 { font-size: clamp(3.2rem, 7.6vw, 8rem); line-height: .95; letter-spacing: -.02em; color: var(--tone); }
+.landing .step > p:last-child { color: var(--soft); }
+.landing .said, .landing .meant { font-size: clamp(1.5rem, 2.3vw, 2.3rem); line-height: 1.32; max-width: 17em; }
+.landing .meant { font-family: var(--display); line-height: 1.12; }
+
+.landing .screen { padding-top: 16vh; display: grid; gap: 44px; justify-items: center; text-align: center; }
+.landing .screen figure { width: min(100%, 1180px, 106svh); }
+.landing .window { position: relative; border-radius: 22px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 0 0 9px rgba(159, 214, 208, .07); }
+.landing .window img { display: block; width: 100%; height: auto; }
+.landing .window__orb { position: absolute; left: 39.08%; top: 20.57%; width: 21.83%; height: 34.93%; }
+.landing figcaption { padding-top: 24px; font-size: 1rem; color: var(--muted); }
+
+.landing .promise { min-height: 100svh; display: grid; align-content: center; justify-items: center; gap: 40px; text-align: center; }
+.landing .promise__orb { width: min(24svh, 40vw); aspect-ratio: 1; }
+.landing .promise h2 { max-width: 17em; font-size: clamp(1.9rem, 3.9vw, 3.7rem); line-height: 1.12; }
+
+.landing .sentence { max-width: none; font: 600 clamp(3rem, 7.4vw, 11.5rem)/1.3 var(--display), "Nirmala UI"; letter-spacing: -.02em; }
+.landing .sentence .line { display: block; white-space: nowrap; }
+.landing .sentence [lang], .landing .key [lang] { font-family: "Nirmala UI", "Noto Sans Devanagari", "Noto Sans Bengali", sans-serif; letter-spacing: 0; }
+.landing .stop { display: inline-block; width: min(15vw, 30svh); aspect-ratio: 1; margin-left: 2.5vw; vertical-align: middle; }
+.landing.js .sentence .line > span { opacity: .16; transition: opacity .5s; }
+.landing.js .heard .line > span { opacity: 1; }
+.landing .heard .line:first-child > span:nth-child(2) { transition-delay: .4s; } .landing .heard .line:last-child > span:nth-child(1) { transition-delay: 1s; } .landing .heard .line:last-child > span:nth-child(2) { transition-delay: 1.4s; } .landing .heard .line:last-child > span:nth-child(3) { transition-delay: 1.8s; }
+.landing .key { color: var(--soft); font-size: clamp(1.1rem, 1.4vw, 1.35rem); } .landing .key span { font-weight: 600; color: var(--text); }
+
+.landing .study { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 4vw; align-items: center; min-height: 100svh; padding-block: 16vh 8vh; }
+.landing .study__orb { display: grid; place-items: center; }
+.landing .study__orb div { width: min(34vw, 62svh); aspect-ratio: 1; }
+.landing .study__words { display: grid; gap: 22px; }
+.landing .small { font-size: 1rem; color: var(--muted); }
+.landing .later { padding-top: 20px; border-top: 1px solid var(--line); color: var(--soft); } .landing .later strong { color: var(--text); }
+.landing .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.landing .join { min-height: 100svh; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 5vw; align-items: center; padding-block: 12vh; }
+.landing .join__words { display: grid; gap: 24px; }
+.landing .join__orb { width: min(24vw, 34svh); aspect-ratio: 1; margin-top: 12px; }
+.landing form { display: grid; gap: 24px; padding: clamp(22px, 3vw, 44px); border-radius: 30px; background: rgba(5, 29, 36, .9); border: 1px solid var(--line); }
+.landing .field { display: grid; gap: 8px; font-weight: 600; }
+.landing .field input { min-height: 56px; padding: 8px 20px; border-radius: 16px; border: 1px solid var(--muted); background: var(--void); font-weight: 400; }
+.landing .check { display: grid; grid-template-columns: 26px 1fr; gap: 14px; align-items: start; padding: 10px 0; margin: -6px 0; font-size: 1rem; }
+.landing .check input { width: 24px; height: 24px; accent-color: var(--gold); margin-top: 1px; }
+.landing footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 32px; padding: 34px var(--edge); font-size: 1rem; color: var(--soft); background: linear-gradient(transparent, rgba(3, 20, 27, .85)); }
+.landing footer nav { display: flex; gap: 26px; }
+.landing footer a { padding: 10px 0; }
+
+@media (max-width: 820px) {
+  .landing { font-size: 17px; }
+  .landing .top { padding-block: 12px; }
+  .landing .top::before { background: linear-gradient(var(--void) 55%, transparent); }
+  .landing .top nav { display: none; }
+  .landing .hero { grid-template-columns: 1fr; align-content: space-evenly; gap: 12px; padding-top: 76px; padding-bottom: 12px; }
+  .landing .hero__orb { order: -1; gap: 14px; }
+  .landing .hero__words { gap: 16px; }
+  .landing .hero .pill { width: 100%; }
+  .landing .touch { width: min(66vw, 34svh); }
+  .landing .demo { min-height: 3.6em; }
+  .landing .request { display: block; padding-top: 6vh; }
+  .landing .request__orb { height: 42svh; top: 0; padding-top: 58px; }
+    .landing .step, .landing .intro.step { position: sticky; top: 0; height: 100svh; min-height: 0; align-content: start; gap: 14px; padding-top: 45svh; opacity: 0; pointer-events: none; }
+  .landing .step.now, .landing .intro.step.now { opacity: 1; pointer-events: auto; }
+  .landing .screen { padding-inline: 12px; gap: 28px; padding-top: 8vh; }
+  .landing .study, .landing .join { grid-template-columns: 1fr; gap: 28px; min-height: 0; }
+  .landing .study { padding-top: 14vh; }
+  .landing .study__orb { position: static; height: auto; }
+  .landing .study__orb div { width: 56vw; }
+  .landing .sentence { font-size: 19vw; line-height: 1.16; }
+  .landing .sentence .line > span { display: block; }
+  .landing .sentence .line > span:last-of-type { display: inline-block; }
+  .landing .stop { width: 30vw; margin-left: 5vw; }
+  .landing .step h3 { font-size: 3.1rem; }
+  .landing .join__orb { width: 44vw; justify-self: center; }
+
+}
+@media (prefers-reduced-motion: reduce) { html:has(.landing) { scroll-behavior: auto; } .landing .step, .landing #demo-who, .landing.js .sentence span { transition: none; } 
+}
+
+/* What this page says differently from the design. */
+.landing h1 { white-space: normal; font-size: clamp(2.7rem, 5.6vw, 6.4rem); line-height: 1; }
+.landing .pill--go { color: var(--on-gold); }
+.landing .promise .lead { max-width: 32em; }
+.landing .steps-orb { width: min(38vw, 68svh); aspect-ratio: 1; }
+.landing .mixed { min-height: 100svh; display: grid; align-content: center; gap: 5vh; padding-block: 14vh; }
+.landing .mixed h2 { font-size: clamp(1.6rem, 2.6vw, 2.5rem); color: var(--soft); }
+.landing .mixed [lang=hi] { color: #4ff09a; } .landing .mixed [lang=bn] { color: #8ccfff; }
+.landing .study__words > ul, .landing .later ul { display: grid; gap: 14px; }
+.landing .study__words > ul { font-size: clamp(1.15rem, 1.5vw, 1.4rem); }
+.landing .study__words > ul li { padding-left: 1.6em; background: radial-gradient(circle at .45em .75em, var(--gold) 0 .22em, transparent .25em); }
+.landing .later { display: grid; gap: 14px; margin-top: 18px; }
+.landing .later h3 { font-size: 1.4rem; color: var(--text); }
+.landing .screen { gap: 28px; } .landing .screen .lead { max-width: 34em; }
+.landing .card { max-width: 500px; display: grid; gap: 18px; padding: 28px; border-radius: 26px; background: rgba(8, 38, 46, .92); border: 2px solid #ffb04a; }
+.landing .card__title { font: 600 1.35rem/1.3 var(--display); }
+.landing .card__buttons { display: flex; flex-wrap: wrap; gap: 10px; }
+.landing .card__buttons [aria-pressed=true] { border-color: var(--gold); background: var(--raised); }
+.landing .card__note { min-height: 3.1em; color: var(--soft); font-size: 1rem; }
+.landing .field input { border-radius: 16px; }
+.landing .trap { position: absolute; left: -200vw; }
+.landing .check { display: grid; } .landing .check a { text-decoration: underline; }
+.landing .sent { display: grid; gap: 14px; padding: clamp(22px, 3vw, 44px); border-radius: 30px; background: rgba(5, 29, 36, .9); border: 1px solid var(--gold); }
+@media (max-width: 820px) {
+  .landing h1 { font-size: 2.65rem; }
+  .landing .top .wide { display: none; }
+  .landing .steps-orb { width: min(62vw, 31svh); }
+  .landing .mixed { min-height: 0; padding-block: 12vh; gap: 28px; } .landing .mixed h2 { font-size: 1.6rem; }
+  .landing .sentence { font-size: 15vw; }
+  .landing .card { padding: 20px; gap: 14px; } .landing .card__title { font-size: 1.15rem; }
+  .landing .promise { min-height: 80svh; }
+}
+@media (max-width: 820px) and (max-height: 720px) { .landing h1 { font-size: 2.2rem; } .landing .steps-orb { width: 25svh; } .landing .touch { width: 29svh; } .landing .hero { padding-top: 66px; } .landing .hero__orb { gap: 8px; } .landing .demo { min-height: 3.2em; } .landing .request__orb { height: 34svh; } .landing .step, .landing .intro.step { padding-top: 36svh; } .landing .step h3 { font-size: 2.5rem; } .landing .card { padding: 14px; gap: 8px; } }
