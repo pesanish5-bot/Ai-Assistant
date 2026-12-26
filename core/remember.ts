@@ -22,6 +22,20 @@ export function asksToRemember(said: string): string | undefined {
 /** `what`: how things stand after it, as in "the rule “…” is deleted". */
 export interface Loss { what: string; run: () => void }
 
+const DOING = "(?:removed?|deleted?|forgotten|forgot|erased?|cleared?|updated?|changed?|moved?|replaced?|dropped)";
+const CLAIM = new RegExp(`^\\W*(?:all )?(?:done|updated|removed|deleted|noted)\\W*$|\\bi(?:['’]ve| have|['’]ll| will)?(?: now| just| also| already| successfully)* ${DOING}\\b|\\byour?\\b[^.!?]*\\b(?:rule|exam|date|marks?|topic|subject)s?\\b[^.!?]*\\b(?:is|are|was|has been|have been)(?: now| successfully)* ${DOING}\\b`, "i");
+
+/** An answer without "Done, I have removed it": the model says so while the change still waits for two yeses (real model, 2026-12-26). English only. */
+export function withoutClaims(answer: string): string {
+  let code = false;
+  return answer.split("\n").flatMap(line => {
+    if (line.trimStart().startsWith("```")) code = !code;
+    if (code || !line.trim()) return [line];
+    const kept = line.split(/(?<=[.!?])\s+/).filter(sentence => !CLAIM.test(sentence)).join(" ");
+    return kept ? [kept] : [];
+  }).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 const YES = /^\W*(?:yes|yeah|yep|yup|ok|okay|sure|do it|go ahead|haan|haa|ha|ji|theek|हाँ|हां|जी|ठीक|হ্যাঁ|ঠিক)(?![\p{L}\p{M}])/iu;
 const NO = /^\W*(?:no|nope|nah|nahi|nhi|mat|don['’]?t|do not|stop|cancel|keep|wait|नहीं|मत|না|থাক)(?![\p{L}\p{M}])/iu;
 const STILL_ASKING = 10 * 60_000;

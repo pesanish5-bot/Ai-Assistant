@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AskTwice, asksToRemember } from "../core/remember.ts";
+import { AskTwice, asksToRemember, withoutClaims } from "../core/remember.ts";
 
 test("what someone asks to remember is found in their own words, and nothing else is", () => {
   for (const said of [
@@ -33,4 +33,12 @@ test("a change comes only after two warnings and two plain yeses in the same cha
   ask.named("new");
   ask.hear("new", "yes");
   assert.match(ask.hear("new", "yes")!, /didn't work/);
+});
+
+test("while a change waits for a yes, the answer does not say it is done, and the lesson stays whole", () => {
+  assert.equal(withoutClaims("Done. I have removed that saved tutorial question rule.\n\nWhat topic comes next?"), "What topic comes next?");
+  assert.equal(withoutClaims("I've updated your exam date. Your DBMS exam has been moved to 14 January! Shall we start?"), "Shall we start?");
+  const lesson = "A row is deleted with DELETE. The pointer is moved.\n\n```\nI removed x.\n```\n\nIs any step unclear?";
+  assert.equal(withoutClaims(lesson), lesson);
+  assert.equal(withoutClaims("Done!"), "");
 });

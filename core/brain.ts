@@ -22,7 +22,7 @@ import { createPcMediaTool, pcMediaAction, PC_MEDIA_ACTIONS, type PcMediaAction 
 import { createPcSettingsTool, isBrightnessLevel, isPowerAction, isRiskyPcSettingsAction, pcSettingsInput, PC_SETTINGS_ACTIONS, type PcSettingsInput, type PcSettingsAction } from "./integrations/pcSettings.ts";
 import type { StudyFiles, StudyRequest } from "./studyFiles.ts";
 import { inventedAgain, inventedWarning } from "./studyLesson.ts";
-import { AskTwice, asksToRemember } from "./remember.ts";
+import { AskTwice, asksToRemember, withoutClaims } from "./remember.ts";
 import { sumAgain, sumNote, wrongSum } from "./sums.ts";
 import { HEART_RULES, type Heart } from "./heart.ts";
 import { STUDY_CHANGES, type StudyChange, type StudyPlan } from "./studyPlan.ts";
@@ -2144,7 +2144,7 @@ export class ConversationBrain {
           continue;
         }
         const waiting = this.askTwice.waiting(sessionId);
-        return [answer, ...(wish && !noted && !waiting ? [this.keepRule(wish)] : []), ...(waiting ? [waiting] : []), ...(invented ? [inventedWarning(invented, language ?? "en")] : []), ...(wrong ? [sumNote(wrong, language ?? "en")] : [])].join("\n\n");
+        return [...(waiting ? [withoutClaims(answer)].filter(Boolean) : [answer]), ...(wish && !noted && !waiting ? [this.keepRule(wish)] : []), ...(waiting ? [waiting] : []), ...(invented ? [inventedWarning(invented, language ?? "en")] : []), ...(wrong ? [sumNote(wrong, language ?? "en")] : [])].join("\n\n");
       }
       if (lastTool === "read_owner_tab") return tabLine("afterRead", language ?? "en");
       if (lastTool) throw new Error("Clipboard results cannot trigger an additional tool.");
