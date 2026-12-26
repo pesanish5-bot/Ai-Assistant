@@ -8,9 +8,11 @@ import Again from "./again.tsx";
 import Calendar from "./calendar.tsx";
 import Files, { type ClassFiles, type DeskFile } from "./files.tsx";
 import LeftToday, { type Left } from "./left.tsx";
-import Orb from "./orb.tsx";
+import Orb, { type Hands } from "./orb.tsx";
+import { Brain, Browser, Features, Voice } from "./panels.tsx";
 import Papers from "./papers.tsx";
 import Plan from "./plan.tsx";
+import { useStay } from "./stay.ts";
 import Tell from "./tell.tsx";
 import { LANGUAGES, useVoice } from "./voice.ts";
 
@@ -26,15 +28,17 @@ const STARTS = [
   ["Plan the days before my exam", "Help me plan my days until the exam. My subjects and dates are: "],
 ] as const;
 
-/** The bubbles that grow out of the orb, clockwise from the upper left, as on the PC. */
+/** The bubbles that grow out of the orb, clockwise from the upper left. The first five are the PC's, in its order. */
 const CELLS = [
-  ["new", "New chat", "M12 5v14M5 12h14"],
+  ["today", "Today", "M12 7v5l3.2 2M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z"],
+  ["voice", "Voice", "M4 10.5v3M8 7v10M12 4v16M16 8v8M20 10.5v3"],
+  ["brain", "Brain", "M12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6zM12 9.2V4M14.4 13.4l4.6 2.7M9.6 13.4 5 16.1M12 4h.01M19 16.1h.01M5 16.1h.01"],
+  ["features", "Features", "M13 3.5 5.5 13.5H11l-1 7 7.5-10H12z"],
+  ["browser", "Browser", "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17"],
   ["chats", "Chats", "M4.5 5.5h15v10h-8l-4 3.5v-3.5h-3z"],
   ["plan", "Exams", "M2.5 9.5L12 5l9.5 4.5L12 14zM6.5 11.7V16c3 2.3 8 2.3 11 0v-4.3"],
   ["days", "Calendar", "M5 6h14v13.5H5zM5 10h14M9 3.5V7M15 3.5V7M9 14.5l2 2 4-3.5"],
   ["files", "Files", "M6 3.5h8l4 4v13H6zM14 3.5v4h4"],
-  ["pdfs", "PDFs", "M5 4.5h5.5a2 2 0 0 1 1.5 1 2 2 0 0 1 1.5-1H19v14h-5.5a2 2 0 0 0-1.5 1 2 2 0 0 0-1.5-1H5zM12 5.5v14"],
-  ["today", "Today", "M12 7v5l3.2 2M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z"],
   ["tell", "Tell us", "M12 19.5c-5-3.6-8-6.4-8-9.8A4.2 4.2 0 0 1 12 7.6a4.2 4.2 0 0 1 8 2.1c0 3.4-3 6.2-8 9.8z"],
   ["account", "Account", "M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4.5 20c1-4 4-5.5 7.5-5.5s6.5 1.5 7.5 5.5"],
 ] as const;
@@ -59,7 +63,7 @@ const base64 = async (blob: Blob) => {
   return btoa(text);
 };
 
-export default function Study({ name, owner, google, search: canSearch }: { name: string; owner: boolean; google: boolean; search: boolean }) {
+export default function Study({ name, owner, google, search: canSearch, brain }: { name: string; owner: boolean; google: boolean; search: boolean; brain?: { company: string; model: string } }) {
   /** What is open over the talk: nothing, the bubbles, or one sheet beside the orb. */
   const [shown, setShown] = useState<Open>("");
   const [clock, setClock] = useState("");
@@ -76,6 +80,9 @@ export default function Study({ name, owner, google, search: canSearch }: { name
   const [files, setFiles] = useState<DeskFile[]>([]);
   const [shared, setShared] = useState<ClassFiles[]>([]);
   const [note, setNote] = useState("");
+  const [hands, setHands] = useState<Hands>("off");
+  const [stay, setStay] = useState(false);
+  useStay(stay);
   const box = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -192,7 +199,7 @@ export default function Study({ name, owner, google, search: canSearch }: { name
   const word = voice.talk === "hearing" ? "Listening" : voice.talk === "speaking" ? "Speaking" : writing ? writing.text ? "Answering" : writing.again ? "Checking that again" : search ? "Searching" : "Thinking" : view === "home" ? `What are we studying, ${name}?` : "";
   return (
     <div className="room" data-view={view} data-mood={mood}>
-      <Orb mood={mood} onTap={toggle} />
+      <Orb mood={mood} onTap={toggle} camera={hands === "starting" || hands === "on"} onHands={setHands} />
 
       <div className="glance"><time>{clock}</time>{left && <span data-low={(most && left.messages <= most.messages / 5) || undefined}>{left.messages} {left.messages === 1 ? "question" : "questions"} left today</span>}</div>
       <div className="corner">
@@ -201,7 +208,7 @@ export default function Study({ name, owner, google, search: canSearch }: { name
       </div>
 
       <nav className="ring" id="menu" aria-label="Menu">{CELLS.map(([id, title, icon], i) => (
-        <button key={id} type="button" className="cell" style={{ "--i": i } as CSSProperties} aria-expanded={id === "new" ? undefined : shown === id || (id === "plan" && shown === "again")} disabled={id === "new" && busy} onClick={() => id === "new" ? open() : setShown(now => now === id ? "menu" : id)}>
+        <button key={id} type="button" className="cell" style={{ "--i": i } as CSSProperties} aria-expanded={shown === id || (id === "plan" && shown === "again")} onClick={() => setShown(now => now === id ? "menu" : id)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>{title}
         </button>))}</nav>
 
@@ -256,6 +263,7 @@ export default function Study({ name, owner, google, search: canSearch }: { name
         <div hidden={shown !== "chats"}>
           <section className="chats" aria-labelledby="chats">
             <h2 id="chats">Chats</h2>
+            <button type="button" disabled={busy} onClick={() => open()}>New chat</button>
             {chats.length ? <ul>{chats.map(entry => (
               <li key={entry.id}>
                 <button type="button" aria-current={entry.id === chat || undefined} disabled={busy} onClick={() => open(entry.id)}>{entry.title}</button>
@@ -265,9 +273,12 @@ export default function Study({ name, owner, google, search: canSearch }: { name
         </div>
         <div hidden={shown !== "plan"}><Plan open={shown === "plan"} google={google} onAgain={() => setShown("again")} onDays={() => setShown("days")} /></div>
         <div hidden={shown !== "again"}><Again open={shown === "again"} onFiles={() => setShown("files")} onPractise={question => { setDraft(`I want to practise this old exam question. Give me a hint first and let me try: ${question}`); setShown(""); setTimeout(() => box.current?.focus()); }} /></div>
-        <div hidden={shown !== "files"}><Files files={files} setFiles={setFiles} shared={shared} setShared={setShared} google={google} onRead={loadChats} /></div>
-        <div hidden={shown !== "pdfs"}><Papers files={files} shared={shared} left={left?.pdfs} onMade={loadChats} /></div>
+        <div hidden={shown !== "files"}><Files files={files} setFiles={setFiles} shared={shared} setShared={setShared} google={google} onRead={loadChats} /><Papers files={files} shared={shared} left={left?.pdfs} onMade={loadChats} /></div>
         <div hidden={shown !== "today"}>{left && most && <LeftToday left={left} most={most} search={canSearch} />}</div>
+        <div hidden={shown !== "voice"}><Voice language={voice.language} speakIn={voice.speakIn} talking={talking} onTalk={() => talking ? voice.stop() : talkTap()} /></div>
+        <div hidden={shown !== "brain"}><Brain brain={brain} free={google} onPlan={() => setShown("plan")} /></div>
+        <div hidden={shown !== "features"}><Features hands={hands} onHands={() => setHands(now => now === "on" ? "off" : "starting")} stay={stay} onStay={() => setStay(now => !now)} search={canSearch} onOpen={part => setShown(part as Open)} /></div>
+        <div hidden={shown !== "browser"}><Browser busy={busy} onAsk={question => { voice.stop(); void ask(question); }} /></div>
         <div hidden={shown !== "tell"}><Tell /></div>
         <div hidden={shown !== "account"}>
           <section aria-labelledby="account">

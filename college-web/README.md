@@ -20,6 +20,17 @@ A private study website for a few invited friends (18+). Separate from the PC ap
 
 Friends send feedback, ideas and offers to help under "Tell us"; the owner reads them on `/admin`. Not tried: a real microphone, a phone, a real model's spoken answers.
 
+## The same menu as on the PC
+
+Today, Voice, Brain, Features and Browser stand first, in the PC's order (`app/panels.tsx`). They show only what a website can do:
+
+- **Voice:** the language, one of the device's own voices, the speed, and a test.
+- **Brain:** which model answers and who may read it, and the way to what is remembered.
+- **Features:** `lib/features.ts` is one list for the page and for the model, so Bakshi knows what he can do. Two switches: hand gestures (the PC's tracker, about 20 MB, loaded only when switched on; the picture stays in the browser) and study mode (`app/stay.ts`: three calls when the page is left for more than a minute; it cannot know where the student went).
+- **Browser:** a public web page named in a question is read by the server with the PC's own reader (`core/integrations/web.ts`: https only, no address inside the server's network, 12,000 letters) and goes along as data. No videos, nothing behind a sign-in. The search buttons open Google or YouTube in a new tab.
+
+**Not possible on a website:** opening apps, seeing the screen, clicking in other programs, files of the computer, "Hey Bakshi". **Not tried:** real hands in front of a real camera, a phone, how the real model uses a page.
+
 ## Memory and exam plan
 
 Under "Exams" a student sees their exams, a plan for each day, and everything Bakshi remembers; each thing can be changed or deleted, and all of it at once.

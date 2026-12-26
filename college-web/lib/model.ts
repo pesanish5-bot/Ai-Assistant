@@ -101,6 +101,7 @@ export function ai(): AiFacts | undefined {
   return process.env.ANTHROPIC_API_KEY?.trim() ? { company: "Anthropic", free: false, search: true } : undefined;
 }
 const chosen = ({ company }: AiFacts) => company === "Google" ? gemini : claude;
+export const modelOf = (facts: AiFacts): string => chosen(facts).model;
 
 /** In millionths of a dollar. */
 export function cost(facts: AiFacts, input: number, output: number, searches = 0): number {

@@ -6,6 +6,7 @@ import { shown, split } from "../../../lib/memory.ts";
 import { ai, askModel, picture } from "../../../lib/model.ts";
 import { asStudent, BadRequest, logProblem, problem, readJson, site, words } from "../../../lib/site.ts";
 import { recent, teacher } from "../../../lib/teacher.ts";
+import { linkIn, readPage } from "../../../lib/web.ts";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -43,7 +44,8 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
   }
   const today = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "full" }).format(new Date());
   const asked = question || "Solve or explain what is on this photo.";
-  const text = [asked, pages && `<pages>\n${pages.replace(/<\/(?:pages|sheets)>/g, "")}\n</pages>`, sheets].filter(Boolean).join("\n\n");
+  const link = linkIn(question);
+  let text = [asked, pages && `<pages>\n${pages.replace(/<\/(?:pages|sheets)>/g, "")}\n</pages>`, sheets].filter(Boolean).join("\n\n");
 
   // Read before the answer: what the student changes or clears meanwhile is not undone by it.
   const { memory } = desk;
@@ -63,6 +65,11 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
         if (now.length > sent) { send({ text: now.slice(sent) }); sent = now.length; }
       };
       try {
+        const page = link ? await readPage(link) : undefined;
+        const unread = page && "problem" in page ? page.problem : "";
+        const read = page && !("problem" in page) ? page : undefined;
+        if (read) text += `\n\n<website>\n${read.title}\n${read.text.replace(/<\/website>/gi, "")}\n</website>`;
+        if (unread) text += "\n\n(The page at this address could not be read. Say nothing about what is on it.)";
         const system = teacher(files.map(file => file.name), shared, today, facts.search, body.spoken === true, memory.note());
         const write = (more = "") => askModel({ student, search: search && !more, system: system + more, onText: show,
           messages: [...recent(before).map(({ role, text: said }) => ({ role, content: said })), { role: "user", content: photo ? [picture(photo), { type: "text", text }] : text }] });
@@ -86,6 +93,7 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
             }
           } catch (error) { if (!(error instanceof LimitReached)) logProblem("/api/chat again", error); }
         }
+        if (read) answer = { ...answer, sources: [{ title: read.title, url: read.url }, ...answer.sources] };
         const said = clean.trim() || "Okay. What do you want to work on first?";
         // Not after the chat was deleted, or the memory changed by hand, while the answer was written. A plan is part of the answer, so this comes first; a mistake here never loses the answer.
         let kept: string[] = [];
@@ -98,7 +106,7 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
             if (learned.plan) plan = `\n\n${memory.table()}`;
           }
         } catch (error) { logProblem("/api/chat memory", error); }
-        const full = `${said}${wrong ? `\n\n> ${wrong.note}` : ""}${plan}${answer.cut ? "\n\n> This answer was cut off. Write “go on” for the rest." : ""}`;
+        const full = `${unread ? `> I couldn't read that page: ${unread}.\n\n` : ""}${said}${wrong ? `\n\n> ${wrong.note}` : ""}${plan}${answer.cut ? "\n\n> This answer was cut off. Write “go on” for the rest." : ""}`;
         const saved = db.saveTurn(student, chat, photo ? `${asked}\n\n[Photo attached]` : asked, full, answer.sources);
         send({ done: { chat: saved, text: full, sources: answer.sources, left: db.leftToday(student), ...(kept.length ? { kept } : {}), ...(missed ? { missed } : {}) } });
       } catch (error) {

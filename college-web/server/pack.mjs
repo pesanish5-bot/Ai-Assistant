@@ -14,6 +14,7 @@ try {
   const plain = file => !path.basename(file).startsWith(".env");
   cpSync(path.join(built, path.relative(root, web)), app, { recursive: true, filter: plain });
   cpSync(path.join(web, ".next", "static"), path.join(app, ".next", "static"), { recursive: true });
+  cpSync(path.join(web, "public"), path.join(app, "public"), { recursive: true });
   // sharp is for resizing pictures of a website and made for this PC's system; it is not used.
   cpSync(path.join(built, "node_modules"), path.join(folder, "app", "node_modules"), { recursive: true, filter: file => plain(file) && !/[\\/]node_modules[\\/](?:sharp|@img|@emnapi)$/.test(file) });
   // The class files travel with every version (server/class-files.mjs makes them).

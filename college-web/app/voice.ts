@@ -19,6 +19,33 @@ const ear = (): Ear | undefined => {
 
 export const LANGUAGES = [["en-IN", "English"], ["hi-IN", "हिन्दी"], ["bn-IN", "বাংলা"]] as const;
 const KEPT = "bakshi-voice-language";
+const SOUND = "bakshi-voice-sound";
+export const SPEEDS = [[.85, "Slow"], [1, "Normal"], [1.2, "Fast"]] as const;
+/** How he sounds on this device: the speed, and a voice for each language where one was picked. */
+export interface Sound { speed: number; names: Record<string, string> }
+export function sound(): Sound {
+  try {
+    const { speed, names } = JSON.parse(localStorage.getItem(SOUND) ?? "{}") as Partial<Sound>;
+    return { speed: SPEEDS.some(([value]) => value === speed) ? speed! : 1, names: names && typeof names === "object" ? names : {} };
+  } catch { return { speed: 1, names: {} }; }
+}
+export function keepSound(next: Sound) { try { localStorage.setItem(SOUND, JSON.stringify(next)); } catch { /* Private window. */ } }
+
+/** The device's voices for "en", "hi" or "bn", the best one first. */
+export const voicesFor = (wanted: string): SpeechSynthesisVoice[] => (globalThis.speechSynthesis?.getVoices() ?? []).filter(({ lang }) => lang.toLowerCase().startsWith(wanted)).toSorted((a, b) => rank(b) - rank(a));
+
+/** A sentence ready to be spoken; nothing where the device has no voice for its language. */
+export function spoken(text: string): SpeechSynthesisUtterance | undefined {
+  const wanted = languageOf(text);
+  const fitting = voicesFor(wanted);
+  if (!globalThis.speechSynthesis || (wanted !== "en" && speechSynthesis.getVoices().length && !fitting.length)) return undefined;
+  const { speed, names } = sound();
+  const words = new SpeechSynthesisUtterance(text);
+  words.lang = `${wanted}-IN`;
+  words.rate = speed;
+  words.voice = fitting.find(({ name }) => name === names[wanted]) ?? fitting[0] ?? null;
+  return words;
+}
 const NOT_HERE = "Talking doesn't work in this browser. Use Chrome, Edge or Safari, or type your question.";
 /** A student thinks while speaking: this much silence ends the question. */
 const SILENCE_MS = 1_800;
@@ -111,16 +138,10 @@ export function useVoice(ask: (question: string) => void) {
     if (whole && !parts.length) parts.push("It is on your screen.");
     at.whole = whole;
     const next = () => { if (round === at.round && at.whole && at.left === 0) listen(); };
-    const voices = globalThis.speechSynthesis?.getVoices() ?? [];
     for (const part of parts.slice(at.said)) {
       at.said++;
-      const wanted = languageOf(part);
-      const fitting = voices.filter(({ lang }) => lang.toLowerCase().startsWith(wanted));
-      if (!globalThis.speechSynthesis || (wanted !== "en" && voices.length && !fitting.length)) { setProblem("This device has no voice for this language. The answer is on your screen."); continue; }
-      const words = new SpeechSynthesisUtterance(part);
-      words.lang = `${wanted}-IN`;
-      // Edge's "Natural" and Chrome's "Google" voices sound best; an Indian one before others.
-      words.voice = fitting.toSorted((a, b) => rank(b) - rank(a))[0] ?? null;
+      const words = spoken(part);
+      if (!words) { setProblem("This device has no voice for this language. The answer is on your screen."); continue; }
       at.left++;
       words.onstart = () => { if (round === at.round) setTalk("speaking"); };
       words.onend = words.onerror = () => { if (round === at.round) { at.left--; next(); } };
@@ -134,4 +155,5 @@ export function useVoice(ask: (question: string) => void) {
   return { talk, heard, problem, language, speakIn, start, stop, say, again };
 }
 
+/** Edge's "Natural" and Chrome's "Google" voices sound best; an Indian one before others. */
 const rank = ({ name, lang }: SpeechSynthesisVoice) => (/natural/i.test(name) ? 4 : /google/i.test(name) ? 2 : 0) + (/[-_]IN$/i.test(lang) ? 3 : 0);

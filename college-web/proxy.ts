@@ -1,12 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 
-/** Only scripts Next itself puts on the page may run, whatever ends up in an answer. */
+/** Only scripts Next itself puts on the page may run, whatever ends up in an answer. The hand tracker is WebAssembly from this site: 'wasm-unsafe-eval' allows that and no other code. */
 export function proxy(request: Request) {
   const nonce = randomBytes(16).toString("base64");
   const csp = [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
+    `script-src 'self' 'wasm-unsafe-eval' 'nonce-${nonce}'${process.env.NODE_ENV === "development" ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' blob: data:",
     "connect-src 'self'",

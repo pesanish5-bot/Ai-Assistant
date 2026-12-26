@@ -63,8 +63,8 @@ small, .quiet { color: var(--muted); font-size: .875rem; }
 .corner { right: var(--gutter); gap: 8px; }
 .corner [aria-expanded=true] { border-color: var(--gold); background: var(--gold); color: var(--on-gold); }
 
-/* Eight bubbles: one turn is 360 / 8 degrees. */
-.ring { z-index: 6; --cell: 88px; --step: 40deg; }
+/* Eleven bubbles: one turn is 360 / 11 degrees. */
+.ring { z-index: 6; --cell: 88px; --step: 32.727deg; }
 .cell { --a: calc(var(--i) * var(--step) - 120deg); --r: min(50cqw - var(--cell) * .6, 50cqh - var(--cell) * .52); position: absolute; top: 50%; left: 50%; display: grid; place-content: center; justify-items: center; gap: 3px; width: var(--cell); height: var(--cell); min-height: 0; padding: 0; margin: calc(var(--cell) / -2); border: 1.5px solid color-mix(in srgb, var(--mood) 65%, transparent); border-radius: 46% 54% 52% 48% / 53% 47% 53% 47%; background: rgba(4, 32, 40, .82); font-size: 15px; line-height: 1.2; visibility: hidden; opacity: 0; scale: .15;
   transition: translate 520ms var(--spring) calc(var(--i) * 28ms), scale 520ms var(--spring) calc(var(--i) * 28ms), opacity 200ms ease calc(var(--i) * 28ms), visibility 0s 520ms, border-radius 420ms ease, background-color 180ms ease; }
 .cell:nth-child(even) { border-radius: 53% 47% 47% 53% / 46% 54% 46% 54%; }
@@ -160,6 +160,15 @@ input[type=radio] { width: 20px; height: 20px; flex: none; accent-color: var(--g
 .kept button, .name { display: inline; min-height: 44px; padding: 0; border: 0; border-radius: 6px; background: none; text-align: left; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: .2em; overflow-wrap: anywhere; }
 .kept button { color: var(--gold); }
 .kept button:hover:enabled, .name:hover:enabled { background: none; text-decoration-color: currentColor; }
+.files + .pdfs { margin-top: 34px; padding-top: 28px; border-top: 1px solid var(--line); }
+.sheet li > button { flex: none; }
+.sheet [aria-pressed=true] { border-color: var(--gold); background: var(--gold); color: var(--on-gold); }
+.sheet .row > * { flex: 1; white-space: nowrap; }
+.camera { position: absolute; z-index: 5; top: 82px; left: var(--gutter); width: 112px; overflow: hidden; border: 1px solid var(--line); border-radius: 18px 18px 18px 6px; background: var(--void); pointer-events: none; }
+.camera :is(video, canvas) { display: block; width: 100%; height: 84px; }
+.camera video { object-fit: cover; scale: -1 1; filter: grayscale(1) brightness(.75); }
+.camera canvas { position: absolute; top: 0; }
+.camera p { padding: 3px 4px 5px; color: var(--soft); font-size: .78rem; text-align: center; }
 .plan { gap: 26px !important; }
 .plan .part { display: grid; gap: 12px; }
 .plan .part > :is(button, .row) { justify-self: start; }
@@ -244,7 +253,8 @@ input[type=radio] { width: 20px; height: 20px; flex: none; accent-color: var(--g
   .room[data-view=chat] .glance { max-width: 34vw; }
   .room[data-view=chat] .glance time { display: none; }
   .corner button { padding: 0 16px; }
-  .ring { --cell: 80px; }
+  .ring { --cell: 74px; }
+  .camera { top: 66px; }
   .room:has(#question:not(:placeholder-shown)) .hello { display: none; }
   .room[data-view=chat] { grid-template: "orb" 13dvh "console" minmax(0, 1fr) / minmax(0, 1fr); }
   .room[data-view=sheet] { grid-template: "orb" 15dvh "ring" auto "sheet" minmax(0, 1fr) / minmax(0, 1fr); row-gap: 10px; }
@@ -271,6 +281,11 @@ input[type=radio] { width: 20px; height: 20px; flex: none; accent-color: var(--g
   .room { --gutter: 14px; }
   .room[data-view=home] { grid-template: "orb ." minmax(56px, 1fr) "orb stage" auto "orb console" auto / minmax(0, .7fr) minmax(0, 1fr); }
   .ring { --cell: 66px; }
+  /* Low and wide: no room for a ring, so the bubbles stand in rows over the orb. */
+  .room:is([data-view=menu], [data-view=sheet]) .ring { container-type: normal; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 6px; }
+  .room[data-view=menu] .ring { padding-inline: calc(50% - 220px); }
+  .room:is([data-view=menu], [data-view=sheet]) .cell { position: static; margin: 0; translate: none; transition: none; font-size: 13px; }
+  .room:is([data-view=menu], [data-view=sheet]) .orb-space { opacity: .35; }
   .orb-space, .ring { margin-top: 40px; }
   :is([data-view=sheet], [data-view=chat]) .stage, .room[data-view=sheet] .console { display: none; }
   .when, .day-card { width: 280px; } .when { top: 62px; } .day-card { top: 114px; max-height: calc(100dvh - 128px); padding: 14px 18px; } .when h2 { font-size: 1.1rem; } .hint, .days button:not([aria-current]) small { display: none; }
