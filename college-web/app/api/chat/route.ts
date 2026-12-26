@@ -1,4 +1,5 @@
 import { cleanPhoto } from "../../../../student-web/lib/photo-clean.ts";
+import { mistake } from "../../../lib/check.ts";
 import { LimitReached } from "../../../lib/db.ts";
 import { classList, deskOf } from "../../../lib/desk.ts";
 import { shown, split } from "../../../lib/memory.ts";
@@ -19,7 +20,7 @@ function photoFrom(value: unknown): Buffer | undefined {
   return jpeg;
 }
 
-/** Answers line by line as JSON: {text} while it is written, then {done} or {error}. The answer is saved even when the page is closed meanwhile. */
+/** Answers line by line as JSON: {text} while it is written, {again} when it starts anew because something in it was wrong, then {done} or {error}. The answer is saved even when the page is closed meanwhile. */
 export const POST = (request: Request) => asStudent(request, async ({ id: student }) => {
   const body = await readJson(request, MAX_BODY);
   const question = words(body.text, MAX_QUESTION + 1);
@@ -35,14 +36,14 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
 
   const search = facts.search && body.search === true;
   const desk = deskOf(student);
-  const [{ files }, shared, pages] = await Promise.all([desk.list(), classList(), desk.pagesAbout(question.length < 60 ? `${before.at(-2)?.text ?? ""} ${question}` : question)]);
+  const [{ files }, shared, sheets, pages] = await Promise.all([desk.list(), classList(), desk.lesson(question, before.slice(-8).reverse().map(({ text }) => text)), desk.pagesAbout(question.length < 60 ? `${before.at(-2)?.text ?? ""} ${question}` : question)]);
   db.take(student, "messages");
   if (search) {
     try { db.take(student, "searches"); } catch (error) { db.giveBack(student, "messages"); throw error; }
   }
   const today = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "full" }).format(new Date());
   const asked = question || "Solve or explain what is on this photo.";
-  const text = pages ? `${asked}\n\n<pages>\n${pages.replaceAll("</pages>", "")}\n</pages>` : asked;
+  const text = [asked, pages && `<pages>\n${pages.replace(/<\/(?:pages|sheets)>/g, "")}\n</pages>`, sheets].filter(Boolean).join("\n\n");
 
   // Read before the answer: what the student changes or clears meanwhile is not undone by it.
   const { memory } = desk;
@@ -62,9 +63,29 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
         if (now.length > sent) { send({ text: now.slice(sent) }); sent = now.length; }
       };
       try {
-        const answer = await askModel({ student, search, system: teacher(files.map(file => file.name), shared, today, facts.search, body.spoken === true, memory.note()), onText: show,
+        const system = teacher(files.map(file => file.name), shared, today, facts.search, body.spoken === true, memory.note());
+        const write = (more = "") => askModel({ student, search: search && !more, system: system + more, onText: show,
           messages: [...recent(before).map(({ role, text: said }) => ({ role, content: said })), { role: "user", content: photo ? [picture(photo), { type: "text", text }] : text }] });
-        const { text: clean, notes } = split(answer.text);
+        let answer = await write();
+        let { text: clean, notes } = split(answer.text);
+        let wrong = mistake(clean, name => desk.cited(name));
+        if (wrong && !answer.cut) {
+          // One more try, in place of the first. When it does not come, the first stays with the note under it.
+          raw = "";
+          sent = 0;
+          send({ again: true });
+          try {
+            const second = await write(`\n${wrong.again}`);
+            const better = split(second.text);
+            if (better.text.trim()) {
+              answer = { ...second, sources: answer.sources };
+              clean = better.text;
+              // What the student told us stands in the first answer's notes when the second leaves it out.
+              notes = better.notes || notes;
+              wrong = mistake(clean, name => desk.cited(name));
+            }
+          } catch (error) { if (!(error instanceof LimitReached)) logProblem("/api/chat again", error); }
+        }
         const said = clean.trim() || "Okay. What do you want to work on first?";
         // Not after the chat was deleted, or the memory changed by hand, while the answer was written. A plan is part of the answer, so this comes first; a mistake here never loses the answer.
         let kept: string[] = [];
@@ -77,7 +98,7 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
             if (learned.plan) plan = `\n\n${memory.table()}`;
           }
         } catch (error) { logProblem("/api/chat memory", error); }
-        const full = `${said}${plan}${answer.cut ? "\n\n> This answer was cut off. Write “go on” for the rest." : ""}`;
+        const full = `${said}${wrong ? `\n\n> ${wrong.note}` : ""}${plan}${answer.cut ? "\n\n> This answer was cut off. Write “go on” for the rest." : ""}`;
         const saved = db.saveTurn(student, chat, photo ? `${asked}\n\n[Photo attached]` : asked, full, answer.sources);
         send({ done: { chat: saved, text: full, sources: answer.sources, left: db.leftToday(student), ...(kept.length ? { kept } : {}), ...(missed ? { missed } : {}) } });
       } catch (error) {

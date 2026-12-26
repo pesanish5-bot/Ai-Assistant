@@ -4,6 +4,7 @@ import path from "node:path";
 import { ModelProviderError, type LanguageModelProvider } from "../../core/llm.ts";
 import { STUDY_PAGE_PROMPT } from "../../core/integrations/vision.ts";
 import { STUDY_TYPES } from "../../core/integrations/studyReader.ts";
+import type { CitedFile } from "../../core/studyLesson.ts";
 import { StudyFiles, type StudyMaterial, type StudyMaterialRequest } from "../../core/studyFiles.ts";
 import { StudyPapers, type PaperRequest } from "../../core/studyPapers.ts";
 import { cleanPhoto } from "../../student-web/lib/photo-clean.ts";
@@ -153,6 +154,17 @@ export class Desk {
     };
     return (await Promise.all([look(this.files, () => "file"), look(classShelf(), subject => `class file, ${subject}:`)])).flat().join("\n\n");
   }
+
+  /** The exercise sheets of the unit they are in, whole, on every turn: "one more" was answered from memory on the PC, and made up. `before` is newest first. */
+  async lesson(question: string, before: readonly string[]): Promise<string> {
+    const shelf = classShelf();
+    return (await Promise.all([
+      this.files.lesson(question, before, { tool: false, elsewhere: name => !!shelf?.cited(name) }),
+      shelf?.lesson(question, before, { tool: false, elsewhere: () => true }),
+    ])).filter(Boolean).join("\n");
+  }
+
+  cited(name: string): CitedFile | undefined { return this.files.cited(name) ?? classShelf()?.cited(name); }
 
   /** Old questions that were asked again: in the student's own papers, then subject by subject in the class files. */
   async repeats(): Promise<SubjectRepeats[]> {

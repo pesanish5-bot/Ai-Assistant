@@ -608,9 +608,34 @@ test("the account check is offered only for account questions and only where the
   };
   const sites = [{ id: "portal", label: "Student portal" }];
   assert.equal(await offered("What is my attendance?", sites), true);
+  assert.equal(await offered("bro see if you can see my attandance now", sites), true);
   assert.equal(await offered("मेरी अटेंडेंस कितनी है", sites), true);
   assert.equal(await offered("What is my attendance?"), false);
   assert.equal(await offered("Tell me a joke", sites), false);
+});
+
+test("'check it again' after an account check looks again instead of repeating the old answer (2026-12-26)", async () => {
+  let looks = 0;
+  let offered = false;
+  const args = JSON.stringify({ site: "portal", url: "" });
+  const provider: LanguageModelProvider = { id: "mock", async generate(asked) {
+    if (asked.continuation?.length) return { text: "Looked.", model: "mock" };
+    offered = asked.tools?.some(({ name }) => name === "check_my_account") ?? false;
+    if (!offered) return { text: "No tool.", model: "mock" };
+    return { text: "", model: "mock", output: [{ type: "function_call", call_id: "a", name: "check_my_account", arguments: args }], toolCalls: [{ callId: "a", name: "check_my_account", arguments: args }] };
+  } };
+  const brain = new ConversationBrain(provider, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), {
+    catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false, ownBrowserEnabled: true, loginSites: [{ id: "portal", label: "Student portal" }] }),
+    checkAccount: async () => { looks++; return { signedOut: true }; } });
+  const say = (message: string) => brain.reply("s", [{ role: "user", content: message }], { requestId: "r", sessionId: "s", message } as never, "text");
+  await say("check it again");
+  assert.equal(looks, 0, "nothing was checked before");
+  await say("can you check my portal now, its signed inn");
+  await say("check it again");
+  await say("I signed inn");
+  assert.equal(looks, 3);
+  await say("Tell me a joke");
+  assert.equal(offered, false);
 });
 
 test("an app or a page in the owner's own browser is opened on the PC, not in Bakshi's browser (2026-12-24)", async () => {

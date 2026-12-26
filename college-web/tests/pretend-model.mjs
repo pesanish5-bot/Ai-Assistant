@@ -42,9 +42,11 @@ export function pretend({ system, messages, contents, tools }) {
   if (/Write out this scanned page/.test(system)) return "1a. Explain how an oxbow lake forms near a slow river. 5 marks";
   if (/Copy every/.test(system)) return COPIED;
   if (/model answers a student/.test(system)) return "=== 1\nThe river **cuts** its bend, and the old loop stays behind as a lake.\n=== 2\n$$2+3=5$$\n=== END";
+  if (/^STOP\. Your draft/m.test(system)) return "The mean is $\\frac{3 + 5}{2} = 4$.";
   const asked = contents ? contents.at(-1).parts.at(-1).text : messages?.at(-1).content;
   const noted = /You are Bakshi/.test(system) && typeof asked === "string" && noting(asked.split("\n\n<pages>")[0]);
   if (noted) return noted;
+  if (/try a wrong sum/i.test(String(asked))) return "First add both numbers, then share the total. The mean is $\\frac{3 + 5}{2} = 5$.";
   if (/You are Bakshi/.test(system)) return tools ? "The newest syllabus is on the university's page." : LESSON;
   return "=== 1 | WORK\nyes\n=== 1 | OK\n=== 2 | OK\n=== END";
 }

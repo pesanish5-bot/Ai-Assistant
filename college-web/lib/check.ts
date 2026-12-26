@@ -1,0 +1,36 @@
+import { plainMath } from "../../core/plainMath.ts";
+import { inventedAgain, inventedQuestion, inventedWarning, type CitedFile } from "../../core/studyLesson.ts";
+import { sumAgain, sumNote, wrongSum } from "../../core/sums.ts";
+import { languageOf } from "../app/aloud.ts";
+
+/** Told to the teacher, so that a copied question can be found in the answer and held against its file. */
+export const COPY_RULE = "A question you take from one of their files or a class file stands in a quote: every line of it begins with > , word for word with its table and its printed number, and its last line is > Ref: FILE NAME, page NUMBER. Only copied questions look like that. A question of your own is called your own and never gets a Ref.";
+
+/** "You wrote 7 × 8 = 54" repeats the student's mistake to correct it. */
+const THEIRS = /\b(?:you(?:'ve| have)?|your)\s+(?:\w+\s+)?(?:wrote|got|had|said|did|used|put|added|took|answer|result|work\w*|step|line|sum)\b|\b(?:wrong|incorrect|mistakes?|errors?|not quite|instead of|galat|tumne|tumhara|aapne)\b|गलत|ग़लत|तुमने|आपने|ভুল|তুমি|আপনি/i;
+
+/** Fractions get brackets before they become "a/b": 10 ÷ ½ is 20, 10/1/2 is not. Code has rules of its own (7/2 is 3 in C). */
+function sums(markdown: string): string {
+  let text = markdown.replace(/```[\s\S]*?(?:```|$)/g, "\n").replace(/\\(?:begin|end)\{\w+\*?\}/g, "\n").replace(/&(?==)/g, "").replaceAll("{,}", ",");
+  for (let i = 0, before = ""; i < 6 && before !== text; i++) {
+    before = text;
+    text = text.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, "(($1)/($2))");
+  }
+  // A formula in a sentence is read apart from its words.
+  text = text.split("\n").map(line => THEIRS.test(line) ? line : line.replace(/(?<!\$)\$(?!\$)[^$]+\$(?!\$)|\\\(.+?\\\)/g, formula => `\n${formula}\n`)).join("\n");
+  return plainMath(text).replace(/\$/g, "").split("\n").map(line => /^\s*\|/.test(line) ? line.replaceAll("|", "\n") : line).join("\n");
+}
+
+/** Every quote with a "Ref:" as a board, the way lessons on the PC write them. */
+const quotes = (markdown: string) => [...plainMath(markdown).matchAll(/(?:^[ \t]*>.*(?:\n|$))+/gm)]
+  .map(([quote]) => quote.replace(/^[ \t]*>[ \t]?/gm, "").replaceAll("**", "")).filter(quote => /\bRef:/i.test(quote)).map(quote => `\`\`\`\nQuestion\n${quote}\n\`\`\``).join("\n");
+
+/** What is wrong with an answer: `again` asks for a better one, `note` stands under it when that is wrong too. */
+export function mistake(answer: string, find: (name: string) => CitedFile | undefined): { again: string; note: string } | undefined {
+  const invented = inventedQuestion(quotes(answer), find);
+  if (invented) return { again: inventedAgain(invented, answer).replace("<sheets>", "<sheets> or <pages>"), note: inventedWarning(invented, languageOf(answer)) };
+  const found = wrongSum(sums(answer));
+  const short = (sum: string) => sum.replace(/\(\(([\d.]+)\)\/\(([\d.]+)\)\)/g, "$1/$2");
+  const wrong = found && { ...found, sum: short(found.sum), said: short(found.said) };
+  return wrong && { again: sumAgain(wrong, answer), note: sumNote(wrong, languageOf(answer)) };
+}

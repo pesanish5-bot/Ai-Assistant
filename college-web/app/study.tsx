@@ -18,7 +18,7 @@ interface Source { title: string; url: string }
 /** `kept` and `missed`: what this answer changed in the memory; shown once, not kept with the chat. */
 interface Message { role: "user" | "assistant"; text: string; sources?: Source[]; kept?: string[]; missed?: boolean }
 interface Chat { id: string; title: string; updated: number }
-type Line = { text?: string; error?: string; done?: { chat?: string; text: string; sources: Source[]; left: Left; kept?: string[]; missed?: boolean } };
+type Line = { text?: string; again?: true; error?: string; done?: { chat?: string; text: string; sources: Source[]; left: Left; kept?: string[]; missed?: boolean } };
 
 const STARTS = [
   ["Teach me a topic", "Teach me this topic from the beginning, for my exam: "],
@@ -68,7 +68,7 @@ export default function Study({ name, owner, google, search: canSearch }: { name
   const [draft, setDraft] = useState("");
   const [search, setSearch] = useState(false);
   const [photo, setPhoto] = useState<{ name: string; blob: Blob; url: string }>();
-  const [writing, setWriting] = useState<{ question: string; text: string }>();
+  const [writing, setWriting] = useState<{ question: string; text: string; again?: boolean }>();
   const [error, setError] = useState("");
   const [left, setLeft] = useState<Left>();
   const [most, setMost] = useState<Left>();
@@ -145,6 +145,7 @@ export default function Study({ name, owner, google, search: canSearch }: { name
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
       let rest = "";
       let so = "";
+      let again = false;
       let done: Line["done"];
       for (let part = await reader.read(); !part.done; part = await reader.read()) {
         const lines = (rest + part.value).split("\n");
@@ -152,10 +153,11 @@ export default function Study({ name, owner, google, search: canSearch }: { name
         for (const line of lines) {
           const said = JSON.parse(line) as Line;
           if (said.error) throw new Error(said.error);
+          if (said.again) { so = ""; again = true; if (spoken) voice.again(); }
           so += said.text ?? "";
           done ??= said.done;
         }
-        setWriting({ question, text: so });
+        setWriting({ question, text: so, again });
         if (spoken) voice.say(so, false);
       }
       if (!done) throw new Error("The answer was interrupted. Open the chat again in a minute: it may have been saved.");
@@ -186,7 +188,7 @@ export default function Study({ name, owner, google, search: canSearch }: { name
   const sheet = shown !== "" && shown !== "menu" && shown !== "days";
   const view = sheet ? "sheet" : shown || (messages.length || busy || chat ? "chat" : "home");
   const mood = voice.talk === "hearing" ? "listening" : voice.talk === "speaking" ? "speaking" : writing ? writing.text ? "speaking" : "thinking" : error ? "error" : "idle";
-  const word = voice.talk === "hearing" ? "Listening" : voice.talk === "speaking" ? "Speaking" : writing ? writing.text ? "Answering" : search ? "Searching" : "Thinking" : view === "home" ? `What are we studying, ${name}?` : "";
+  const word = voice.talk === "hearing" ? "Listening" : voice.talk === "speaking" ? "Speaking" : writing ? writing.text ? "Answering" : writing.again ? "Checking that again" : search ? "Searching" : "Thinking" : view === "home" ? `What are we studying, ${name}?` : "";
   return (
     <div className="room" data-view={view} data-mood={mood}>
       <Orb mood={mood} onTap={toggle} />

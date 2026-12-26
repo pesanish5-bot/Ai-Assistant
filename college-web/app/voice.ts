@@ -92,6 +92,16 @@ export function useVoice(ask: (question: string) => void) {
     globalThis.speechSynthesis?.speak(new SpeechSynthesisUtterance(""));
   }, [listen]);
 
+  /** The answer starts anew: what was said of the first one was not right. */
+  const again = useCallback(() => {
+    const at = now.current;
+    if (!at.on || at.ear) return;
+    at.round++;
+    globalThis.speechSynthesis?.cancel();
+    Object.assign(at, { said: 0, left: 0, whole: false, kept: [] });
+    setTalk("waiting");
+  }, []);
+
   /** The answer so far; `whole` when nothing more comes. */
   const say = useCallback((answer: string, whole: boolean) => {
     const at = now.current;
@@ -121,7 +131,7 @@ export function useVoice(ask: (question: string) => void) {
   }, [listen]);
 
   const speakIn = useCallback((id: string) => { setLanguage(id); now.current.language = id; try { localStorage.setItem(KEPT, id); } catch { /* Private window. */ } }, []);
-  return { talk, heard, problem, language, speakIn, start, stop, say };
+  return { talk, heard, problem, language, speakIn, start, stop, say, again };
 }
 
 const rank = ({ name, lang }: SpeechSynthesisVoice) => (/natural/i.test(name) ? 4 : /google/i.test(name) ? 2 : 0) + (/[-_]IN$/i.test(lang) ? 3 : 0);

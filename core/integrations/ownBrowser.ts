@@ -24,6 +24,12 @@ const WINDOW_ARGS = `${SHARED_ARGS}\n--window-position=60,60\n--window-size=1200
 // A real Edge window kept off the desktop: headless Edge announces itself and some sites refuse it.
 const INSIDE_ARGS = `${SHARED_ARGS}\n--window-position=-32000,-32000\n--window-size=1280,800`;
 
+/** Only for switching on Edge's own "open tabs from the previous session", in Bakshi's own profile. */
+export const KEEP_LOGINS_POLICY = { default: "deny", allow: ["launch", "navigate", "evaluate", "close"] };
+const KEEP_LOGINS = "new Promise(done => chrome.settingsPrivate.setPref('session.restore_on_startup', 1, '', done))";
+
+/** Only someone who is signed in can sign out, so a page with one of these is not a login page. */
+const SIGN_OUT = ["logout", "log-out", "logoff", "signout", "sign-out"].flatMap(word => [`a[href*="${word}" i]`, `[onclick*="${word}" i]`, `form[action*="${word}" i]`]).join(",");
 const MUSIC_PAUSE = "ytmusic-player-bar #play-pause-button";
 
 type BrowserAction = "open" | "navigate" | "close" | "read" | "play" | "snapshot" | "click" | "type" | "press" | "scroll" | "fill" | "choose" | "back";
@@ -314,7 +320,7 @@ export class OwnBrowser {
     return url;
   }
 
-  private async createSession(url: URL, inside: boolean): Promise<Session> {
+  private async createSession(url: URL, inside: boolean, allowed: object = OWN_BROWSER_POLICY): Promise<Session> {
     const edge = (this.options.edgePath ?? defaultEdgePath)();
     if (!edge || !path.isAbsolute(edge)) throw new Error("Microsoft Edge is missing. Bakshi's browser needs an installed copy of Edge.");
     const run = this.runner();
@@ -329,7 +335,7 @@ export class OwnBrowser {
     await mkdir(downloads, { recursive: true });
     const policy = path.join(cwd, "policy.json");
     const config = path.join(cwd, "config.json");
-    await writeFile(policy, JSON.stringify(OWN_BROWSER_POLICY), "utf8");
+    await writeFile(policy, JSON.stringify(allowed), "utf8");
     await writeFile(config, "{}", "utf8");
     return {
       id, run, cwd, host: url.hostname, manual: false, closingOnly: false, startedAt: this.operationStartedAt, inside,
@@ -337,6 +343,35 @@ export class OwnBrowser {
         "--action-policy", policy, "--download-path", downloads, "--config", config,
         "--args", inside ? INSIDE_ARGS : WINDOW_ARGS, "--content-boundaries", "--max-output", String(MAX_TEXT + 500), "--json"],
     };
+  }
+
+  /** Publish the close-only marker before launching Edge, atomically. */
+  private async mark(session: Session): Promise<void> {
+    const pending = path.join(session.cwd, "active-session.json");
+    await writeFile(pending, JSON.stringify({ id: session.id, host: session.host }), "utf8");
+    await rename(pending, this.marker);
+  }
+
+  /** Without this setting Edge throws a portal's login away when the owner closes the window with its X (2026-12-26). */
+  private async keepLogins(url: URL): Promise<void> {
+    for (const name of ["Secure Preferences", "Preferences"]) {
+      try {
+        const saved = JSON.parse(await readFile(path.join(this.dataDir, "browser-profile", "Default", name), "utf8")) as { session?: { restore_on_startup?: unknown } };
+        if (saved?.session?.restore_on_startup === 1) return;
+      } catch { /* A new profile has no settings yet. */ }
+    }
+    const session = await this.createSession(url, true, KEEP_LOGINS_POLICY);
+    this.checkRunning();
+    this.session = session;
+    try {
+      await this.mark(session);
+      await this.command(session, ["open", "chrome://settings/startHomeNTP"]);
+      if ((await this.command(session, ["eval", KEEP_LOGINS])).result !== true) throw new Error("Edge did not keep the setting.");
+    } catch {
+      // The owner can still sign in; closing with Stop keeps the login even so.
+      this.options.logger.log("error", "own_browser.keep_logins_failed");
+    }
+    await this.closeSession();
   }
 
   private runner(): AgentBrowserRunner {
@@ -451,6 +486,8 @@ export class OwnBrowser {
       // Nobody can sign in by hand in a window that is off the screen.
       if (manual && this.session?.inside) await this.closeSession();
       this.checkRunning();
+      if (manual && !this.session) await this.keepLogins(url);
+      this.checkRunning();
       const action = this.session ? "navigate" : "open";
       if (!this.session) {
         const session = await this.createSession(url, !manual && (offScreen || this.watched));
@@ -459,12 +496,7 @@ export class OwnBrowser {
       }
       const session = this.session;
       try {
-        if (action === "open") {
-          // Publish the close-only marker before launching Edge, atomically.
-          const pending = path.join(session.cwd, "active-session.json");
-          await writeFile(pending, JSON.stringify({ id: session.id, host: session.host }), "utf8");
-          await rename(pending, this.marker);
-        }
+        if (action === "open") await this.mark(session);
         // While a song plays, YouTube Music holds the page back with "Leave site?" and the next one never opens.
         if (action === "navigate" && (await this.verifyUrl(session)).hostname === YOUTUBE_MUSIC_HOST && await this.musicPlaying(session)) {
           await this.command(session, ["click", MUSIC_PAUSE]);
@@ -546,8 +578,28 @@ export class OwnBrowser {
         if (!session || session.manual || session.closingOnly) throw new Error("The browser was closed.");
         let ok = false;
         try {
-          const before = await this.verifyUrl(session);
+          let before = await this.verifyUrl(session);
           if (!hostMatches(before.hostname, site.domains)) throw new Error("The site sent Bakshi to another address.");
+          // A signed-in home page can hold a hidden "change password" form: he then said "you are signed out" (owner, 2026-12-26).
+          const asksPassword = async () => {
+            if (!Number((await this.command(session, ["get", "count", "input[type=password]"])).count)) return false;
+            if (Number((await this.command(session, ["get", "count", SIGN_OUT])).count) > 0) return false;
+            // The snapshot holds only what can be seen.
+            const { refs } = await this.command(session, ["snapshot", "-i"]);
+            for (const [ref, { role }] of Object.entries((refs ?? {}) as Record<string, { role?: string }>)) {
+              if (role === "textbox" && (await this.command(session, ["get", "attr", `@${ref}`, "type"])).value === "password") return true;
+            }
+            return false;
+          };
+          let signedOut = await asksPassword();
+          if (signedOut && !alreadyOpen && !input.url) {
+            // Some portals always show the login on their front page. One step back is the page the owner had open when they signed in.
+            try {
+              await this.command(session, ["back"]);
+              const last = await this.verifyUrl(session);
+              if (hostMatches(last.hostname, site.domains) && last.href !== before.href && !await asksPassword()) { before = last; signedOut = false; }
+            } catch { this.checkRunning(); } // Nothing to go back to.
+          }
           const text = async () => {
             const result = await this.command(session, ["get", "text", "body"]);
             return typeof result.text === "string" ? result.text : "";
@@ -558,9 +610,9 @@ export class OwnBrowser {
             await new Promise(resolve => setTimeout(resolve, this.options.settleMs ?? 2_000));
             body = await text();
           }
-          const signedOut = Number((await this.command(session, ["get", "count", "input[type=password]"])).count) > 0;
+          signedOut ||= await asksPassword(); // The form can come late too.
           const { snapshot } = await this.command(session, ["snapshot", "-i", "-u"]);
-          if ((await this.verifyUrl(session)).href !== before.href) throw new Error("The page changed during reading.");
+          if (!signedOut && (await this.verifyUrl(session)).href !== before.href) throw new Error("The page changed during reading.");
           const links = pageLinks(typeof snapshot === "string" ? snapshot : "", before, site.domains);
           this.shownLinks = new Set(links.map(link => link.url));
           ok = true;

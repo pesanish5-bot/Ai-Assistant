@@ -11,6 +11,7 @@ import type { LanguageModelProvider } from "../core/llm.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
 import { StudyFiles, type StudyRequest } from "../core/studyFiles.ts";
+import { inventedQuestion } from "../core/studyLesson.ts";
 import { ToolRegistry } from "../core/tools.ts";
 
 /** A small zip; `claim` lies about the unpacked size, `link` marks a symbolic link. */
@@ -317,4 +318,103 @@ test("pages for a PDF: by unit, by topic, by file, or only what was just added; 
   await files.addFile("questions.txt", body("1. Why? 2 marks"));
   assert.deepEqual((await ask({ justAdded: true, subject: "" })).names, ["questions.txt"]);
   assert.deepEqual((await ask({ subject: "" })).names, [], "without a subject nothing is sent by accident");
+});
+
+test("in a lesson the unit's own exercise sheets lie open, also for \"one more\"; a file that is gone is said to be gone", async t => {
+  const { dataDir, course, put } = await fixture(t);
+  await put("sem/Rivers/Unit IV Tutorial.txt", "Question 1. Table 1/8 3/8 2/8. Find the depth.");
+  await put("sem/Rivers/Unit III Tutorial.txt", "Question 1. The third unit.");
+  await put("sem/Rivers/Unit 4 notes.txt", "Long notes.");
+  await put("sem/Cooking/Unit 4 Tutorial.txt", "Bake it.");
+  const files = new StudyFiles({ dataDir });
+  await files.addFolder(course);
+  await files.settled();
+  const before = ["```\nTutorial Question: depth\nRef: Unit IV Tutorial.txt, page 1\n```\nWhat do you get?", "Unit 4 of Rivers, first topic."];
+  const open = await files.lesson("one more from rivers", before);
+  assert.match(open, /\[Unit IV Tutorial\.txt, page 1 of 1\]\nQuestion 1\. Table/);
+  assert.doesNotMatch(open, /third unit|Long notes|Bake it|Added with/);
+  assert.equal(await files.lesson("good morning", []), "");
+  assert.match(await files.lesson("next", ["```\nTutorial Question\nRef: Unit IV Old.pdf, page 2\n```"]), /Unit IV Old\.pdf earlier in this chat, but it is not among their files any more/);
+  await files.addFile("model paper.txt", body("Question 1. 5 marks"));
+  await files.settled();
+  assert.match(await files.lesson("got them?", []), /in the last minutes.*model paper\.txt/);
+  // His last replies were about the loose paper; the lesson before it is still the lesson.
+  assert.match(await files.lesson("next", ["Ref: model paper.txt, page 1", "Last worked on: Unit 4 depth in Rivers (started)"]), /\[Unit IV Tutorial\.txt, page 1 of 1\]/);
+});
+
+test("a question that is not in the file it names is found, a real one is left alone (2026-12-26: made-up tutorial questions)", () => {
+  const sheet = { name: "Unit IV Tutorial.pdf", pages: [{ text: "Y 1 2 3\nX\n0 1⁄12 2⁄12 1⁄12\n1 2⁄12 1⁄12 2⁄12", how: "text" }, { text: "Show that it holds.", how: "text" }] };
+  const check = (board: string, file = sheet) => inventedQuestion(`Here:\n\`\`\`\n${board}\n\`\`\`\nTry it.`, name => name === file.name ? file : undefined);
+  assert.equal(check("Tutorial Question: marginals\n0 1/12 2/12 1/12\nRef: Unit IV Tutorial.pdf, page 1"), undefined);
+  assert.equal(check("Tutorial Question: E(XY)\n1 1/12 3/12\n2 4/12 4/12\nRef: Unit IV Tutorial.pdf, page 2"), "Unit IV Tutorial.pdf");
+  assert.equal(check("Tutorial Question: covariance\nFind it.\nRef: Unit IV Tutorial.pdf, page 8"), "Unit IV Tutorial.pdf");
+  assert.equal(check("Tutorial Question: covariance\nFind it.\nRef: Old.pdf, page 1"), "Old.pdf");
+  // Without numbers the wording tells.
+  const words = { name: "Unit IV Tutorial.pdf", pages: [{ text: "1. Let X and Y are the two continuous random variables having the following joint probability density function: f = 2. Show that the expectation holds.", how: "text" }] };
+  assert.equal(check("Tutorial Question 1\nLet X and Y be continuous random variables having the following joint probability density function: f = 2.\nRef: Unit IV Tutorial.pdf, page 1", words), undefined);
+  assert.equal(check("Tutorial Question 2\nA factory makes bulbs and a random bulb is taken from the box. How long does it burn on average?\nRef: Unit IV Tutorial.pdf, page 1", words), "Unit IV Tutorial.pdf");
+  // Copied with the sheet's own heading instead of "Ref:", and without the word "question".
+  const heading = (question: string, sheet = true) => check(`[Unit IV Tutorial.pdf, page 1 of 1]\nExpectation\n${question}`, { ...words, sheet } as typeof words);
+  assert.equal(heading("1. Let X and Y are the two continuous random variables having the following joint probability density function: f = 2."), undefined);
+  assert.equal(heading("2. Let X and Y be random variables with joint density f = 2x + 3y. Find the conditional expectation of X given Y and compute it."), "Unit IV Tutorial.pdf");
+  assert.equal(heading("2. Let X and Y be random variables with joint density f = 2x + 3y. Find the conditional expectation of X given Y and compute it.", false), undefined, "notes have numbered points too");
+  // Worked answers have numbers of their own, his own questions claim nothing, and a scan may have been read badly.
+  assert.equal(check("Solution to the question\n1/12 5/12 9/12\nRef: Unit IV Tutorial.pdf, page 1"), undefined);
+  assert.equal(check("My own question\n1/9 5/9 3/9"), undefined);
+  assert.equal(check("Tutorial Question\n1/9 5/9 3/9\nRef: Unit IV Tutorial.pdf, page 1", { ...sheet, pages: [{ ...sheet.pages[0]!, how: "scan" }] }), undefined);
+});
+
+test("the brain opens the sheets each study turn, warns about an invented question, and a slow answer is still the lesson", async t => {
+  const systems: string[] = [];
+  const provider: LanguageModelProvider = { id: "mock", async generate(request) { systems.push(request.system); return { text: "```\nTutorial Question\nRef: A.pdf, page 9\n```", model: "mock" }; } };
+  const brain = new ConversationBrain(provider, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), {
+    catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false, studySubjects: ["Rivers"] }),
+    studyFiles: async () => ({}), studyPlan: { started: true, subjects: ["Rivers"], note: () => "STUDY\nLast worked on: Unit 4 in Rivers (done)", save: () => ({ saved: 0, problems: [] }) },
+    studyLesson: { lesson: async (_message, replies) => `SHEETS after ${replies.join("|")}`, invented: reply => /page 9/.test(reply) ? "A.pdf" : undefined },
+  });
+  const say = (message: string) => brain.reply("local", [{ role: "assistant", content: "older" }, { role: "assistant", content: "newer" }, { role: "user", content: message }], { requestId: message, message });
+  let now = 1_800_000_000_000;
+  t.mock.method(Date, "now", () => now);
+  assert.match(await say("Teach me rivers for my exam"), /I can't find this question in A\.pdf/);
+  assert.match(systems.at(-1)!, /\nSHEETS after newer\|older\|Last worked on: Unit 4 in Rivers \(done\)/);
+  for (const answer of ["is 1/4 the ans", "3/2", "next"]) { now += 30 * 60_000; await say(answer); assert.match(systems.at(-1)!, /STUDY/, answer); }
+  // Told that it is made up, he answers once more before the owner sees anything.
+  const second = t.mock.method(provider, "generate", async (request: Parameters<LanguageModelProvider["generate"]>[0]) => {
+    systems.push(request.system);
+    return { text: /thrown away/.test(request.system) ? "```\nTutorial Question\nRef: A.pdf, page 2\n```" : "```\nTutorial Question\nRef: A.pdf, page 9\n```", model: "mock" };
+  });
+  const before = systems.length;
+  assert.equal(await say("one more question"), "```\nTutorial Question\nRef: A.pdf, page 2\n```");
+  assert.equal(systems.length - before, 2);
+  second.mock.restore();
+  now += 50 * 60_000;
+  assert.doesNotMatch(await say("How are you?"), /can't find/);
+  // A wrong sum is thrown away too; if the second try is wrong as well, the right number stands under it.
+  now += 1_000;
+  await say("Teach me rivers for my exam");
+  const sums = t.mock.method(provider, "generate", async (request: Parameters<LanguageModelProvider["generate"]>[0]) =>
+    ({ text: /is 0\.88889, not 4\/9/.test(request.system) ? "E = (1 * 0.20/0.45) + (2 * 0.10/0.45) = 8/9" : "E = (1 * 0.20/0.45) + (2 * 0.10/0.45) = 4/9", model: "mock" }));
+  assert.match(await say("solve question 2"), /= 8\/9$/);
+  sums.mock.restore();
+  const always = t.mock.method(provider, "generate", async () => ({ text: "3 * 4 = 13", model: "mock" }));
+  assert.match(await say("solve question 3"), /= 13\n\nCareful, I worked it out again: 3 × 4 = 12, not 13\.$/);
+  always.mock.restore();
+  now += 50 * 60_000;
+  // A lesson also starts with asking for a question, and "one more" belongs to it.
+  await say("Give me a tutorial question on depth");
+  for (const more of ["one more please, save nothing", "and another"]) { await say(more); assert.match(systems.at(-1)!, /SHEETS after/, more); }
+});
+
+test("a page whose formulas lost their letters is read once from its picture (2026-12-26)", async t => {
+  let looks = 0;
+  const { put, course, files } = await fixture(t, {
+    pictures: async (_file: string, pages: number[]) => new Map(pages.map(page => [page, Buffer.from("jpeg")])),
+    describe: () => async () => { looks += 1; return "1. Let f(x, y) = 2 - x - y\n[Figure: A table with fractions.]"; },
+  });
+  await put("sem/Rivers/Unit 4 Tutorial.txt", "1. Let \uFFFD\uFFFD(\uFFFD\uFFFD) = {2 - \uFFFD\uFFFD\n0 1/10 2/10");
+  await put("sem/Rivers/Unit 4 Exercises.txt", "1. How deep is it?");
+  await files.addFolder(course);
+  await files.settled();
+  for (let i = 0; i < 2; i++) assert.match(await files.lesson("next question of unit 4 rivers", []), /f\(x, y\) = 2 - x - y[^]*0 1\/10 2\/10/);
+  assert.equal(looks, 1);
 });

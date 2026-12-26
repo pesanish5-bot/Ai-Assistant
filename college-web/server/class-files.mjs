@@ -10,9 +10,9 @@ import { fileURLToPath } from "node:url";
 const PERSONAL = [/(?<=\bReg\. ?No\.[^\d\n]{0,30}\n{0,2}[|: ]{0,4})\d{2}[\w ]{4,12}\d/g, /\b\d{2}[A-Z]{3,6} ?\d{5,6}\b/g, /[\w.+-]+@[\w-]+(?:\.[\w-]+)*/g, /(?<!\d)(?:\+?91[ -]?)?[6-9]\d{4}[ -]?\d{5}(?!\d)/g];
 export const withoutPersonal = text => PERSONAL.reduce((left, part) => left.replace(part, "[left out]"), text);
 
-/** Everything below `folder`, with the first folder under it as the subject (at least two subjects, or the library names them differently). */
+/** Everything below `folder` ("." for all of the course files; files added one by one stay private), with the first folder under it as the subject (at least two subjects, or the library names them differently). */
 export function classFiles(study, folder, names = {}) {
-  const start = `${folder.replaceAll("\\", "/").replace(/\/+$/, "")}/`;
+  const start = folder === "." ? "" : `${folder.replaceAll("\\", "/").replace(/\/+$/, "")}/`;
   const files = readdirSync(study).filter(name => /^[a-f0-9]{8}\.json$/.test(name)).flatMap(name => JSON.parse(readFileSync(path.join(study, name), "utf8")));
   return files.filter(({ rel, pages }) => rel.startsWith(start) && pages.length).map(({ id, rel, size, changed, pages }) => {
     const [subject, ...rest] = rel.slice(start.length).split("/");

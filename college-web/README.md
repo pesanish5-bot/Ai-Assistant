@@ -44,7 +44,9 @@ Course files of the owner's class that every student can ask about and make PDFs
 
 `node server/class-files.mjs "<Bakshi data>/study" "<folder inside the course files>" "Old folder name=Subject name"`
 
-`npm run try` and the next `server/send.ps1` take them along. Each folder is a subject. Pages that are only pictures have the rough text of the owner's PC until his Bakshi has looked at them once; the answer then says that symbols may be wrong. For a subject without files Bakshi says so once, asks for the student's PDFs, and starts teaching from what he knows at once (owner, 2026-12-26). Asked for all files of a subject, he lists every one.
+`npm run try` and the next `server/send.ps1` take them along. Each folder is a subject. Run it again after his Bakshi has read more pages: pages that are only pictures, or whose letters were lost, have the rough text of the owner's PC until his Bakshi has looked at them once; the answer then says that symbols may be wrong. For a subject without files Bakshi says so once, asks for the student's PDFs, and starts teaching from what he knows at once (owner, 2026-12-26). Asked for all files of a subject, he lists every one.
+
+**Checked before it is kept.** `lib/check.ts` looks at every finished answer: a question quoted with `Ref: FILE, page N` must be in that file, and every "sum = number" must be right. If not, the page shows "Checking that again" and the answer is written once more (it costs money or free requests like any call, but none of the student's daily questions). If the second is wrong too, a note under it says what. Sums in code, with letters, or about a student's own mistake are not checked.
 
 **How well does he teach?** `npm run teaching` asks the real model the 20 questions of `tests/teaching-cases.ts`, twice each, scores the answers by fixed checks and saves them all in `data/teaching`. `npm run teaching -- guess-first` puts the rules with one change next to it. The score only says what broke; read the answers before a change goes into `lib/teacher.ts`. It uses the key's daily limit, never students' data.
 
