@@ -405,6 +405,7 @@ export class BakshiRuntime {
         studyMode: this.studyMode,
         heart: this.heart,
         studyPapers: this.studyPapers,
+        studyLesson: this.studyFiles,
         courseFile: (name) => this.studyFiles.path(name),
       });
     }

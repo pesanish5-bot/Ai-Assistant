@@ -608,6 +608,7 @@ test("the account check is offered only for account questions and only where the
   };
   const sites = [{ id: "portal", label: "Student portal" }];
   assert.equal(await offered("What is my attendance?", sites), true);
+  assert.equal(await offered("bro see if you can see my attandance now", sites), true);
   assert.equal(await offered("मेरी अटेंडेंस कितनी है", sites), true);
   assert.equal(await offered("What is my attendance?"), false);
   assert.equal(await offered("Tell me a joke", sites), false);

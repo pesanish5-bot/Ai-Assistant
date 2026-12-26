@@ -138,8 +138,12 @@ export default function StudyFiles({ onPractise }: { onPractise: (question: stri
                       </details>
                     )}
                   </span>
-                  <button type="button" className={s.smallBtn} disabled={busy} onClick={() => void change({ action: "remove", id: source.id })}>
-                    {source.folder ? "Forget" : "Delete"}<span className={s.srOnly}> {source.label}</span>
+                  <button type="button" className={s.smallBtn} disabled={busy} onClick={() => {
+                    // One click here erased a whole semester (owner, 2026-12-26).
+                    const count = `${source.files} ${source.files === 1 ? "file" : "files"}`;
+                    if (window.confirm(source.folder ? `Forget “${source.label}” (${count})? The folder itself stays as it is.` : `Delete all ${count} you added in the chat? This can't be undone.`)) void change({ action: "remove", id: source.id });
+                  }}>
+                    {source.folder ? "Forget" : "Delete all"}<span className={s.srOnly}> {source.label}</span>
                   </button>
                 </li>
               ))}

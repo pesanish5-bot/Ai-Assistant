@@ -20,7 +20,8 @@ import type { createFileTools, FileMutation } from "./integrations/files.ts";
 import { createDocumentTool, type DocumentChangeInput, type DocumentInput, type DocumentWriter } from "./integrations/documents.ts";
 import { createPcMediaTool, pcMediaAction, PC_MEDIA_ACTIONS, type PcMediaAction } from "./integrations/pcMedia.ts";
 import { createPcSettingsTool, isBrightnessLevel, isPowerAction, isRiskyPcSettingsAction, pcSettingsInput, PC_SETTINGS_ACTIONS, type PcSettingsInput, type PcSettingsAction } from "./integrations/pcSettings.ts";
-import type { StudyRequest } from "./studyFiles.ts";
+import type { StudyFiles, StudyRequest } from "./studyFiles.ts";
+import { inventedWarning } from "./studyLesson.ts";
 import { HEART_RULES, type Heart } from "./heart.ts";
 import { STUDY_CHANGES, type StudyChange, type StudyPlan } from "./studyPlan.ts";
 import { PAPER_KINDS, type PaperChange, type PaperKind, type PaperRequest, type StudyPapers } from "./studyPapers.ts";
@@ -163,10 +164,13 @@ const STUDY_HELP = /\b(?:study\s+mode|(?:begin|continue)\s+study(?:ing)?|let'?s\
 /** What a student says to go on, maybe a day later. */
 const STUDY_GO_ON = /^\W*(?:(?:ok(?:ay)?|yes|so|and)[\s,]+)?(?:next(?:\s+(?:one|topic|question))?|answer|done|finished|continue|(?:what'?s|what\s+is)\s+(?:left|next|remaining)|where\s+(?:did|were)\s+we.*|आगे|हो\s+गया|क्या\s+बचा.*|পরেরটা|হয়ে\s+গেছে|কী\s+বাকি.*)\W*$/iu;
 /** "Next question", "unit 3?": follow-ups name neither a subject nor a study word. */
-const STUDY_FOLLOW_UP_MS = 10 * 60_000;
+/** Long enough to solve a question on paper: after 10 minutes his answers came without the teacher, and "next" skipped a song (2026-12-26). */
+const STUDY_FOLLOW_UP_MS = 45 * 60_000;
+/** An answer or a wish inside a lesson; it keeps the lesson open, other talk does not. */
+const LESSON_WORDS = /\d|\b(?:next|ans(?:wers?)?|hints?|steps?|questions?|correct|wrong|right)\b|सवाल|जवाब|उत्तर|প্রশ্ন|উত্তর/iu;
 const CORRECTABLE = new Set(["study_files", "save_study", "make_study_pdf"]);
 
-const ACCOUNT_QUESTION = /\b(?:portal|attendance|assignments?|deadlines?|due|submissions?|marks|grades?|results?|time\s?table|notices?|dashboard|my\s+(?:account|college|classes|courses?|tasks?))\b|पोर्टल|अटेंडेंस|हाज़?िरी|उपस्थिति|असाइनमेंट|मार्क्स|रिज़?ल्ट|नोटिस|পোর্টাল|অ্যাটেনডেন্স|উপস্থিতি|অ্যাসাইনমেন্ট|মার্কস|রেজাল্ট|নোটিশ/iu;
+const ACCOUNT_QUESTION = /\b(?:portal|att?[ae]nd[ae]n[cs]e?|assignments?|deadlines?|due|submissions?|marks|grades?|results?|time\s?table|notices?|dashboard|my\s+(?:account|college|classes|courses?|tasks?))\b|पोर्टल|अटेंडेंस|हाज़?िरी|उपस्थिति|असाइनमेंट|मार्क्स|रिज़?ल्ट|नोटिस|পোর্টাল|অ্যাটেনডেন্স|উপস্থিতি|অ্যাসাইনমেন্ট|মার্কস|রেজাল্ট|নোটিশ/iu;
 /** "Check it again", "I signed in now": said after a look at an account, it names no account (owner, 2026-12-26). */
 const ACCOUNT_AGAIN = /\b(?:again|check|look|see|try|retry|refresh|done|sign(?:ed)?\s*in+|log(?:ged)?\s*in+)\b|फिर|दोबारा|देख|चेक|हो\s+गया|लॉग|साइन|আবার|দেখ|চেক|হয়ে\s+গেছে|লগ|সাইন/iu;
 const ACCOUNT_FOLLOW_UP_MS = 10 * 60_000;
@@ -1600,6 +1604,8 @@ export interface ConversationBrainOptions {
   /** Calls the student back from distractions; starts and ends by what they say. */
   studyMode?: Pick<StudyMode, "hear" | "note">;
   studyPapers?: Pick<StudyPapers, "start" | "change">;
+  /** Keeps the unit's exercise sheets in front of him in a lesson, and finds questions he made up. */
+  studyLesson?: Pick<StudyFiles, "lesson" | "invented">;
   /** The owner's fixed language for spoken turns, read every turn. */
   talkLanguage?: () => string;
   setReminder?: (minutes: number, text: string) => Promise<unknown>;
@@ -1673,6 +1679,7 @@ export class ConversationBrain {
   private readonly studyPlan?: ConversationBrainOptions["studyPlan"];
   private readonly studyMode?: ConversationBrainOptions["studyMode"];
   private readonly studyPapers?: ConversationBrainOptions["studyPapers"];
+  private readonly studyLesson?: ConversationBrainOptions["studyLesson"];
   private readonly heart?: ConversationBrainOptions["heart"];
   private studyUntil = 0;
   private documentUntil = 0;
@@ -1708,6 +1715,7 @@ export class ConversationBrain {
     this.studyPlan = options.studyPlan;
     this.studyMode = options.studyMode;
     this.studyPapers = options.studyPapers;
+    this.studyLesson = options.studyLesson;
     this.heart = options.heart;
     this.talkLanguage = options.talkLanguage;
     this.setReminder = options.setReminder;
@@ -1763,7 +1771,10 @@ export class ConversationBrain {
       return true;
     }
     subjects = [...subjects, ...teacher?.subjects ?? []];
-    if (Date.now() < this.studyUntil) return true;
+    if (Date.now() < this.studyUntil) {
+      if (LESSON_WORDS.test(message)) this.studyUntil = Date.now() + STUDY_FOLLOW_UP_MS;
+      return true;
+    }
     if (!subjects.length && !teacher?.started) return false;
     if (STUDY_QUESTION.test(message) || (teacher?.started && STUDY_GO_ON.test(message))) return true;
     const said = new Set(message.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu));
@@ -2082,7 +2093,8 @@ export class ConversationBrain {
     const { language, note } = this.language(invocation.message, messages, source);
     const off = invocation.confirmationId || offer.tools?.length ? undefined : ownBrowserOffReply(offer.unconfigured, language) ?? this.ownerTabOff(offer.unconfigured, language);
     if (off) return off;
-    const system = [this.systemFor(source, offer, note), ...(offer.studyNote ? [offer.studyNote] : []),
+    const sheets = offer.studyNote && await this.studyLesson?.lesson(invocation.message, messages.filter(({ role }) => role === "assistant").slice(-4).reverse().map(({ content }) => content));
+    const system = [this.systemFor(source, offer, note), ...(offer.studyNote ? [offer.studyNote] : []), ...(sheets ? [sheets] : []),
       // "Okay" to his question had no tool, and he said songs need an app list (owner, 2026-12-24).
       ...(this.youtubeMusic?.waits?.() ? ["The song they asked for waits only for one click on Yes, on the card on Bakshi's screen. If they say yes or ask about it, tell them that; nothing else is missing."] : []),
       ...(seen ? [seen.note] : [])].join("\n");
@@ -2105,7 +2117,10 @@ export class ConversationBrain {
       if (!calls.length) {
         if (!response.text.trim()) throw new Error("Conversation returned no text.");
         const written = toolWrittenAsText(response.text);
-        return written ? toolMisuseReply(written) : plainMath(response.text);
+        if (written) return toolMisuseReply(written);
+        const answer = plainMath(response.text);
+        const invented = offer.studyNote && this.studyLesson?.invented(answer);
+        return invented ? `${answer}\n\n${inventedWarning(invented, language ?? "en")}` : answer;
       }
       if (lastTool === "read_owner_tab") return tabLine("afterRead", language ?? "en");
       if (lastTool) throw new Error("Clipboard results cannot trigger an additional tool.");

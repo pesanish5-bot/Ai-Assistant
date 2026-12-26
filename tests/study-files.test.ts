@@ -11,6 +11,7 @@ import type { LanguageModelProvider } from "../core/llm.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
 import { StudyFiles, type StudyRequest } from "../core/studyFiles.ts";
+import { inventedQuestion } from "../core/studyLesson.ts";
 import { ToolRegistry } from "../core/tools.ts";
 
 /** A small zip; `claim` lies about the unpacked size, `link` marks a symbolic link. */
@@ -317,4 +318,55 @@ test("pages for a PDF: by unit, by topic, by file, or only what was just added; 
   await files.addFile("questions.txt", body("1. Why? 2 marks"));
   assert.deepEqual((await ask({ justAdded: true, subject: "" })).names, ["questions.txt"]);
   assert.deepEqual((await ask({ subject: "" })).names, [], "without a subject nothing is sent by accident");
+});
+
+test("in a lesson the unit's own exercise sheets lie open, also for \"one more\"; a file that is gone is said to be gone", async t => {
+  const { dataDir, course, put } = await fixture(t);
+  await put("sem/Rivers/Unit IV Tutorial.txt", "Question 1. Table 1/8 3/8 2/8. Find the depth.");
+  await put("sem/Rivers/Unit III Tutorial.txt", "Question 1. The third unit.");
+  await put("sem/Rivers/Unit 4 notes.txt", "Long notes.");
+  await put("sem/Cooking/Unit 4 Tutorial.txt", "Bake it.");
+  const files = new StudyFiles({ dataDir });
+  await files.addFolder(course);
+  await files.settled();
+  const before = ["```\nTutorial Question: depth\nRef: Unit IV Tutorial.txt, page 1\n```\nWhat do you get?", "Unit 4 of Rivers, first topic."];
+  const open = await files.lesson("one more from rivers", before);
+  assert.match(open, /\[Unit IV Tutorial\.txt, page 1 of 1\]\nQuestion 1\. Table/);
+  assert.doesNotMatch(open, /third unit|Long notes|Bake it|Added with/);
+  assert.equal(await files.lesson("good morning", []), "");
+  assert.match(await files.lesson("next", ["```\nTutorial Question\nRef: Unit IV Old.pdf, page 2\n```"]), /Unit IV Old\.pdf earlier in this chat, but it is not among their files any more/);
+  await files.addFile("model paper.txt", body("Question 1. 5 marks"));
+  await files.settled();
+  assert.match(await files.lesson("got them?", []), /in the last minutes.*model paper\.txt/);
+});
+
+test("a question that is not in the file it names is found, a real one is left alone (2026-12-26: made-up tutorial questions)", () => {
+  const sheet = { name: "Unit IV Tutorial.pdf", pages: [{ text: "Y 1 2 3\nX\n0 1⁄12 2⁄12 1⁄12\n1 2⁄12 1⁄12 2⁄12", how: "text" }, { text: "Show that it holds.", how: "text" }] };
+  const check = (board: string, file = sheet) => inventedQuestion(`Here:\n\`\`\`\n${board}\n\`\`\`\nTry it.`, name => name === file.name ? file : undefined);
+  assert.equal(check("Tutorial Question: marginals\n0 1/12 2/12 1/12\nRef: Unit IV Tutorial.pdf, page 1"), undefined);
+  assert.equal(check("Tutorial Question: E(XY)\n1 1/12 3/12\n2 4/12 4/12\nRef: Unit IV Tutorial.pdf, page 2"), "Unit IV Tutorial.pdf");
+  assert.equal(check("Tutorial Question: covariance\nFind it.\nRef: Unit IV Tutorial.pdf, page 8"), "Unit IV Tutorial.pdf");
+  assert.equal(check("Tutorial Question: covariance\nFind it.\nRef: Old.pdf, page 1"), "Old.pdf");
+  // Worked answers have numbers of their own, his own questions claim nothing, and a scan may have been read badly.
+  assert.equal(check("Solution to the question\n1/12 5/12 9/12\nRef: Unit IV Tutorial.pdf, page 1"), undefined);
+  assert.equal(check("My own question\n1/9 5/9 3/9"), undefined);
+  assert.equal(check("Tutorial Question\n1/9 5/9 3/9\nRef: Unit IV Tutorial.pdf, page 1", { ...sheet, pages: [{ ...sheet.pages[0]!, how: "scan" }] }), undefined);
+});
+
+test("the brain opens the sheets each study turn, warns about an invented question, and a slow answer is still the lesson", async t => {
+  const systems: string[] = [];
+  const provider: LanguageModelProvider = { id: "mock", async generate(request) { systems.push(request.system); return { text: "```\nTutorial Question\nRef: A.pdf, page 9\n```", model: "mock" }; } };
+  const brain = new ConversationBrain(provider, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), {
+    catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false, studySubjects: ["Rivers"] }),
+    studyFiles: async () => ({}), studyPlan: { started: true, subjects: ["Rivers"], note: () => "STUDY", save: () => ({ saved: 0, problems: [] }) },
+    studyLesson: { lesson: async (_message, replies) => `SHEETS after ${replies.join("|")}`, invented: reply => /page 9/.test(reply) ? "A.pdf" : undefined },
+  });
+  const say = (message: string) => brain.reply("local", [{ role: "assistant", content: "older" }, { role: "assistant", content: "newer" }, { role: "user", content: message }], { requestId: message, message });
+  let now = 1_800_000_000_000;
+  t.mock.method(Date, "now", () => now);
+  assert.match(await say("Teach me rivers for my exam"), /I can't find this question in A\.pdf/);
+  assert.match(systems.at(-1)!, /STUDY\nSHEETS after newer\|older/);
+  for (const answer of ["is 1/4 the ans", "3/2", "next"]) { now += 30 * 60_000; await say(answer); assert.match(systems.at(-1)!, /STUDY/, answer); }
+  now += 50 * 60_000;
+  assert.doesNotMatch(await say("How are you?"), /can't find/);
 });
