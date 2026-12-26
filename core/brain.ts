@@ -22,6 +22,7 @@ import { createPcMediaTool, pcMediaAction, PC_MEDIA_ACTIONS, type PcMediaAction 
 import { createPcSettingsTool, isBrightnessLevel, isPowerAction, isRiskyPcSettingsAction, pcSettingsInput, PC_SETTINGS_ACTIONS, type PcSettingsInput, type PcSettingsAction } from "./integrations/pcSettings.ts";
 import type { StudyFiles, StudyRequest } from "./studyFiles.ts";
 import { inventedAgain, inventedWarning } from "./studyLesson.ts";
+import { AskTwice, asksToRemember } from "./remember.ts";
 import { sumAgain, sumNote, wrongSum } from "./sums.ts";
 import { HEART_RULES, type Heart } from "./heart.ts";
 import { STUDY_CHANGES, type StudyChange, type StudyPlan } from "./studyPlan.ts";
@@ -1604,7 +1605,7 @@ export interface ConversationBrainOptions {
   /** His own notebook about the owner; empty until they say yes in the HUD. */
   heart?: Pick<Heart, "note">;
   /** What the student told Bakshi about their course; kept on this PC. */
-  studyPlan?: Pick<StudyPlan, "started" | "subjects" | "note" | "save">;
+  studyPlan?: Pick<StudyPlan, "started" | "subjects" | "note" | "save" | "loses">;
   /** Calls the student back from distractions; starts and ends by what they say. */
   studyMode?: Pick<StudyMode, "hear" | "note">;
   studyPapers?: Pick<StudyPapers, "start" | "change">;
@@ -1681,6 +1682,8 @@ export class ConversationBrain {
   private readonly checkAccount?: ConversationBrainOptions["checkAccount"];
   private readonly studyFiles?: ConversationBrainOptions["studyFiles"];
   private readonly studyPlan?: ConversationBrainOptions["studyPlan"];
+  /** Before something saved about their studies is deleted or replaced. */
+  private readonly askTwice = new AskTwice();
   private readonly studyMode?: ConversationBrainOptions["studyMode"];
   private readonly studyPapers?: ConversationBrainOptions["studyPapers"];
   private readonly studyLesson?: ConversationBrainOptions["studyLesson"];
@@ -1973,6 +1976,8 @@ export class ConversationBrain {
     }
     const own = await this.hearOwnerTab(messages, invocation, source);
     if (own) { yield own; return; }
+    const sure = invocation.confirmationId ? undefined : this.askTwice.hear(sessionId, invocation.message);
+    if (sure) { yield sure; return; }
     if (!invocation.confirmationId) this.studyMode?.hear(invocation.message);
     const offer = await this.toolsFor(invocation.message);
     const provider = this.currentProvider();
@@ -2090,6 +2095,8 @@ export class ConversationBrain {
 
     const own = await this.hearOwnerTab(messages, invocation, source);
     if (own) return own;
+    const sure = invocation.confirmationId ? undefined : this.askTwice.hear(sessionId, invocation.message);
+    if (sure) return sure;
     if (!invocation.confirmationId) this.studyMode?.hear(invocation.message);
     const offer = await this.toolsFor(invocation.message);
     // Right after the Yes he answers the question itself, already seeing the window.
@@ -2109,6 +2116,8 @@ export class ConversationBrain {
     // A lesson or a question about their files may save an answer and look in two files before it can reply.
     if ((offer.studyNote || offer.tools?.some(({ name }) => name === "study_files")) && !invocation.confirmationId) remaining += 2;
     const tier = invocation.confirmationId ? { tier: previous!.tier } : this.tier(invocation.message, source);
+    const wish = offer.studyNote ? asksToRemember(invocation.message) : undefined;
+    let noted = false;
     for (; remaining > 0; remaining--) {
       // Keep the matching schema for the response envelope, but never execute
       // another tool after handing the model untrusted clipboard or page text.
@@ -2134,7 +2143,8 @@ export class ConversationBrain {
           system += `\n${invented && sheets ? inventedAgain(invented, answer) : sumAgain(wrong!, answer)}\n${AGAIN}`;
           continue;
         }
-        return [answer, ...(invented ? [inventedWarning(invented, language ?? "en")] : []), ...(wrong ? [sumNote(wrong, language ?? "en")] : [])].join("\n\n");
+        const waiting = this.askTwice.waiting(sessionId);
+        return [answer, ...(wish && !noted && !waiting ? [this.keepRule(wish)] : []), ...(waiting ? [waiting] : []), ...(invented ? [inventedWarning(invented, language ?? "en")] : []), ...(wrong ? [sumNote(wrong, language ?? "en")] : [])].join("\n\n");
       }
       if (lastTool === "read_owner_tab") return tabLine("afterRead", language ?? "en");
       if (lastTool) throw new Error("Clipboard results cannot trigger an additional tool.");
@@ -2149,6 +2159,8 @@ export class ConversationBrain {
         const finished = (continuation.length === response.output.length ? finishedReply(call.name, result, invocation.message, language) : undefined)
           ?? (call.name === "act_in_owner_tab" || call.name === "read_owner_tab" ? ownTabWords(result) : undefined);
         if (finished) return finished;
+        // A topic or an attempt he noted on the way is not what they asked him to remember.
+        if (call.name === "save_study" && /"saved":[1-9]/.test(result) && /"kind"\s*:\s*"(?!topic|attempt|correction|skip)/.test(call.arguments)) noted = true;
         lastTool = ONLY_ANSWER.has(call.name) ? call.name : undefined;
         continuation.push({ type: "function_call_output", call_id: call.callId, output: result });
       } catch (error) {
@@ -2161,6 +2173,12 @@ export class ConversationBrain {
       }
     }
     throw new Error("Conversation tool limit reached. Please narrow the request.");
+  }
+
+  /** He says "saved" also when he saved nothing, so what they asked to keep is saved here. */
+  private keepRule(rule: string): string {
+    const { problems } = this.studyPlan!.save([{ kind: "rule", subject: "", exam: "", topic: "", date: "", value: rule }]);
+    return problems.length ? `I could not keep this rule: ${problems[0]}` : `Remembered for every lesson: “${rule}”`;
   }
 
   private rememberPending(sessionId: string, message: string, error: PermissionRequiredError, turn: Omit<PendingTurn, "expiresAt" | "binding" | "challengeId">): void {
@@ -2213,8 +2231,12 @@ export class ConversationBrain {
     if (call.name === "save_study") {
       if (!this.studyPlan) throw new Error("Unknown or unavailable conversation tool.");
       this.studyUntil = Date.now() + STUDY_FOLLOW_UP_MS;
-      const { saved, problems } = this.studyPlan.save(bound.input as StudyChange[]);
-      return JSON.stringify({ succeeded: saved > 0, saved, ...(problems.length ? { problems } : {}) });
+      const plan = this.studyPlan;
+      const losses = (bound.input as StudyChange[]).map(change => ({ change, what: plan.loses(change) }));
+      const { saved, problems } = plan.save(losses.filter(({ what }) => !what).map(({ change }) => change));
+      const asking = losses.flatMap(({ change, what }) => what ? [{ what, run: () => { const [problem] = plan.save([change]).problems; if (problem) throw new Error(problem); } }] : []);
+      if (asking.length) this.askTwice.start(sessionId, asking);
+      return JSON.stringify({ succeeded: saved > 0, saved, ...(problems.length ? { problems } : {}), ...(asking.length ? { notChangedYet: asking.map(({ what }) => what), note: "The app asks them twice under your answer before these are done. Do not say they are done and do not ask yourself." } : {}) });
     }
     if (call.name === "check_my_account") {
       // The owner's yes for this site in the HUD is the approval; the browser checks it again.

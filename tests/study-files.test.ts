@@ -369,7 +369,7 @@ test("the brain opens the sheets each study turn, warns about an invented questi
   const provider: LanguageModelProvider = { id: "mock", async generate(request) { systems.push(request.system); return { text: "```\nTutorial Question\nRef: A.pdf, page 9\n```", model: "mock" }; } };
   const brain = new ConversationBrain(provider, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), {
     catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false, studySubjects: ["Rivers"] }),
-    studyFiles: async () => ({}), studyPlan: { started: true, subjects: ["Rivers"], note: () => "STUDY\nLast worked on: Unit 4 in Rivers (done)", save: () => ({ saved: 0, problems: [] }) },
+    studyFiles: async () => ({}), studyPlan: { started: true, subjects: ["Rivers"], note: () => "STUDY\nLast worked on: Unit 4 in Rivers (done)", save: () => ({ saved: 0, problems: [] }), loses: () => undefined },
     studyLesson: { lesson: async (_message, replies) => `SHEETS after ${replies.join("|")}`, invented: reply => /page 9/.test(reply) ? "A.pdf" : undefined },
   });
   const say = (message: string) => brain.reply("local", [{ role: "assistant", content: "older" }, { role: "assistant", content: "newer" }, { role: "user", content: message }], { requestId: message, message });

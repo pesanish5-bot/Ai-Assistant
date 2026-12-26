@@ -88,7 +88,7 @@ export default function HeartPanel() {
       {typeof view?.on === "boolean" && (
         <p className={s.panelHint}>
           <button type="button" className={s.smallBtn} aria-pressed={view.on} disabled={busy} onClick={() => void change({ action: "switch", on: !view.on })}>Remember how I&rsquo;m doing: {view.on ? "On" : "Off"}</button>{" "}
-          {!empty && <button type="button" className={s.smallBtn} disabled={busy} onClick={() => { if (window.confirm("Delete everything Bakshi noted about you? Your course and marks stay.")) void change({ action: "forget", id: "all" }); }}>Forget everything</button>}
+          {!empty && <button type="button" className={s.smallBtn} disabled={busy} onClick={() => { if (window.confirm("Delete everything Bakshi noted about you? Your course and marks stay.") && window.confirm("Last check: this can't be undone. Really delete it?")) void change({ action: "forget", id: "all" }); }}>Forget everything</button>}
         </p>
       )}
       <p className={s.panelHint} role="status">{notice}</p>

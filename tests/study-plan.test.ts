@@ -191,3 +191,40 @@ test("the calendar is made from what is saved: every day to the exam, and nothin
   assert.equal(days[0]!.tasks[0]!.topic, "Limits");
   assert.doesNotMatch(JSON.stringify(days), /Matrices/);
 });
+
+test("what he is asked to remember is saved even when the model only says so, and a change waits for two yeses (2026-12-26)", async t => {
+  const { plan } = await fixture(t);
+  plan.save([change("subject", { subject: "Maths" }), change("exam", { subject: "Maths", exam: "End", date: "2027-03-05" })]);
+  let calls: StudyChange[] | undefined;
+  let asked = 0;
+  const provider: LanguageModelProvider = { id: "mock", async generate(request) {
+    asked++;
+    return calls && !request.continuation?.length ? { text: "", model: "mock", output: [{}], toolCalls: [{ name: "save_study", callId: "s", arguments: JSON.stringify({ changes: calls }) }] } : { text: "Rule saved!", model: "mock" };
+  } };
+  const brain = new ConversationBrain(provider, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), { catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false }), studyPlan: plan });
+  const say = (message: string) => brain.reply("s", [{ role: "user", content: message }], { requestId: message, message });
+  await say("Help me study for my exams");
+  const rule = "we did not finish this always remember never give a result without its steps";
+  assert.equal(await say(rule), `Rule saved!\n\nRemembered for every lesson: “${rule}”`);
+  assert.deepEqual(plan.view().rules, [rule]);
+  // Saved by the model itself: not a second time in other words. A topic it noted does not count.
+  calls = [change("rule", { value: "Give two examples." })];
+  assert.equal(await say("From now on give two examples"), "Rule saved!");
+  calls = [change("topic", { subject: "Maths", topic: "Limits", value: "started" })];
+  assert.match(await say("From now on use tables"), /Remembered for every lesson/);
+  assert.deepEqual(plan.view().rules, [rule, "Give two examples.", "From now on use tables"]);
+
+  calls = [change("remove_rule", { value: rule }), change("exam", { subject: "Maths", exam: "End", date: "2027-03-09" })];
+  const before = JSON.stringify(plan.view());
+  assert.match(await say("forget the rule about steps, and the maths exam is on 9 March"), /is deleted; the exam “Maths, End” moves from 5 March 2027 to 9 March 2027.*Nothing is changed yet/);
+  assert.equal(JSON.stringify(plan.view()), before);
+  const sofar = asked;
+  assert.match(await say("yes"), /^Last check/);
+  assert.equal(JSON.stringify(plan.view()), before);
+  assert.match(await say("yes"), /^Done/);
+  assert.equal(asked, sofar, "a yes needs no model");
+  assert.deepEqual([plan.view().rules.length, plan.view().subjects[0]!.exams[0]!.date], [2, "2027-03-09"]);
+  await say("the maths exam is on 12 March");
+  calls = undefined;
+  assert.equal(await say("no"), "Rule saved!", "the same date again is no change, so nothing was asked");
+});

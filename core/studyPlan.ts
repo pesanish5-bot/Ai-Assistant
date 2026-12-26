@@ -123,6 +123,23 @@ export class StudyPlan {
     return { exams, days: planDays(subjects, today).days };
   }
 
+  /** What a change would take away, as things stand after it; undefined when it only adds. For the two warnings before it (core/remember.ts). */
+  loses({ kind, subject, exam, topic, date, value }: StudyChange): string | undefined {
+    const at = this.plan.subjects.find(({ name }) => same(name, subject.trim()));
+    const test = at?.exams.find(({ name }) => same(name, exam.trim()));
+    const day = (text: string) => new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" }).format(Date.parse(text));
+    switch (kind) {
+      case "remove_subject": return at && `${at.name} is deleted with its exams and topics`;
+      case "remove_exam": return test && `the exam “${at!.name}, ${test.name}” is deleted`;
+      case "remove_topic": { const found = at?.topics.find(({ name }) => same(name, topic.trim())); return found && `the topic “${found.name}” is deleted`; }
+      case "remove_rule": { const rule = this.plan.rules.find(rule => same(rule, value.trim())); return rule && `the rule “${rule}” is deleted`; }
+      case "exam": { const to = [date, value.trim()].find(isDay); return test?.date && to && to !== test.date ? `the exam “${at!.name}, ${test.name}” moves from ${day(test.date)} to ${day(to)}` : undefined; }
+      case "mark": return test?.mark && test.mark !== value.replace(/\s/g, "") ? `your marks in ${at!.name}, ${test.name} change from ${test.mark} to ${value}` : undefined;
+      case "past_mark": { const old = this.plan.past.find(item => same(item.name, subject.trim()) && same(item.term, exam.trim())); return old && old.mark !== value.trim() ? `your marks in ${old.name} (${old.term}) change from ${old.mark} to ${value}` : undefined; }
+      default: return undefined;
+    }
+  }
+
   forget(): void {
     rmSync(this.file, { force: true });
     this.plan = EMPTY();

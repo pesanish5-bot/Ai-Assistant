@@ -191,7 +191,7 @@ export default function StudyFiles({ onPractise }: { onPractise: (question: stri
                 ))}
               </ul>
               <p className={s.fine}>To correct something, just tell him. This stays on this PC and goes to Gemini only when you study with him.</p>
-              <button type="button" className={s.smallBtn} disabled={busy} onClick={() => { if (window.confirm("Forget your course, exams, marks and progress? Your files stay.")) void change({ action: "forget-plan" }); }}>
+              <button type="button" className={s.smallBtn} disabled={busy} onClick={() => { if (window.confirm("Forget your course, exams, marks, rules and progress? Your files stay.") && window.confirm("Last check: Bakshi forgets all of it and this can't be undone. Really forget it?")) void change({ action: "forget-plan" }); }}>
                 Forget all of it
               </button>
             </details>

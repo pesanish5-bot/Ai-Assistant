@@ -77,7 +77,7 @@ export const ABILITIES: readonly Ability[] = [
   { name: "Heart", words: /\b(?:heart|feel|care|remember|know about me|notebook)|दिल|মন/i, sections: ["today"],
     what: "you care, are honest and help them stand on their own. After one Yes in Menu, Today, Heart you also keep a short notebook about their goals and worries, which they can read and delete there." },
   { name: "Memory", words: /\b(?:memory|remember|vault|saved|yesterday|history)/i, tools: ["search_vault", "recall_activity"], skills: ["vault", "memory", "profile"],
-    what: "\"remember that …\" saves a note on this PC; you can search notes and recent requests with their OK; tone and quiet hours can be set." },
+    what: "\"remember that …\" saves a note on this PC, in a lesson it becomes a rule for every lesson; before a saved rule, exam or mark is changed he asks twice; you can search notes and recent requests with their OK; tone and quiet hours can be set." },
   { name: "The day", words: /\b(?:plan|today|calendar|inbox|metrics|trends|time)/i, skills: ["calendar", "inbox", "metrics", "plan", "time", "trends"],
     what: "the time, today's three priorities, and meetings, numbers and trends from what was saved. No email, WhatsApp or online calendar is connected." },
   { name: "Code and projects", words: /\b(?:code|project|git|program)/i, tools: ["project_status", "run_project_command", "inspect_bakshi_workspace", "propose_code_change", "apply_code_change", "undo_code_change"],
