@@ -349,6 +349,10 @@ test("a question that is not in the file it names is found, a real one is left a
   assert.equal(check("Tutorial Question: E(XY)\n1 1/12 3/12\n2 4/12 4/12\nRef: Unit IV Tutorial.pdf, page 2"), "Unit IV Tutorial.pdf");
   assert.equal(check("Tutorial Question: covariance\nFind it.\nRef: Unit IV Tutorial.pdf, page 8"), "Unit IV Tutorial.pdf");
   assert.equal(check("Tutorial Question: covariance\nFind it.\nRef: Old.pdf, page 1"), "Old.pdf");
+  // Without numbers the wording tells.
+  const words = { name: "Unit IV Tutorial.pdf", pages: [{ text: "1. Let X and Y are the two continuous random variables having the following joint probability density function: f = 2. Show that the expectation holds.", how: "text" }] };
+  assert.equal(check("Tutorial Question 1\nLet X and Y be continuous random variables having the following joint probability density function: f = 2.\nRef: Unit IV Tutorial.pdf, page 1", words), undefined);
+  assert.equal(check("Tutorial Question 2\nA factory makes bulbs and a random bulb is taken from the box. How long does it burn on average?\nRef: Unit IV Tutorial.pdf, page 1", words), "Unit IV Tutorial.pdf");
   // Worked answers have numbers of their own, his own questions claim nothing, and a scan may have been read badly.
   assert.equal(check("Solution to the question\n1/12 5/12 9/12\nRef: Unit IV Tutorial.pdf, page 1"), undefined);
   assert.equal(check("My own question\n1/9 5/9 3/9"), undefined);

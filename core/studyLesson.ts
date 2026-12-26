@@ -16,6 +16,11 @@ export function citedNames(reply: string): string[] {
 const numbers = (text: string) => (text.replaceAll("⁄", "/").match(/\d+\s*\/\s*\d+|\d*\.\d+/g) ?? []).map(number => number.replace(/\s/g, "").replace(/^0\./, "."));
 const neighbours = (list: string[]) => list.slice(1).map((number, i) => `${list[i]} ${number}`);
 
+const triples = (text: string) => {
+  const said = text.toLowerCase().match(/[a-z]{2,}/g) ?? [];
+  return new Set(said.slice(2).map((word, i) => `${said[i]} ${said[i + 1]} ${word}`));
+};
+
 /** The file a question on the board claims to come from, when it cannot be from there. */
 export function inventedQuestion(reply: string, find: (name: string) => CitedFile | undefined): string | undefined {
   for (const [, board] of reply.matchAll(/```[^\n]*\n([\s\S]*?)```/g)) {
@@ -30,9 +35,16 @@ export function inventedQuestion(reply: string, find: (name: string) => CitedFil
     if (page > file.pages.length) return file.name;
     // A picture can hold what its text does not.
     if (file.pages.some(({ how }) => how === "scan")) continue;
+    const text = file.pages.map(page => page.text).join("\n");
     const asked = numbers(board!);
-    const there = numbers(file.pages.map(({ text }) => text).join("\n"));
-    if (asked.length < 3 || there.length < 3) continue;
+    const there = numbers(text);
+    if (asked.length < 3 || there.length < 3) {
+      // Too few numbers to go by: the wording. In his real lessons real questions shared 63% and more, invented ones 40% at most.
+      const wording = [...triples(board!.trim().split("\n").slice(1).filter(line => !/^\s*Ref:/i.test(line)).join("\n"))];
+      const known = triples(text);
+      if (wording.length >= 8 && known.size >= 8 && wording.filter(triple => known.has(triple)).length < wording.length / 2) return file.name;
+      continue;
+    }
     const pairs = new Set(neighbours(there));
     if (!neighbours(asked).some(pair => pairs.has(pair))) return file.name;
   }
