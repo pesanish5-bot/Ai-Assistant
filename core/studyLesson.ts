@@ -12,6 +12,9 @@ const FILE = /[^\n`*:/\\]+?\.(?:pdf|pptx|docx)\b/gi;
 /** "Ref: A.pdf, page 2", or the "[A.pdf, page 2 of 6]" he copies from the sheet. */
 const SOURCE = /\bRef:\s*([^\n]+)|\[([^\]\n]+?\.(?:pdf|pptx|docx),\s*pages?\s*\d[^\]\n]*)\]/gi;
 
+/** Whether a reply works from a page of a file. */
+export const fromFile = (reply: string) => /\.(?:pdf|pptx|docx)\W{0,3}\s*pages?\s*\d/i.test(reply);
+
 /** File names a reply says it took something from, as written there. */
 export function citedNames(reply: string): string[] {
   return [...reply.matchAll(SOURCE)].flatMap(([, line, bracket]) => (line ?? bracket)!.match(FILE) ?? [])
@@ -27,10 +30,18 @@ const triples = (text: string) => {
   return new Set(said.slice(2).map((word, i) => `${said[i]} ${said[i + 1]} ${word}`));
 };
 
+/** "Question 2 from `A.pdf, page 2`:" and the question in a quote under it: he left the board empty and made it up below (2026-12-27). */
+const QUOTED = /^.*?([^\n`*:/\\]+?\.(?:pdf|pptx|docx)),?\s*pages?\s*(\d+)[^\n]*\n\s*((?:^[ \t]*>.*(?:\n|$))+)/gim;
+const boards = (reply: string) => [...[...reply.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].map(([, board]) => board!),
+  ...[...reply.matchAll(QUOTED)].map(([, name, page, quote]) => `Question\n${quote!.replace(/^[ \t]*>[ \t]?/gm, "").replace(/(?<!\*)\*\(.*\)\*/g, "").replaceAll("**", "")}\nRef: ${name!.trim()}, page ${page}`)];
+
+/** "10, 15, 20, 25": the values a question gives in its sentence. */
+const values = (text: string) => (text.match(/\d+(?:\.\d+)?(?:\s*,\s*\d+(?:\.\d+)?){3,}/g) ?? []).map(list => list.replace(/\s/g, ""));
+
 /** The file a question on the board claims to come from, when it cannot be from there. */
 export function inventedQuestion(reply: string, find: (name: string) => CitedFile | undefined): string | undefined {
-  for (const [, board] of reply.matchAll(/```[^\n]*\n([\s\S]*?)```/g)) {
-    const names = citedNames(board!);
+  for (const board of boards(reply)) {
+    const names = citedNames(board);
     // Two sources on one board: which part is from where cannot be told.
     if (names.length !== 1) continue;
     const file = find(names[0]!);
@@ -45,6 +56,9 @@ export function inventedQuestion(reply: string, find: (name: string) => CitedFil
     // A picture can hold what its text does not.
     if (file.pages.some(({ how }) => how === "scan")) continue;
     const text = file.pages.map(page => page.text).join("\n");
+    // Real wording around values of his own passed as real.
+    const stream = `,${text.replace(/(?<=\d)[\s,|]+(?=\d)/g, ",").replace(/[^\d.,]+/g, ",").replace(/\.(?!\d)/g, ",")},`;
+    if (lines.some(line => /^(?:Q\.?\s*)?\d+\s*[.)]/i.test(line) && values(line.replace(/^(?:Q\.?\s*)?\d+\s*[.)]/i, "")).some(list => !stream.includes(`,${list},`)))) return file.name;
     const asked = numbers(board!);
     const there = numbers(text);
     // In his real lessons real questions shared 63% and more of their wording, invented ones 42% at most.
