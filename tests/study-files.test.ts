@@ -369,7 +369,7 @@ test("the brain opens the sheets each study turn, warns about an invented questi
   const provider: LanguageModelProvider = { id: "mock", async generate(request) { systems.push(request.system); return { text: "```\nTutorial Question\nRef: A.pdf, page 9\n```", model: "mock" }; } };
   const brain = new ConversationBrain(provider, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), {
     catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false, studySubjects: ["Rivers"] }),
-    studyFiles: async () => ({}), studyPlan: { started: true, subjects: ["Rivers"], note: () => "STUDY\nLast worked on: Unit 4 in Rivers (done)", save: () => ({ saved: 0, problems: [] }) },
+    studyFiles: async () => ({}), studyPlan: { started: true, subjects: ["Rivers"], note: () => "STUDY\nLast worked on: Unit 4 in Rivers (done)", save: () => ({ saved: 0, problems: [] }), loses: () => undefined },
     studyLesson: { lesson: async (_message, replies) => `SHEETS after ${replies.join("|")}`, invented: reply => /page 9/.test(reply) ? "A.pdf" : undefined },
   });
   const say = (message: string) => brain.reply("local", [{ role: "assistant", content: "older" }, { role: "assistant", content: "newer" }, { role: "user", content: message }], { requestId: message, message });
@@ -397,7 +397,7 @@ test("the brain opens the sheets each study turn, warns about an invented questi
   assert.match(await say("solve question 2"), /= 8\/9$/);
   sums.mock.restore();
   const always = t.mock.method(provider, "generate", async () => ({ text: "3 * 4 = 13", model: "mock" }));
-  assert.match(await say("solve question 3"), /= 13\n\nCareful, I worked it out again: 3 \* 4 = 12, not 13\.$/);
+  assert.match(await say("solve question 3"), /= 13\n\nCareful, I worked it out again: 3 × 4 = 12, not 13\.$/);
   always.mock.restore();
   now += 50 * 60_000;
   // A lesson also starts with asking for a question, and "one more" belongs to it.
