@@ -4,20 +4,26 @@ import { useEffect, useState, type FormEvent } from "react";
 import { call, said } from "./call.ts";
 import Orb from "./orb.tsx";
 
-export default function AccountForm({ mode, company, free }: { mode: "login" | "join"; company?: string; free?: boolean }) {
+export default function AccountForm({ mode: page, company, free }: { mode: "login" | "join"; company?: string; free?: boolean }) {
+  const [mode, setMode] = useState(page);
   const [code, setCode] = useState("");
   const [known, setKnown] = useState<string>();
-  const [state, setState] = useState<"checking" | "ready" | "closed">(mode === "login" ? "ready" : "checking");
+  const [state, setState] = useState<"checking" | "ready" | "failed">(page === "login" ? "ready" : "checking");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    if (mode === "login") return;
+    if (page === "login") return;
     // After the #, so the code never reaches a server log.
     const found = decodeURIComponent(location.hash.slice(1));
     setCode(found);
-    call<{ name?: string }>("/api/join", { method: "POST", body: { code: found } }).then(({ name }) => { setKnown(name); setState("ready"); }, problem => { setError(said(problem)); setState("closed"); });
-  }, [mode]);
+    call<{ name?: string; closed?: boolean; inside?: boolean }>("/api/join", { method: "POST", body: { code: found } }).then(({ name, closed, inside }) => {
+      if (inside) return location.replace("/");
+      if (closed) setMode("login");
+      setKnown(name);
+      setState("ready");
+    }, problem => { setError(said(problem)); setState("failed"); });
+  }, [page]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -36,6 +42,7 @@ export default function AccountForm({ mode, company, free }: { mode: "login" | "
     <Orb mood={error ? "error" : busy ? "thinking" : "idle"} />
     <main className="sheet door">
       <h1>{mode === "login" ? "Welcome back" : known ? `New password for ${known}` : "You're invited to study with Bakshi"}</h1>
+      {mode !== page && <p>This invite link was already used or is too old. If you made your account with it, just sign in with the name and password you chose. You don't need a new link.</p>}
       {state === "checking" && <p role="status">Checking your link…</p>}
       {state === "ready" && (
         <form onSubmit={submit}>

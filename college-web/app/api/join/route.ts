@@ -1,5 +1,5 @@
 import { hashPassword } from "../../../lib/password.ts";
-import { BadRequest, foreign, json, logProblem, problem, readJson, sessionCookie, site, words } from "../../../lib/site.ts";
+import { BadRequest, foreign, json, logProblem, problem, readJson, sessionCookie, signedIn, site, words } from "../../../lib/site.ts";
 
 export const runtime = "nodejs";
 
@@ -14,7 +14,8 @@ export async function POST(request: Request) {
     const code = words(body.code, 200);
     if (body.password === undefined) {
       const invite = db.inviteFor(code) ?? (!db.hasOwner && process.env.OWNER_CODE && code === process.env.OWNER_CODE ? {} : undefined);
-      return invite ? json(invite) : problem("This link was already used or is too old. Ask for a new one.", 404);
+      // Most who come back open their old invite again: that must lead them in, not to the person who invited them.
+      return json(invite ?? { closed: true, inside: !!signedIn(request.headers) });
     }
     const password = typeof body.password === "string" ? body.password : "";
     if (password.length < 10 || password.length > 200) return problem("Choose a password with at least 10 characters. Three or four words are fine.", 400);

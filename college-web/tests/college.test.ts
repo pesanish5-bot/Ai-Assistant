@@ -327,7 +327,7 @@ test("class files: everyone can ask about them, nobody can change them, and noth
   assert.match(messages[0].content, /\[class file, Rivers: Unit 1\.pdf \| page 1\]\nOxbow lakes form/);
   assert.match(messages[0].content, /End 2025\.pdf \| page 1 \| roughly read scan\]/);
   assert.doesNotMatch(JSON.stringify(messages), /24ABCD001234|teacher\.one|43210|OWNER-ONLY/);
-  assert.match(JSON.stringify(system), /no files on it yet and ask them to add their PDFs.*in the same answer start teaching/);
+  assert.match(JSON.stringify(system), /You teach every subject of every class.*Never wait for files.*teach it from what you know/);
 
   // Asked for old papers, the papers come first, before notes with the same words.
   assert.match(await deskOf(riya.id).pagesAbout("What came about oxbow lakes in old papers?"), /^\[class file, Rivers: End 2025\.pdf/);
@@ -648,6 +648,23 @@ test("when the model is busy for a moment, the question is asked again and count
   replies.push({ status: 429, body: { error: { details: [{ retryDelay: "50s" }] } } });
   assert.match((await riya.say("hi")).last.error, /Try again in a minute/);
   assert.equal(api.asked.length, 4);
+});
+
+test("an answer that sends a student away to other subjects is asked for again", () => {
+  const none = () => undefined;
+  for (const away of ["I focus on engineering subjects like Logic Design, so I do not have material on Class 10 Physics.", "Here we focus on your college engineering subjects.", "I'm here to help with your college courses."]) assert.match(mistake(away, none)!.again, /every subject/, away);
+  for (const fine of ["Next we focus on the formula.", "Here we focus on the left ventricle.", "Here is the answer. College exams ask it too."]) assert.equal(mistake(fine, none), undefined, fine);
+});
+
+test("an invite link that was used leads back in instead of asking for a new one", async t => {
+  const { person, db } = await world(t, FREE);
+  const riya = await person("Riya");
+  const code = db.invite("");
+  const look = async (headers = {}) => (await riya.ask(join.POST, "POST", { body: { code }, headers })).json();
+  assert.deepEqual(await look(), {});
+  db.join(code, "Dev", "x", undefined);
+  assert.deepEqual(await look(), { closed: true, inside: true });
+  assert.deepEqual(await look({ cookie: "" }), { closed: true, inside: false });
 });
 
 test("memory: clearing while an answer is being written is not undone by that answer", async t => {

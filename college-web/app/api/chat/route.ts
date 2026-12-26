@@ -121,7 +121,7 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
             if (learned.plan) plan = `\n\n${memory.table()}`;
           }
         } catch (error) { logProblem("/api/chat memory", error); }
-        const full = `${unread ? `> I couldn't read that page: ${unread}.\n\n` : ""}${warning ? withoutClaims(said) : said}${wrong ? `\n\n> ${wrong.note}` : ""}${plan}${answer.cut ? "\n\n> This answer was cut off. Write “go on” for the rest." : ""}${warning}`;
+        const full = `${unread ? `> I couldn't read that page: ${unread}.\n\n` : ""}${warning ? withoutClaims(said) : said}${wrong?.note ? `\n\n> ${wrong.note}` : ""}${plan}${answer.cut ? "\n\n> This answer was cut off. Write “go on” for the rest." : ""}${warning}`;
         const saved = db.saveTurn(student, chat, photo ? `${asked}\n\n[Photo attached]` : asked, full, answer.sources);
         if (warning) desk.askTwice.named(saved);
         send({ done: { chat: saved, text: full, sources: answer.sources, left: db.leftToday(student), ...(kept.length ? { kept } : {}), ...(missed ? { missed } : {}) } });
