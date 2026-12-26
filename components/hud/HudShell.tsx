@@ -1,7 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { ORB_TAP_EVENT, STUDY_START_EVENT } from "@/lib/hudEvents";
+import Calendar from "@/components/calendar/Calendar";
+import type { CalendarView } from "@/lib/calendarDays";
+import { deviceAuthHeaders } from "@/lib/deviceToken";
+import { DRAFT_EVENT, ORB_TAP_EVENT, STUDY_START_EVENT } from "@/lib/hudEvents";
 import BrowserView from "./BrowserView";
 import PdfView from "./PdfView";
 import s from "./Hud.module.css";
@@ -13,8 +16,15 @@ const CELLS = [
   { id: "brain", label: "Brain", icon: "M12 9.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6zM12 9.2V4M14.4 13.4l4.6 2.7M9.6 13.4 5 16.1M12 4h.01M19 16.1h.01M5 16.1h.01" },
   { id: "features", label: "Features", icon: "M13 3.5 5.5 13.5H11l-1 7 7.5-10H12z" },
   { id: "browser", label: "Browser", icon: "M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM3.5 12h17M12 3.5c5 5 5 12 0 17M12 3.5c-5 5-5 12 0 17" },
+  { id: "calendar", label: "Calendar", icon: "M5 6h14v13.5H5zM5 10h14M9 3.5V7M15 3.5V7M9 14.5l2 2 4-3.5" },
   { id: "checks", label: "Checks", icon: "M4.5 7l2 2 3.5-4M4.5 16l2 2 3.5-4M14 7.5h6M14 16.5h6" },
 ] as const;
+
+async function loadDays(): Promise<CalendarView> {
+  const response = await fetch("/api/study", { cache: "no-store", headers: deviceAuthHeaders() });
+  if (!response.ok) throw new Error();
+  return ((await response.json()) as { calendar: CalendarView }).calendar;
+}
 
 type View = "home" | "menu" | "chat" | (typeof CELLS)[number]["id"];
 
@@ -28,7 +38,8 @@ export default function HudShell({ children }: { children: ReactNode }) {
   const showHome = useCallback(() => setView("home"), []);
   const showChat = useCallback(() => setView("chat"), []);
   const [wide, setWide] = useState(false);
-  const sheet = view !== "home" && view !== "menu" && view !== "chat";
+  const sheet = view !== "home" && view !== "menu" && view !== "chat" && view !== "calendar";
+  const draft = (text: string) => { showChat(); window.dispatchEvent(new CustomEvent(DRAFT_EVENT, { detail: { text } })); };
   const ringOpen = view === "menu" || sheet;
 
   useEffect(() => {
@@ -57,6 +68,7 @@ export default function HudShell({ children }: { children: ReactNode }) {
       {children}
       <BrowserView onOpen={showHome} />
       <PdfView onOpen={showChat} />
+      {view === "calendar" && <Calendar load={loadDays} onPlan={() => draft("My exams are on these dates: ")} onStart={draft} canStart />}
 
       <nav className={s.ring} id="bakshi-menu" aria-label="Bakshi menu">
         {CELLS.map(({ id, label, icon }, i) => (
@@ -89,9 +101,9 @@ export default function HudShell({ children }: { children: ReactNode }) {
           className={s.pill}
           aria-expanded={ringOpen}
           aria-controls="bakshi-menu"
-          onClick={() => setView(ringOpen ? "home" : "menu")}
+          onClick={() => setView(ringOpen || view === "calendar" ? "home" : "menu")}
         >
-          {ringOpen ? "Close" : "Menu"}
+          {ringOpen || view === "calendar" ? "Close" : "Menu"}
         </button>
       </div>
     </main>

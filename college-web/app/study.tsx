@@ -5,7 +5,8 @@ import { markdown } from "../../core/studyPage.ts";
 import { preparePhoto } from "../../student-web/lib/photo.ts";
 import { call, said } from "./call.ts";
 import Again from "./again.tsx";
-import Calendar from "./calendar.tsx";
+import Calendar from "../../components/calendar/Calendar.tsx";
+import type { CalendarView } from "../../lib/calendarDays.ts";
 import Files, { type ClassFiles, type DeskFile } from "./files.tsx";
 import LeftToday, { type Left } from "./left.tsx";
 import Orb, { type Hands } from "./orb.tsx";
@@ -55,6 +56,8 @@ const Answer = memo(function Answer({ text, sources }: { text: string; sources?:
     </article>
   );
 });
+
+const loadDays = () => call<CalendarView>("/api/memory");
 
 const base64 = async (blob: Blob) => {
   const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -256,7 +259,7 @@ export default function Study({ name, owner, google, search: canSearch, brain }:
         </form>
       </main>
 
-      {shown === "days" && <Calendar onPlan={() => setShown("plan")} onStart={text => { void open(); setDraft(text); }} canStart={!busy} />}
+      {shown === "days" && <Calendar load={loadDays} onPlan={() => setShown("plan")} onStart={text => { void open(); setDraft(text); }} canStart={!busy} />}
 
       {/* Every sheet stays mounted, so files go on being read and PDFs being made while it is closed. */}
       <aside className="sheet" hidden={!sheet}>

@@ -1,20 +1,19 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { cells, monthOf } from "../lib/calendar.ts";
-import type { CalendarScene, Design } from "../lib/calendarScene.ts";
-import { plus, type Task } from "../lib/plan.ts";
-import { call, said } from "./call.ts";
-import { dayOf, type View } from "./plan.tsx";
+import { plus, type Task } from "../../core/dayPlan.ts";
+import { cells, dayOf, monthOf, type CalendarView } from "../../lib/calendarDays.ts";
+import type { CalendarScene, Design } from "../../lib/calendarScene.ts";
+import "./calendar.css";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const ask = ({ text, subject, topic }: Task) => topic ? `Teach me ${topic} (${subject}) from the beginning, for my exam.` : `Help me with this for ${subject}: ${text}.`;
 
 const localToday = () => new Date().toLocaleDateString("en-CA");
 
-/** The days of the plan around Bakshi: a spiral to pull, or the month. Where there is no 3D, the same days are a plain month. */
-export default function Calendar({ onPlan, onStart, canStart }: { onPlan: () => void; onStart: (question: string) => void; canStart: boolean }) {
-  const [view, setView] = useState<View>();
+/** The days of the plan around Bakshi: a spiral to pull, or the month. Where there is no 3D, the same days are a plain month. The page around it puts its orb at --x, --y with the width --size. */
+export default function Calendar({ load, onPlan, onStart, canStart }: { load: () => Promise<CalendarView>; onPlan: () => void; onStart: (question: string) => void; canStart: boolean }) {
+  const [view, setView] = useState<CalendarView>();
   const [error, setError] = useState("");
   const [design, setDesign] = useState<Design>("spiral");
   const [chosen, setChosen] = useState("");
@@ -27,7 +26,7 @@ export default function Calendar({ onPlan, onStart, canStart }: { onPlan: () => 
   const scene = useRef<CalendarScene>(undefined);
   const [ready, setReady] = useState(false);
 
-  useEffect(() => { call<View>("/api/memory").then(answer => { setView(answer); setChosen(answer.days[0]?.date ?? localToday()); }, problem => setError(said(problem))); }, []);
+  useEffect(() => { load().then(answer => { setView(answer); setChosen(answer.days[0]?.date ?? localToday()); }, () => setError("Your days could not be loaded. Open the calendar again.")); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, when it opens
 
   // Without an exam there is no plan yet: the next four weeks are shown empty.
   const today = view ? view.days[0]?.date ?? localToday() : "";
@@ -47,9 +46,9 @@ export default function Calendar({ onPlan, onStart, canStart }: { onPlan: () => 
   useEffect(() => {
     if (!some || flat) return;
     let gone = false;
-    const room = pull.current!.closest<HTMLElement>(".room")!;
+    const { style } = document.documentElement;
     const phone = matchMedia("(max-width: 640px), (max-width: 900px) and (orientation: portrait)");
-    void import("../lib/calendarScene.ts").then(({ createCalendar }) => {
+    void import("../../lib/calendarScene.ts").then(({ createCalendar }) => {
       if (gone) return;
       scene.current = createCalendar(pull.current!, labels.current!, {
         narrow: () => phone.matches,
@@ -58,7 +57,7 @@ export default function Calendar({ onPlan, onStart, canStart }: { onPlan: () => 
           return phone.matches ? { left: 6, top: top.bottom + 8, right: innerWidth - 6, bottom: side.top - 34 } : innerHeight <= 520 ? { left: 14, top: 58, right: side.left - 14, bottom: innerHeight - 10 } : { left: 28, top: 76, right: side.left - 24, bottom: innerHeight - 62 };
         },
         placed: (x, y, size, weekdays) => {
-          for (const [name, value] of [["--x", x], ["--y", y], ["--size", size]] as const) room.style.setProperty(name, `${value}px`);
+          for (const [name, value] of [["--x", x], ["--y", y], ["--size", size]] as const) style.setProperty(name, `${value}px`);
           weekdays.forEach(([left, top], i) => { (heads.current!.children[i] as HTMLElement).style.translate = `${left}px ${top}px`; });
         },
         choose: day => setChosen(now.current.list[day]!.date),
@@ -87,10 +86,10 @@ export default function Calendar({ onPlan, onStart, canStart }: { onPlan: () => 
   useEffect(() => { if (labels.current?.contains(document.activeElement)) (labels.current.children[at] as HTMLElement | undefined)?.focus(); }, [at]);
 
   if (!some) return (
-    <section className="day-card" aria-labelledby="day">
+    <div className="calendar"><section className="day-card" aria-labelledby="day">
       <h2 id="day">My calendar</h2>
-      {error ? <p className="error" role="alert">{error}</p> : <p role="status">One moment…</p>}
-    </section>);
+      {error ? <p role="alert">{error}</p> : <p role="status">One moment…</p>}
+    </section></div>);
 
   const day = list[at]!;
   const next = view!.exams.find(({ left, date }) => left !== null && date > day.date);

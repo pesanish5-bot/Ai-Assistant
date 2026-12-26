@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { weekdayOf, type Cell } from "./calendar.ts";
+import { weekdayOf, type Cell } from "./calendarDays.ts";
 
 export type Design = "spiral" | "month";
 interface Box { left: number; top: number; right: number; bottom: number }

@@ -1,7 +1,12 @@
-import { FREE, plus, type Day, type Task } from "./plan.ts";
+import { FREE, plus, type Day, type Task } from "../core/dayPlan.ts";
 
 /** One day as the calendar shows it. `exam`: the subjects with an exam on that day, or "". */
 export interface Cell { date: string; tasks: Task[]; exam: string; free: boolean; past: boolean; today: boolean }
+
+/** What the calendar is made from. `left`: days until the exam, or null without a date. */
+export interface CalendarView { days: Day[]; exams: Array<{ subject: string; date: string; left: number | null }> }
+
+export const dayOf = (date: string, words: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short" }) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-IN", { timeZone: "UTC", ...words });
 
 /** Every day from the first to the last one, also those without anything planned. */
 export function cells(days: readonly Day[], exams: ReadonlyArray<{ subject: string; date: string }>, today: string, from: string, to: string): Cell[] {

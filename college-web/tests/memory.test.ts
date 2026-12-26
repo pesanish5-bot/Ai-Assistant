@@ -5,7 +5,7 @@ import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { aloud, finished } from "../app/aloud.ts";
 import { Memory, shown, split } from "../lib/memory.ts";
-import { planDays } from "../lib/plan.ts";
+import { planDays } from "../../core/dayPlan.ts";
 
 async function memoryOn(t: TestContext, day: string) {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse(`${day}T06:00:00Z`) });

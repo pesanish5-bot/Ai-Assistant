@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import type { Memory } from "../lib/memory.ts";
+import { dayOf } from "../../lib/calendarDays.ts";
 import { call, said } from "./call.ts";
 
 export type View = ReturnType<Memory["view"]>;
@@ -9,8 +10,6 @@ type Exam = View["exams"][number];
 const STATES = [["later", "To do"], ["started", "Started"], ["hard", "Hard"], ["done", "Done"]] as const;
 const WEEK = 7;
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-
-export const dayOf = (date: string, words: Intl.DateTimeFormatOptions = { weekday: "short", day: "numeric", month: "short" }) => new Date(`${date}T00:00:00Z`).toLocaleDateString("en-IN", { timeZone: "UTC", ...words });
 
 /** The days up to the exams, and everything Bakshi remembers: all of it can be changed or deleted here. */
 export default function Plan({ open, google, onAgain, onDays }: { open: boolean; google: boolean; onAgain: () => void; onDays: () => void }) {

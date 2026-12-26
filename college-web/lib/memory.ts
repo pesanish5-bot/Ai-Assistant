@@ -1,6 +1,6 @@
 import { StudyPlan, type StudyChange } from "../../core/studyPlan.ts";
 import { today } from "./db.ts";
-import { ANY_TIME, daysUntil, GOAL, planDays, type Time } from "./plan.ts";
+import { ANY_TIME, daysUntil, GOAL, planDays, type Time } from "../../core/dayPlan.ts";
 
 /** The last four are only for the website's plan. */
 type Kind = StudyChange["kind"] | "time" | "day_off" | "day_on" | "agree" | "show_plan";

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cells, monthOf, weekdayOf } from "../lib/calendar.ts";
-import { planDays } from "../lib/plan.ts";
+import { cells, monthOf, weekdayOf } from "../lib/calendarDays.ts";
+import { planDays } from "../core/dayPlan.ts";
 
 test("the calendar has every day, with exams, free days and days that are over", () => {
   assert.deepEqual([monthOf("2027-01-14"), monthOf("2028-02-10"), monthOf("2026-12-31")], [["2027-01-01", "2027-01-31"], ["2028-02-01", "2028-02-29"], ["2026-12-01", "2026-12-31"]]);

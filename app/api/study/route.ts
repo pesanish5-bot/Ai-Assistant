@@ -20,7 +20,7 @@ let picking = false;
 
 function view() {
   const { studyFiles, studyPapers, studyPlan } = getBakshiRuntime();
-  return { ...studyFiles.view(), made: studyPapers.view(), plan: studyPlan.started ? studyPlan.view() : null };
+  return { ...studyFiles.view(), made: studyPapers.view(), plan: studyPlan.started ? studyPlan.view() : null, calendar: studyPlan.calendar() };
 }
 
 /** The normal Windows folder window, on this PC. Empty when the owner cancels. */
