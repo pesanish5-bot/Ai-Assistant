@@ -3,9 +3,10 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { contactOf, messageLink } from "../../lib/contact.ts";
 import { call, said } from "../call.ts";
+import Alert from "./alert.tsx";
 
 interface Overview {
-  off: boolean; spent: number; budget: number; free: boolean;
+  off: boolean; spent: number; budget: number; free: boolean; alertKey: string;
   asks: Array<{ id: number; name: string; contact: string; study: string; heard: string; at: number; invited: number | null }>;
   students: Array<{ contact: string; asked: number | null; invited: number | null; joined: number; id: string; name: string; owner: boolean; off: boolean; messages: number; pdfs: number; searches: number; cost: number; last: string | null }>;
   problems: Array<{ place: string; what: string; times: number; at: number }>;
@@ -62,6 +63,7 @@ export default function Admin() {
 
       <section>
         <h2>Who wants in{waiting.length > 0 && ` (${waiting.length})`}</h2>
+        <Alert alertKey={view.alertKey} />
         {waiting.length ? <ul className="asks">{waiting.map(entry => (
           <li key={entry.id}>
             <div><strong>{entry.name}</strong><span>{entry.contact}</span><span>{entry.study}</span>{entry.heard && <span className="quiet">Heard from: {entry.heard}</span>}<span className="quiet">Asked {day(entry.at)}</span></div>

@@ -1,3 +1,4 @@
+import { ring } from "../../../lib/alerts.ts";
 import { contactOf } from "../../../lib/contact.ts";
 import { BadRequest, foreign, json, logProblem, problem, readJson, site, words } from "../../../lib/site.ts";
 
@@ -26,7 +27,10 @@ export async function POST(request: Request) {
     const sent = asks.get(from) ?? { count: 0, until: Date.now() + 3_600_000 };
     if (sent.count >= PER_HOUR) return problem("Too many requests from this network. Try again in an hour.", 429);
     asks.set(from, { ...sent, count: sent.count + 1 });
-    if (db.ask({ name, contact, study: words(body.study, 120), heard: words(body.heard, 80) }) === undefined) return problem("The list is full right now. Please try again in a few days.", 429);
+    const kept = db.ask({ name, contact, study: words(body.study, 120), heard: words(body.heard, 80) });
+    if (!kept) return problem("The list is full right now. Please try again in a few days.", 429);
+    // Not waited for, so the answer takes as long for a contact that is known.
+    if (kept.fresh) void ring(request.headers.get("host") ?? "localhost");
     return json({ ok: true });
   } catch (error) {
     if (error instanceof BadRequest) return problem(error.message, error.status);

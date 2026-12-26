@@ -48,6 +48,7 @@ export class Db {
       CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY, name TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL DEFAULT 'feedback', contact TEXT NOT NULL DEFAULT '') STRICT;
       CREATE TABLE IF NOT EXISTS problems (id INTEGER PRIMARY KEY, place TEXT NOT NULL, what TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS asks (id INTEGER PRIMARY KEY, name TEXT NOT NULL, contact TEXT NOT NULL, study TEXT NOT NULL, heard TEXT NOT NULL, at INTEGER NOT NULL, invited INTEGER, code TEXT, student TEXT REFERENCES students (id) ON DELETE CASCADE) STRICT;
+      CREATE TABLE IF NOT EXISTS alerts (address TEXT PRIMARY KEY, at INTEGER NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
     `);
     const columns = this.sql.prepare("PRAGMA table_info(feedback)").all().map(({ name }) => name);
@@ -137,18 +138,18 @@ export class Db {
 
   private forgetOldAsks(): void { this.sql.prepare("DELETE FROM asks WHERE student IS NULL AND COALESCE(invited, at) < ?").run(Date.now() - ASK_KEPT); }
 
-  /** The number of the request, a new one or the one this contact already has; nothing when the list is full. */
-  ask({ name, contact, study = "", heard = "" }: { name: string; contact: string; study?: string; heard?: string }): number | undefined {
+  /** The number of the request; nothing when the list is full. `fresh`: it was not waiting on the owner's list already. */
+  ask({ name, contact, study = "", heard = "" }: { name: string; contact: string; study?: string; heard?: string }): { id: number; fresh: boolean } | undefined {
     return this.whole(() => {
       this.forgetOldAsks();
       const known = contact && this.sql.prepare("SELECT id FROM asks WHERE contact = ? AND student IS NULL").get(contact);
       if (known) {
         // Their link ran out and they ask again: back to the top of the owner's list.
-        this.sql.prepare("UPDATE asks SET invited = NULL, at = ? WHERE id = ? AND invited < ?").run(Date.now(), known.id!, Date.now() - 7 * DAY);
-        return Number(known.id);
+        const again = this.sql.prepare("UPDATE asks SET invited = NULL, at = ? WHERE id = ? AND invited < ?").run(Date.now(), known.id!, Date.now() - 7 * DAY).changes === 1;
+        return { id: Number(known.id), fresh: again };
       }
       if (Number(this.sql.prepare("SELECT COUNT(*) AS n FROM asks WHERE student IS NULL").get()!.n) >= MOST_ASKS) return undefined;
-      return Number(this.sql.prepare("INSERT INTO asks (name, contact, study, heard, at) VALUES (?, ?, ?, ?, ?)").run(name, contact, study, heard, Date.now()).lastInsertRowid);
+      return { id: Number(this.sql.prepare("INSERT INTO asks (name, contact, study, heard, at) VALUES (?, ?, ?, ?, ?)").run(name, contact, study, heard, Date.now()).lastInsertRowid), fresh: true };
     });
   }
 
@@ -170,6 +171,18 @@ export class Db {
       this.sql.prepare("DELETE FROM asks WHERE id = ? AND student IS NULL").run(id);
     });
   }
+
+  // The owner's devices that ring for a new request
+
+  alerts(): string[] { return this.sql.prepare("SELECT address FROM alerts").all().map(({ address }) => String(address)); }
+  addAlert(address: string): void {
+    this.sql.prepare("INSERT OR REPLACE INTO alerts (address, at) VALUES (?, ?)").run(address, Date.now());
+    this.sql.exec("DELETE FROM alerts WHERE address NOT IN (SELECT address FROM alerts ORDER BY at DESC LIMIT 10)");
+  }
+  dropAlert(address: string): void { this.sql.prepare("DELETE FROM alerts WHERE address = ?").run(address); }
+
+  setting(key: string): string | undefined { return this.sql.prepare("SELECT value FROM settings WHERE key = ?").get(key)?.value as string | undefined; }
+  keepSetting(key: string, value: string): void { this.sql.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)").run(key, value); }
 
   // The owner's switches
 

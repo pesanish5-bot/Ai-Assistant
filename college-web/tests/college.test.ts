@@ -1,3 +1,4 @@
+import { createPublicKey, verify } from "node:crypto";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -8,6 +9,7 @@ import { PassThrough, Readable } from "node:stream";
 import { test, type TestContext } from "node:test";
 import * as account from "../app/api/account/route.ts";
 import { contactOf, messageLink } from "../lib/contact.ts";
+import { pushAddress } from "../lib/alerts.ts";
 import * as askRoute from "../app/api/ask/route.ts";
 import * as admin from "../app/api/admin/route.ts";
 import * as chatRoute from "../app/api/chat/route.ts";
@@ -723,6 +725,53 @@ test("asking for an invite: the owner sees it, invites, and can follow who came 
   assert.doesNotMatch(JSON.stringify(db.overview()), /9876543210|late@example/);
   t.mock.timers.reset();
   assert.equal((await owner.ask(admin.GET, "GET", { headers: { cookie: "" } })).status, 401);
+});
+
+test("alerts: the owner's device rings for a new request, and nothing about the person goes along", async t => {
+  const { person, db } = await world(t, FREE);
+  const owner = await person("Owner", OWNER);
+  const riya = await person("Riya");
+  const phone = "https://fcm.googleapis.com/fcm/send/abc:123", old = "https://wns2-pn1p.notify.windows.com/w/?token=x";
+  for (const wrong of ["http://fcm.googleapis.com/x", "https://fcm.googleapis.com.evil.example/x", "https://127.0.0.1/x", "https://fcm.googleapis.com:8443/x", "https://evil.example/fcm.googleapis.com", "", 5]) assert.equal(pushAddress(wrong), undefined, String(wrong));
+  assert.equal(pushAddress(old), old);
+
+  const real = globalThis.fetch, rung: Array<[string, RequestInit]> = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    if (!String(url).startsWith("https://")) return real(url, init);
+    rung.push([url, init]);
+    return new Response(null, { status: url === old && rung.length > 2 ? 410 : 201 });
+  });
+  const turnOn = (who: typeof owner, address: string, more = {}) => who.ask(admin.POST, "POST", { body: { action: "alert", address, ...more } });
+  assert.equal((await turnOn(riya, phone)).status, 404);
+  assert.equal((await turnOn(owner, "https://evil.example/x")).status, 400);
+  await turnOn(owner, phone);
+  await turnOn(owner, old);
+  const settle = () => new Promise(done => setTimeout(done, 20));
+  await settle();
+  assert.deepEqual(rung.map(([url]) => url), [phone, old], "a test alert each");
+
+  const wish = (contact: string) => owner.ask(askRoute.POST, "POST", { headers: { cookie: "" }, body: { name: "Dev", contact, study: "Maths", adult: true, agree: true } });
+  await wish("98765 43210");
+  await settle();
+  assert.equal(rung.length, 4);
+  assert.deepEqual(db.alerts(), [phone], "a device that switched it off is forgotten");
+  await wish("98765 43210");
+  await settle();
+  assert.equal(rung.length, 4, "asked twice rings once");
+  assert.doesNotMatch(JSON.stringify(rung), /Dev|98765|Maths/);
+
+  // The signature is one the browser's push service can check.
+  const { alertKey } = await (await owner.ask(admin.GET)).json();
+  const [, token, key] = /^vapid t=(.+), k=(.+)$/.exec((rung[2]![1].headers as Record<string, string>).Authorization!)!;
+  assert.equal(key, alertKey);
+  const [head, claim, signature] = token!.split(".");
+  assert.equal(JSON.parse(Buffer.from(claim!, "base64url").toString()).aud, "https://fcm.googleapis.com");
+  const point = Buffer.from(key!, "base64url");
+  const open = createPublicKey({ format: "jwk", key: { kty: "EC", crv: "P-256", x: point.subarray(1, 33).toString("base64url"), y: point.subarray(33).toString("base64url") } });
+  assert.ok(verify("sha256", Buffer.from(`${head}.${claim}`), { key: open, dsaEncoding: "ieee-p1363" }, Buffer.from(signature!, "base64url")));
+
+  await turnOn(owner, phone, { off: true });
+  assert.deepEqual(db.alerts(), []);
 });
 
 test("one network cannot flood the list", async t => {

@@ -214,6 +214,7 @@ input[type=radio] { width: 20px; height: 20px; flex: none; accent-color: var(--g
 .link { padding: 18px 20px; border: 1px solid var(--gold); border-radius: 24px; background: var(--raised); }
 .link button { justify-self: start; }
 .button.go { border-color: var(--gold); background: var(--gold); color: var(--on-gold); font-weight: 600; }
+.alerts { display: grid; gap: .6rem; justify-items: start; max-width: 40rem; }
 .asks { display: grid; gap: 10px; width: 100%; max-width: 40rem; }
 .asks li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; border-radius: 24px; background: var(--raised); }
 .asks li > :first-child { flex: 1 1 14rem; display: grid; overflow-wrap: anywhere; }
