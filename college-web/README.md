@@ -72,7 +72,7 @@ Only with the owner's OK. The owner signs up, types the model key and gives the 
 4. **Website:** on the PC, `powershell -ExecutionPolicy Bypass -File server/send.ps1 -Address <name>.indiasouthcentral.cloudapp.azure.com`. The first time it asks for the model key, and at the end it prints the link for the owner's account.
 5. **Check before inviting anyone:** one scan, one PDF with formulas and Hindi or Bengali text, one real question, the cost on the owner's page.
 
-Every new version is step 4 again. If it does not start, the version before runs on. Settings on the server: `sudo nano /etc/bakshi-college.env`, then `sudo systemctl restart bakshi-college`. Problems: `sudo journalctl -u bakshi-college`.
+Every new version is step 4 again. Another Gemini key: `server/key.ps1` with the same address; it checks the key with Google first. If it does not start, the version before runs on. Settings on the server: `sudo nano /etc/bakshi-college.env`, then `sudo systemctl restart bakshi-college`. Problems: `sudo journalctl -u bakshi-college`.
 
 The class files are other people's work (teachers, the college): share the site only with classmates who have these files anyway.
 
