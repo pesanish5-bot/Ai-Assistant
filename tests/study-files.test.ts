@@ -12,6 +12,7 @@ import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
 import { StudyFiles, type StudyRequest } from "../core/studyFiles.ts";
 import { inventedQuestion } from "../core/studyLesson.ts";
+import { createPcMediaTool } from "../core/integrations/pcMedia.ts";
 import { ToolRegistry } from "../core/tools.ts";
 
 /** A small zip; `claim` lies about the unpacked size, `link` marks a symbolic link. */
@@ -340,6 +341,12 @@ test("in a lesson the unit's own exercise sheets lie open, also for \"one more\"
   assert.match(await files.lesson("got them?", []), /in the last minutes.*model paper\.txt/);
   // His last replies were about the loose paper; the lesson before it is still the lesson.
   assert.match(await files.lesson("next", ["Ref: model paper.txt, page 1", "Last worked on: Unit 4 depth in Rivers (started)"]), /\[Unit IV Tutorial\.txt, page 1 of 1\]/);
+  // His own heading said the wrong unit over the right sheet, and the other unit's sheet was opened (2026-12-27).
+  const right = await files.lesson("next", ["```\nUnit 4, floods\nRef: Unit III Tutorial.pdf, page 1\n```", "Unit 4 of Rivers"]);
+  assert.match(right, /The third unit/);
+  assert.match(right, /It is unit 3:/);
+  assert.doesNotMatch(right, /Table 1\/8/);
+  assert.match(await files.lesson("now unit 4", ["Ref: Unit III Tutorial.pdf, page 1", "Rivers"]), /Table 1\/8/, "what they ask for comes first");
 });
 
 test("a question that is not in the file it names is found, a real one is left alone (2026-12-26: made-up tutorial questions)", () => {
@@ -362,6 +369,36 @@ test("a question that is not in the file it names is found, a real one is left a
   assert.equal(check("Solution to the question\n1/12 5/12 9/12\nRef: Unit IV Tutorial.pdf, page 1"), undefined);
   assert.equal(check("My own question\n1/9 5/9 3/9"), undefined);
   assert.equal(check("Tutorial Question\n1/9 5/9 3/9\nRef: Unit IV Tutorial.pdf, page 1", { ...sheet, pages: [{ ...sheet.pages[0]!, how: "scan" }] }), undefined);
+  // Below an empty board, with the real wording around values of his own (2026-12-27).
+  const range = { name: "Unit V Tutorial.pdf", pages: [{ text: "4. Range\n1. Find the range of the following observations: 12, 18, 25, 30,\n35.\n2. Calculate the range for: 15, 20, 25, 30, 35, 40.\nx  10  20  30  40  50", how: "text" }], sheet: true };
+  const quoted = (question: string) => inventedQuestion(`\`\`\`\nUnit 5, Range (Question 2)\nRef: Unit V Tutorial.pdf, page 1\n\`\`\`\n---\n\n**Question 2** from \`Unit V Tutorial.pdf, page 1\`:\n> **2. ${question}**\n\nTry it.`, name => name === range.name ? range : undefined);
+  assert.equal(quoted("Find the range of the following observations: 10, 15, 20, 25, 30, 40."), range.name);
+  for (const real of ["Calculate the range for: 15, 20, 25, 30, 35, 40.", "Find the range of the following observations: 12, 18, 25, 30, 35.", "Find the range for x: 10, 20, 30, 40, 50."]) assert.equal(quoted(real), undefined, real);
+});
+
+test("a lesson goes on after a long break: \"next\" skips no song and the sheet is open again (2026-12-27)", async () => {
+  const systems: string[] = [];
+  const keys: string[] = [];
+  const provider: LanguageModelProvider = { id: "mock", async generate(request) { systems.push(request.system); return { text: "Go on.", model: "mock" }; } };
+  const fresh = () => new ConversationBrain(provider, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), {
+    catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false }),
+    pcMedia: createPcMediaTool(async script => { keys.push(script); return "sent"; }, new MemoryLogger()),
+    studyFiles: async () => ({}), studyPlan: { started: true, subjects: ["Rivers"], note: () => "STUDY", save: () => ({ saved: 0, problems: [] }), loses: () => undefined },
+    studyLesson: { lesson: async () => "SHEETS", invented: () => undefined },
+  });
+  const messages = (last: string, message: string) => [{ role: "assistant" as const, content: last }, { role: "user" as const, content: message }];
+  const lesson = "**Question 1** from `Unit 5 Tutorial.pdf, page 2`:\n> 1. Find it.";
+  for (const message of ["next", "skip", "questions", "i mean the next question", "38"]) {
+    assert.equal(await fresh().reply("local", messages(lesson, message), { requestId: message, message }), "Go on.");
+    assert.match(systems.at(-1)!, /STUDY[^]*SHEETS/, message);
+  }
+  let streamed = "";
+  for await (const part of fresh().replyStream("local", messages(lesson, "next"), { requestId: "stream", message: "next" })) if (typeof part === "string") streamed += part;
+  assert.equal(streamed, "Go on.");
+  assert.equal(keys.length, 0);
+  await fresh().reply("local", messages(lesson, "next song"), { requestId: "song", message: "next song" });
+  await fresh().reply("local", messages("Playing your music.", "next"), { requestId: "plain", message: "next" });
+  assert.equal(keys.length, 2, "outside a lesson, and for a song, the key still works");
 });
 
 test("the brain opens the sheets each study turn, warns about an invented question, and a slow answer is still the lesson", async t => {

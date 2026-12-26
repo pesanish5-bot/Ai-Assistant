@@ -21,7 +21,7 @@ import { createDocumentTool, type DocumentChangeInput, type DocumentInput, type 
 import { createPcMediaTool, pcMediaAction, PC_MEDIA_ACTIONS, type PcMediaAction } from "./integrations/pcMedia.ts";
 import { createPcSettingsTool, isBrightnessLevel, isPowerAction, isRiskyPcSettingsAction, pcSettingsInput, PC_SETTINGS_ACTIONS, type PcSettingsInput, type PcSettingsAction } from "./integrations/pcSettings.ts";
 import type { StudyFiles, StudyRequest } from "./studyFiles.ts";
-import { inventedAgain, inventedWarning } from "./studyLesson.ts";
+import { fromFile, inventedAgain, inventedWarning } from "./studyLesson.ts";
 import { AskTwice, asksToRemember, rulesToForget, withoutClaims } from "./remember.ts";
 import { sumAgain, sumNote, wrongSum } from "./sums.ts";
 import { HEART_RULES, type Heart } from "./heart.ts";
@@ -1762,6 +1762,12 @@ export class ConversationBrain {
     return this.inLesson(message) ? undefined : directPcMediaAction(message);
   }
 
+  /** Back after a long break: "questions" had no sheet and no check, and "next" skipped a song (2026-12-27). */
+  private resumeLesson(messages: LanguageModelRequest["messages"], message: string): void {
+    if (!this.studyPlan?.started || !(LESSON_WORDS.test(message) || STUDY_GO_ON.test(message) || /^skip\b/i.test(pcCommand(message)))) return;
+    if (messages.filter(({ role }) => role === "assistant").slice(-2).some(({ content }) => fromFile(content))) this.studyUntil = Date.now() + STUDY_FOLLOW_UP_MS;
+  }
+
   private inLesson(message: string): boolean {
     return (this.watch?.talking === true || (!!this.studyPlan && Date.now() < this.studyUntil)) && /^(?:next|skip)$/i.test(pcCommand(message));
   }
@@ -1968,6 +1974,7 @@ export class ConversationBrain {
     invocation: ToolInvocationRequest,
     source: "text" | "voice" = "text",
   ): AsyncIterable<string | { type: "status"; status: "working" }> {
+    this.resumeLesson(messages, invocation.message);
     const settings = requestedPcSettingsInput(invocation.message);
     if (!invocation.confirmationId && (this.directMedia(invocation.message) || directPcSettingsInput(invocation.message)
       || (settings && isRiskyPcSettingsAction(settings.action)))) {
@@ -2068,6 +2075,7 @@ export class ConversationBrain {
       });
     } else {
       this.pending.delete(sessionId);
+      this.resumeLesson(messages, invocation.message);
       const media = this.directMedia(invocation.message);
       if (media) return this.pcMedia.execute({ action: media }, invocation.requestId);
       const requestedSettings = requestedPcSettingsInput(invocation.message);

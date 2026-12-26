@@ -31,7 +31,8 @@ const SENT_AWAY = /\b(?:I|we)(?:'m| am| are)?\s+(?:\w+\s+)?(?:focus(?:ed|ing)?|h
 /** What is wrong with an answer: `again` asks for a better one, `note` stands under it when that is wrong too. */
 export function mistake(answer: string, find: (name: string) => CitedFile | undefined): { again: string; note: string } | undefined {
   if (SENT_AWAY.test(answer)) return { again: "Your last answer sent the student away to other subjects. You teach every subject of every class. Answer their question itself now, in full, from what you know.", note: "" };
-  const invented = inventedQuestion(quotes(answer), find);
+  // Also a quote whose file is named in the sentence above it, not in a Ref.
+  const invented = inventedQuestion(quotes(answer), find) ?? inventedQuestion(plainMath(answer).replace(/```[\s\S]*?(?:```|$)/g, ""), find);
   if (invented) return { again: inventedAgain(invented, answer).replace("<sheets>", "<sheets> or <pages>"), note: inventedWarning(invented, languageOf(answer)) };
   const found = wrongSum(sums(answer));
   const short = (sum: string) => sum.replace(/\(\(([\d.]+)\)\/\(([\d.]+)\)\)/g, "$1/$2");

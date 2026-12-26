@@ -343,7 +343,8 @@ export class StudyFiles {
     const gone = [...new Set(cited.filter(name => !this.named(name) && !elsewhere(name)))];
     if (gone.length) lines.push(`You worked with ${gone.slice(0, 5).join("; ")} earlier in this chat, but it is not among their files any more. If it matters, say exactly that and ask them to add it again. Never say it was never there, and never write a question or page from it.`);
 
-    const unit = [message, ...replies].map(text => unitsIn(text)[0]).find(Boolean);
+    // The sheet he worked from says more than his own heading: "Unit 4" over Tutorial-5 opened the wrong sheet (2026-12-27).
+    const unit = unitsIn(message)[0] ?? replies.map(text => unitsIn(citedNames(text).filter(name => SHEET.test(plain(name))).join(" "))[0] ?? unitsIn(text)[0]).find(Boolean);
     const ofUnit = unit ? all.filter(({ file }) => file.pages.length && SHEET.test(plain(path.basename(file.rel))) && unitsIn(plain(file.rel)).includes(unit)) : [];
     // Loose papers from the paperclip are no subject with sheets, so the search goes on to the lesson before them.
     const subject = [message, ...replies].flatMap(text => {
@@ -368,7 +369,8 @@ export class StudyFiles {
     }
     lines.push(
       `Their exercise sheets for unit ${unit} of ${subject}, open in front of you now${cut.length ? ` (not shown: ${cut.join("; ")}${tool ? "; read those with study_files" : ""})` : ", complete"}.`
-      + " A question you call a tutorial question comes only from here, word for word, with its heading, its printed number and the page in the brackets above it: also for \"next\", \"one more\", \"all of them\" and \"how many\". Go in order and leave out what was already solved above; skip nothing silently."
+      + ` It is unit ${unit}: write that number in headings${tool ? " and in save_study" : ""}, whatever an earlier heading said.`
+      + " A question you call a tutorial question comes only from here, word for word, with its heading, its printed number and the page in the brackets above it: also for \"next\", \"one more\", \"all of them\" and \"how many\". Go in order and leave out what was already solved above; skip nothing silently. \"Done\" or \"next\" after a question finishes that one question: go on with the next number under the same heading, and only when its last question is solved save the topic as done and begin the next heading of this sheet."
       + " If nothing here fits the topic, say so; a question you make up is titled \"My own question\" and has no Ref. An earlier \"tutorial question\" that is not in this text was made up by mistake: say so if it comes up."
       + " Tables were read by a machine and can be jumbled: rebuild them with their totals, keep which name is on the rows and which on the columns (swapping them changes the answer) and write it as \"rows X, columns Y\", and if the probabilities of one do not add up to 1, tell them the sheet has a mistake before solving it.",
       `${NOTICE}\n<sheets>\n${parts.join("\n")}\n</sheets>`);

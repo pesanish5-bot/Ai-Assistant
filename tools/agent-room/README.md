@@ -274,6 +274,7 @@ After installing, close and reopen the room. `/status` should then say
 | File | What |
 | --- | --- |
 | `room.cjs` | The terminal and its commands |
+| `debate.cjs` | Ask both: Claude and Astra (GPT, through Codex) answer alone, argue, one writes the result and the other checks it. Double-click `Ask Both.cmd`, or `npm run agents:debate`. Six calls, about 1.5 to 3.5 minutes. They can search the web but not read files; a question that names Bakshi also sends `docs/STATUS.md`. Saved in `founder/debates/` (not in git). |
 | `discussion.cjs` | Draft → peer review → joint answer, and saving discussions |
 | `team.cjs` and `profiles.json` | Named specialist roles and their handoffs |
 | `activity.cjs` and `dashboard.cjs` | Shared activity and pane launchers |
