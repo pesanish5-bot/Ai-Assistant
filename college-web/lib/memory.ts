@@ -1,6 +1,6 @@
 import { StudyPlan, type StudyChange } from "../../core/studyPlan.ts";
 import { today } from "./db.ts";
-import { asksToRemember, type Loss } from "../../core/remember.ts";
+import { asksToRemember, rulesToForget, type Loss } from "../../core/remember.ts";
 import { ANY_TIME, daysUntil, GOAL, planDays, type Time } from "../../core/dayPlan.ts";
 
 /** The last six are only for the website. */
@@ -355,6 +355,11 @@ export class Memory {
     if (wish) try { this.take({ kind: "rule", subject: "", exam: "", topic: "", date: "", value: wish, old: "" }, said, said); kept.push(`Rule: ${wish}`); noRule = false; }
     catch (error) { if (!(error instanceof NotSaved)) throw error; noRule = true; }
     return { kept, missed: missed || noRule, ...(plan ? { plan } : {}), ...(losses.length ? { losses } : {}) };
+  }
+
+  /** "Forget the rule about …", found without the model; to be done after two yeses. */
+  forgetting(said: string): Loss[] {
+    return rulesToForget(said, this.view().rules).map(rule => ({ what: `the rule “${rule}” is deleted`, run: () => this.edit(plan => this.dropRule(plan, rule)) }));
   }
 
   /** Saves what only adds. What would replace or delete something comes back as a loss, to be done after two yeses. */

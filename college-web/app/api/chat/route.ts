@@ -34,11 +34,16 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
   const before = chat ? db.messages(student, chat) : [];
   if (!before) return problem("This chat isn't here any more.", 404);
   const desk = deskOf(student);
-  // A yes or no to one of the two warnings: no model, and it takes no question from the day.
-  const sure = photo || !chat ? undefined : desk.askTwice.hear(chat, question);
+  // A yes or no to one of the two warnings, or "forget the rule about …": no model, and it takes no question from the day.
+  let sure = photo || !chat ? undefined : desk.askTwice.hear(chat, question);
+  if (!sure && !photo) {
+    const losses = desk.memory.forgetting(question);
+    if (losses.length) sure = desk.askTwice.start(chat, losses);
+  }
   if (sure) {
-    db.saveTurn(student, chat, question, sure, []);
-    return new Response(`${JSON.stringify({ done: { chat, text: sure, sources: [], left: db.leftToday(student) } })}\n`, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store, no-transform" } });
+    const saved = db.saveTurn(student, chat, question, sure, []);
+    desk.askTwice.named(saved);
+    return new Response(`${JSON.stringify({ done: { chat: saved, text: sure, sources: [], left: db.leftToday(student) } })}\n`, { headers: { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store, no-transform" } });
   }
   const facts = ai();
   if (!facts) return problem("Bakshi isn't connected yet. Please tell the person who invited you.", 503);

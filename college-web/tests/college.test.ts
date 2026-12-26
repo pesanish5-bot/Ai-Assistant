@@ -605,7 +605,7 @@ test("memory: a saved rule changes only after two warnings and two yeses, which 
 
   model.lines = block({ kind: "remove_rule", value: "Always remember to use tables." });
   model.answer = "I have removed that rule. Good, let us begin.";
-  const chat = (await riya.say("forget the rule about tables")).last.done;
+  const chat = (await riya.say("I do not want tables any more")).last.done;
   assert.match(chat.text, /Good, let us begin\.\n\n\*\*Wait, this changes something I remember for you\. If I do it, the rule “Always remember to use tables\.” is deleted.*Say yes or no\.\*\*$/);
   assert.ok((await rules()).includes("Always remember to use tables."));
   model.lines = "";
@@ -623,6 +623,17 @@ test("memory: a saved rule changes only after two warnings and two yeses, which 
   assert.equal(left.messages - after.messages, 1);
   const { messages } = await (await riya.ask(oneChat.GET, "GET", { id: chat.chat })).json();
   assert.equal(messages.length, 8, "the warnings stand in the chat");
+});
+
+test("memory: an order to forget a rule is answered by the server itself, also as the first message of a chat", async t => {
+  const { person, api } = await world(t, FREE, noting());
+  const riya = await person("Riya");
+  const { last } = await riya.say("Forget the rule about the last question");
+  assert.match(last.done.text, /“The last question” is the last one you asked me.*is deleted.*Nothing is changed yet/);
+  assert.match((await riya.say("yes", { chat: last.done.chat })).last.done.text, /^Last check/);
+  assert.match((await riya.say("yes", { chat: last.done.chat })).last.done.text, /^Done/);
+  assert.equal(api.asked.length, 0);
+  assert.deepEqual((await (await riya.ask(memory.GET)).json()).rules, STARTING_RULES.slice(0, 3));
 });
 
 test("memory: clearing while an answer is being written is not undone by that answer", async t => {

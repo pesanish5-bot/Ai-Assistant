@@ -224,6 +224,12 @@ test("what he is asked to remember is saved even when the model only says so, an
   assert.match(await say("yes"), /^Done/);
   assert.equal(asked, sofar, "a yes needs no model");
   assert.deepEqual([plan.view().rules.length, plan.view().subjects[0]!.exams[0]!.date], [2, "2027-03-09"]);
+  // The real model went on with the lesson instead: this order needs no model at all.
+  const before2 = asked;
+  assert.match(await say("Forget the rule about two examples"), /the rule “Give two examples\.” is deleted.*Nothing is changed yet/);
+  assert.match(await say("yes"), /^Last check/);
+  assert.match(await say("yes"), /^Done/);
+  assert.deepEqual([asked, plan.view().rules], [before2, ["From now on use tables"]]);
   await say("the maths exam is on 12 March");
   calls = undefined;
   assert.equal(await say("no"), "Rule saved!", "the same date again is no change, so nothing was asked");
