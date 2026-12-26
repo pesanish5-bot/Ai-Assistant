@@ -604,10 +604,12 @@ test("memory: a saved rule changes only after two warnings and two yeses, which 
   assert.match(api.asked[0].system, /Rules for lessons that hold until the student changes them[^\n]*explain the method and its formula/);
 
   model.lines = block({ kind: "remove_rule", value: "Always remember to use tables." });
+  model.answer = "I have removed that rule. Good, let us begin.";
   const chat = (await riya.say("forget the rule about tables")).last.done;
   assert.match(chat.text, /Good, let us begin\.\n\n\*\*Wait, this changes something I remember for you\. If I do it, the rule “Always remember to use tables\.” is deleted.*Say yes or no\.\*\*$/);
   assert.ok((await rules()).includes("Always remember to use tables."));
   model.lines = "";
+  model.answer = "Good, let us begin.";
   const [asked, left] = [api.asked.length, chat.left];
   // In another chat a yes means something else.
   const again = async (text: string, id = chat.chat) => (await riya.say(text, { chat: id })).last.done;
