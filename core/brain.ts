@@ -87,6 +87,23 @@ function mightBeToolJson(text: string): boolean {
   return !body || body.startsWith("{") || "```json".startsWith(start.slice(0, 7).toLowerCase());
 }
 
+/** What a reply says about itself before it is there. A draft is everything written so far; the next draft or the reply takes its place. */
+export type ReplyNews = { type: "status"; status: "working" } | { type: "draft"; text: string };
+
+/** The drafts while the reply is written, then the reply. */
+async function* withDrafts(write: (onDraft: (text: string) => void) => Promise<string>): AsyncGenerator<string | ReplyNews> {
+  let draft = "";
+  let sent = "";
+  let wake = () => {};
+  const reply = write((text) => { draft = text; wake(); });
+  const over = reply.then(() => true, () => true);
+  while (!await Promise.race([over, new Promise<boolean>((resolve) => { wake = () => resolve(false); if (draft !== sent) wake(); })])) {
+    sent = draft;
+    yield { type: "draft", text: sent };
+  }
+  yield await reply;
+}
+
 /** Ids the model may choose from, read from the user's allowlist at offer time. */
 export interface BrainToolCatalog {
   apps: string[];
@@ -1960,7 +1977,7 @@ export class ConversationBrain {
   }
 
   /** Stream spoken replies when no tools are needed; otherwise falls back to a single full reply. */
-  async *replyStream(...turn: Parameters<ConversationBrain["reply"]>): AsyncIterable<string | { type: "status"; status: "working" }> {
+  async *replyStream(...turn: Parameters<ConversationBrain["replyParts"]>): AsyncIterable<string | ReplyNews> {
     const parts = this.replyParts(...turn)[Symbol.asyncIterator]();
     let next = await parts.next();
     while (!next.done && typeof next.value !== "string") { yield next.value; next = await parts.next(); }
@@ -1976,7 +1993,7 @@ export class ConversationBrain {
     messages: LanguageModelRequest["messages"],
     invocation: ToolInvocationRequest,
     source: "text" | "voice" = "text",
-  ): AsyncIterable<string | { type: "status"; status: "working" }> {
+  ): AsyncIterable<string | ReplyNews> {
     this.resumeLesson(messages, invocation.message);
     const settings = requestedPcSettingsInput(invocation.message);
     if (!invocation.confirmationId && (this.directMedia(invocation.message) || directPcSettingsInput(invocation.message)
@@ -1993,7 +2010,9 @@ export class ConversationBrain {
     const provider = this.currentProvider();
     if (offer.tools?.length || invocation.confirmationId || !(offer.seeing ? this.seeingProvider! : provider).streamText) {
       if (source === "voice" && offer.tools?.length) yield { type: "status", status: "working" };
-      yield await this.reply(sessionId, messages, invocation, source);
+      // Spoken words cannot be taken back, so only typed chats see an answer before it is checked.
+      if (source === "voice") yield await this.reply(sessionId, messages, invocation, source);
+      else yield* withDrafts((onDraft) => this.reply(sessionId, messages, invocation, source, onDraft));
       return;
     }
     this.expirePending();
@@ -2039,6 +2058,7 @@ export class ConversationBrain {
     messages: LanguageModelRequest["messages"],
     invocation: ToolInvocationRequest,
     source: "text" | "voice" = "text",
+    onDraft?: (text: string) => void,
   ): Promise<string> {
     this.expirePending();
     // Capture the selected provider before any model or tool awaits. A HUD
@@ -2142,6 +2162,7 @@ export class ConversationBrain {
         ...(offer.search ? { geminiSearch: true as const } : {}),
         ...(offered?.length ? { tools: offered } : {}),
         ...(lastTool ? { noProviderFallback: true as const } : {}),
+        ...(onDraft ? { onDraft: (text: string) => { if (!mightBeToolJson(text)) onDraft(plainMath(text)); } } : {}),
         ...tier,
       });
       const calls = response.toolCalls ?? [];

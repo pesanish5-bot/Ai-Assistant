@@ -21,6 +21,8 @@ export interface LanguageModelRequest {
   noProviderFallback?: true;
   /** One JPEG that belongs to the last message. Only GeminiGenerateProvider sends it. */
   picture?: Buffer;
+  /** Everything written so far, again and again while `generate` works; the returned answer replaces it. Only GeminiGenerateProvider calls it. */
+  onDraft?: (text: string) => void;
 }
 
 export interface LanguageModelResponse {
@@ -328,13 +330,37 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
   async generate(request: LanguageModelRequest): Promise<LanguageModelResponse> {
     if (!this.options.apiKey) throw new ModelProviderError("configuration");
     const body = this.requestBody(request);
-    // Choosing a tool only returns text, so asking again cannot run anything twice. A search may be
-    // billed, and a long answer without tools is slow for a good reason: those are asked once.
+    // A search may be billed, and a long answer without tools is slow for a good reason: those are asked once.
     if (!request.tools?.length || request.geminiSearch) {
       try { return await this.generateOnce(body, new AbortController().signal); }
       catch (error) { return this.generate(searchRefused(request, error)); }
     }
-    return (await firstAnswer((signal) => this.generateOnce(body, signal), this.options.slowStartMs ?? SLOW_START_MS)).value;
+    return this.generateInPieces(body, request.onDraft);
+  }
+
+  /**
+   * Choosing a tool only returns text, so asking again cannot run anything twice. Read piece by piece, so that
+   * "slow" means "has not begun": waiting for the whole text asked Google three times for every long lesson answer (2026-12-28).
+   */
+  private async generateInPieces(body: Record<string, unknown>, onDraft?: (text: string) => void): Promise<LanguageModelResponse> {
+    const { value: { pieces, first }, stop } = await firstAnswer(async (signal) => {
+      const pieces = this.openPieces(body, signal);
+      return { pieces, first: await pieces.next() };
+    }, this.options.slowStartMs ?? SLOW_START_MS);
+    const parts: unknown[] = [];
+    let usageMetadata: unknown;
+    let said = "";
+    try {
+      for (let piece = first; !piece.done; piece = await pieces.next()) {
+        parts.push(...geminiParts(piece.value));
+        usageMetadata = piece.value.usageMetadata ?? usageMetadata;
+        const text = geminiStreamDelta(piece.value);
+        if (text) onDraft?.(said += text);
+      }
+    } catch (error) {
+      throw error instanceof ModelProviderError ? error : new ModelProviderError(error instanceof Error && /Timeout|Abort/.test(error.name) ? "timeout" : "unavailable");
+    } finally { stop(); }
+    return parseGeminiResponse({ candidates: [{ content: { parts } }], usageMetadata }, this.options.model, body.toolConfig ? this.toolContext : undefined);
   }
 
   private async generateOnce(body: Record<string, unknown>, signal: AbortSignal): Promise<LanguageModelResponse> {
@@ -376,6 +402,15 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
   }
 
   private async *openStream(request: LanguageModelRequest, signal: AbortSignal): AsyncGenerator<string> {
+    let yielded = false;
+    for await (const piece of this.openPieces(this.requestBody(request), signal)) {
+      const text = geminiStreamDelta(piece);
+      if (text) { yielded = true; yield text; }
+    }
+    if (!yielded) throw new ModelProviderError("invalid_response");
+  }
+
+  private async *openPieces(body: Record<string, unknown>, signal: AbortSignal): AsyncGenerator<Record<string, unknown>> {
     let response: Response;
     try {
       response = await this.fetcher(
@@ -385,7 +420,7 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
           redirect: "error",
           signal: AbortSignal.any([signal, AbortSignal.timeout(this.options.timeoutMs)]),
           headers: { "x-goog-api-key": this.options.apiKey, "Content-Type": "application/json" },
-          body: JSON.stringify(this.requestBody(request)),
+          body: JSON.stringify(body),
         },
       );
     } catch (error) {
@@ -396,7 +431,6 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
-    let yielded = false;
     try {
       while (true) {
         const { done, value } = await reader.read();
@@ -411,17 +445,12 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
           if (!data || data === "[DONE]") continue;
           let payload: Record<string, unknown>;
           try { payload = JSON.parse(data); } catch { continue; }
-          const text = geminiStreamDelta(payload);
-          if (text) {
-            yielded = true;
-            yield text;
-          }
+          yield payload;
         }
       }
     } finally {
       reader.releaseLock();
     }
-    if (!yielded) throw new ModelProviderError("invalid_response");
   }
 }
 
@@ -472,12 +501,15 @@ async function* firstToStart(open: (signal: AbortSignal) => AsyncGenerator<strin
   }
 }
 
-function geminiStreamDelta(payload: Record<string, unknown>): string {
+function geminiParts(payload: Record<string, unknown>): unknown[] {
   const candidates = Array.isArray(payload.candidates) ? payload.candidates : [];
   const content = asRecord(asRecord(candidates[0])?.content);
-  const parts = Array.isArray(content?.parts) ? content.parts : [];
+  return Array.isArray(content?.parts) ? content.parts : [];
+}
+
+function geminiStreamDelta(payload: Record<string, unknown>): string {
   const pieces: string[] = [];
-  for (const value of parts) {
+  for (const value of geminiParts(payload)) {
     const part = asRecord(value);
     if (part && typeof part.text === "string" && part.text) pieces.push(part.text);
   }
@@ -529,9 +561,7 @@ function geminiContents(request: LanguageModelRequest, toolContext: GeminiToolCo
 }
 
 function parseGeminiResponse(payload: Record<string, unknown>, fallbackModel: string, toolContext?: GeminiToolContext): LanguageModelResponse {
-  const candidates = Array.isArray(payload.candidates) ? payload.candidates : [];
-  const content = asRecord(asRecord(candidates[0])?.content);
-  const parts = (Array.isArray(content?.parts) ? content.parts : []).map(asRecord).filter((part) => part !== null);
+  const parts = geminiParts(payload).map(asRecord).filter((part) => part !== null);
   const text: string[] = [];
   const toolCalls: ModelToolCall[] = [];
   const output: Record<string, unknown>[] = [];

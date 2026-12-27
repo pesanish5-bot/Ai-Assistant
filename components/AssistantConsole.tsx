@@ -356,6 +356,8 @@ export default function AssistantConsole() {
     faceController.setState("thinking");
     let completedState: FaceState = "idle";
     let streamId: number | null = null;
+    /** What stands there is a draft: the answer takes its place, or it goes. */
+    let draft = false;
     const ensureStreamMessage = () => {
       if (streamId !== null) return streamId;
       streamId = nextId.current++;
@@ -363,6 +365,7 @@ export default function AssistantConsole() {
       return streamId;
     };
     const applyFinal = (body: ApiResponse | { error?: string }) => {
+      if (draft) setMessages((current) => current.filter((item) => item.id !== streamId));
       if (!("status" in body)) {
         setNotice(body.error ?? "Bakshi returned an invalid response.");
         completedState = "error";
@@ -434,9 +437,17 @@ export default function AssistantConsole() {
               // Voice-only signal; the HUD already shows thinking.
             } else if (frame?.type === "delta" && typeof frame.text === "string" && frame.text) {
               const id = ensureStreamMessage();
+              const { text } = frame;
+              const anew = draft;
+              draft = false;
               setMessages((current) => current.map((item) => (
-                item.id === id ? { ...item, text: item.text + frame!.text } : item
+                item.id === id ? { ...item, text: anew ? text : item.text + text } : item
               )));
+            } else if (frame?.type === "draft" && typeof frame.text === "string") {
+              const id = ensureStreamMessage();
+              const { text } = frame;
+              draft = true;
+              setMessages((current) => current.map((item) => (item.id === id ? { ...item, text } : item)));
             } else if (frame?.type === "done" || frame?.type === "error") {
               sawFinal = true;
               if (frame.response) applyFinal(frame.response);
