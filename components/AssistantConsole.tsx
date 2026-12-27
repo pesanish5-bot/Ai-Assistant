@@ -550,7 +550,7 @@ export default function AssistantConsole() {
   }
 
   async function copyMessage(message: ConsoleMessage) {
-    try { await navigator.clipboard.writeText(message.text); setCopied(message.id); }
+    try { await navigator.clipboard.writeText(withoutDrawings(message.text)); setCopied(message.id); }
     catch { setNotice("Select the text and copy it manually; clipboard access is unavailable."); }
   }
 
