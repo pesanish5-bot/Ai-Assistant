@@ -118,9 +118,11 @@ export function whiskers({ data, five, outliers }: BoxSet): [number, number] {
 const leaning = (set: BoxSet) => {
   const [low, high] = whiskers(set);
   const [left, right] = [set.five[2] - low, high - set.five[2]];
-  if (Math.max(left, right) <= 1.2 * Math.min(left, right)) return `Both sides of the median are about equally long (${show(left)} and ${show(right)}), so the values are spread evenly.`;
+  const without = set.outliers.length ? `Without ${set.outliers.map(show).join(", ")}, ` : "";
+  const start = (text: string) => without ? without + text : text[0]!.toUpperCase() + text.slice(1);
+  if (Math.max(left, right) <= 1.2 * Math.min(left, right)) return start(`both sides of the median are about equally long (${show(left)} and ${show(right)}): small and big values are balanced. The exam word is symmetric.`);
   const longer = right > left;
-  return `The ${longer ? "right" : "left"} side of the median is longer (${show(Math.max(left, right))} against ${show(Math.min(left, right))}): the ${longer ? "big" : "small"} values are more spread out. The exam word is skewed to the ${longer ? "right (positive)" : "left (negative)"}.`;
+  return start(`the ${longer ? "right" : "left"} side of the median is longer (${show(Math.max(left, right))} against ${show(Math.min(left, right))}): the ${longer ? "big" : "small"} values are more spread out. The exam word is skewed to the ${longer ? "right (positive)" : "left (negative)"}.`);
 };
 
 /** "3.25th value, between 18 and 20" */
