@@ -387,6 +387,7 @@ test("a question that is not in the file it names is found, a real one is left a
   const bare = (question: string) => check(`> 4. ${question}\n\nRef: Unit 5 slides.pdf, page 1`, slides);
   assert.equal(bare("For the following data set, find the quartiles:\n> 12, 7, 3, 15, 22"), "Unit 5 slides.pdf");
   assert.equal(bare("Find the range of 2, 4, 6, 8, 10."), undefined);
+  assert.equal(bare("Find the range of 2, 4, 6, 8, 10.\nFence = 28 + 1.5 * 13 = 47.5, and 28 - 19.5 = 8.5\nSolved in steps that no page of the slides has in this form, one after the other."), undefined, "its own working below does not make a real question false");
   assert.equal(bare("Lower fence = Q1 - 1.5 IQR"), undefined, "a formula in a list is no question");
   const range = { name: "Unit V Tutorial.pdf", pages: [{ text: "4. Range\n1. Find the range of the following observations: 12, 18, 25, 30,\n35.\n2. Calculate the range for: 15, 20, 25, 30, 35, 40.\nx  10  20  30  40  50", how: "text" }], sheet: true };
   const quoted = (question: string) => inventedQuestion(`\`\`\`\nUnit 5, Range (Question 2)\nRef: Unit V Tutorial.pdf, page 1\n\`\`\`\n---\n\n**Question 2** from \`Unit V Tutorial.pdf, page 1\`:\n> **2. ${question}**\n\nTry it.`, name => name === range.name ? range : undefined);

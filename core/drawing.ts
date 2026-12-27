@@ -14,7 +14,7 @@ export type Drawing =
 /** Told to the teacher, on the PC and on the website. */
 export const DRAWING = [
   "Draw instead of describing a drawing in words: whenever a picture explains it, and always when the question says draw, plot or graph. The app draws it step by step, says what each step means and lets the student move the values. Write the lines ```draw, then ONE JSON object, then ```. Give only the numbers; the app works out quartiles, outliers, areas and the best line itself. Kinds:",
-  '{"kind":"box","data":[5,8,10,12]} or, when the summary is given, {"kind":"box","five":[10,20,30,40,60]} (minimum, Q1, median, Q3, maximum), or to compare {"kind":"box","groups":[{"name":"A","data":[1,2,3]},{"name":"B","data":[2,3,9]}]};',
+  '{"kind":"box","data":[5,8,10,12]} or, only when the question gives the summary and no values (outliers are drawn from values alone), {"kind":"box","five":[10,20,30,40,60]} (minimum, Q1, median, Q3, maximum), or to compare {"kind":"box","groups":[{"name":"A","data":[1,2,3]},{"name":"B","data":[2,3,9]}]};',
   '{"kind":"bars","labels":["0-10","10-20"],"values":[4,8],"x":"Marks","y":"Students"} for frequencies, histograms and discrete distributions;',
   '{"kind":"normal","mean":50,"sd":10,"from":40,"to":60} for the bell curve, null for an open side;',
   '{"kind":"points","points":[[1,2],[2,4]],"x":"Hours","y":"Marks"} for scatter plots, correlation and regression;',

@@ -2,6 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { wrongSum } from "../core/sums.ts";
 
+test("a quartile is worked out from the values it stands with, by the class's (n + 1)/4", () => {
+  const data = "4. Construct a box plot for: 10, 12, 14, 15, 16, 18, 20, 22, 24, 26, 28, 30, 75.";
+  assert.equal(wrongSum(`${data}\nthe first quartile (Q1 = 15) and the third (Q3 = 28)`)?.real, 14.5);
+  assert.equal(wrongSum(`${data}\n**Q₁ = 14.5**\n- Q₃ = (28 + 28)/2 = 28`)?.real, 27);
+  assert.equal(wrongSum(`{"kind":"box","five":[10,15,20,28,75]}\n${data}`)?.real, 14.5);
+  for (const line of ["Q1 = (14 + 15)/2 = 14.5\nQ3 = 27\nIQR = Q3 - Q1 = 27 - 14.5 = 12.5\nQ1 - 1.5 × IQR = -4.25", "Position of Q1 = 14/4 = 3.5", "Q1 = 3.5th value", "Lower half: 10, 12, 14, 15, 16\nQ1 is 14.5 and Q3 is 27"]) assert.equal(wrongSum(`${data}\n${line}`), undefined, line);
+  assert.equal(wrongSum("Group A: 1, 2, 3, 4, 5, 6, 7\nGroup B: 9, 10, 11, 12, 13, 14\nQ1 = 5"), undefined, "two groups");
+  assert.equal(wrongSum("Q1 = 20 and Q3 = 40"), undefined, "a given summary has no values");
+});
+
 test("a wrong sum is found with its real value", () => {
   assert.deepEqual(wrongSum("E(X/Y=1) = (0 * 0.15/0.45) + (1 * 0.20/0.45) + (2 * 0.10/0.45) = 4/9 = 0.444"), { sum: "(0 * 0.15/0.45) + (1 * 0.20/0.45) + (2 * 0.10/0.45)", said: "4/9", real: 0.88889 });
   assert.equal(wrongSum("E = (20×5)×(10/100) + (60*15)*(50/100)\n  = 525")?.real, 460);
