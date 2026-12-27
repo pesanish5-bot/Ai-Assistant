@@ -433,7 +433,8 @@ export class StudyFiles {
     if (!asksWhatMatters(message)) return "";
     const found = await Promise.all([this, ...(more ? [more] : [])].map(files => files.papersOn([message, ...replies])));
     const text = found.map(({ text }) => text).filter(Boolean).join("\n");
-    return whatMatters(found.flatMap(({ names }) => names)) + (text ? `\n${NOTICE}\n<papers>\n${text}\n</papers>` : "");
+    // The rules come after the papers: before them they were half forgotten (2026-12-27).
+    return (text ? `${NOTICE}\n<papers>\n${text}\n</papers>\n` : "") + whatMatters(found.flatMap(({ names }) => names));
   }
 
   /** Whether the sheet a message names ("Tutorial-5") is here; undefined when it names none. */
