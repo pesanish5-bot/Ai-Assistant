@@ -21,7 +21,7 @@ import { createDocumentTool, type DocumentChangeInput, type DocumentInput, type 
 import { createPcMediaTool, pcMediaAction, PC_MEDIA_ACTIONS, type PcMediaAction } from "./integrations/pcMedia.ts";
 import { createPcSettingsTool, isBrightnessLevel, isPowerAction, isRiskyPcSettingsAction, pcSettingsInput, PC_SETTINGS_ACTIONS, type PcSettingsInput, type PcSettingsAction } from "./integrations/pcSettings.ts";
 import type { StudyFiles, StudyRequest } from "./studyFiles.ts";
-import { asksForQuestion, fromFile, inventedAgain, inventedWarning, QUESTION_ONLY, readsLikeAPage, rushed, TALK, talkAndShow, unclear } from "./studyLesson.ts";
+import { asksForQuestion, asksWhatMatters, fairTable, fromFile, inventedAgain, inventedWarning, QUESTION_ONLY, readsLikeAPage, rushed, TALK, talkAndShow, unclear } from "./studyLesson.ts";
 import { AskTwice, asksToRemember, rulesToForget, withoutClaims } from "./remember.ts";
 import { drawValues } from "./drawing.ts";
 import { sumAgain, sumNote, wrongSum } from "./sums.ts";
@@ -2149,7 +2149,7 @@ export class ConversationBrain {
         if (!response.text.trim()) throw new Error("Conversation returned no text.");
         const written = toolWrittenAsText(response.text);
         if (written) return toolMisuseReply(written);
-        const text = plainMath(response.text);
+        const text = asksWhatMatters(invocation.message) && offer.studyNote ? fairTable(plainMath(response.text)) : plainMath(response.text);
         const page = offer.studyNote && source === "voice" ? readsLikeAPage(text) : undefined;
         const answer = drawValues(page ? talkAndShow(text) : text, messages.map(({ content }) => content).reverse());
         const invented = offer.studyNote && this.studyLesson?.invented(text);

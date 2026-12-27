@@ -116,6 +116,10 @@ ${papers.length ? `Their old papers of this subject are open below: ${papers.joi
 4. What to practise first: a question from <papers> when one asks for this, with its paper, number and its own data; an exercise question only when no paper has one. Then what they must be able to do on their own.
 5. Last line, always: this is what was asked before, not a promise of what will come. Name no exam day unless their plan has the date.`;
 
+/** He called what only a tutorial asks "very important", also after he was told not to (2026-12-27): the last column decides. */
+export const fairTable = (reply: string) => reply.replace(/^(\s*\|[^|\n]*\|\s*(?:\*\*)?)very important((?:\*\*)?\s*\|.*\|)([^|\n]*)(\|\s*)$/gim, (row, start: string, middle: string, asked: string, end: string) =>
+  /\b(?:tutorials?|exercises?|work\s?sheets?|assignments?)\b/i.test(asked) && !/\b(?:papers?|qps?|see|tests?|exams?|tt\s?-?\d)/i.test(asked) ? `${start}When asked${middle}${asked}${end}` : row);
+
 /** Words with which a student agrees to go on, or asks for questions himself. */
 const GOES_ON = /(?<![\p{L}\p{M}])(?:yes|yeah|yep|ya|ok|okay|sure|haan?|ji|next|done|clear|understood|got it|continue|go|move|start|begin|ready|skip|more|another|finish\w*|questions?|practi[cs]e|tutorials?|quiz|test|chalo|aage|हाँ|हां|आगे|समझ\S*|सवाल|अगला|হ্যাঁ|পরের\S*|বুঝেছি|প্রশ্ন)(?![\p{L}\p{M}])/iu;
 
