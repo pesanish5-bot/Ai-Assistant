@@ -203,8 +203,10 @@ export const quarter = ({ five }: BoxSet, i: number) => `From ${show(five[i]!)} 
 export function drawValues(text: string, earlier: readonly string[] = []): string {
   return text.replace(/(```draw\s*\n)([\s\S]*?)(```)/g, (whole, open: string, source: string, close: string) => {
     const drawing = parseDrawing(source);
-    if (drawing?.kind !== "box" || drawing.sets.length !== 1 || drawing.sets[0]!.data) return whole;
-    const { five } = drawing.sets[0]!;
+    if (drawing?.kind !== "box" || drawing.sets.length !== 1) return whole;
+    // The summary also comes as "data", and then its quartiles are worked out a second time.
+    const five = drawing.sets[0]!.data ?? drawing.sets[0]!.five;
+    if (five.length !== 5) return whole;
     const lists = [text, ...earlier].flatMap(said => said.match(/\d+(?:\.\d+)?(?:\s*,\s*\d+(?:\.\d+)?){5,}/g) ?? []).map(list => list.split(",").map(Number));
     const data = lists.find(list => boxOf("", list).five.slice(1, 4).every((value, i) => Math.abs(value - five[i + 1]!) < 0.051));
     return data ? `${open}${JSON.stringify({ kind: "box", ...(drawing.title ? { title: drawing.title } : {}), data })}\n${close}` : whole;

@@ -359,6 +359,8 @@ test("a sheet from the paperclip opens in a new chat when its own first page nam
   await files.addFile("Tutorial-5.txt", body("Course Title: Prob &Stats-3\n1. Find the range of 12, 18, 25, 30."));
   await files.settled();
   assert.match(await files.lesson("give me question 1", ["Unit 5 of Probability and stats, range"]), /\[Tutorial-5\.txt, page 1 of 1\]/);
+  assert.match(await files.lesson("give me question 1 from Tutorial-7", []), /NOT among the files/);
+  assert.doesNotMatch(await files.lesson("give me question 1 from Tutorial-5", []), /NOT among/, "it is here, only the subject is open");
   assert.doesNotMatch(await files.lesson("give me question 1", ["Unit 5 of Cooking, bread"]), /\[Tutorial-5\.txt, page/, "not for another subject");
 });
 

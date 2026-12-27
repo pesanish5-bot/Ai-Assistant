@@ -35,6 +35,7 @@ test("five numbers that belong to values in the talk are drawn from the values, 
   const source = /```draw\n([^]*?)```/.exec(drawValues(draw("10,14.5,20,27,30"), asked))![1]!;
   const drawing = parseDrawing(source);
   assert.deepEqual(drawing?.kind === "box" && drawing.sets[0]!.outliers, [75]);
+  assert.match(drawValues(draw("10,14.5,20,27,30").replace("five", "data"), asked), /28,30,75\]/, "the summary sent as if it were the data");
   assert.equal(drawValues(draw("10,20,30,40,60"), asked), draw("10,20,30,40,60"), "a summary that was given stays as it is");
 });
 
