@@ -2153,7 +2153,7 @@ export class ConversationBrain {
         const answer = drawValues(page ? talkAndShow(text) : text, messages.map(({ content }) => content).reverse());
         const invented = offer.studyNote && this.studyLesson?.invented(text);
         // With the sheet open in front of him he still made up "question 2" (2026-12-26), so he gets one more try.
-        const wrong = offer.studyNote ? wrongSum(answer) : undefined;
+        const wrong = offer.studyNote ? wrongSum(answer, messages.map(({ content }) => content).reverse()) : undefined;
         const early = offer.studyNote ? rushed(invocation.message, text, messages.filter(({ role }) => role === "assistant").map(({ content }) => content)) ?? unclear(text) ?? page : undefined;
         if ((invented && sheets || wrong || early) && remaining > 1 && !system.endsWith(AGAIN)) {
           system += `\n${invented && sheets ? inventedAgain(invented, answer) : wrong ? sumAgain(wrong, answer) : early}\n${AGAIN}`;
