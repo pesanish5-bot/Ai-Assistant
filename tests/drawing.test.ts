@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { boxOf, captions, chance, lineOf, parseDrawing, ticks, whiskers, withoutDrawings, type Drawing } from "../core/drawing.ts";
+import { boxOf, captions, chance, drawValues, lineOf, parseDrawing, ticks, whiskers, withoutDrawings, type Drawing } from "../core/drawing.ts";
 import { asksForQuestion, inventedQuestion, readsLikeAPage, rushed, talkAndShow, unclear } from "../core/studyLesson.ts";
 
 const draw = (wish: object) => parseDrawing(JSON.stringify(wish)) as Drawing;
@@ -27,6 +27,15 @@ test("areas, lines and scales are right", () => {
   assert.equal(lineOf([[1, 2], [1, 4]]), undefined);
   assert.deepEqual(ticks(10, 60), [10, 20, 30, 40, 50, 60]);
   assert.deepEqual(ticks(0.1, 0.4), [0.1, 0.2, 0.3, 0.4]);
+});
+
+test("five numbers that belong to values in the talk are drawn from the values, so the outlier gets its dot", () => {
+  const draw = (five: string) => `\`\`\`draw\n{"kind":"box","five":[${five}]}\n\`\`\`\n75 is marked.`;
+  const asked = ["Which one?", "> 4. Data: 10, 12, 14, 15, 16, 18, 20, 22, 24, 26, 28, 30, 75."];
+  const source = /```draw\n([^]*?)```/.exec(drawValues(draw("10,14.5,20,27,30"), asked))![1]!;
+  const drawing = parseDrawing(source);
+  assert.deepEqual(drawing?.kind === "box" && drawing.sets[0]!.outliers, [75]);
+  assert.equal(drawValues(draw("10,20,30,40,60"), asked), draw("10,20,30,40,60"), "a summary that was given stays as it is");
 });
 
 test("a wrong or unfinished drawing is no drawing", () => {
