@@ -348,11 +348,20 @@ export class StudyFiles {
     const unit = unitsIn(message)[0] ?? replies.map(text => unitsIn(citedNames(text).filter(name => SHEET.test(plain(name))).join(" "))[0] ?? unitsIn(text)[0]).find(Boolean);
     const ofUnit = unit ? all.filter(({ file }) => file.pages.length && SHEET.test(plain(path.basename(file.rel))) && unitsIn(plain(file.rel)).includes(unit)) : [];
     // Loose papers from the paperclip are no subject with sheets, so the search goes on to the lesson before them.
-    const subject = [message, ...replies].flatMap(text => {
+    const filed = [message, ...replies].flatMap(text => {
       const said = new Set(words(text));
       return [...citedNames(text).map(name => this.named(name)?.subject), ofUnit.find(entry => words(entry.subject).some(word => word.length > 3 && said.has(word)))?.subject];
     }).find(name => ofUnit.some(entry => entry.subject === name));
-    const sheets = [...new Map(ofUnit.filter(entry => entry.subject === subject).map(entry => [path.basename(entry.file.rel).toLowerCase(), entry])).values()];
+    // Tutorial-5 came by paperclip, so no folder says its subject; its own first page does. In a new chat it stayed closed and he made a question up (2026-12-27).
+    const loose = ({ source, file }: (typeof ofUnit)[number], name: string) => {
+      const says = words(file.pages[0]!.text).filter(word => word.length > 3);
+      return !!source.added && !file.rel.includes("/") && words(name).some(word => word.length > 3 && says.some(other => other.startsWith(word) || word.startsWith(other)));
+    };
+    const subject = filed ?? [message, ...replies].flatMap(text => {
+      const said = new Set(words(text));
+      return [...citedNames(text).map(name => this.named(name)?.subject), ...all.map(entry => entry.subject).filter(name => words(name).some(word => word.length > 3 && said.has(word)))];
+    }).find(name => name && ofUnit.some(entry => loose(entry, name)));
+    const sheets = [...new Map(ofUnit.filter(entry => filed ? entry.subject === filed : subject && loose(entry, subject)).map(entry => [path.basename(entry.file.rel).toLowerCase(), entry])).values()];
     if (!sheets.length) return lines.join("\n");
     await this.look(sheets.map(entry => ({ entry, pages: entry.file.pages.slice(0, 12).map((_, i) => i + 1) })));
     let left = LESSON_CHARS;

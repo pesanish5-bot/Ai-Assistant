@@ -110,6 +110,7 @@ test("a formula sheet is read however the model marks its chapters, and an empty
   const want = [{ head: ["Mean"], body: "$\\bar{x} = 2$" }, { head: ["Range"], body: "$L - S$" }];
   for (const answer of ["=== Mean\n$\\bar{x} = 2$\n=== Range\n$L - S$\n=== END", "```markdown\n=== Mean\n$\\bar{x} = 2$\n\n=== Range\n$L - S$\n=== END\n```", "### === Mean\n$\\bar{x} = 2$\n**=== Range**\n$L - S$",
     "# Unit 5\n### Mean\n$\\bar{x} = 2$\n\n### Range\n$L - S$\n\n=== END"]) assert.deepEqual(chaptersIn(answer, "Sheet"), want, answer);
+  assert.deepEqual(chaptersIn("### Mean | a.pdf | page 4\n$2$\n### Range | a.pdf | page 5\n$3$", "Sheet").map(({ head }) => head), [["Mean", "a.pdf", "page 4"], ["Range", "a.pdf", "page 5"]], "the file is the source, not a part of the heading");
   assert.deepEqual(chaptersIn("The mean is $2$.\n=== END", "Sheet"), [{ head: ["Sheet"], body: "The mean is $2$." }]);
   assert.deepEqual([chaptersIn("=== END", "Sheet"), chaptersIn("I found no formulas.", "Sheet")], [[], []]);
   let first = true;

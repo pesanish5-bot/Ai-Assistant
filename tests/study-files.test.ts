@@ -350,6 +350,18 @@ test("in a lesson the unit's own exercise sheets lie open, also for \"one more\"
   assert.match(await files.lesson("now unit 4", ["Ref: Unit III Tutorial.pdf, page 1", "Rivers"]), /Table 1\/8/, "what they ask for comes first");
 });
 
+test("a sheet from the paperclip opens in a new chat when its own first page names the subject", async t => {
+  const { dataDir, course, put } = await fixture(t);
+  await put("sem/Probability and stats/Unit 5 slides.txt", "Quartiles.");
+  await put("sem/Cooking/Unit 5 slides of cooking.txt", "Bake it.");
+  const files = new StudyFiles({ dataDir });
+  await files.addFolder(course);
+  await files.addFile("Tutorial-5.txt", body("Course Title: Prob &Stats-3\n1. Find the range of 12, 18, 25, 30."));
+  await files.settled();
+  assert.match(await files.lesson("give me question 1", ["Unit 5 of Probability and stats, range"]), /\[Tutorial-5\.txt, page 1 of 1\]/);
+  assert.doesNotMatch(await files.lesson("give me question 1", ["Unit 5 of Cooking, bread"]), /\[Tutorial-5\.txt, page/, "not for another subject");
+});
+
 test("a question that is not in the file it names is found, a real one is left alone (2026-12-26: made-up tutorial questions)", () => {
   const sheet = { name: "Unit IV Tutorial.pdf", pages: [{ text: "Y 1 2 3\nX\n0 1⁄12 2⁄12 1⁄12\n1 2⁄12 1⁄12 2⁄12", how: "text" }, { text: "Show that it holds.", how: "text" }] };
   const check = (board: string, file = sheet) => inventedQuestion(`Here:\n\`\`\`\n${board}\n\`\`\`\nTry it.`, name => name === file.name ? file : undefined);
@@ -371,6 +383,11 @@ test("a question that is not in the file it names is found, a real one is left a
   assert.equal(check("My own question\n1/9 5/9 3/9"), undefined);
   assert.equal(check("Tutorial Question\n1/9 5/9 3/9\nRef: Unit IV Tutorial.pdf, page 1", { ...sheet, pages: [{ ...sheet.pages[0]!, how: "scan" }] }), undefined);
   // Below an empty board, with the real wording around values of his own (2026-12-27).
+  const slides = { name: "Unit 5 slides.pdf", pages: [{ text: "Range: L - S. Example: 2, 4, 6, 8, 10.", how: "text" }] };
+  const bare = (question: string) => check(`> 4. ${question}\n\nRef: Unit 5 slides.pdf, page 1`, slides);
+  assert.equal(bare("For the following data set, find the quartiles:\n> 12, 7, 3, 15, 22"), "Unit 5 slides.pdf");
+  assert.equal(bare("Find the range of 2, 4, 6, 8, 10."), undefined);
+  assert.equal(bare("Lower fence = Q1 - 1.5 IQR"), undefined, "a formula in a list is no question");
   const range = { name: "Unit V Tutorial.pdf", pages: [{ text: "4. Range\n1. Find the range of the following observations: 12, 18, 25, 30,\n35.\n2. Calculate the range for: 15, 20, 25, 30, 35, 40.\nx  10  20  30  40  50", how: "text" }], sheet: true };
   const quoted = (question: string) => inventedQuestion(`\`\`\`\nUnit 5, Range (Question 2)\nRef: Unit V Tutorial.pdf, page 1\n\`\`\`\n---\n\n**Question 2** from \`Unit V Tutorial.pdf, page 1\`:\n> **2. ${question}**\n\nTry it.`, name => name === range.name ? range : undefined);
   assert.equal(quoted("Find the range of the following observations: 10, 15, 20, 25, 30, 40."), range.name);

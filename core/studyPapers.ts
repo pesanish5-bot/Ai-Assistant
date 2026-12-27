@@ -72,7 +72,7 @@ export function chaptersIn(text: string, title: string): Array<{ head: string[];
   if (marked.length) return marked;
   const plain = text.replace(/\r/g, "").replace(/^[\s#*]*===.*$/gm, "").replace(/^\s*```(?:markdown|md)[ \t]*\n([\s\S]*?)(?:\n```\s*)?$/, "$1").trim();
   const level = ["#", "##", "###", "####"].find(signs => plain.split("\n").filter(line => line.startsWith(`${signs} `)).length > 1);
-  const headed = level ? sections(plain.replace(new RegExp(`^${level} +(.+)$`, "gm"), (_, name: string) => `=== ${name.replaceAll("|", "/")}`)).parts.filter(({ body }) => body) : [];
+  const headed = level ? sections(plain.replace(new RegExp(`^${level} +(.+)$`, "gm"), "=== $1")).parts.filter(({ body }) => body) : [];
   // Without any heading only a text with formulas is a sheet, not "I could not find any".
   return headed.length ? headed : /\$[^$]+\$/.test(plain) ? [{ head: [title], body: plain }] : [];
 }
@@ -399,7 +399,7 @@ export class StudyPapers {
     const written = (await inTurn(chunks, async chunk => {
       this.step(`Writing (${++done} of ${chunks.length})`);
       const write = (more: string[] = []) => this.ask([what,
-        chunk.length ? "Cover what is on these pages and nothing they do not teach. If two pages disagree, say so in a line that starts with > and name both. Skip notices, dates and names of people." : "No pages were found, so use general knowledge at the level of the student.",
+        chunk.length ? "Cover what is on these pages and nothing they do not teach. When a page announces a formula but its signs are missing (it was a picture), write the standard formula and under it a line that starts with > saying it is not copied from the page. If two pages disagree, say so in a line that starts with > and name both. Skip notices, dates and names of people." : "No pages were found, so use general knowledge at the level of the student.",
         "One chapter for each topic: === topic name | file | page, then its text.", FORMAT, DATA, END, ...more].join(" "), `${title}${wishes}\n\n${pagesText(chunk)}`);
       let parts = chaptersIn(await write(), title);
       if (!parts.length) parts = chaptersIn(await write(["Your last answer had no chapter in it. Begin now with the first line === topic name | file | page."]), title);

@@ -49,7 +49,11 @@ export function inventedQuestion(reply: string, find: (name: string) => CitedFil
     const title = lines[0] ?? "";
     if (/\b(?:my\s+own|solution|answer|attempt|correction|hint)\b/i.test(title)) continue;
     // From a tutorial, "2. Let X and Y..." is a question too, without the word.
-    if (!/\bquestion\b/i.test(title) && !(file?.sheet && lines.slice(0, 3).some(line => /^(?:Q\.?\s*)?\d+\s*[.)]\s*\S/i.test(line)) && !/\b(?:steps?|method|formulas?|topic|definitions?|example)\b/i.test(title))) continue;
+    // "4. For the following data set, find..." under the name of slides: no sheet and no title, still a question (2026-12-27).
+    const numbered = lines.findIndex(line => /^(?:Q\.?\s*)?\d+\s*[.)]\s*\S/i.test(line));
+    const given = numbered < 0 ? [] : values([lines[numbered]!.replace(/^(?:Q\.?\s*)?\d+\s*[.)]/i, ""), /^\d/.test(lines[numbered + 1] ?? "") ? lines[numbered + 1]! : ""].join("\n"));
+    const asks = given.length > 0 && /\b(?:find|calculate|compute|determine|construct|draw|identify)\b/i.test(lines[numbered]!);
+    if (!/\bquestion\b/i.test(title) && !asks && !(file?.sheet && lines.slice(0, 3).some(line => /^(?:Q\.?\s*)?\d+\s*[.)]\s*\S/i.test(line)) && !/\b(?:steps?|method|formulas?|topic|definitions?|example)\b/i.test(title))) continue;
     if (!file) return names[0];
     const page = Number(/\bpages?\s*(\d+)/i.exec(board!.slice(board!.lastIndexOf(names[0]!)))?.[1] ?? 1);
     if (page > file.pages.length) return file.name;
@@ -58,6 +62,8 @@ export function inventedQuestion(reply: string, find: (name: string) => CitedFil
     const text = file.pages.map(page => page.text).join("\n");
     // Real wording around values of his own passed as real.
     const stream = `,${text.replace(/(?<=\d)[\s,|]+(?=\d)/g, ",").replace(/[^\d.,]+/g, ",").replace(/\.(?!\d)/g, ",")},`;
+    if (asks && given.some(list => !stream.includes(`,${list},`))) return file.name;
+    if (asks && !file.sheet && !/\bquestion\b/i.test(title)) continue;
     if (lines.some(line => /^(?:Q\.?\s*)?\d+\s*[.)]/i.test(line) && values(line.replace(/^(?:Q\.?\s*)?\d+\s*[.)]/i, "")).some(list => !stream.includes(`,${list},`)))) return file.name;
     const asked = numbers(board!);
     const there = numbers(text);
