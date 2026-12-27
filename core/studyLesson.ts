@@ -135,7 +135,8 @@ export function rushed(message: string, reply: string, before: readonly string[]
     return WORKED.test(rest) || rest.includes("```draw") || /\b(?:step 1|how to (?:solve|interpret)|solution)\b/i.test(rest)
       ? "Your last answer was thrown away: they asked to read the question, and you also solved it or showed how. Answer again: only that question, word for word, then one short sentence that it is their turn." : undefined;
   }
-  if (GOES_ON.test(message) || !before.length) return undefined;
+  // The exam answer names a paper question to practise.
+  if (GOES_ON.test(message) || asksWhatMatters(message) || !before.length) return undefined;
   const known = letters(before.join("\n"));
   const fresh = (reply.match(QUOTE) ?? []).map(quote => /^[>\s*]*(?:Q\w*\.?\s*)?\d+\s*[.):][^]*/i.exec(quote)?.[0] ?? "").find(quote => letters(quote).length >= 25 && !known.includes(letters(quote).slice(0, 60)));
   return fresh ? "Your last answer was thrown away: it began the next question, and they did not say that they are done with this one. Answer again: the same help with this question, without the next one, and end by asking whether every step is clear." : undefined;

@@ -335,6 +335,9 @@ test("asked whether something is important, the subject's old papers lie open; o
   assert.match(open, /SEE 2025\.txt/);
   assert.doesNotMatch(open, /Bake it/, "not another subject's paper");
   assert.match(await files.exam("is bread important for the cooking exam", []), /Bake it/);
+  const next = "### Practise first\n> 5. (b) Determine the first three quartiles for the given marks of ten students.";
+  assert.equal(rushed("is the box plot imp", next, ["Hello."]), undefined);
+  assert.ok(rushed("I don't get it", next, ["Hello."]));
   const row = (asked: string, how = "Very important") => `| Comparing | ${how} | Two groups | ${asked} |`;
   assert.equal(fairTable(`Yes.\n${row("Tutorial-5 (Q. 5)")}\n${row("SEE Model Paper (Q. 5b), Tutorial-5 (Q. 4)")}\n${row("not in these files")}`), `Yes.\n${row("Tutorial-5 (Q. 5)", "When asked")}\n${row("SEE Model Paper (Q. 5b), Tutorial-5 (Q. 4)")}\n${row("not in these files")}`, "only a tutorial asks for the first");
   assert.match(await files.exam("is this important", []), /no old paper of this subject/);
