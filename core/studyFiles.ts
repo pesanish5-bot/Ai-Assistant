@@ -428,11 +428,12 @@ export class StudyFiles {
     return { names: open.map(({ name }) => name), text: open.flatMap(({ name, of: file, pages }) => pages.map(page => `[${name}, page ${page} of ${file.pages.length}]\n${shown(file, page).text.replaceAll("</papers>", "")}`)).join("\n") };
   }
 
-  /** What goes to the model with such a question; nothing for any other. */
-  async exam(message: string, replies: readonly string[]): Promise<string> {
+  /** What goes to the model with such a question; nothing for any other. `more`: another shelf, the class files on the website. */
+  async exam(message: string, replies: readonly string[], more?: StudyFiles): Promise<string> {
     if (!asksWhatMatters(message)) return "";
-    const { names, text } = await this.papersOn([message, ...replies]);
-    return whatMatters(names) + (text ? `\n${NOTICE}\n<papers>\n${text}\n</papers>` : "");
+    const found = await Promise.all([this, ...(more ? [more] : [])].map(files => files.papersOn([message, ...replies])));
+    const text = found.map(({ text }) => text).filter(Boolean).join("\n");
+    return whatMatters(found.flatMap(({ names }) => names)) + (text ? `\n${NOTICE}\n<papers>\n${text}\n</papers>` : "");
   }
 
   /** Whether the sheet a message names ("Tutorial-5") is here; undefined when it names none. */
