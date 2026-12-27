@@ -87,13 +87,13 @@ export const inventedAgain = (name: string, draft: string) => `STOP. Your draft 
 export const inventedWarning = (name: string, language: "en" | "hi" | "bn") => WARNING[language](name);
 
 const POLITE = "(?:(?:ok(?:ay)?|yes|yeah|so|and|bro|now|please|pls|then|next|lets?|let['’]s|can you|could you)[\\s,]+)*";
-/** "Tell me the question again", "move forward to question 3", "question 4". "The question paper" and "how do I solve question 2" are something else. */
-const WANTS_QUESTION = new RegExp(`\\b(?:give|show|tell|send|read|repeat|write|what(?:['’]?s| is| was))\\b.{0,25}\\bquestion\\b(?!\\s*(?:papers?|banks?))|\\b(?:move|go|come|proceed|start|jump|skip)\\b.{0,30}\\bquestion\\s*(?:no\\.?|number)?\\s*\\d|^\\W*${POLITE}question\\s*(?:no\\.?|number)?\\s*\\d+\\W*$`, "i");
+/** "Question", "tell me the question again", "move forward to question 3", "question 4". "The question paper" and "how do I solve question 2" are something else. */
+const WANTS_QUESTION = new RegExp(`\\b(?:give|show|tell|send|read|repeat|write|what(?:['’]?s| is| was))\\b.{0,25}\\bquestion\\b(?!\\s*(?:papers?|banks?))|\\b(?:move|go|come|proceed|start|jump|skip)\\b.{0,30}\\bquestion\\s*(?:no\\.?|number)?\\s*\\d|^\\W*${POLITE}(?:the\\s+)?question\\s*(?:no\\.?|number)?\\s*\\d*\\W*$`, "i");
 const WANTS_MORE = /\b(?:all|ans\w*|sol\w*|explain\w*|whole|full\w*|complete\w*|hints?|formulas?|method|steps?|why|how|mean\w*|about|asking)\b/i;
 /** Whether they want to read one question, and nothing of its answer yet. */
 export const asksForQuestion = (message: string) => message.split(/[,.?!\n]+|\b(?:so|but|because|cause)\b/i).some(part => WANTS_QUESTION.test(part) && !WANTS_MORE.test(part));
 
-export const QUESTION_ONLY = "In their newest message they ask to READ a question. Give only that question, word for word with its number and page, then one short sentence that it is their turn: no given values listed, no method, no hint, nothing solved, also when it was shown or solved before. If they said that the one before is finished, believe them and do not go back to it.";
+export const QUESTION_ONLY = "In their newest message they ask to READ a question. Give only that question, word for word with its number and page, then one short sentence that it is their turn: no given values listed, no method, no hint, nothing solved, also when it was shown or solved before. If it needs a method you have not taught them yet, offer in that sentence to explain it first. If they said that the one before is finished, believe them and do not go back to it.";
 
 /** Words with which a student agrees to go on, or asks for questions himself. */
 const GOES_ON = /(?<![\p{L}\p{M}])(?:yes|yeah|yep|ya|ok|okay|sure|haan?|ji|next|done|clear|understood|got it|continue|go|move|start|begin|ready|skip|more|another|finish\w*|questions?|practi[cs]e|tutorials?|quiz|test|chalo|aage|हाँ|हां|आगे|समझ\S*|सवाल|अगला|হ্যাঁ|পরের\S*|বুঝেছি|প্রশ্ন)(?![\p{L}\p{M}])/iu;
@@ -106,11 +106,23 @@ const WORKED = /\d[\d.\s()]*[-+−–×*/÷][\d.\s()]*\d[^=\n]{0,40}=\s*\*{0,2}\
 export function rushed(message: string, reply: string, before: readonly string[]): string | undefined {
   if (asksForQuestion(message)) {
     const rest = reply.replace(QUOTE, "");
-    return WORKED.test(rest) || /\b(?:step 1|how to (?:solve|interpret)|solution)\b/i.test(rest)
+    return WORKED.test(rest) || rest.includes("```draw") || /\b(?:step 1|how to (?:solve|interpret)|solution)\b/i.test(rest)
       ? "Your last answer was thrown away: they asked to read the question, and you also solved it or showed how. Answer again: only that question, word for word, then one short sentence that it is their turn." : undefined;
   }
   if (GOES_ON.test(message) || !before.length) return undefined;
   const known = letters(before.join("\n"));
   const fresh = (reply.match(QUOTE) ?? []).map(quote => /^[>\s*]*(?:Q\w*\.?\s*)?\d+\s*[.):][^]*/i.exec(quote)?.[0] ?? "").find(quote => letters(quote).length >= 25 && !known.includes(letters(quote).slice(0, 60)));
   return fresh ? "Your last answer was thrown away: it began the next question, and they did not say that they are done with this one. Answer again: the same help with this question, without the next one, and end by asking whether every step is clear." : undefined;
+}
+
+/** From an answer he could not follow (2026-12-27): the box plot was described in words, and one step said "equals … wait". */
+export const EXPLAIN = "How to explain so that it is understood: first the idea in one everyday sentence, with a comparison from daily life when there is a good one. Then one small step at a time: what we do, why we do it, and what the result tells us. Short sentences, no word that was not explained before; the exam word comes after its everyday meaning. Repeating the given numbers is not a step. End with what the answer means in plain words, not only with a number. Work everything out before you write: never correct yourself in the middle of an answer (\"wait\", \"actually\").";
+
+const DESCRIBED = /\((?:described|in words)[^)]*\)|\b(?:draw|place|put|add)\b[^.\n]{0,40}\b(?:whiskers?|rectangular box|number line)\b|\bbox (?:extends|is drawn|stretches)\b/i;
+/** For a second try: a picture told in words, or a mistake corrected in the middle. */
+export function unclear(reply: string): string | undefined {
+  const words = reply.replace(QUOTE, "");
+  if (!reply.includes("```draw") && DESCRIBED.test(words)) return "Your last answer was thrown away: it described a drawing in words, and nobody can see that. Answer again with the drawing itself between ```draw and ```, as you were told, and two or three sentences on what it shows.";
+  if (/\b(?:no,? |oh,? |but )?wait\s*(?:[—–,:]|-{1,2}|\.{3}|…)|\blet me (?:recalculate|correct (?:that|this|myself))\b/i.test(words)) return "Your last answer was thrown away: it corrected itself in the middle, which confuses a student. Work it out first, then answer again with only the right version.";
+  return undefined;
 }
