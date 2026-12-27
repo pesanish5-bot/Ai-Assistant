@@ -12,7 +12,7 @@ import { MemoryPermissionGrantStore, PermissionService } from "../core/permissio
 import { BakshiRuntime } from "../core/runtime.ts";
 import type { StudyMaterialPage } from "../core/studyFiles.ts";
 import { markdown, mathml, studyHtml } from "../core/studyPage.ts";
-import { mergeQuestions, sections, StudyPapers, type PaperRequest } from "../core/studyPapers.ts";
+import { chaptersIn, mergeQuestions, sections, StudyPapers, type PaperRequest } from "../core/studyPapers.ts";
 import { MarkdownVault } from "../core/vault.ts";
 
 const page = (name: string, number: number, text: string, paper = false): StudyMaterialPage => ({ name, page: number, text, paper, scan: false });
@@ -104,6 +104,21 @@ test("important questions: real ones come from the papers' own words, made ones 
   assert.match(html, /From: SEE 2025\.pdf, page 1/);
   assert.match(html, /The ones marked “Practice question” were written by Bakshi\. They are not from a real paper/);
   assert.equal(html.match(/class="question"/g)!.length, 2, "a number that is on no list is dropped");
+});
+
+test("a formula sheet is read however the model marks its chapters, and an empty answer is asked for again", async t => {
+  const want = [{ head: ["Mean"], body: "$\\bar{x} = 2$" }, { head: ["Range"], body: "$L - S$" }];
+  for (const answer of ["=== Mean\n$\\bar{x} = 2$\n=== Range\n$L - S$\n=== END", "```markdown\n=== Mean\n$\\bar{x} = 2$\n\n=== Range\n$L - S$\n=== END\n```", "### === Mean\n$\\bar{x} = 2$\n**=== Range**\n$L - S$",
+    "# Unit 5\n### Mean\n$\\bar{x} = 2$\n\n### Range\n$L - S$\n\n=== END"]) assert.deepEqual(chaptersIn(answer, "Sheet"), want, answer);
+  assert.deepEqual(chaptersIn("The mean is $2$.\n=== END", "Sheet"), [{ head: ["Sheet"], body: "The mean is $2$." }]);
+  assert.deepEqual([chaptersIn("=== END", "Sheet"), chaptersIn("I found no formulas.", "Sheet")], [[], []]);
+  let first = true;
+  const { papers, told, asked } = await fixture(t, system => /Collect every formula/.test(system) ? first ? (first = false, "=== END") : "### Mean\n$2$\n### Range\n$3$" : good(system), [page("unit 5.pdf", 1, "Mean and range.")]);
+  papers.start(request({ kind: "formulas", subject: "Statistics", topics: ["Unit 5"], justAdded: false }));
+  await papers.settled();
+  assert.match(told[0]!, /is ready/);
+  assert.deepEqual(papers.view().papers[0]!.parts, ["Mean", "Range"]);
+  assert.match(asked[1]!.system, /no chapter in it/);
 });
 
 test("a mock exam keeps the answers for the end; one PDF per unit is really one per unit", async t => {

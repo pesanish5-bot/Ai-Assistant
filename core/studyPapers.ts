@@ -54,14 +54,27 @@ export function sections(text: string): { parts: Array<{ head: string[]; body: s
   const parts: Array<{ head: string[]; body: string }> = [];
   let complete = false;
   let code = false;
-  for (const line of text.replace(/\r/g, "").split("\n")) {
-    const head = /^\s*===\s*(.+?)\s*(?:===)?\s*$/.exec(line)?.[1];
+  // The whole answer in one code block, or a mark written as "### === Mean" or "**=== Mean**", still counts.
+  const plain = text.replace(/\r/g, "");
+  for (const line of (/^\s*```\w*[ \t]*\n(\s*[#*\s]*===[\s\S]*?)(?:\n```\s*)?$/.exec(plain)?.[1] ?? plain).split("\n")) {
+    const head = /^[\s#*]*===\s*(.+?)\s*(?:===)?[\s*]*$/.exec(line)?.[1];
     if (head === "END") { complete = true; break; }
     if (head && !(code && !head.includes("|"))) { parts.push({ head: head.split("|").map(piece => piece.trim()), body: "" }); code = false; continue; }
     if (/^\s*```/.test(line)) code = !code;
     if (parts.length) parts.at(-1)!.body += `${line}\n`;
   }
   return { parts: parts.map(({ head, body }) => ({ head, body: body.trim() })), complete };
+}
+
+/** The chapters of a sheet. An answer with ordinary headings was thrown away whole: "Nothing useful came back" (2026-12-27). */
+export function chaptersIn(text: string, title: string): Array<{ head: string[]; body: string }> {
+  const marked = sections(text).parts.filter(({ body }) => body);
+  if (marked.length) return marked;
+  const plain = text.replace(/\r/g, "").replace(/^[\s#*]*===.*$/gm, "").replace(/^\s*```(?:markdown|md)[ \t]*\n([\s\S]*?)(?:\n```\s*)?$/, "$1").trim();
+  const level = ["#", "##", "###", "####"].find(signs => plain.split("\n").filter(line => line.startsWith(`${signs} `)).length > 1);
+  const headed = level ? sections(plain.replace(new RegExp(`^${level} +(.+)$`, "gm"), (_, name: string) => `=== ${name.replaceAll("|", "/")}`)).parts.filter(({ body }) => body) : [];
+  // Without any heading only a text with formulas is a sheet, not "I could not find any".
+  return headed.length ? headed : /\$[^$]+\$/.test(plain) ? [{ head: [title], body: plain }] : [];
 }
 
 const wordsOf = (text: string) => new Set(plainMath(text).toLowerCase().match(/[\p{L}\p{M}]{2,}|\d+(?:\.\d+)?/gu) ?? []);
@@ -233,7 +246,7 @@ export class StudyPapers {
       parts = await this.chapters(kind, title, material.pages, wishes);
       if (kind === "guide") parts.push(...await this.solve(await this.chooseQuestions({ ...request, count: request.count || 10 }, material.pages, wishes, notes), material.pages, wishes));
     }
-    if (!parts.length) throw new PaperProblem("Nothing useful came back. Try one unit or one file.");
+    if (!parts.length) throw new PaperProblem("The brain model sent an empty answer twice. That is not your fault: ask me for it once more.");
     const unsolved = parts.filter(({ body }) => !body).length;
     if (unsolved === parts.length) throw new PaperProblem("The brain model did not answer. Please ask me again in a few minutes.");
     const used = new Set(material.pages.map(({ name }) => name));
@@ -385,10 +398,12 @@ export class StudyPapers {
     let done = 0;
     const written = (await inTurn(chunks, async chunk => {
       this.step(`Writing (${++done} of ${chunks.length})`);
-      const { parts } = sections(await this.ask([what,
+      const write = (more: string[] = []) => this.ask([what,
         chunk.length ? "Cover what is on these pages and nothing they do not teach. If two pages disagree, say so in a line that starts with > and name both. Skip notices, dates and names of people." : "No pages were found, so use general knowledge at the level of the student.",
-        "One chapter for each topic: === topic name | file | page, then its text.", FORMAT, DATA, END].join(" "), `${title}${wishes}\n\n${pagesText(chunk)}`));
-      return parts.filter(({ body }) => body).map(({ head, body }): StudyPart => {
+        "One chapter for each topic: === topic name | file | page, then its text.", FORMAT, DATA, END, ...more].join(" "), `${title}${wishes}\n\n${pagesText(chunk)}`);
+      let parts = chaptersIn(await write(), title);
+      if (!parts.length) parts = chaptersIn(await write(["Your last answer had no chapter in it. Begin now with the first line === topic name | file | page."]), title);
+      return parts.map(({ head, body }): StudyPart => {
         const source = chunk.find(({ name, page }) => name === head[1] && page === Number(/\d+/.exec(head[2] ?? "")?.[0]));
         return { title: plainMath(head[0]!).slice(0, 120), body, sources: source ? [`${source.name}, page ${source.page}`] : [] };
       });
