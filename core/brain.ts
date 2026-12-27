@@ -23,6 +23,7 @@ import { createPcSettingsTool, isBrightnessLevel, isPowerAction, isRiskyPcSettin
 import type { StudyFiles, StudyRequest } from "./studyFiles.ts";
 import { asksForQuestion, fromFile, inventedAgain, inventedWarning, QUESTION_ONLY, readsLikeAPage, rushed, TALK, talkAndShow, unclear } from "./studyLesson.ts";
 import { AskTwice, asksToRemember, rulesToForget, withoutClaims } from "./remember.ts";
+import { drawValues } from "./drawing.ts";
 import { sumAgain, sumNote, wrongSum } from "./sums.ts";
 import { HEART_RULES, type Heart } from "./heart.ts";
 import { STUDY_CHANGES, type StudyChange, type StudyPlan } from "./studyPlan.ts";
@@ -2149,7 +2150,7 @@ export class ConversationBrain {
         if (written) return toolMisuseReply(written);
         const text = plainMath(response.text);
         const page = offer.studyNote && source === "voice" ? readsLikeAPage(text) : undefined;
-        const answer = page ? talkAndShow(text) : text;
+        const answer = drawValues(page ? talkAndShow(text) : text, messages.map(({ content }) => content).reverse());
         const invented = offer.studyNote && this.studyLesson?.invented(text);
         // With the sheet open in front of him he still made up "question 2" (2026-12-26), so he gets one more try.
         const wrong = offer.studyNote ? wrongSum(answer) : undefined;

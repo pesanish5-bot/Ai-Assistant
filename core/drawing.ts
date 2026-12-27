@@ -196,4 +196,19 @@ export function captions(drawing: Drawing): string[] {
 export const quarter = ({ five }: BoxSet, i: number) => `From ${show(five[i]!)} to ${show(five[i + 1]!)} lies one quarter of all values. A long part does not hold more values, only values that are further apart.`;
 
 /** A message for lists and small windows, where a drawing has no room. */
+/**
+ * "75 is marked as an outlier" over a box with no dot: he drew the five numbers he had worked out (2026-12-27).
+ * When they belong to values that stand in the talk, the values are drawn.
+ */
+export function drawValues(text: string, earlier: readonly string[] = []): string {
+  return text.replace(/(```draw\s*\n)([\s\S]*?)(```)/g, (whole, open: string, source: string, close: string) => {
+    const drawing = parseDrawing(source);
+    if (drawing?.kind !== "box" || drawing.sets.length !== 1 || drawing.sets[0]!.data) return whole;
+    const { five } = drawing.sets[0]!;
+    const lists = [text, ...earlier].flatMap(said => said.match(/\d+(?:\.\d+)?(?:\s*,\s*\d+(?:\.\d+)?){5,}/g) ?? []).map(list => list.split(",").map(Number));
+    const data = lists.find(list => boxOf("", list).five.slice(1, 4).every((value, i) => Math.abs(value - five[i + 1]!) < 0.051));
+    return data ? `${open}${JSON.stringify({ kind: "box", ...(drawing.title ? { title: drawing.title } : {}), data })}\n${close}` : whole;
+  });
+}
+
 export const withoutDrawings = (text: string) => text.replace(/\s*```draw[\s\S]*?(?:```|$)\s*/g, " [drawing] ").trim();
