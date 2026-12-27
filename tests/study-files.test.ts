@@ -11,7 +11,7 @@ import type { LanguageModelProvider } from "../core/llm.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
 import { StudyFiles, type StudyRequest } from "../core/studyFiles.ts";
-import { inventedQuestion } from "../core/studyLesson.ts";
+import { asksForQuestion, inventedQuestion, rushed } from "../core/studyLesson.ts";
 import { createPcMediaTool } from "../core/integrations/pcMedia.ts";
 import { ToolRegistry } from "../core/tools.ts";
 
@@ -333,7 +333,8 @@ test("in a lesson the unit's own exercise sheets lie open, also for \"one more\"
   const before = ["```\nTutorial Question: depth\nRef: Unit IV Tutorial.txt, page 1\n```\nWhat do you get?", "Unit 4 of Rivers, first topic."];
   const open = await files.lesson("one more from rivers", before);
   assert.match(open, /\[Unit IV Tutorial\.txt, page 1 of 1\]\nQuestion 1\. Table/);
-  assert.doesNotMatch(open, /third unit|Long notes|Bake it|Added with/);
+  assert.match(open, /<notes>\n\[Unit 4 notes\.txt, page 1 of 1\]\nLong notes/, "the method of their own notes lies next to it");
+  assert.doesNotMatch(open, /third unit|Bake it|Added with/);
   assert.equal(await files.lesson("good morning", []), "");
   assert.match(await files.lesson("next", ["```\nTutorial Question\nRef: Unit IV Old.pdf, page 2\n```"]), /Unit IV Old\.pdf earlier in this chat, but it is not among their files any more/);
   await files.addFile("model paper.txt", body("Question 1. 5 marks"));
@@ -454,4 +455,44 @@ test("a page whose formulas lost their letters is read once from its picture (20
   await files.settled();
   for (let i = 0; i < 2; i++) assert.match(await files.lesson("next question of unit 4 rivers", []), /f\(x, y\) = 2 - x - y[^]*0 1\/10 2\/10/);
   assert.equal(looks, 1);
+});
+
+test("a question asked for comes without its solution, and the next one only when they say so (2026-12-27)", async () => {
+  for (const ask of ["lets move forward to question 3", "can you tell me the question again", "Question 4", "whats the question bro i finished no 2 , give me question 3 not the summary", "ok, next question 5"]) assert.equal(asksForQuestion(ask), true, ask);
+  for (const other of ["solve question 2", "how do I do question 2", "give me the whole question 2", "for question no 2 i am asking", "show me the question paper", "give me 5 questions", "what is a median"]) assert.equal(asksForQuestion(other), false, other);
+  const three = "> **3. The five-number summary is given: 10, 20, 30, 40, 60. Draw the box plot.**\n";
+  assert.match(rushed("move to question 3", `${three}\nIQR = 40 - 20 = 20`, [])!, /only that question/);
+  assert.equal(rushed("move to question 3", `${three}\nYour turn!`, []), undefined);
+  const solved = "> 2. Draw a box plot for these values: 12, 15, 18, 20.\nThe median is 16.5.";
+  assert.match(rushed("answer", `${solved}\n\nNow the next one:\n${three}`, [solved])!, /did not say that they are done/);
+  assert.equal(rushed("answer", solved, [solved]), undefined, "the same question may stand there again");
+  for (const go of ["yes", "next", "ok go on", "समझ गया"]) assert.equal(rushed(go, three, [solved]), undefined, go);
+
+  // The brain asks once more before the owner sees it, and "done" is the student's word.
+  const systems: string[] = [];
+  const saved: string[] = [];
+  let calls: Array<{ topic: string; value: string }> = [];
+  const provider: LanguageModelProvider = { id: "mock", async generate(request) {
+    systems.push(request.system);
+    if (calls.length) {
+      const args = JSON.stringify({ changes: calls.map(call => ({ kind: "topic", subject: "Rivers", exam: "", date: "", ...call })) });
+      calls = [];
+      return { text: "", model: "mock", output: [{ type: "function_call", call_id: "1", name: "save_study", arguments: args }], toolCalls: [{ callId: "1", name: "save_study", arguments: args }] };
+    }
+    return { text: /thrown away/.test(request.system) ? three : `${three}\n40 - 20 = 20`, model: "mock" };
+  } };
+  const brain = new ConversationBrain(provider, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), {
+    catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false }), studyFiles: async () => ({}),
+    studyPlan: { started: true, subjects: ["Rivers"], note: () => "STUDY", loses: () => undefined, save: changes => { saved.push(...changes.map(({ topic, value }) => `${topic} ${value}`)); return { saved: changes.length, problems: [] }; } },
+    studyLesson: { lesson: async () => "SHEETS", invented: () => undefined },
+  });
+  const say = (message: string) => brain.reply("local", [{ role: "assistant", content: solved }, { role: "user", content: message }], { requestId: message, message });
+  assert.equal(await say("teach me rivers, give me question 3"), three);
+  assert.match(systems[0]!, /ask to READ a question/);
+  calls = [{ topic: "Box plot", value: "done" }, { topic: "Variance", value: "started" }];
+  await say("the question 2 i am asking");
+  assert.deepEqual(saved, ["Variance started"]);
+  calls = [{ topic: "Box plot", value: "done" }];
+  await say("yes that is clear");
+  assert.deepEqual(saved, ["Variance started", "Box plot done"]);
 });

@@ -46,6 +46,9 @@ test("Gemini provider sends the key as a header and parses text or one tool call
     }) as typeof fetch,
   );
   assert.equal((await provider.generate(prompt)).text, "Hello from Gemini");
+  const inPieces = new GeminiGenerateProvider({ apiKey: "test-gemini-key", model: "gemini-2.5-flash", timeoutMs: 1_000, maxOutputTokens: 500 },
+    (async () => Response.json({ candidates: [{ content: { parts: [{ text: "Not" }, { text: " quite!\n" }] } }] })) as typeof fetch);
+  assert.equal((await inPieces.generate(prompt)).text, "Not quite!");
 
   const toolProvider = new GeminiGenerateProvider(
     { apiKey: "test-gemini-key", model: "gemini-2.5-flash", timeoutMs: 1_000, maxOutputTokens: 500 },

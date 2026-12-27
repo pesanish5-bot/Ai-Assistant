@@ -15,11 +15,20 @@ export class NotSaved extends Error {}
 const NOTES = 6_000;
 const RULES = 12;
 const RULE = 300;
+/** Also checked in code while a student keeps both (core/studyLesson.ts). */
+export const ONE_AT_A_TIME = [
+  "When I ask for a question, give me only that question, word for word. No answer, summary or hint until I have tried or ask for it.",
+  "Never assume that I finished a question because you showed or solved it. Ask if it is clear, check once more, and go to the next one only when I say so. When I say “next” or name a question, go there at once.",
+];
 /** What the owner asked his own Bakshi to remember, for everyone until a student changes it (2026-12-26). */
 export const STARTING_RULES: readonly string[] = [
   "In a lesson, explain the method and its formula before you ask a question about it or show an answer.",
   "When you think I want to skip a topic, tell me and ask whether I mean the next question or the next topic.",
   "After every topic, go through the questions about it in my tutorial, if there is one, before the next topic.",
+  ...ONE_AT_A_TIME,
+  "If a question looks like an earlier one, do not skip it: suggest it and let me decide.",
+  "Solve with the method and formulas of my own notes or class files. If a book does it another way, tell me in one line.",
+  // Last, so that "forget the rule about the last question" finds this one.
   "“The last question” is the last one you asked me, not the last one in the file.",
 ];
 const NAME = 80;

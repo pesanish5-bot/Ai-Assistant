@@ -637,7 +637,23 @@ test("memory: an order to forget a rule is answered by the server itself, also a
   assert.match((await riya.say("yes", { chat: last.done.chat })).last.done.text, /^Last check/);
   assert.match((await riya.say("yes", { chat: last.done.chat })).last.done.text, /^Done/);
   assert.equal(api.asked.length, 0);
-  assert.deepEqual((await (await riya.ask(memory.GET)).json()).rules, STARTING_RULES.slice(0, 3));
+  assert.deepEqual((await (await riya.ask(memory.GET)).json()).rules, STARTING_RULES.slice(0, -1));
+});
+
+test("a question asked for comes without its solution, the next one only on their word, and not for a student who dropped that rule", async t => {
+  const [two, three] = ["> 2. Find the median of these values: 12, 15, 18, 20.", "> 3. Find the quartiles of these values: 4, 8, 15, 16."];
+  const replies = [`${two}\n\n$(15 + 18)/2 = 16.5$`, `${two}\n\nYour turn!`, `$(15 + 18)/2 = 16.5$\n\n${three}`, "$(15 + 18)/2 = 16.5$. Is every step clear?", three];
+  const { person, api } = await world(t, FREE, { reply: () => replies.shift() ?? `${two}\n\n$(15 + 18)/2 = 16.5$` });
+  const riya = await person("Riya");
+  const first = (await riya.say("Give me question 2")).last.done;
+  assert.equal(first.text, `${two}\n\nYour turn!`);
+  assert.match(api.asked[0].system, /Never assume that I finished a question[\s\S]*ask to READ a question/);
+  assert.equal((await riya.say("answer", { chat: first.chat })).last.done.text, "$(15 + 18)/2 = 16.5$. Is every step clear?");
+  assert.equal((await riya.say("yes, next", { chat: first.chat })).last.done.text, three);
+  assert.equal(api.asked.length, 5);
+  for (const text of ["Forget the rule about the summary", "yes", "yes"]) await riya.say(text, { chat: first.chat });
+  assert.match((await riya.say("Give me question 2", { chat: first.chat })).last.done.text, /16\.5/);
+  assert.equal(api.asked.length, 6);
 });
 
 test("when the model is busy for a moment, the question is asked again and counts once", async t => {

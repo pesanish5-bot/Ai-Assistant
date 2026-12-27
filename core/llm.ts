@@ -536,7 +536,7 @@ function parseGeminiResponse(payload: Record<string, unknown>, fallbackModel: st
   const toolCalls: ModelToolCall[] = [];
   const output: Record<string, unknown>[] = [];
   for (const part of parts) {
-    if (typeof part.text === "string" && part.text.trim()) text.push(part.text.trim());
+    if (typeof part.text === "string") text.push(part.text);
     const call = asRecord(part.functionCall);
     if (call && typeof call.name === "string") {
       const args = JSON.stringify(asRecord(call.args) ?? {});
@@ -551,9 +551,11 @@ function parseGeminiResponse(payload: Record<string, unknown>, fallbackModel: st
       toolContext?.set(item, { parts, callId: typeof call.id === "string" ? call.id : undefined });
     }
   }
-  if ((!text.length && !toolCalls.length) || toolCalls.length > 1) throw new ModelProviderError("invalid_response");
+  // One answer can come in pieces that end in the middle of a sentence: "Not" and " quite!" stood on two lines (2026-12-27).
+  const said = text.join("").trim();
+  if ((!said && !toolCalls.length) || toolCalls.length > 1) throw new ModelProviderError("invalid_response");
   const count = asRecord(payload.usageMetadata);
   const tokens = (key: string) => typeof count?.[key] === "number" ? count[key] : 0;
   // Thinking is billed as output.
-  return { text: text.join("\n"), model: fallbackModel, output, toolCalls, ...(count ? { usage: { inputTokens: tokens("promptTokenCount"), outputTokens: tokens("candidatesTokenCount") + tokens("thoughtsTokenCount") } } : {}) };
+  return { text: said, model: fallbackModel, output, toolCalls, ...(count ? { usage: { inputTokens: tokens("promptTokenCount"), outputTokens: tokens("candidatesTokenCount") + tokens("thoughtsTokenCount") } } : {}) };
 }

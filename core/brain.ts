@@ -21,7 +21,7 @@ import { createDocumentTool, type DocumentChangeInput, type DocumentInput, type 
 import { createPcMediaTool, pcMediaAction, PC_MEDIA_ACTIONS, type PcMediaAction } from "./integrations/pcMedia.ts";
 import { createPcSettingsTool, isBrightnessLevel, isPowerAction, isRiskyPcSettingsAction, pcSettingsInput, PC_SETTINGS_ACTIONS, type PcSettingsInput, type PcSettingsAction } from "./integrations/pcSettings.ts";
 import type { StudyFiles, StudyRequest } from "./studyFiles.ts";
-import { fromFile, inventedAgain, inventedWarning } from "./studyLesson.ts";
+import { asksForQuestion, fromFile, inventedAgain, inventedWarning, QUESTION_ONLY, rushed } from "./studyLesson.ts";
 import { AskTwice, asksToRemember, rulesToForget, withoutClaims } from "./remember.ts";
 import { sumAgain, sumNote, wrongSum } from "./sums.ts";
 import { HEART_RULES, type Heart } from "./heart.ts";
@@ -173,6 +173,8 @@ const AGAIN = "This is your last try.";
 const LESSON_START = /\b(?:tutorials?|exercises?|worksheets?|quiz|practi[cs]e|questions?|units?|chapters?)\b/i;
 /** An answer or a wish inside a lesson; it keeps the lesson open, other talk does not. */
 const LESSON_WORDS = /\d|\b(?:next|more|another|ans(?:wers?)?|hints?|steps?|questions?|correct|wrong|right)\b|सवाल|जवाब|उत्तर|প্রশ্ন|উত্তর/iu;
+/** A student's own word that a topic is finished; "yes" answers his question whether it is. */
+const SAID_DONE = /(?<![\p{L}\p{M}])(?:yes|yeah|yep|ok|okay|haan?|ji|done|next|clear|cover\p{L}*|finish\p{L}*|complete\p{L}*|studied|revised|learn\p{L}*|know|i did|understood|understand|got it|move|khatam|ho ?ga(?:ya|yi|i)|samajh\p{L}*|kar liya|हाँ|हां|हो गय\p{M}*|हो गई|पूर\p{M}*|ख़?त्म|समझ\S*|कर लिया|হ্যাঁ|শেষ|হয়ে গেছে|বুঝ\S*)(?![\p{L}\p{M}])/iu;
 const CORRECTABLE = new Set(["study_files", "save_study", "make_study_pdf"]);
 
 const ACCOUNT_QUESTION = /\b(?:portal|att?[ae]nd[ae]n[cs]e?|assignments?|deadlines?|due|submissions?|marks|grades?|results?|time\s?table|notices?|dashboard|my\s+(?:account|college|classes|courses?|tasks?))\b|पोर्टल|अटेंडेंस|हाज़?िरी|उपस्थिति|असाइनमेंट|मार्क्स|रिज़?ल्ट|नोटिस|পোর্টাল|অ্যাটেনডেন্স|উপস্থিতি|অ্যাসাইনমেন্ট|মার্কস|রেজাল্ট|নোটিশ/iu;
@@ -2118,6 +2120,7 @@ export class ConversationBrain {
     const sheets = offer.studyNote && await this.studyLesson?.lesson(invocation.message, [
       ...messages.filter(({ role }) => role === "assistant").slice(-4).reverse().map(({ content }) => content), .../^Last worked on: .+$/m.exec(offer.studyNote) ?? []]);
     let system = [this.systemFor(source, offer, note), ...(offer.studyNote ? [offer.studyNote] : []), ...(sheets ? [sheets] : []),
+      ...(offer.studyNote && asksForQuestion(invocation.message) ? [QUESTION_ONLY] : []),
       // "Okay" to his question had no tool, and he said songs need an app list (owner, 2026-12-24).
       ...(this.youtubeMusic?.waits?.() ? ["The song they asked for waits only for one click on Yes, on the card on Bakshi's screen. If they say yes or ask about it, tell them that; nothing else is missing."] : []),
       ...(seen ? [seen.note] : [])].join("\n");
@@ -2147,8 +2150,9 @@ export class ConversationBrain {
         const invented = offer.studyNote && this.studyLesson?.invented(answer);
         // With the sheet open in front of him he still made up "question 2" (2026-12-26), so he gets one more try.
         const wrong = offer.studyNote ? wrongSum(answer) : undefined;
-        if ((invented && sheets || wrong) && remaining > 1 && !system.endsWith(AGAIN)) {
-          system += `\n${invented && sheets ? inventedAgain(invented, answer) : sumAgain(wrong!, answer)}\n${AGAIN}`;
+        const early = offer.studyNote ? rushed(invocation.message, answer, messages.filter(({ role }) => role === "assistant").map(({ content }) => content)) : undefined;
+        if ((invented && sheets || wrong || early) && remaining > 1 && !system.endsWith(AGAIN)) {
+          system += `\n${invented && sheets ? inventedAgain(invented, answer) : wrong ? sumAgain(wrong, answer) : early}\n${AGAIN}`;
           continue;
         }
         const waiting = this.askTwice.waiting(sessionId);
@@ -2253,8 +2257,13 @@ export class ConversationBrain {
       if (!this.studyPlan) throw new Error("Unknown or unavailable conversation tool.");
       this.studyUntil = Date.now() + STUDY_FOLLOW_UP_MS;
       const plan = this.studyPlan;
-      const losses = (bound.input as StudyChange[]).map(change => ({ change, what: plan.loses(change) }));
-      const { saved, problems } = plan.save(losses.filter(({ what }) => !what).map(({ change }) => change));
+      // He saved "Box plot: done" while the owner was still asking about its second question (2026-12-27).
+      const early = (change: StudyChange) => change.kind === "topic" && change.value === "done" && (!SAID_DONE.test(invocation.message) || /\b(?:not|don['’]?t|didn['’]?t|haven['’]?t|nahi)\b/i.test(invocation.message));
+      const wanted = (bound.input as StudyChange[]).filter(change => !early(change));
+      const kept = (bound.input as StudyChange[]).filter(early).map(({ topic }) => `"${topic}" was not saved as done: they did not say that it is. Ask them.`);
+      const losses = wanted.map(change => ({ change, what: plan.loses(change) }));
+      const { saved, problems: refused } = plan.save(losses.filter(({ what }) => !what).map(({ change }) => change));
+      const problems = [...kept, ...refused];
       const asking = losses.flatMap(({ change, what }) => what ? [{ what, run: () => { const [problem] = plan.save([change]).problems; if (problem) throw new Error(problem); } }] : []);
       if (asking.length) this.askTwice.start(sessionId, asking);
       return JSON.stringify({ succeeded: saved > 0, saved, ...(problems.length ? { problems } : {}), ...(asking.length ? { notChangedYet: asking.map(({ what }) => what), note: "The app asks them twice under your answer before these are done. Do not say they are done and do not ask yourself." } : {}) });

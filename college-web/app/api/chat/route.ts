@@ -1,9 +1,11 @@
 import { cleanPhoto } from "../../../../student-web/lib/photo-clean.ts";
 import { withoutClaims } from "../../../../core/remember.ts";
 import { mistake } from "../../../lib/check.ts";
+import { plainMath } from "../../../../core/plainMath.ts";
+import { asksForQuestion, QUESTION_ONLY, rushed } from "../../../../core/studyLesson.ts";
 import { LimitReached } from "../../../lib/db.ts";
 import { classList, deskOf } from "../../../lib/desk.ts";
-import { shown, split } from "../../../lib/memory.ts";
+import { ONE_AT_A_TIME, shown, split } from "../../../lib/memory.ts";
 import { ai, askModel, picture } from "../../../lib/model.ts";
 import { asStudent, BadRequest, logProblem, problem, readJson, site, words } from "../../../lib/site.ts";
 import { recent, teacher } from "../../../lib/teacher.ts";
@@ -82,12 +84,18 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
         const read = page && !("problem" in page) ? page : undefined;
         if (read) text += `\n\n<website>\n${read.title}\n${read.text.replace(/<\/website>/gi, "")}\n</website>`;
         if (unread) text += "\n\n(The page at this address could not be read. Say nothing about what is on it.)";
-        const system = teacher(files.map(file => file.name), shared, today, facts.search, body.spoken === true, memory.note(), memory.startingRules);
+        const oneAtATime = ONE_AT_A_TIME.every(rule => memory.startingRules.includes(rule));
+        const system = teacher(files.map(file => file.name), shared, today, facts.search, body.spoken === true, memory.note(), memory.startingRules) + (oneAtATime && asksForQuestion(question) ? `\n${QUESTION_ONLY}` : "");
         const write = (more = "") => askModel({ student, search: search && !more, system: system + more, onText: show,
           messages: [...recent(before).map(({ role, text: said }) => ({ role, content: said })), { role: "user", content: photo ? [picture(photo), { type: "text", text }] : text }] });
         let answer = await write();
         let { text: clean, notes } = split(answer.text);
-        let wrong = mistake(clean, name => desk.cited(name));
+        const check = (said: string) => {
+          const found = mistake(said, name => desk.cited(name));
+          const early = found || !oneAtATime ? undefined : rushed(question, plainMath(said), before.filter(({ role }) => role === "assistant").map(({ text }) => plainMath(text)));
+          return found ?? (early ? { again: early, note: "" } : undefined);
+        };
+        let wrong = check(clean);
         if (wrong && !answer.cut) {
           // One more try, in place of the first. When it does not come, the first stays with the note under it.
           raw = "";
@@ -101,7 +109,7 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
               clean = better.text;
               // What the student told us stands in the first answer's notes when the second leaves it out.
               notes = better.notes || notes;
-              wrong = mistake(clean, name => desk.cited(name));
+              wrong = check(clean);
             }
           } catch (error) { if (!(error instanceof LimitReached)) logProblem("/api/chat again", error); }
         }

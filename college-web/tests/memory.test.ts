@@ -103,12 +103,12 @@ test("what a student asks to remember is kept word for word, also when the model
   // A starting rule holds until the student wants it another way, and then stays away.
   const first = STARTING_RULES[0]!;
   const { losses, kept } = learn("From now on give me the answer first, then explain", { kind: "change_rule", old: first, value: "Give the answer first, then explain" });
-  assert.deepEqual([kept, losses!.length, memory.startingRules.length], [[], 1, 4]);
+  assert.deepEqual([kept, losses!.length, memory.startingRules.length], [[], 1, STARTING_RULES.length]);
   losses![0]!.run();
   assert.deepEqual([memory.startingRules, memory.view().rules.at(-1)], [STARTING_RULES.slice(1), "From now on give me the answer first, then explain"]);
   set("remove_rule", { value: STARTING_RULES[1] });
   set("rule", { value: "Finish one topic at a time", was: STARTING_RULES[2] });
-  assert.deepEqual(memory.startingRules, [STARTING_RULES[3]]);
+  assert.deepEqual(memory.startingRules, STARTING_RULES.slice(3));
   assert.match(memory.note(), /answer first[\s\S]*one topic at a time/);
 
   // Every other thing that would be replaced waits too; what only adds does not.
