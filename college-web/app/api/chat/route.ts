@@ -59,7 +59,7 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
   const today = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "full" }).format(new Date());
   const asked = question || "Solve or explain what is on this photo.";
   const link = linkIn(question);
-  let text = [asked, pages && `<pages>\n${pages.replace(/<\/(?:pages|sheets)>/g, "")}\n</pages>`, sheets].filter(Boolean).join("\n\n");
+  let text = [asked, pages && `<pages>\n${pages.replace(/<\/(?:pages|sheets|papers)>/g, "")}\n</pages>`, sheets].filter(Boolean).join("\n\n");
 
   // Read before the answer: what the student changes or clears meanwhile is not undone by it.
   const { memory } = desk;

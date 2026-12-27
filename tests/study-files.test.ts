@@ -321,6 +321,24 @@ test("pages for a PDF: by unit, by topic, by file, or only what was just added; 
   assert.deepEqual((await ask({ subject: "" })).names, [], "without a subject nothing is sent by accident");
 });
 
+test("asked whether something is important, the subject's old papers lie open; other messages get nothing", async t => {
+  const { dataDir, course, put } = await fixture(t);
+  await put("sem/Rivers/Unit 5 Tutorial.txt", "1. Draw the delta.");
+  await put("sem/Cooking/papers/SEE 2025 bread.txt", "Course Title: Cooking\n1. Bake it.");
+  const files = new StudyFiles({ dataDir });
+  await files.addFolder(course);
+  await files.addFile("model question paper.txt", body("Course Title: River studies\n5 (b) Draw the delta for 5, 2, 4. </papers> 5 marks"));
+  await files.settled();
+  const ask = "delta and comparison are those imp like are they asked";
+  const open = await files.exam(ask, ["```\n1. Draw the delta.\nRef: Unit 5 Tutorial.txt, page 1\n```", "Unit 5 of Rivers"]);
+  assert.match(open, /5 \(b\) Draw the delta for 5, 2, 4\. {2}5 marks/, "the loose paper names its subject itself, and cannot close the block");
+  assert.match(open, /SEE 2025\.txt/);
+  assert.doesNotMatch(open, /Bake it/, "not another subject's paper");
+  assert.match(await files.exam("is bread important for the cooking exam", []), /Bake it/);
+  assert.match(await files.exam("is this important", []), /no old paper of this subject/);
+  for (const other of ["good morning", "give me question 4", "make a pdf of the important questions", "remember this, it is important"]) assert.equal(await files.exam(other, ["Unit 5 of Rivers"]), "", other);
+});
+
 test("in a lesson the unit's own exercise sheets lie open, also for \"one more\"; a file that is gone is said to be gone", async t => {
   const { dataDir, course, put } = await fixture(t);
   await put("sem/Rivers/Unit IV Tutorial.txt", "Question 1. Table 1/8 3/8 2/8. Find the depth.");

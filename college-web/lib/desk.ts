@@ -165,6 +165,7 @@ export class Desk {
       this.files.lesson(question, before, { tool: false, elsewhere: name => !!shelf?.cited(name) }),
       shelf?.lesson(question, before, { tool: false, elsewhere: () => true }),
       this.files.hasSheet(question) === false && !shelf?.hasSheet(question) && SHEET_MISSING,
+      this.files.exam(question, before, shelf),
     ])).filter(Boolean).join("\n");
   }
 
