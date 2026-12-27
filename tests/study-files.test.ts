@@ -361,6 +361,8 @@ test("a sheet from the paperclip opens in a new chat when its own first page nam
   assert.match(await files.lesson("give me question 1", ["Unit 5 of Probability and stats, range"]), /\[Tutorial-5\.txt, page 1 of 1\]/);
   // The website opens it here too: most students add single files, and the lesson rules make him say when it does not fit.
   assert.match(await files.lesson("give me question 1", ["Unit 5 of Cooking, bread"]), /\[Tutorial-5\.txt, page/);
+  assert.match(await files.lesson("give me question 1 from Tutorial-7", []), /NOT among the files/);
+  assert.doesNotMatch(await files.lesson("give me question 1 from Tutorial-5", []), /NOT among/, "it is here, only the subject is open");
 });
 
 test("a question that is not in the file it names is found, a real one is left alone (2026-12-26: made-up tutorial questions)", () => {

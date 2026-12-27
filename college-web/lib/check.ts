@@ -31,6 +31,9 @@ const SENT_AWAY = /\b(?:I|we)(?:'m| am| are)?\s+(?:\w+\s+)?(?:focus(?:ed|ing)?|h
 /** What is wrong with an answer: `again` asks for a better one, `note` stands under it when that is wrong too. */
 export function mistake(answer: string, find: (name: string) => CitedFile | undefined): { again: string; note: string } | undefined {
   if (SENT_AWAY.test(answer)) return { again: "Your last answer sent the student away to other subjects. You teach every subject of every class. Answer their question itself now, in full, from what you know.", note: "" };
+  // "> Ref: Unit IV Tutorial.pdf, page 4" with no question above it (the real model, 2026-12-27).
+  const said = answer.split("\n").filter(line => !/^[ \t>]*$/.test(line));
+  if (said.some((line, i) => /^\s*>\s*Ref:/i.test(line) && !/^\s*>/.test(said[i - 1] ?? ""))) return { again: "Your last answer named a file and page but the question itself was missing. If the question is in the text you were given, write it out word for word above its Ref. If it is not, say plainly that you do not have it and ask them to add the file or type it; take none from another file in its place.", note: "" };
   // Also a quote whose file is named in the sentence above it, not in a Ref.
   const invented = inventedQuestion(quotes(answer), find) ?? inventedQuestion(plainMath(answer).replace(/```[\s\S]*?(?:```|$)/g, ""), find);
   if (invented) return { again: inventedAgain(invented, answer).replace("<sheets>", "<sheets> or <pages>"), note: inventedWarning(invented, languageOf(answer)) };

@@ -672,6 +672,10 @@ test("when the model is busy for a moment, the question is asked again and count
 
 test("an answer that sends a student away to other subjects is asked for again", () => {
   const none = () => undefined;
+  assert.match(mistake("> Ref: Unit IV Tutorial.pdf, page 4\n\nIt is your turn.", none)!.again, /question itself was missing/);
+  assert.match(mistake("Here it is:\n\n> Ref: Unit IV Tutorial.pdf, page 4", none)!.again, /question itself was missing/);
+  const real = { name: "T.pdf", pages: [{ text: "1. Find the range of 2, 4, 6, 8.", how: "text" }], sheet: true };
+  assert.equal(mistake("Here:\n\n> 1. Find the range of 2, 4, 6, 8.\n>\n\n> Ref: T.pdf, page 1", () => real), undefined);
   for (const away of ["I focus on engineering subjects like Logic Design, so I do not have material on Class 10 Physics.", "Here we focus on your college engineering subjects.", "I'm here to help with your college courses."]) assert.match(mistake(away, none)!.again, /every subject/, away);
   // The PC's made-up question of 2026-12-27: real wording, values of his own, the file named only in the sentence above.
   const range = (name: string) => name === "Unit 5 Tutorial.pdf" ? { name, sheet: true, pages: [{ text: "2. Find the range of the following data: 15, 20, 25, 30, 35.", how: "text" }] } : undefined;

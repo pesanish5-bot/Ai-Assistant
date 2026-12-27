@@ -6,7 +6,7 @@ import { STUDY_PAGE_PROMPT } from "../../core/integrations/vision.ts";
 import { STUDY_TYPES } from "../../core/integrations/studyReader.ts";
 import { AskTwice } from "../../core/remember.ts";
 import type { CitedFile } from "../../core/studyLesson.ts";
-import { StudyFiles, type StudyMaterial, type StudyMaterialRequest } from "../../core/studyFiles.ts";
+import { SHEET_MISSING, StudyFiles, type StudyMaterial, type StudyMaterialRequest } from "../../core/studyFiles.ts";
 import { StudyPapers, type PaperRequest } from "../../core/studyPapers.ts";
 import { cleanPhoto } from "../../student-web/lib/photo-clean.ts";
 import { dataDir } from "./config.ts";
@@ -164,6 +164,7 @@ export class Desk {
     return (await Promise.all([
       this.files.lesson(question, before, { tool: false, elsewhere: name => !!shelf?.cited(name) }),
       shelf?.lesson(question, before, { tool: false, elsewhere: () => true }),
+      this.files.hasSheet(question) === false && !shelf?.hasSheet(question) && SHEET_MISSING,
     ])).filter(Boolean).join("\n");
   }
 
