@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { boxOf, captions, chance, lineOf, parseDrawing, ticks, whiskers, withoutDrawings, type Drawing } from "../core/drawing.ts";
-import { asksForQuestion, rushed, unclear } from "../core/studyLesson.ts";
+import { asksForQuestion, inventedQuestion, readsLikeAPage, rushed, talkAndShow, unclear } from "../core/studyLesson.ts";
 
 const draw = (wish: object) => parseDrawing(JSON.stringify(wish)) as Drawing;
 
@@ -33,6 +33,20 @@ test("a wrong or unfinished drawing is no drawing", () => {
   for (const bad of ["", "{", "null", "[]", '{"kind":"box","five":[10,20,15,40,60]}', '{"kind":"box","data":[3,3,3]}', '{"kind":"box","data":[1,2]}', '{"kind":"bars","labels":["a"],"values":[1,2]}', '{"kind":"bars","labels":["a"],"values":[-1]}',
     '{"kind":"normal","mean":5,"sd":0}', '{"kind":"normal","mean":5,"sd":1,"from":7,"to":6}', '{"kind":"points","points":[[1,2],[3]]}', '{"kind":"flow","steps":["one"]}', '{"kind":"rocket"}']) assert.equal(parseDrawing(bad), undefined, bad);
   assert.equal(withoutDrawings('Look:\n```draw\n{"kind":"box"}\n```\nClear?'), "Look: [drawing] Clear?");
+});
+
+test("a spoken lesson is a talk; what is written like a page goes on the screen and is not read", () => {
+  const page = "Let's look at the next one:\n\n> 4. Find the outliers: 1, 2, 30.\n\n**TEACHING IT:**\n- **What it is:** a value far away.\n  1. First find Q1.\n\n---\n\nDo you see the one far away?";
+  assert.match(readsLikeAPage(page)!, /reading a page/);
+  assert.equal(talkAndShow(page), "Let's look at the next one:\n\n```show\n> 4. Find the outliers: 1, 2, 30.\n\n**TEACHING IT:**\n- **What it is:** a value far away.\n  1. First find Q1.\n```\nDo you see the one far away?");
+  const talk = "Okay, twelve numbers sit close together, and one is far away. **Which one?**\n\n```show\n> 4. Find the outliers: 1, 2, 30.\n- IQR = Q3 - Q1\n```";
+  assert.equal(readsLikeAPage(talk), undefined);
+  assert.equal(talkAndShow(talk).replace(/\s+/g, " "), talk.replace(/\s+/g, " "));
+  assert.ok(readsLikeAPage("word ".repeat(150)));
+  const sheet = { name: "Tutorial.pdf", sheet: true, pages: [{ text: "4. Find the outliers in the marks of the class: 1, 2, 30, 41.", how: "text" }] };
+  const shown = (question: string) => inventedQuestion(`Look at it.\n\n\`\`\`show\n> **${question}**\nRef: Tutorial.pdf, page 1\n\`\`\``, () => sheet);
+  assert.equal(shown("4. Find the outliers in the marks of the class: 1, 2, 30, 41."), undefined);
+  assert.equal(shown("5. A shop sells apples on seven days of a week: 11, 13, 17, 19, 23. Draw the histogram."), "Tutorial.pdf");
 });
 
 test("a drawing told in words, a mistake corrected in the middle, and a picture that gives the answer away are asked for again", () => {

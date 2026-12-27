@@ -59,8 +59,9 @@ CANCEL_POLL_SECONDS = 0.05
 USER_FINISH_SECONDS = 8.0
 #: How often in a row words heard while thinking may replace the question being answered.
 MAX_LATE_IN_A_ROW = 3
-SPOKEN_REPLY_CHARACTERS = 600
-REST_ON_SCREEN = "You can read the rest on screen."
+SPOKEN_REPLY_CHARACTERS = 1200
+#: Said at the cap. "Go on" really goes on: the core is told how much was heard.
+SAY_GO_ON = "There is more. Say go on, and I will tell you the rest."
 
 
 def capped_units(units: Iterator[str], limit: int = SPOKEN_REPLY_CHARACTERS) -> Iterator[str]:
@@ -71,7 +72,7 @@ def capped_units(units: Iterator[str], limit: int = SPOKEN_REPLY_CHARACTERS) -> 
         if said and said + len(unit) > limit:
             for _ in units:
                 pass  # drain, so the core's reply completes and is shown in full
-            yield REST_ON_SCREEN
+            yield SAY_GO_ON
             return
         said += len(unit)
         yield unit
@@ -84,7 +85,7 @@ def capped_text(text: str, limit: int = SPOKEN_REPLY_CHARACTERS) -> str:
         return text
     cut = max(text.rfind(mark, 0, limit) for mark in (". ", "! ", "? ", "। ", "\n"))
     head = text[: cut + 1] if cut > limit // 3 else text[:limit].rsplit(" ", 1)[0]
-    return f"{head.strip()} {REST_ON_SCREEN}"
+    return f"{head.strip()} {SAY_GO_ON}"
 from .tuning import VoiceTuningFile
 from .state import VoiceState, VoiceStateMachine
 from .thinking_listener import ThinkingListener
@@ -824,6 +825,12 @@ class LocalConversationalVoicePipeline:
         self._pending_write = None
         return self._speak_blocking_reply(original, confirmation_id=challenge_id)
 
+    def _note_rest(self, said: str) -> None:
+        """At the cap: the core keeps what was heard, so that "go on" begins there."""
+        note = getattr(self.core, "note_interrupted", None)
+        if callable(note) and said.endswith(SAY_GO_ON):
+            note(said.removesuffix(SAY_GO_ON).strip())
+
     def _speak_blocking_reply(self, command: str, *, confirmation_id: str | None = None) -> str:
         core_started = time.perf_counter()
         if self._latency is not None:
@@ -886,6 +893,7 @@ class LocalConversationalVoicePipeline:
                 ) from error
             finally:
                 self._report_timing("tts_and_playback", speech_started)
+        self._note_rest(capped_text(response))
         return response
 
     def _first_unit_with_filler(self, units: Iterator[str], wake: threading.Event, command: str = "") -> str | None:
@@ -1062,6 +1070,7 @@ class LocalConversationalVoicePipeline:
                         self._latency.mark("first_speakable_phrase")
                     self._speaking_text = response
                     self.tts.speak(for_speech(speakable_language_text(capped_text(response), bengali_voice=self._bengali_voice())))
+                    self._note_rest(capped_text(response))
                     return response
                 if self._latency is not None:
                     self._latency.mark("first_speakable_phrase")
@@ -1112,6 +1121,7 @@ class LocalConversationalVoicePipeline:
             finally:
                 self._report_timing("tts_and_playback", speech_started)
 
+        self._note_rest(" ".join(spoken))
         # Cancelled turns must not treat unfinished model text as fully spoken.
         response = " ".join(spoken).strip() if spoken else (final_holder[0] if final_holder else "").strip()
         if not response:

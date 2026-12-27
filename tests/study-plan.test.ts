@@ -103,7 +103,7 @@ test("a lesson is taught before it is asked, and maths is written as on paper", 
     return text;
   };
   assert.equal(await say("Teach me joint probability"), "Look at the board.\n```\nP(X = 1) = (x+y)/21\n```");
-  assert.match(requests.at(-1)!.system!, /This is a spoken lesson/);
+  assert.match(requests.at(-1)!.system!, /This is a spoken lesson[^]*THIS ANSWER IS HEARD, NOT READ[^]*$/);
   assert.doesNotMatch(requests.at(-1)!.system!, /one or two short, natural sentences/);
 });
 

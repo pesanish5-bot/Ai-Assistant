@@ -91,11 +91,12 @@ interface ConversationSnapshot {
   pending: (PendingConfirmation & { expiresAt: string }) | null;
 }
 
-/** What Bakshi writes between ``` lines is his board: shown, not read aloud. ```draw is a drawing. */
+/** What Bakshi writes between ``` lines is his board: shown, not read aloud. ```draw is a drawing, ```show a written part. */
 function withBoard(text: string) {
   const kinds = [...text.matchAll(/```([a-z]*)/gi)].map(([, kind]) => kind);
   const parts = text.split(/\s*```[a-z]*(?:\n|$)|\s*```\s*/i);
-  return parts.map((part, i) => i % 2 === 0 ? withPdf(part) : kinds[i - 1] === "draw" ? <Drawing key={i} source={part} growing={i === parts.length - 1} /> : <span key={i} className={s.board}>
+  return parts.map((part, i) => i % 2 === 0 ? withPdf(part) : kinds[i - 1] === "draw" ? <Drawing key={i} source={part} growing={i === parts.length - 1} />
+    : kinds[i - 1] === "show" ? <div key={i} className={s.shown}>{withPdf(part)}</div> : <span key={i} className={s.board}>
     {part.replace(/^\n+|\s+$/g, "").split("\n").map((line, n) => <span key={n} data-row={/\S {2,}\S/.test(line) || undefined}>{line}{"\n"}</span>)}
   </span>);
 }

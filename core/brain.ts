@@ -21,7 +21,7 @@ import { createDocumentTool, type DocumentChangeInput, type DocumentInput, type 
 import { createPcMediaTool, pcMediaAction, PC_MEDIA_ACTIONS, type PcMediaAction } from "./integrations/pcMedia.ts";
 import { createPcSettingsTool, isBrightnessLevel, isPowerAction, isRiskyPcSettingsAction, pcSettingsInput, PC_SETTINGS_ACTIONS, type PcSettingsInput, type PcSettingsAction } from "./integrations/pcSettings.ts";
 import type { StudyFiles, StudyRequest } from "./studyFiles.ts";
-import { asksForQuestion, fromFile, inventedAgain, inventedWarning, QUESTION_ONLY, rushed, unclear } from "./studyLesson.ts";
+import { asksForQuestion, fromFile, inventedAgain, inventedWarning, QUESTION_ONLY, readsLikeAPage, rushed, TALK, talkAndShow, unclear } from "./studyLesson.ts";
 import { AskTwice, asksToRemember, rulesToForget, withoutClaims } from "./remember.ts";
 import { sumAgain, sumNote, wrongSum } from "./sums.ts";
 import { HEART_RULES, type Heart } from "./heart.ts";
@@ -1931,7 +1931,7 @@ export class ConversationBrain {
     if (source === "voice") {
       parts.push(studyNote
         // Teaching in one or two sentences is no teaching; a formula read aloud is no help either (owner, 2026-12-24).
-        ? "This is a spoken lesson. Talk as if you sit beside them: up to six short, simple sentences, with no symbols, formulas, file names or lists in them. What needs to be seen goes on the board (between ``` and ```) or into a drawing (between ```draw and ```): it appears on their screen and is not read aloud, so say in words what it shows and where to look. Put the board last. A new topic starts with what it is and what it is for in everyday words, also after \"next\"; its formula comes only after that. No board for small talk, plans, breaks or where you are. No emojis or other Markdown."
+        ? "This is a spoken lesson; how to talk in it stands at the very end. A new topic starts with what it is and what it is for in everyday words, also after \"next\"; its formula comes only after that. Nothing on the screen for small talk, plans, breaks or where you are. No emojis."
         : "For spoken conversation, use one or two short, natural sentences unless the user asks for detail. Avoid Markdown, emojis and long lists.");
       // V7 (plan 7.4): reply style for voice; checked by scripts/voice-reply-eval.ts.
       parts.push(
@@ -2121,6 +2121,7 @@ export class ConversationBrain {
       ...messages.filter(({ role }) => role === "assistant").slice(-4).reverse().map(({ content }) => content), .../^Last worked on: .+$/m.exec(offer.studyNote) ?? []]);
     let system = [this.systemFor(source, offer, note), ...(offer.studyNote ? [offer.studyNote] : []), ...(sheets ? [sheets] : []),
       ...(offer.studyNote && asksForQuestion(invocation.message) ? [QUESTION_ONLY] : []),
+      ...(offer.studyNote && source === "voice" ? [TALK] : []),
       // "Okay" to his question had no tool, and he said songs need an app list (owner, 2026-12-24).
       ...(this.youtubeMusic?.waits?.() ? ["The song they asked for waits only for one click on Yes, on the card on Bakshi's screen. If they say yes or ask about it, tell them that; nothing else is missing."] : []),
       ...(seen ? [seen.note] : [])].join("\n");
@@ -2146,11 +2147,13 @@ export class ConversationBrain {
         if (!response.text.trim()) throw new Error("Conversation returned no text.");
         const written = toolWrittenAsText(response.text);
         if (written) return toolMisuseReply(written);
-        const answer = plainMath(response.text);
-        const invented = offer.studyNote && this.studyLesson?.invented(answer);
+        const text = plainMath(response.text);
+        const page = offer.studyNote && source === "voice" ? readsLikeAPage(text) : undefined;
+        const answer = page ? talkAndShow(text) : text;
+        const invented = offer.studyNote && this.studyLesson?.invented(text);
         // With the sheet open in front of him he still made up "question 2" (2026-12-26), so he gets one more try.
         const wrong = offer.studyNote ? wrongSum(answer) : undefined;
-        const early = offer.studyNote ? rushed(invocation.message, answer, messages.filter(({ role }) => role === "assistant").map(({ content }) => content)) ?? unclear(answer) : undefined;
+        const early = offer.studyNote ? rushed(invocation.message, text, messages.filter(({ role }) => role === "assistant").map(({ content }) => content)) ?? unclear(text) ?? page : undefined;
         if ((invented && sheets || wrong || early) && remaining > 1 && !system.endsWith(AGAIN)) {
           system += `\n${invented && sheets ? inventedAgain(invented, answer) : wrong ? sumAgain(wrong, answer) : early}\n${AGAIN}`;
           continue;
