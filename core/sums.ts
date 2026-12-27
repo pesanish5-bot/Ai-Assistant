@@ -37,20 +37,23 @@ const plain = (text: string) => text.replace(/(?<!\d)\*\*|\*\*(?!\d)/g, "").repl
 /** How far a rounded or cut-off number may be from the real one; a fraction is not rounded. */
 const rounding = (text: string) => { const number = /^-?\d*(?:\.(\d+))?$/.exec(text); return !number ? 0 : number[1] ? 1.01 * 10 ** -number[1].length : 0.51; };
 
+const VALUES = /\d+(?:\.\d+)?(?:\s*,\s*\d+(?:\.\d+)?){5,}/;
 /**
  * A quartile that does not belong to the values above it: he gave 15 and 28 where the class's (n + 1)/4 gives 14.5 and 27 (2026-12-27).
  * shortcut: always (n + 1)/4, like the drawings and this class; read the method from the student's notes when another class needs one.
  */
-function wrongQuartile(text: string): WrongSum | undefined {
+function wrongQuartile(text: string, earlier: readonly string[]): WrongSum | undefined {
   if (/\bfrequency\b|class interval/i.test(text)) return undefined;
-  const lists = (text.match(/\d+(?:\.\d+)?(?:\s*,\s*\d+(?:\.\d+)?){4,}/g) ?? []).map(list => list.split(",").map(Number)).sort((a, b) => b.length - a.length);
+  // "For question 4, Q1 = 15": the values stand in the answer before (the website, 2026-12-27).
+  const from = [text, ...earlier.slice(0, 4)].find(said => VALUES.test(said)) ?? "";
+  const lists = (from.match(/\d+(?:\.\d+)?(?:\s*,\s*\d+(?:\.\d+)?){4,}/g) ?? []).map(list => list.split(",").map(Number)).sort((a, b) => b.length - a.length);
   const data = lists[0];
   // Two groups of values: which one a quartile belongs to cannot be told.
   if (!data || data.length < 6 || !lists.every(list => list.every(number => data.includes(number)))) return undefined;
   const { five } = boxOf("", data);
   const drawn = /"five"\s*:\s*\[([^\]]+)\]/.exec(text)?.[1]?.split(",").map(Number);
   for (const [name, i] of [["Q1", 1], ["Q3", 3]] as const) {
-    const said = [...text.replaceAll("**", "").replaceAll("₁", "1").replaceAll("₃", "3").matchAll(new RegExp(`^(.*?)\\b${name}\\s*(?:=|≈|:|\\bis\\b)([^\\n,;]*)`, "gm"))]
+    const said = [...text.replaceAll("**", "").replaceAll("₁", "1").replaceAll("₃", "3").matchAll(new RegExp(`^(.*?)\\b${name}\\s*(?:=|≈|:|\\bis\\b)((?:(?!\\band\\b|\\bQ[1-3])[^\\n,;])*)`, "gm"))]
       .filter(([, before]) => !/\S\s*[-+*/×−–]\s*$|\b(?:position|rank|place)\b/i.test(before!))
       .map(([, , after]) => /^\s*(\d+(?:\.\d+)?)\s*(?:$|[.)](?!\d)|\band\b)/.exec(after!.split(/[=≈]/).at(-1)!)?.[1]).filter(Boolean).map(Number);
     const wrong = [...said, ...(drawn ? [drawn[i]!] : [])].find(number => Math.abs(number - five[i]) > 0.051);
@@ -59,8 +62,9 @@ function wrongQuartile(text: string): WrongSum | undefined {
   return undefined;
 }
 
-export function wrongSum(text: string): WrongSum | undefined {
-  const quartile = wrongQuartile(text);
+/** `earlier`: what was said before, newest first. */
+export function wrongSum(text: string, earlier: readonly string[] = []): WrongSum | undefined {
+  const quartile = wrongQuartile(text, earlier);
   if (quartile) return quartile;
   // Another base, a remainder or rounding down has rules of its own.
   if (/\b(?:binary|octal|hexa\w*|bcd|base\s*\d+|mod(?:ulo|ulus)?|xor|boolean|complement|integer\s+division)\b/i.test(text)) return undefined;
