@@ -85,3 +85,32 @@ const WARNING = {
 export const inventedAgain = (name: string, draft: string) => `STOP. Your draft for this answer was thrown away: Bakshi compared it with ${name}, and that question is not in it. The draft, only so that you do not repeat it:\n<draft>\n${draft.slice(0, 1_500)}\n</draft>\nAnswer again now. Copy a question that stands in <sheets>, word for word with its table, printed number and page: the next one after the question before, or the next heading when that part is finished. If none is left, say so. Do not mention the draft.`;
 
 export const inventedWarning = (name: string, language: "en" | "hi" | "bn") => WARNING[language](name);
+
+const POLITE = "(?:(?:ok(?:ay)?|yes|yeah|so|and|bro|now|please|pls|then|next|lets?|let['’]s|can you|could you)[\\s,]+)*";
+/** "Tell me the question again", "move forward to question 3", "question 4". "The question paper" and "how do I solve question 2" are something else. */
+const WANTS_QUESTION = new RegExp(`\\b(?:give|show|tell|send|read|repeat|write|what(?:['’]?s| is| was))\\b.{0,25}\\bquestion\\b(?!\\s*(?:papers?|banks?))|\\b(?:move|go|come|proceed|start|jump|skip)\\b.{0,30}\\bquestion\\s*(?:no\\.?|number)?\\s*\\d|^\\W*${POLITE}question\\s*(?:no\\.?|number)?\\s*\\d+\\W*$`, "i");
+const WANTS_MORE = /\b(?:all|ans\w*|sol\w*|explain\w*|whole|full\w*|complete\w*|hints?|formulas?|method|steps?|why|how|mean\w*|about|asking)\b/i;
+/** Whether they want to read one question, and nothing of its answer yet. */
+export const asksForQuestion = (message: string) => message.split(/[,.?!\n]+|\b(?:so|but|because|cause)\b/i).some(part => WANTS_QUESTION.test(part) && !WANTS_MORE.test(part));
+
+export const QUESTION_ONLY = "In their newest message they ask to READ a question. Give only that question, word for word with its number and page, then one short sentence that it is their turn: no given values listed, no method, no hint, nothing solved, also when it was shown or solved before. If they said that the one before is finished, believe them and do not go back to it.";
+
+/** Words with which a student agrees to go on, or asks for questions himself. */
+const GOES_ON = /(?<![\p{L}\p{M}])(?:yes|yeah|yep|ya|ok|okay|sure|haan?|ji|next|done|clear|understood|got it|continue|go|move|start|begin|ready|skip|more|another|finish\w*|questions?|practi[cs]e|tutorials?|quiz|test|chalo|aage|हाँ|हां|आगे|समझ\S*|सवाल|अगला|হ্যাঁ|পরের\S*|বুঝেছি|প্রশ্ন)(?![\p{L}\p{M}])/iu;
+
+const QUOTE = /(?:^[ \t]*>.*(?:\n|$))+/gm;
+const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+const WORKED = /\d[\d.\s()]*[-+−–×*/÷][\d.\s()]*\d[^=\n]{0,40}=\s*\*{0,2}\d/;
+
+/** For a second try: the answer gave a question away with its solution, or began the next question unasked. `before`: his own earlier answers. */
+export function rushed(message: string, reply: string, before: readonly string[]): string | undefined {
+  if (asksForQuestion(message)) {
+    const rest = reply.replace(QUOTE, "");
+    return WORKED.test(rest) || /\b(?:step 1|how to (?:solve|interpret)|solution)\b/i.test(rest)
+      ? "Your last answer was thrown away: they asked to read the question, and you also solved it or showed how. Answer again: only that question, word for word, then one short sentence that it is their turn." : undefined;
+  }
+  if (GOES_ON.test(message) || !before.length) return undefined;
+  const known = letters(before.join("\n"));
+  const fresh = (reply.match(QUOTE) ?? []).map(quote => /^[>\s*]*(?:Q\w*\.?\s*)?\d+\s*[.):][^]*/i.exec(quote)?.[0] ?? "").find(quote => letters(quote).length >= 25 && !known.includes(letters(quote).slice(0, 60)));
+  return fresh ? "Your last answer was thrown away: it began the next question, and they did not say that they are done with this one. Answer again: the same help with this question, without the next one, and end by asking whether every step is clear." : undefined;
+}
