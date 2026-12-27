@@ -7,6 +7,7 @@ import { call, said } from "./call.ts";
 import Again from "./again.tsx";
 import Calendar from "../../components/calendar/Calendar.tsx";
 import Drawing from "../../components/drawing/Drawing.tsx";
+import { drawValues } from "../../core/drawing.ts";
 import type { CalendarView } from "../../lib/calendarDays.ts";
 import Files, { type ClassFiles, type DeskFile } from "./files.tsx";
 import LeftToday, { type Left } from "./left.tsx";
@@ -223,7 +224,7 @@ export default function Study({ name, owner, google, search: canSearch, brain }:
           <div className="log" ref={log} onScroll={({ currentTarget: at }) => { near.current = at.scrollHeight - at.scrollTop - at.clientHeight < 80; }}>
             {messages.map((message, i) => message.role === "user" ? <p className="mine" key={i}>{message.text}</p> : (
               <Fragment key={i}>
-                <Answer text={message.text} sources={message.sources} />
+                <Answer text={message.text.includes("```draw") ? drawValues(message.text, messages.slice(0, i).reverse().map(({ text }) => text)) : message.text} sources={message.sources} />
                 {(message.kept || message.missed) && <p className="kept" role="status"><span>{[message.kept && `Remembered: ${message.kept.join("; ").replace(/[.!?।]$/, "")}.`, message.missed && "Something you told me couldn't be kept. You can write it there yourself."].filter(Boolean).join(" ")}</span> <button type="button" onClick={() => setShown("plan")}>See what I remember</button></p>}
               </Fragment>))}
             {writing && <><p className="mine">{writing.question}</p>{writing.text ? <Answer text={writing.text} /> : <p className="typing" aria-hidden="true"><i /><i /><i /></p>}</>}
