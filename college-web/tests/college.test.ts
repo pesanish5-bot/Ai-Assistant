@@ -897,7 +897,7 @@ test("a made-up tutorial question or a wrong sum is answered again before it is 
   const early = api.asked.length;
   replies = ["| Two pens | Very important | Always | Unit 3 Tutorial Q2 |"];
   assert.equal((await riya.say("are two pens important, is it asked", { chat: first.chat })).last.done.text, "| Two pens | When asked | Always | Unit 3 Tutorial Q2 |");
-  assert.match(sent(early), /old papers of this subject are open below: End 2025\.pdf[^]*<papers>\\n\[End 2025\.pdf, page 1 of 1\]\\n4 \(b\) Two pens/);
+  assert.match(sent(early), /<papers>\\n\[End 2025\.pdf, page 1 of 1\]\\n4 \(b\) Two pens[^]*old papers of this subject are open above: End 2025\.pdf/);
   assert.equal(sent(early).match(/<\/papers>/g)!.length, 1);
 
   const WRONG = "So\n\n$$E(X) = 1 \\cdot \\frac{0.20}{0.45} + 2 \\cdot \\frac{0.10}{0.45} = \\frac{4}{9}$$";
