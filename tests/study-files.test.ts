@@ -11,7 +11,7 @@ import type { LanguageModelProvider } from "../core/llm.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
 import { StudyFiles, type StudyRequest } from "../core/studyFiles.ts";
-import { asksForQuestion, inventedQuestion, rushed } from "../core/studyLesson.ts";
+import { asksForQuestion, fairTable, inventedQuestion, rushed } from "../core/studyLesson.ts";
 import { createPcMediaTool } from "../core/integrations/pcMedia.ts";
 import { ToolRegistry } from "../core/tools.ts";
 
@@ -335,6 +335,8 @@ test("asked whether something is important, the subject's old papers lie open; o
   assert.match(open, /SEE 2025\.txt/);
   assert.doesNotMatch(open, /Bake it/, "not another subject's paper");
   assert.match(await files.exam("is bread important for the cooking exam", []), /Bake it/);
+  const row = (asked: string, how = "Very important") => `| Comparing | ${how} | Two groups | ${asked} |`;
+  assert.equal(fairTable(`Yes.\n${row("Tutorial-5 (Q. 5)")}\n${row("SEE Model Paper (Q. 5b), Tutorial-5 (Q. 4)")}\n${row("not in these files")}`), `Yes.\n${row("Tutorial-5 (Q. 5)", "When asked")}\n${row("SEE Model Paper (Q. 5b), Tutorial-5 (Q. 4)")}\n${row("not in these files")}`, "only a tutorial asks for the first");
   assert.match(await files.exam("is this important", []), /no old paper of this subject/);
   for (const other of ["good morning", "give me question 4", "make a pdf of the important questions", "remember this, it is important"]) assert.equal(await files.exam(other, ["Unit 5 of Rivers"]), "", other);
 });
