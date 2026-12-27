@@ -21,6 +21,9 @@ import UiActionPreview from "./hud/UiActionPreview";
 import { isSafeUiActionPreview } from "./hud/uiActionPreviewCheck";
 import ClipboardPreview from "./hud/ClipboardPreview";
 import { isSafeClipboardPreview } from "./hud/clipboardPreviewCheck";
+import Drawing from "./drawing/Drawing";
+import { withoutDrawings } from "../core/drawing.ts";
+import { markdown } from "../core/studyPage.ts";
 import type { PermissionPreview } from "../core/permissions";
 
 interface ConsoleMessage {
@@ -88,17 +91,21 @@ interface ConversationSnapshot {
   pending: (PendingConfirmation & { expiresAt: string }) | null;
 }
 
-/** What Bakshi writes between ``` lines is his board: shown, not read aloud. */
+/** What Bakshi writes between ``` lines is his board: shown, not read aloud. ```draw is a drawing. */
 function withBoard(text: string) {
-  return text.split(/\s*```[a-z]*(?:\n|$)|\s*```\s*/i).map((part, i) => i % 2 ? <span key={i} className={s.board}>
+  const kinds = [...text.matchAll(/```([a-z]*)/gi)].map(([, kind]) => kind);
+  const parts = text.split(/\s*```[a-z]*(?:\n|$)|\s*```\s*/i);
+  return parts.map((part, i) => i % 2 === 0 ? withPdf(part) : kinds[i - 1] === "draw" ? <Drawing key={i} source={part} growing={i === parts.length - 1} /> : <span key={i} className={s.board}>
     {part.replace(/^\n+|\s+$/g, "").split("\n").map((line, n) => <span key={n} data-row={/\S {2,}\S/.test(line) || undefined}>{line}{"\n"}</span>)}
-  </span> : withPdf(part));
+  </span>);
 }
 
 /** "[pdf:…]" in a message is a PDF he made. */
 function withPdf(text: string) {
   return text.split(/\s*\[pdf:([a-f0-9]{8})\]/).map((part, i) => i % 2
-    ? <button key={i} type="button" className={s.openPdf} onClick={() => window.dispatchEvent(new CustomEvent(OPEN_PDF_EVENT, { detail: { id: part } }))}>Open the PDF</button> : part);
+    ? <button key={i} type="button" className={s.openPdf} onClick={() => window.dispatchEvent(new CustomEvent(OPEN_PDF_EVENT, { detail: { id: part } }))}>Open the PDF</button>
+    // markdown() escapes everything in the text; only its own tags come out.
+    : part.trim() && <div key={i} className={s.written} dangerouslySetInnerHTML={{ __html: markdown(part) }} />);
 }
 
 function when(timestamp: string) {
@@ -647,7 +654,7 @@ export default function AssistantConsole() {
             <ul className={s.list}>
               {found.map((item) => (
                 <li key={item.id}>
-                  <span>{item.role === "user" ? "You" : "Bakshi"}{item.timestamp && `, ${when(item.timestamp)}`}: {item.text.replace(/```[a-z]*|\[pdf:\w+\]/gi, "").replace(/\s+/g, " ").slice(0, 160)}</span>
+                  <span>{item.role === "user" ? "You" : "Bakshi"}{item.timestamp && `, ${when(item.timestamp)}`}: {withoutDrawings(item.text).replace(/```[a-z]*|\[pdf:\w+\]/gi, "").replace(/\s+/g, " ").slice(0, 160)}</span>
                   <button type="button" className={s.smallBtn} onClick={() => void showMessage(item.id)}>Show</button>
                 </li>
               ))}
@@ -675,7 +682,7 @@ export default function AssistantConsole() {
                 </svg>
               )}
             </p>
-            <p className={s.body} data-long={message.text.length > 180 || undefined}>{withBoard(message.text)}</p>
+            <div className={s.body} data-long={message.text.length > 180 || undefined}>{message.role === "user" ? message.text : withBoard(message.text)}</div>
             {message.id !== 0 && !message.temporary && (
               <button type="button" className={s.copy} onClick={() => void copyMessage(message)}>
                 {copied === message.id ? "Copied" : "Copy"}

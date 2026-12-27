@@ -458,7 +458,7 @@ test("a page whose formulas lost their letters is read once from its picture (20
 });
 
 test("a question asked for comes without its solution, and the next one only when they say so (2026-12-27)", async () => {
-  for (const ask of ["lets move forward to question 3", "can you tell me the question again", "Question 4", "whats the question bro i finished no 2 , give me question 3 not the summary", "ok, next question 5"]) assert.equal(asksForQuestion(ask), true, ask);
+  for (const ask of ["lets move forward to question 3", "can you tell me the question again", "Question 4", "Question", "whats the question bro i finished no 2 , give me question 3 not the summary", "ok, next question 5"]) assert.equal(asksForQuestion(ask), true, ask);
   for (const other of ["solve question 2", "how do I do question 2", "give me the whole question 2", "for question no 2 i am asking", "show me the question paper", "give me 5 questions", "what is a median"]) assert.equal(asksForQuestion(other), false, other);
   const three = "> **3. The five-number summary is given: 10, 20, 30, 40, 60. Draw the box plot.**\n";
   assert.match(rushed("move to question 3", `${three}\nIQR = 40 - 20 = 20`, [])!, /only that question/);

@@ -3,6 +3,7 @@ export const TEST_CHECK_NOTE_LIMIT = 200;
 /** The owner's daily worksheet: what was built, in the order to try it. The next one replaces these lines and the title. */
 export const WORKSHEET_TITLE = "Daily worksheet, 24 Dec: exam PDFs";
 export const WORKSHEET = [
+  { id: "w-drawing", label: "Drawings: in a lesson say “draw the box plot of question 3 for me”. Press Next step until the end, then pull a gold dot. Does the picture change, and did the words under it help you understand?" },
   { id: "w-question-only", label: "One question at a time: in a lesson say “give me question 4”. Does only the question come, without any answer? Then say “answer”: he must solve it, ask if it is clear, and wait. The next question comes only when you say so." },
   { id: "w-lesson-next", label: "Lesson after a break: in the middle of a tutorial, wait an hour, then say only “next”. Does he give the next question of the same topic, with the same words as in the tutorial, and no song is skipped?" },
   { id: "w-remember", label: "Remembering: in a lesson say “remember, always give me the formula first”. Does “Remembered for every lesson” stand under his answer? Then say “forget the rule about the formula”: he must ask you twice before it is gone." },

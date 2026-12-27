@@ -9,6 +9,7 @@ import { deviceAuthHeaders } from "@/lib/deviceToken";
 import styles from "./MiniPanel.module.css";
 import IslandPreview from "./design/IslandPreview";
 import { islandState } from "@/lib/islandState";
+import { withoutDrawings } from "../core/drawing.ts";
 
 interface MiniMessage {
   role: "user" | "assistant";
@@ -144,7 +145,7 @@ export default function MiniPanel({ island = false }: { island?: boolean }) {
                   const lastUser = [...messages].reverse().find((message) => message.role === "user");
                   const lastAssistant = [...messages].reverse().find((message) => message.role === "assistant");
                   setHeard(lastUser?.text ?? "");
-                  setReply((lastAssistant?.text ?? "").replace(/\s*```[a-z]*|\s*\[pdf:[a-f0-9]{8}\]/gi, "").trim());
+                  setReply(withoutDrawings(lastAssistant?.text ?? "").replace(/\s*```[a-z]*|\s*\[pdf:[a-f0-9]{8}\]/gi, "").trim());
                   const next = snapshot.pending;
                   setPending(next && typeof next.id === "string" && typeof next.message === "string"
                     && Date.parse(next.expiresAt) > Date.now() ? next : null);

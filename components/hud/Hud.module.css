@@ -638,6 +638,18 @@
   overflow-wrap: anywhere;
 }
 
+/* An answer with its headings, lists and quotes. */
+.written { white-space: normal; }
+.written > * { margin: 0 0 0.7em; padding: 0; list-style: none; }
+.written > :last-child { margin-bottom: 0; }
+.written h3 { font: 400 1.15em/1.3 var(--display); }
+.written li { display: flex; gap: 0.6em; margin-bottom: 0.3em; text-align: left; }
+.written li > :global(.mark) { flex: none; min-width: 1.2em; color: var(--gold); }
+.written blockquote { padding: 10px 16px; border-left: 3px solid var(--gold); border-radius: 4px 14px 14px 4px; background: rgba(255, 196, 107, 0.09); text-align: left; }
+.written table { display: block; overflow-x: auto; border-collapse: collapse; }
+.written :is(th, td) { padding: 6px 12px; border: 1px solid var(--line); text-align: left; }
+.written code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 0.94em; }
+
 /* The columns of a table stay in line; longer sentences wrap. */
 .board span[data-row] { white-space: pre; }
 
