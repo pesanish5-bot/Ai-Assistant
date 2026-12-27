@@ -1,3 +1,4 @@
+import { PAGE_LINE } from "../../core/studyLesson.ts";
 import { plainMath } from "../../core/plainMath.ts";
 
 /** Signs a voice skips or misreads (the PC's list: voice/speech_text.py). */
@@ -10,19 +11,19 @@ const speakable = (line: string) => {
   return (/[\u0900-\u09FF]/.test(text) ? text : text.replace(/\bP\(([^()|]+)\|([^()|]+)\)/g, "P of $1 given $2").replace(/[=≤≥≠≈×·÷√²³Σ∪∩∞→]/g, sign => ` ${SIGNS[sign]} `).replace(/(?<![\d/])(\d{1,4})\/(\d{1,4})(?![\d/])/g, "$1 over $2")).replace(/\s+/g, " ").trim();
 };
 
-/** What is said of an answer, sentence by sentence. Formulas, tables and code on their own lines are for the eyes. */
+/** What is said of an answer, sentence by sentence. Formulas, tables, lists, quotes, headings and code are for the eyes: read aloud they sound like a page. */
 export function aloud(markdown: string): string[] {
-  return markdown.replace(BOARD, "\n").split("\n").filter(line => !/^\s*(?:\||[-*_]{3,}\s*$)/.test(line)).map(speakable)
+  return markdown.replace(BOARD, "\n").split("\n").filter(line => !PAGE_LINE.test(line) && !/^\s*[-*_]{3,}\s*$/.test(line)).map(speakable)
     .flatMap(line => line.split(/(?<=[.!?:।])\s+/)).flatMap(sentence => sentence.match(/.{1,180}(?:[,;]\s|\s|$)|.{180}/g) ?? []).map(part => part.trim()).filter(part => /[\p{L}\p{N}]/u.test(part));
 }
 
-/** The part of a growing answer that will not change any more: up to the last full sentence or line, never inside a formula or table. */
+/** The part of a growing answer that will not change any more: up to the last full sentence or line, never inside a formula, a table or bold words. */
 export function finished(text: string): string {
   const ends = [...text.matchAll(/\n|(?:(?<!\d)\.|[!?।])\s/g)].map(({ index }) => index + 1);
   for (const end of ends.reverse()) {
     const part = text.slice(0, end);
     const open = part.replace(/```[\s\S]*?```|\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]/g, "");
-    if (!/```|\$\$|\\\[/.test(open) && (open.split("\n").at(-1)!.match(/\$/g)?.length ?? 0) % 2 === 0) return part;
+    if (!/```|\$\$|\\\[/.test(open) && (open.split("\n").at(-1)!.match(/\$/g)?.length ?? 0) % 2 === 0 && open.split("\n").at(-1)!.split("**").length % 2) return part;
   }
   return "";
 }

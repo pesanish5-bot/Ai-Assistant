@@ -49,7 +49,7 @@ type Open = "" | "menu" | "again" | (typeof CELLS)[number][0];
 
 // Everything in the text is escaped by markdown(); only its own tags come out.
 const Answer = memo(function Answer({ text, sources }: { text: string; sources?: Source[] }) {
-  const parts = useMemo(() => text.split(/```draw\s*([\s\S]*?)(?:```|$)/).map((part, i) => i % 2 ? part : markdown(part)), [text]);
+  const parts = useMemo(() => text.split(/```draw\s*([\s\S]*?)(?:```|$)/).map((part, i) => i % 2 ? part : part.split(/```show\s*([\s\S]*?)(?:```|$)/).map((piece, n) => n % 2 ? `<div class="shown">${markdown(piece)}</div>` : markdown(piece)).join("")), [text]);
   return (
     <article className="answer" aria-label="Bakshi">
       {parts.map((part, i) => i % 2 ? <Drawing key={i} source={part} growing={!text.trimEnd().endsWith("```") && i === parts.length - 2 && !parts[i + 1]} /> : <div key={i} dangerouslySetInnerHTML={{ __html: part }} />)}

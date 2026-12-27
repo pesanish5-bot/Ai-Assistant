@@ -368,8 +368,8 @@ test("asked again: the student's own papers and the class's, without a model and
 });
 
 test("talking: the answer is read as a person says it, and formulas, tables and code are only shown", async t => {
-  const answer = "### Joint tables\nHere $P(X=1) = \\frac{3}{21}$, so it is **small**. Look at the table:\n\n| x | P |\n| --- | --- |\n| 1 | 3/21 |\n\n$$\\sum_x f(x) = 1$$\n\n```\nint x = 4;\n```\n1. Is it clear? 🙂";
-  assert.deepEqual(aloud(answer), ["Joint tables", "Here P(X equals 1) equals 3 over 21, so it is small.", "Look at the table:", "Is it clear?"]);
+  const answer = "### Joint tables\nHere $P(X=1) = \\frac{3}{21}$, so it is **small**. Look at the table:\n\n| x | P |\n| --- | --- |\n| 1 | 3/21 |\n\n$$\\sum_x f(x) = 1$$\n\n```\nint x = 4;\n```\n> 4. Find P(X = 2).\n\n**Step 1. Look at it**\n- First. Then second.\n\n```show\nRef: Notes, page 2\n```\nIs it clear? 🙂";
+  assert.deepEqual(aloud(answer), ["Here P(X equals 1) equals 3 over 21, so it is small.", "Look at the table:", "Is it clear?"]);
   assert.deepEqual(aloud("यह $x^2$ है। ठीक है?"), ["यह x² है।", "ठीक है?"]);
   assert.deepEqual([languageOf("ঠিক আছে?"), languageOf("ठीक है?"), languageOf("Fine?")], ["bn", "hi", "en"]);
   // Read while it is still written: what was said once never changes, and nothing is said twice.

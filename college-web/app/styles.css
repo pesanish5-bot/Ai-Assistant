@@ -126,6 +126,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .answer > div > ul li { display: flex; gap: .6rem; margin-bottom: .3rem; }
 .answer li.deep { margin-left: 1.4rem; }
 .answer li > span:last-child { flex: 1; }
+.answer .shown { margin: .8rem 0; padding: .9rem 1.1rem; border-left: 3px solid var(--gold); border-radius: 4px 14px 14px 4px; background: var(--wall); } .answer .shown > :last-child { margin-bottom: 0; } .answer .shown li { display: flex; gap: .6rem; margin-bottom: .3rem; } .answer .shown blockquote { padding: 0; border: 0; background: none; }
 .answer .mark { min-width: 1.1rem; color: var(--gold); }
 .answer pre { margin: .5rem 0 1rem; padding: .8rem 1rem; border-radius: 10px; background: var(--wall); font: .9rem/1.5 Consolas, ui-monospace, monospace; white-space: pre-wrap; }
 .answer code { font: .92em Consolas, ui-monospace, monospace; }
