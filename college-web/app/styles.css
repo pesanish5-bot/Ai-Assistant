@@ -58,10 +58,10 @@ small, .quiet { color: var(--muted); font-size: .875rem; }
 
 .glance, .corner { position: absolute; z-index: 8; top: var(--gutter); display: flex; align-items: center; min-height: 46px; }
 .glance { left: var(--gutter); gap: 14px; color: var(--soft); pointer-events: none; }
-.glance time { min-width: 2.4em; color: var(--text); font: 300 34px/1 var(--display); font-variant-numeric: tabular-nums; }
+.glance time { flex: none; min-width: 2.4em; color: var(--text); font: 300 34px/1 var(--display); font-variant-numeric: tabular-nums; }
 .glance [data-low] { color: var(--gold); }
 .corner { right: var(--gutter); gap: 8px; }
-.corner [aria-expanded=true] { border-color: var(--gold); background: var(--gold); color: var(--on-gold); }
+.corner button[aria-expanded=true] { border-color: var(--gold); background: var(--gold); color: var(--on-gold); }
 
 /* Eleven bubbles: one turn is 360 / 11 degrees. */
 .ring { z-index: 6; --cell: 88px; --step: 32.727deg; }
@@ -163,7 +163,7 @@ input[type=radio] { width: 20px; height: 20px; flex: none; accent-color: var(--g
 .files + .pdfs { margin-top: 34px; padding-top: 28px; border-top: 1px solid var(--line); }
 .sheet li > button { flex: none; }
 .sheet li > .name { flex: 0 1 auto; line-height: 1.4; }
-.sheet [aria-pressed=true] { border-color: var(--gold); background: var(--gold); color: var(--on-gold); }
+.sheet button[aria-pressed=true] { border-color: var(--gold); background: var(--gold); color: var(--on-gold); }
 .sheet .row > * { flex: 1; white-space: nowrap; }
 .camera { position: absolute; z-index: 5; top: 82px; left: var(--gutter); width: 112px; overflow: hidden; border: 1px solid var(--line); border-radius: 18px 18px 18px 6px; background: var(--void); pointer-events: none; }
 .camera :is(video, canvas) { display: block; width: 100%; height: 84px; }
