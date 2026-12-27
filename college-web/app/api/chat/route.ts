@@ -2,7 +2,7 @@ import { cleanPhoto } from "../../../../student-web/lib/photo-clean.ts";
 import { withoutClaims } from "../../../../core/remember.ts";
 import { mistake } from "../../../lib/check.ts";
 import { plainMath } from "../../../../core/plainMath.ts";
-import { asksForQuestion, QUESTION_ONLY, rushed } from "../../../../core/studyLesson.ts";
+import { asksForQuestion, QUESTION_ONLY, rushed, unclear } from "../../../../core/studyLesson.ts";
 import { LimitReached } from "../../../lib/db.ts";
 import { classList, deskOf } from "../../../lib/desk.ts";
 import { ONE_AT_A_TIME, shown, split } from "../../../lib/memory.ts";
@@ -93,7 +93,8 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
         const check = (said: string) => {
           const found = mistake(said, name => desk.cited(name));
           const early = found || !oneAtATime ? undefined : rushed(question, plainMath(said), before.filter(({ role }) => role === "assistant").map(({ text }) => plainMath(text)));
-          return found ?? (early ? { again: early, note: "" } : undefined);
+          const again = found ? undefined : early ?? unclear(said);
+          return found ?? (again ? { again, note: "" } : undefined);
         };
         let wrong = check(clean);
         if (wrong && !answer.cut) {

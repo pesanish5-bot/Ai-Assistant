@@ -6,6 +6,7 @@ import { preparePhoto } from "../../student-web/lib/photo.ts";
 import { call, said } from "./call.ts";
 import Again from "./again.tsx";
 import Calendar from "../../components/calendar/Calendar.tsx";
+import Drawing from "../../components/drawing/Drawing.tsx";
 import type { CalendarView } from "../../lib/calendarDays.ts";
 import Files, { type ClassFiles, type DeskFile } from "./files.tsx";
 import LeftToday, { type Left } from "./left.tsx";
@@ -48,10 +49,10 @@ type Open = "" | "menu" | "again" | (typeof CELLS)[number][0];
 
 // Everything in the text is escaped by markdown(); only its own tags come out.
 const Answer = memo(function Answer({ text, sources }: { text: string; sources?: Source[] }) {
-  const html = useMemo(() => markdown(text), [text]);
+  const parts = useMemo(() => text.split(/```draw\s*([\s\S]*?)(?:```|$)/).map((part, i) => i % 2 ? part : markdown(part)), [text]);
   return (
     <article className="answer" aria-label="Bakshi">
-      <div dangerouslySetInnerHTML={{ __html: html }} />
+      {parts.map((part, i) => i % 2 ? <Drawing key={i} source={part} growing={!text.trimEnd().endsWith("```") && i === parts.length - 2 && !parts[i + 1]} /> : <div key={i} dangerouslySetInnerHTML={{ __html: part }} />)}
       {!!sources?.length && <ul className="sources" aria-label="Sources">{sources.map(({ url, title }) => <li key={url}><a href={url} target="_blank" rel="noreferrer noopener">{title}</a></li>)}</ul>}
     </article>
   );

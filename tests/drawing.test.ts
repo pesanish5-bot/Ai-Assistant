@@ -14,6 +14,7 @@ test("a box plot is worked out as in the class notes, and says what it shows", (
   assert.match(one, /IQR: 34\.25 − 18\.5 = 15\.75/);
   const far = boxOf("", [10, 12, 14, 15, 16, 18, 20, 22, 24, 26, 28, 30, 75]);
   assert.deepEqual([far.outliers, whiskers(far)], [[75], [10, 30]]);
+  assert.match(captions({ kind: "box", title: "", sets: [far] }).at(-1)!, /^Without 75, both sides .* symmetric/);
   // The question he could not follow: the right whisker is longer, not equal.
   assert.match(captions(draw({ kind: "box", five: [10, 20, 30, 40, 60] })).at(-1)!, /right side of the median is longer \(30 against 20\).*skewed to the right/);
   assert.match(captions(draw({ kind: "box", groups: [{ name: "A", data: [20, 25, 30, 35, 40] }, { name: "B", data: [15, 20, 25, 30, 90] }] })).at(-1)!, /A: no outliers/);

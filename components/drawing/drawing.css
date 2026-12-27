@@ -1,9 +1,9 @@
 /* Drawings in a lesson, for the PC and the website. Colours and --display come from the page around them. */
 .drawing { display: grid; gap: 10px; max-width: 620px; margin: 14px 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 18px; background: rgba(3, 20, 27, .72); color: var(--text); font: 400 1rem/1.5 "Segoe UI Variable Text", "Segoe UI", "Nirmala UI", system-ui, sans-serif; text-align: left; white-space: normal; }
 .drawing > b { font: 400 1.2rem/1.3 var(--display); }
-.drawing svg { display: block; width: 100%; height: auto; overflow: visible; user-select: none; }
+.drawing svg { display: block; width: 100%; height: auto; overflow: visible; user-select: none; stroke: none; }
 .drawing text { fill: var(--text); font-size: 13px; text-anchor: middle; font-variant-numeric: tabular-nums; }
-.drawing text.name { text-anchor: start; fill: var(--muted); } .drawing text.side { text-anchor: end; } .drawing text.tight { font-size: 10px; } .drawing text.big { font: 600 19px var(--display); }
+.drawing text.what { text-anchor: start; fill: var(--muted); } .drawing :is(text.side, text.before) { text-anchor: end; } .drawing text.after { text-anchor: start; } .drawing text.tight { font-size: 10px; } .drawing text.big { font: 600 19px var(--display); paint-order: stroke; stroke: #03141b; stroke-width: 5px; }
 .drawing .axis line { stroke: var(--muted); stroke-width: 1.5; } .drawing .axis line.faint { stroke: var(--line); stroke-width: 1; } .drawing .axis text { fill: var(--muted); }
 .drawing :is(.whisker, .quartile, .median, .curve, .guide, .fit) { fill: none; stroke: var(--text); stroke-width: 2.5; stroke-linecap: round; }
 .drawing g > text { stroke: none; }
@@ -29,4 +29,6 @@
 .drawing .flow li[data-now] { border-color: var(--gold); } .drawing .flow li[hidden] { display: none; }
 .drawing .flow li + li::before { content: "↓"; position: absolute; bottom: 100%; left: 0; right: 0; height: 30px; line-height: 28px; color: var(--muted); }
 .drawing .flow[data-loop]::after { content: "↺"; font-size: 1.5rem; line-height: 1; color: var(--gold); }
+/* On a phone the picture is about half as wide: the words and dots must not shrink with it. */
+@media (max-width: 600px) { .drawing { padding: 14px 12px; } .drawing text { font-size: 19px; } .drawing text.tight { font-size: 13px; } .drawing text.big { font-size: 25px; } .drawing .grip { r: 28px; } .drawing .knob { r: 10px; } .drawing .knob.little { r: 7px; } }
 @media (prefers-reduced-motion: no-preference) { .drawing .in, .drawing .flow li { animation: drawing-in 420ms ease-out backwards; } @keyframes drawing-in { from { opacity: 0; } } }
