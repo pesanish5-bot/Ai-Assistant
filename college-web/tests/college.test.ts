@@ -907,5 +907,8 @@ test("sums as this teacher writes them: nothing right is called wrong", () => {
     "$\\sqrt{16} + 1 = 5$", "$2^3 + 1 = 9$", "$x_1 = 3 + 4 = 7$", "$\\binom{5}{2} = 10$", "$P(A) = \\frac{3}{6} = 0.5$", "**Total:** $3 \\times 4 = 12$", "$1{,}000 + 20 = 1{,}020$",
     "Not quite: you wrote $7 \\times 8 = 54$, but it is 56.", "The bill is $5 and $10, so $5 + 10 = 15$."]) assert.equal(mistake(right, none), undefined, right);
   for (const wrong of ["$2 + 3 = 6$", "So the mean is $\\frac{3 + 5}{2} = 5$, which is close.", "| 1 | $3 \\times 4 = 13$ |", "$$\\begin{aligned}2 + 3 &= 5\\\\ 5 \\times 2 &= 11\\end{aligned}$$", "$10 \\div \\frac{1}{2} = 5$"]) assert.ok(mistake(wrong, none), wrong);
+  const asked = ["I don't understand", "> 4. Data: 10, 12, 14, 15, 16, 18, 20, 22, 24, 26, 28, 30, 75."];
+  assert.match(mistake("For question 4, $Q_1 = 15$ and $Q_3 = 26$, so $IQR = 11$.", none, asked)!.note, /14\.5, not 15/);
+  assert.equal(mistake("For question 4, $Q_1 = 14.5$ and $Q_3 = 27$, so $IQR = 27 - 14.5 = 12.5$.", none, asked), undefined);
   assert.match(mistake("तो $2 + 3 = 6$ है", none)!.note, /ध्यान दो/);
 });

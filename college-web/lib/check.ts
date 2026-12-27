@@ -29,7 +29,7 @@ const quotes = (markdown: string) => [...plainMath(markdown).matchAll(/(?:^[ \t]
 const SENT_AWAY = /\b(?:I|we)(?:'m| am| are)?\s+(?:\w+\s+)?(?:focus(?:ed|ing)?|here)\b[^.!?\n]{0,60}\b(?:engineering|college|semester|your (?:current )?(?:subjects|courses))\b/i;
 
 /** What is wrong with an answer: `again` asks for a better one, `note` stands under it when that is wrong too. */
-export function mistake(answer: string, find: (name: string) => CitedFile | undefined): { again: string; note: string } | undefined {
+export function mistake(answer: string, find: (name: string) => CitedFile | undefined, /** Newest first. */ earlier: readonly string[] = []): { again: string; note: string } | undefined {
   if (SENT_AWAY.test(answer)) return { again: "Your last answer sent the student away to other subjects. You teach every subject of every class. Answer their question itself now, in full, from what you know.", note: "" };
   // "> Ref: Unit IV Tutorial.pdf, page 4" with no question above it (the real model, 2026-12-27).
   const said = answer.split("\n").filter(line => !/^[ \t>]*$/.test(line));
@@ -37,7 +37,7 @@ export function mistake(answer: string, find: (name: string) => CitedFile | unde
   // Also a quote whose file is named in the sentence above it, not in a Ref.
   const invented = inventedQuestion(quotes(answer), find) ?? inventedQuestion(plainMath(answer).replace(/```[\s\S]*?(?:```|$)/g, ""), find);
   if (invented) return { again: inventedAgain(invented, answer).replace("<sheets>", "<sheets> or <pages>"), note: inventedWarning(invented, languageOf(answer)) };
-  const found = wrongSum(sums(answer));
+  const found = wrongSum(sums(answer), earlier.slice(0, 4).map(sums));
   const short = (sum: string) => sum.replace(/\(\(([\d.]+)\)\/\(([\d.]+)\)\)/g, "$1/$2");
   const wrong = found && { ...found, sum: short(found.sum), said: short(found.said) };
   return wrong && { again: sumAgain(wrong, answer), note: sumNote(wrong, languageOf(answer)) };
