@@ -162,6 +162,8 @@ function inline(text: string): string {
   const kept: string[] = [];
   const keep = (html: string) => `\uE000${kept.push(html) - 1}\uE001`;
   const marked = text.replace(/[\uE000\uE001]/g, "").replace(/`([^`\n]+)`/g, (_, code: string) => keep(`<code>${escape(code)}</code>`))
+    // "$ \frac{a}{b} $": spaces inside the signs; only with a command in it, because "$ 5 and $ 6" is money.
+    .replace(/(?<![\\$\w])\$[ \t]+([^$\n]*\\[a-z][^$\n]*?)[ \t]*\$(?!\d)/g, "$$$1$$")
     .replace(FORMULA, (_, a?: string, b?: string, c?: string, d?: string) => keep(mathml((a ?? b ?? c ?? d)!, a !== undefined || b !== undefined)));
   return escape(marked.replace(/\\([$%#&_])/g, "$1")).replace(/\*\*(\S(?:[^\n]*?\S)?)\*\*/g, "<strong>$1</strong>").replace(/(?<![\w*])\*(\S(?:[^*\n]*?\S)?)\*(?![\w*])/g, "<em>$1</em>")
     .replace(/\uE000(\d+)\uE001/g, (_, i: string) => kept[Number(i)]!);

@@ -187,6 +187,8 @@ test("formulas: fractions, bars, matrices and limits become signs; unknown code 
   assert.match(mathml("\\begin{pmatrix}1&0\\\\0&1\\end{pmatrix}"), /<mtable>(<mtr>(<mtd>.*?<\/mtd>){2}<\/mtr>){2}<\/mtable>/);
   assert.match(mathml("\\sum_{i=1}^{n} x_i^2", true), /<munderover>.*<msubsup>/);
   assert.match(mathml("\\strange{x}"), /strange/);
+  assert.match(markdown("Step deviation ($ \\frac{x_i - A}{h} $) and h"), /\(<math>.*<mfrac>.*<\/math>\) and h/);
+  assert.doesNotMatch(markdown("It costs $ 5 and $ 6"), /<math>/);
   for (const broken of ["\\frac{1", "}}}{", "\\left(", "x^", "\\begin{cases}", "\\sqrt[3", "_", ""]) assert.match(mathml(broken), /^<math/, broken);
   assert.match(markdown("It costs $5 and $10."), /\$5 and \$10/);
   assert.match(markdown("| a | b |\n|---|---|\n| $|x|$ | 2 |"), /<td><math>.*<\/td><td>2<\/td>/);

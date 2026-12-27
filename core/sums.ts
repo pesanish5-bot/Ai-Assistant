@@ -1,3 +1,5 @@
+import { boxOf } from "./drawing.ts";
+
 /**
  * The small model writes a sum out correctly and then gets it wrong: "(1 * 0.20/0.45) + (2 * 0.10/0.45) = 4/9"
  * (it is 8/9; 2026-12-26). Every "sum = number" in a lesson is worked out here before the owner sees it.
@@ -35,7 +37,31 @@ const plain = (text: string) => text.replace(/(?<!\d)\*\*|\*\*(?!\d)/g, "").repl
 /** How far a rounded or cut-off number may be from the real one; a fraction is not rounded. */
 const rounding = (text: string) => { const number = /^-?\d*(?:\.(\d+))?$/.exec(text); return !number ? 0 : number[1] ? 1.01 * 10 ** -number[1].length : 0.51; };
 
+/**
+ * A quartile that does not belong to the values above it: he gave 15 and 28 where the class's (n + 1)/4 gives 14.5 and 27 (2026-12-27).
+ * shortcut: always (n + 1)/4, like the drawings and this class; read the method from the student's notes when another class needs one.
+ */
+function wrongQuartile(text: string): WrongSum | undefined {
+  if (/\bfrequency\b|class interval/i.test(text)) return undefined;
+  const lists = (text.match(/\d+(?:\.\d+)?(?:\s*,\s*\d+(?:\.\d+)?){4,}/g) ?? []).map(list => list.split(",").map(Number)).sort((a, b) => b.length - a.length);
+  const data = lists[0];
+  // Two groups of values: which one a quartile belongs to cannot be told.
+  if (!data || data.length < 6 || !lists.every(list => list.every(number => data.includes(number)))) return undefined;
+  const { five } = boxOf("", data);
+  const drawn = /"five"\s*:\s*\[([^\]]+)\]/.exec(text)?.[1]?.split(",").map(Number);
+  for (const [name, i] of [["Q1", 1], ["Q3", 3]] as const) {
+    const said = [...text.replaceAll("**", "").replaceAll("₁", "1").replaceAll("₃", "3").matchAll(new RegExp(`^(.*?)\\b${name}\\s*(?:=|≈|:|\\bis\\b)([^\\n,;]*)`, "gm"))]
+      .filter(([, before]) => !/\S\s*[-+*/×−–]\s*$|\b(?:position|rank|place)\b/i.test(before!))
+      .map(([, , after]) => /^\s*(\d+(?:\.\d+)?)\s*(?:$|[.)](?!\d)|\band\b)/.exec(after!.split(/[=≈]/).at(-1)!)?.[1]).filter(Boolean).map(Number);
+    const wrong = [...said, ...(drawn ? [drawn[i]!] : [])].find(number => Math.abs(number - five[i]) > 0.051);
+    if (wrong !== undefined) return { sum: `${name} at position ${i}(n + 1)/4 of the ${data.length} values`, said: String(wrong), real: five[i] };
+  }
+  return undefined;
+}
+
 export function wrongSum(text: string): WrongSum | undefined {
+  const quartile = wrongQuartile(text);
+  if (quartile) return quartile;
   // Another base, a remainder or rounding down has rules of its own.
   if (/\b(?:binary|octal|hexa\w*|bcd|base\s*\d+|mod(?:ulo|ulus)?|xor|boolean|complement|integer\s+division)\b/i.test(text)) return undefined;
   for (const line of text.replace(/\n\s*(?=[=≈])/g, " ").split("\n")) {
