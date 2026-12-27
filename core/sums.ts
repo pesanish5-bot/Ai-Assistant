@@ -57,7 +57,7 @@ function wrongQuartile(text: string, earlier: readonly string[]): WrongSum | und
       .filter(([, before]) => !/\S\s*[-+*/×−–]\s*$|\b(?:position|rank|place)\b/i.test(before!))
       .map(([, , after]) => /^\s*(\d+(?:\.\d+)?)\s*(?:$|[.)](?!\d)|\band\b)/.exec(after!.split(/[=≈]/).at(-1)!)?.[1]).filter(Boolean).map(Number);
     const wrong = [...said, ...(drawn ? [drawn[i]!] : [])].find(number => Math.abs(number - five[i]) > 0.051);
-    if (wrong !== undefined) return { sum: `${name} at position ${i}(n + 1)/4 of the ${data.length} values`, said: String(wrong), real: five[i] };
+    if (wrong !== undefined) return { sum: `for these ${data.length} values Q1 = ${five[1]} and Q3 = ${five[3]}, at positions (n + 1)/4 and 3(n + 1)/4; ${name}`, said: String(wrong), real: five[i] };
   }
   return undefined;
 }

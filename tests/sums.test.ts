@@ -11,6 +11,7 @@ test("a quartile is worked out from the values it stands with, by the class's (n
   assert.equal(wrongSum("Group A: 1, 2, 3, 4, 5, 6, 7\nGroup B: 9, 10, 11, 12, 13, 14\nQ1 = 5"), undefined, "two groups");
   assert.equal(wrongSum("For question 4, Q1 = 15 and Q3 = 26", ["I don't get it", data])?.real, 14.5, "the values stood in the answer before");
   for (const right of ["Q1 = 14.5 and Q3 = 27", "Q1 is 14.5 while Q3 is 27.", "(Q1 = 14.5) (Q3 = 27)"]) assert.equal(wrongSum(right, [data]), undefined, right);
+  assert.match(wrongSum("Q1 = 15 and Q3 = 26", [data])!.sum, /Q1 = 14\.5 and Q3 = 27/, "both, also when both are wrong");
   assert.equal(wrongSum("Q1 = 14.5 and Q3 = 26", [data])?.real, 27);
   assert.equal(wrongSum("Q1 = 20 and Q3 = 40"), undefined, "a given summary has no values");
 });
