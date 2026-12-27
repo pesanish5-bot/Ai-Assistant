@@ -895,8 +895,8 @@ test("a made-up tutorial question or a wrong sum is answered again before it is 
   assert.match((await riya.say("one more", { chat: first.chat })).last.done.text, /\n\n> Careful: I checked, and I can't find this question in Unit 3 Tutorial\.pdf/);
 
   const early = api.asked.length;
-  replies = ["Yes."];
-  await riya.say("are two pens important, is it asked", { chat: first.chat });
+  replies = ["| Two pens | Very important | Always | Unit 3 Tutorial Q2 |"];
+  assert.equal((await riya.say("are two pens important, is it asked", { chat: first.chat })).last.done.text, "| Two pens | When asked | Always | Unit 3 Tutorial Q2 |");
   assert.match(sent(early), /old papers of this subject are open below: End 2025\.pdf[^]*<papers>\\n\[End 2025\.pdf, page 1 of 1\]\\n4 \(b\) Two pens/);
   assert.equal(sent(early).match(/<\/papers>/g)!.length, 1);
 

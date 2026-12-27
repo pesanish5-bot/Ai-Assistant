@@ -2,7 +2,7 @@ import { cleanPhoto } from "../../../../student-web/lib/photo-clean.ts";
 import { withoutClaims } from "../../../../core/remember.ts";
 import { mistake } from "../../../lib/check.ts";
 import { plainMath } from "../../../../core/plainMath.ts";
-import { asksForQuestion, QUESTION_ONLY, rushed, unclear } from "../../../../core/studyLesson.ts";
+import { asksForQuestion, asksWhatMatters, fairTable, QUESTION_ONLY, rushed, unclear } from "../../../../core/studyLesson.ts";
 import { LimitReached } from "../../../lib/db.ts";
 import { classList, deskOf } from "../../../lib/desk.ts";
 import { ONE_AT_A_TIME, shown, split } from "../../../lib/memory.ts";
@@ -115,6 +115,7 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
           } catch (error) { if (!(error instanceof LimitReached)) logProblem("/api/chat again", error); }
         }
         if (read) answer = { ...answer, sources: [{ title: read.title, url: read.url }, ...answer.sources] };
+        if (asksWhatMatters(question)) clean = fairTable(clean);
         const said = clean.trim() || "Okay. What do you want to work on first?";
         // Not after the chat was deleted, or the memory changed by hand, while the answer was written. A plan is part of the answer, so this comes first; a mistake here never loses the answer.
         let kept: string[] = [];
