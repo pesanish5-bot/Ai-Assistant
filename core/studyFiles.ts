@@ -5,7 +5,7 @@ import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { MAX_STUDY_FILE, readStudyFile, readZip, STUDY_TYPES, studyPagePictures, type StudyPage } from "./integrations/studyReader.ts";
-import { citedNames, inventedQuestion, lostLetters } from "./studyLesson.ts";
+import { asksWhatMatters, citedNames, inventedQuestion, lostLetters, whatMatters } from "./studyLesson.ts";
 import { repeats, type SubjectRepeats } from "./studyRepeats.ts";
 
 /**
@@ -395,6 +395,44 @@ export class StudyFiles {
       lines.push(`Pages of their own notes on this. Solve with the method shown here, also when you know another one:\n<notes>\n${notes.map(({ file, number }) => `[${path.basename(file.rel)}, page ${number} of ${file.pages.length}]\n${shown(file, number).text.slice(0, 1_500)}`).join("\n")}\n</notes>`);
     }
     return lines.join("\n");
+  }
+
+  /**
+   * "Is this important?": the old papers of the subject they are in, whole. In a lesson he never looked
+   * into them and answered from memory (2026-12-27). `said`: the message, then what came before, newest first.
+   */
+  async papersOn(said: readonly string[]): Promise<{ names: string[]; text: string }> {
+    const all = this.all();
+    // A loose file has no folder that says its subject; its first page does.
+    const loose = ({ source, file }: (typeof all)[number]) => !!source.added && !file.rel.includes("/");
+    const names = [...new Set(all.filter(entry => !loose(entry)).map(({ subject }) => subject))];
+    /** How much of a subject's name was heard: "Department of Mathematics" stands on the probability papers too. */
+    const share = (name: string, heard: string[]) => {
+      const parts = words(name).filter(word => word.length > 2 && word !== "and");
+      return parts.filter(word => heard.some(other => other === word || word.length > 3 && other.length > 3 && (other.startsWith(word) || word.startsWith(other)))).length / Math.max(parts.length, 1);
+    };
+    const best = (heard: string[]) => names.map(name => ({ name, part: share(name, heard) })).filter(({ part }) => part > 0).sort((x, y) => y.part - x.part)[0]?.name;
+    const subjectOf = (entry: (typeof all)[number]) => loose(entry) ? best(words(entry.file.pages[0]?.text.slice(0, 1_500) ?? "")) ?? entry.subject : entry.subject;
+    const papers = all.filter(({ file }) => PAPER.test(plain(file.rel)) && file.pages.some(({ text }) => text.trim())).map(entry => ({ ...entry, subject: subjectOf(entry) }));
+    const subject = said.flatMap(text => [...citedNames(text).flatMap(name => this.named(name) ?? []).map(subjectOf), best(words(text))]).find(name => papers.some(entry => entry.subject === name));
+    // Only loose files, as a student on the website has them: there is no subject to choose.
+    const found = subject ? papers.filter(entry => entry.subject === subject) : names.length ? [] : papers;
+    const inOrder = this.ranked(found, said.slice(0, 2).join(" ")).map(({ page }) => page.stored);
+    const place = (page: StoredPage) => inOrder.indexOf(page) + 1 || 1_000;
+    let left = LESSON_CHARS;
+    const kept = found.flatMap(entry => entry.file.pages.map((stored, i) => ({ entry, page: i + 1, rank: place(stored) }))).sort((a, b) => a.rank - b.rank)
+      .filter(({ entry, page }) => (left -= shown(entry.file, page).text.length) > 0);
+    // shortcut: eight badly read pages are looked at in one answer, the others at the next one; raise it when papers of scans stay unread.
+    await this.look(kept.slice(0, 8).map(({ entry, page }) => ({ entry, pages: [page] })));
+    const open = found.map(entry => ({ name: path.basename(entry.file.rel), of: entry.file, pages: kept.filter(page => page.entry === entry).map(({ page }) => page).sort((a, b) => a - b) })).filter(({ pages }) => pages.length);
+    return { names: open.map(({ name }) => name), text: open.flatMap(({ name, of: file, pages }) => pages.map(page => `[${name}, page ${page} of ${file.pages.length}]\n${shown(file, page).text.replaceAll("</papers>", "")}`)).join("\n") };
+  }
+
+  /** What goes to the model with such a question; nothing for any other. */
+  async exam(message: string, replies: readonly string[]): Promise<string> {
+    if (!asksWhatMatters(message)) return "";
+    const { names, text } = await this.papersOn([message, ...replies]);
+    return whatMatters(names) + (text ? `\n${NOTICE}\n<papers>\n${text}\n</papers>` : "");
   }
 
   /** Whether the sheet a message names ("Tutorial-5") is here; undefined when it names none. */

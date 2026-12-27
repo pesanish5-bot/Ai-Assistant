@@ -102,6 +102,20 @@ export const asksForQuestion = (message: string) => message.split(/[,.?!\n]+|\b(
 
 export const QUESTION_ONLY = "In their newest message they ask to READ a question. Give only that question, word for word with its number and page, then one short sentence that it is their turn: no given values listed, no method, no hint, nothing solved, also when it was shown or solved before. If it needs a method you have not taught them yet, offer in that sentence to explain it first. If they said that the one before is finished, believe them and do not go back to it.";
 
+const MATTERS = /\b(?:imp|important|importance|weightage|high[- ]yield)\b|\b(?:asked|comes?|came|coming|appears?)\b.{0,30}\b(?:exams?|tests?|papers?|see)\b|\b(?:are|is|will|do|does)\s+(?:they|these|those|this|that|it)\s+(?:be\s+)?(?:asked|come)\b|\bcan i (?:skip|leave)\b|महत्वपूर्ण|इम्पोर्टेंट|গুরুত্বপূর্ণ|ইম্পর্ট্যান্ট/iu;
+const OTHER_WISH = /\b(?:remember|remind|pdf|important\s+(?:questions?|thing))\b/i;
+/** "Box plot and conclusion, are those imp?": whether the exam asks for something, not a wish for questions or a PDF. */
+export const asksWhatMatters = (message: string) => MATTERS.test(message) && !OTHER_WISH.test(message);
+
+/** GPT answered this with a table and he pasted the question again (2026-12-27); the papers say more than either. */
+export const whatMatters = (papers: readonly string[]) => `They ask what matters for the exam. This answer is only about that: begin no new question, do not copy the last question again, solve nothing. Before you write, look for each thing they named in ${papers.length ? "<papers> and in " : ""}the exercise sheets above.
+${papers.length ? `Their old papers of this subject are open below: ${papers.join("; ")}. A model paper is called a model paper. A class test from before a topic was taught says nothing against it. Leave out a paper whose own title is another subject.` : "There is no old paper of this subject among their files: say so in one sentence, and judge only from their sheets and notes."}
+1. One sentence: yes or no, and which papers ask for it, with the printed question number.
+2. A Markdown table, not on the board: | What | How important | When to write it | Asked in |. One row for each thing they named, then the other steps such a question needs; eight rows at most. "Very important": a paper asks for it, or the answer cannot be written without it. "When asked": only some questions want it. "Good to know": nothing here asks for it. "Asked in" names the paper or tutorial with its printed question number, or says "not in these files". Never write one that you did not see there.
+3. What each question of the exercise sheet on this topic wants, one short line each.
+4. Which paper question to practise first, by its number, and what they must be able to do on their own.
+Say in a few words that this is what was asked before, not a promise of what will come. Name no exam day unless their plan has the date.`;
+
 /** Words with which a student agrees to go on, or asks for questions himself. */
 const GOES_ON = /(?<![\p{L}\p{M}])(?:yes|yeah|yep|ya|ok|okay|sure|haan?|ji|next|done|clear|understood|got it|continue|go|move|start|begin|ready|skip|more|another|finish\w*|questions?|practi[cs]e|tutorials?|quiz|test|chalo|aage|हाँ|हां|आगे|समझ\S*|सवाल|अगला|হ্যাঁ|পরের\S*|বুঝেছি|প্রশ্ন)(?![\p{L}\p{M}])/iu;
 

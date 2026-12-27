@@ -1613,7 +1613,7 @@ export interface ConversationBrainOptions {
   studyMode?: Pick<StudyMode, "hear" | "note">;
   studyPapers?: Pick<StudyPapers, "start" | "change">;
   /** Keeps the unit's exercise sheets in front of him in a lesson, and finds questions he made up. */
-  studyLesson?: Pick<StudyFiles, "lesson" | "invented">;
+  studyLesson?: Pick<StudyFiles, "lesson" | "invented"> & Partial<Pick<StudyFiles, "exam">>;
   /** The owner's fixed language for spoken turns, read every turn. */
   talkLanguage?: () => string;
   setReminder?: (minutes: number, text: string) => Promise<unknown>;
@@ -2118,8 +2118,9 @@ export class ConversationBrain {
     const { language, note } = this.language(invocation.message, messages, source);
     const off = invocation.confirmationId || offer.tools?.length ? undefined : ownBrowserOffReply(offer.unconfigured, language) ?? this.ownerTabOff(offer.unconfigured, language);
     if (off) return off;
-    const sheets = offer.studyNote && await this.studyLesson?.lesson(invocation.message, [
-      ...messages.filter(({ role }) => role === "assistant").slice(-4).reverse().map(({ content }) => content), .../^Last worked on: .+$/m.exec(offer.studyNote) ?? []]);
+    const replies = [
+      ...messages.filter(({ role }) => role === "assistant").slice(-4).reverse().map(({ content }) => content), .../^Last worked on: .+$/m.exec(offer.studyNote ?? "") ?? []];
+    const sheets = offer.studyNote && [await this.studyLesson?.lesson(invocation.message, replies), await this.studyLesson?.exam?.(invocation.message, replies)].filter(Boolean).join("\n");
     let system = [this.systemFor(source, offer, note), ...(offer.studyNote ? [offer.studyNote] : []), ...(sheets ? [sheets] : []),
       ...(offer.studyNote && asksForQuestion(invocation.message) ? [QUESTION_ONLY] : []),
       ...(offer.studyNote && source === "voice" ? [TALK] : []),
