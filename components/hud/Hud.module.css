@@ -650,6 +650,10 @@
 .written :is(th, td) { padding: 6px 12px; border: 1px solid var(--line); text-align: left; }
 .written code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 0.94em; }
 
+/* What he shows while he talks. */
+.shown { margin: 12px 0; padding: 14px 18px; border-left: 3px solid var(--gold); border-radius: 4px 14px 14px 4px; background: rgba(3, 20, 27, 0.72); text-align: left; }
+.shown blockquote { padding: 0; border: 0; background: none; }
+
 /* The columns of a table stay in line; longer sentences wrap. */
 .board span[data-row] { white-space: pre; }
 

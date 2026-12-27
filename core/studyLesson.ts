@@ -32,7 +32,7 @@ const triples = (text: string) => {
 
 /** "Question 2 from `A.pdf, page 2`:" and the question in a quote under it: he left the board empty and made it up below (2026-12-27). */
 const QUOTED = /^.*?([^\n`*:/\\]+?\.(?:pdf|pptx|docx)),?\s*pages?\s*(\d+)[^\n]*\n\s*((?:^[ \t]*>.*(?:\n|$))+)/gim;
-const boards = (reply: string) => [...[...reply.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].map(([, board]) => board!),
+const boards = (reply: string) => [...[...reply.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].map(([, board]) => board!.replace(/^[ \t]*>[ \t]?/gm, "").replaceAll("**", "")),
   ...[...reply.matchAll(QUOTED)].map(([, name, page, quote]) => `Question\n${quote!.replace(/^[ \t]*>[ \t]?/gm, "").replace(/(?<!\*)\*\(.*\)\*/g, "").replaceAll("**", "")}\nRef: ${name!.trim()}, page ${page}`)];
 
 /** "10, 15, 20, 25": the values a question gives in its sentence. */
@@ -125,4 +125,42 @@ export function unclear(reply: string): string | undefined {
   if (!reply.includes("```draw") && DESCRIBED.test(words)) return "Your last answer was thrown away: it described a drawing in words, and nobody can see that. Answer again with the drawing itself between ```draw and ```, as you were told, and two or three sentences on what it shows.";
   if (/\b(?:no,? |oh,? |but )?wait\s*(?:[—–,:]|-{1,2}|\.{3}|…)|\blet me (?:recalculate|correct (?:that|this|myself))\b/i.test(words)) return "Your last answer was thrown away: it corrected itself in the middle, which confuses a student. Work it out first, then answer again with only the right version.";
   return undefined;
+}
+
+/** For a lesson by voice, on the PC and the website. It comes last: before (2026-12-27) the rules after it won, and he read a page of headings and lists aloud. */
+export const TALK = `THIS ANSWER IS HEARD, NOT READ. That comes before every rule above on form and order. It has two parts.
+1. The TALK, first: the only part that is read aloud. 40 to 100 words, as a friend with a pen sitting next to them would say it. Answer to what they just said, then tell ONE idea: what is going on here, why, and what to look at on the screen. Say only the one or two numbers that matter, as people say them. No headings, lists, formulas, symbols, file names, unit names or question numbers, and never the same sentences as on the screen. The next idea waits for your next answer. End with one small question about the thing itself that they can answer in a few words; "does that make sense?" only when a whole question is finished.
+2. The SCREEN, after it, only if there is something to see: lines between \`\`\`show and \`\`\` with the question word for word as a quote (> 4. ...) and "Ref: file, page 3" under it, the formula, the worked steps or the full answer, or a drawing between \`\`\`draw and \`\`\`. It is never read aloud. A drawing begins at its first step: tell them to press Next step and what to watch for.
+When they ask for a question, the talk says in one sentence what it wants from them; its words stand on the screen. When they ask for the answer, the talk tells how you would think it through, and the steps stand on the screen.
+Not like this: "The formula for outliers. First, find Q1, Q3 and the interquartile range. The lower fence is Q1 minus 1.5 times the IQR."
+Like this, in the language they speak: "Okay, forget the formula for a second. Twelve of these numbers sit close together, and then there's seventy-five, all alone. Is it just big, or does it not belong? We need a fair way to decide, so we put a fence on each side of the box, one and a half box lengths away. Whatever stands outside doesn't belong. This box is twelve and a half long. So roughly how far away is the fence?"`;
+
+const FENCED = /```[\s\S]*?(?:```|$)/g;
+/** Lines made for the eyes: a quote, heading, table, list, or a label on its own. */
+export const PAGE_LINE = /^\s*(?:>|#{1,6}\s|\||[-*+•]\s|\d{1,2}[.)]\s|\*\*[^*]+\*\*:?\s*$)/;
+const RULER = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
+
+/** For a second try: a spoken lesson that is a page, or longer than anybody listens. */
+export function readsLikeAPage(reply: string): string | undefined {
+  const talk = reply.replace(FENCED, "");
+  if (!talk.split("\n").some(line => PAGE_LINE.test(line)) && (talk.match(/[\p{L}\p{M}\p{N}']+/gu)?.length ?? 0) <= 140) return undefined;
+  return "Your last answer was thrown away: read aloud, it sounded like somebody reading a page. Answer again: first the talk, 40 to 100 words in plain sentences, one idea, no lists or headings; then what must be seen between ```show and ```.";
+}
+
+/** What is still written like a page goes to the screen part, so the voice never reads it. */
+export function talkAndShow(reply: string): string {
+  return reply.split(/(```[\s\S]*?(?:```|$))/).map((part, i) => {
+    if (i % 2) return part;
+    const out: string[] = [];
+    let page: string[] = [];
+    const close = () => { while (page.at(-1) === "") page.pop(); if (page.length) out.push("```show", ...page, "```"); page = []; };
+    for (const line of part.split("\n")) {
+      if (RULER.test(line)) continue;
+      // A blank line or an indented one between two list lines belongs to them.
+      if (PAGE_LINE.test(line) || page.length && (!line.trim() || /^\s{2,}\S/.test(line))) page.push(line.trim() ? line : "");
+      else { close(); out.push(line); }
+    }
+    close();
+    return out.join("\n");
+  }).join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }

@@ -374,7 +374,7 @@ def _signs_in_words(text: str) -> str:
     return re.sub("[" + "".join(_SIGNS) + "]", lambda sign: _SIGNS[sign.group()], text)
 
 
-def for_speech(text: str, *, max_characters: int = 900) -> str:
+def for_speech(text: str, *, max_characters: int = 1500) -> str:
     if max_characters < 80:
         raise ValueError("speech limit is too small")
     spoken = re.sub(r"```[\s\S]*?(?:```|$)", " Code is shown on screen. ", text)
