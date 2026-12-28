@@ -42,5 +42,5 @@ export function mistake(answer: string, find: (name: string) => CitedFile | unde
   const found = wrongSum([sums(answer), ...drawn].join("\n"), earlier.slice(0, 4).map(sums));
   const short = (sum: string) => sum.replace(/\(\(([\d.]+)\)\/\(([\d.]+)\)\)/g, "$1/$2");
   const wrong = found && { ...found, sum: short(found.sum), said: short(found.said) };
-  return wrong && { again: sumAgain(wrong, answer), note: "", right: answer => withRightSum(answer, wrong, languageOf(answer)) };
+  return wrong && { again: sumAgain(wrong, answer), note: "", right: whole => withRightSum(whole, wrong, languageOf(answer)) };
 }

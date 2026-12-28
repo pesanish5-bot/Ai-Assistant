@@ -982,7 +982,7 @@ test("a made-up tutorial question or a wrong sum is answered again before it is 
   const BOX = "The marks are $5, 1, 3, 8, 4, 10, 2, 15, 30$.\n$$Q_1 = 2.5$$\n$$Q_3 = 8 + 0.5 \\times (10 - 8) = 9$$\n```draw\n{\"kind\":\"box\",\"five\":[1,2.5,5,9,30]}\n```";
   replies = [BOX, BOX];
   const box = (await riya.say("draw the box plot")).last.done.text;
-  assert.match(sent(api.asked.length - 1), /This is the right working; take every position and number from it:[^]*Q3 = 10 \+ 0\.5 × \(15 − 10\) = 12\.5/);
+  assert.match(api.asked.at(-1)!.system, /This is the right working; take every position and number from it:[^]*Q3 = 10 \+ 0\.5 × \(15 − 10\) = 12\.5/);
   assert.match(box, /^Careful, one number below is wrong\. I worked it out again: Q3 = 12\.5, not 9\. The right steps:[^]*"data":\[5,1,3,8,4,10,2,15,30\]/);
 });
 
@@ -993,7 +993,7 @@ test("sums as this teacher writes them: nothing right is called wrong", () => {
     "Not quite: you wrote $7 \\times 8 = 54$, but it is 56.", "The bill is $5 and $10, so $5 + 10 = 15$."]) assert.equal(mistake(right, none), undefined, right);
   for (const wrong of ["$2 + 3 = 6$", "So the mean is $\\frac{3 + 5}{2} = 5$, which is close.", "| 1 | $3 \\times 4 = 13$ |", "$$\\begin{aligned}2 + 3 &= 5\\\\ 5 \\times 2 &= 11\\end{aligned}$$", "$10 \\div \\frac{1}{2} = 5$"]) assert.ok(mistake(wrong, none), wrong);
   const asked = ["I don't understand", "> 4. Data: 10, 12, 14, 15, 16, 18, 20, 22, 24, 26, 28, 30, 75."];
-  assert.match(mistake("For question 4, $Q_1 = 15$ and $Q_3 = 26$, so $IQR = 11$.", none, asked)!.note, /14\.5, not 15/);
+  assert.match(mistake("For question 4, $Q_1 = 15$ and $Q_3 = 26$, so $IQR = 11$.", none, asked)!.right!(""), /14\.5, not 15/);
   assert.equal(mistake("For question 4, $Q_1 = 14.5$ and $Q_3 = 27$, so $IQR = 27 - 14.5 = 12.5$.", none, asked), undefined);
-  assert.match(mistake("तो $2 + 3 = 6$ है", none)!.note, /ध्यान दो/);
+  assert.match(mistake("तो $2 + 3 = 6$ है", none)!.right!(""), /ध्यान दो/);
 });
