@@ -34,9 +34,9 @@ only the files the task needs. Update STATUS.md at the end of each task.
 
 ```powershell
 npm run typecheck
-npm run test:node        # ~330 tests, ~2 min
-npm run test:voice       # ~335 Python tests
-npm run test:launcher    # PowerShell script tests
+npm run test:node        # ~840 tests, ~30 s
+npm run test:voice       # ~490 Python tests, ~15 s
+npm run test:launcher    # PowerShell script tests, ~20 s
 ```
 
 Everything lives on `D:\bakshi` (internal NVMe, NTFS) since 2026-12-09; git needs no `safe.directory` there. The old copy waits as `F:\ultron-old-2026-12-09` until 2026-12-16. Run long commands (the test suites) in the background.
