@@ -170,6 +170,9 @@ function inline(text: string): string {
     .replace(/\uE000(\d+)\uE001/g, (_, i: string) => kept[Number(i)]!);
 }
 
+/** How much a topic matters is seen at one look. */
+const rank = (cell: string) => { const [, level] = /^\**(very high|high|medium|low)\**$/i.exec(cell.trim()) ?? []; return level ? `<span class="rank ${level.toLowerCase().split(" ")[0]}">${level}</span>` : inline(cell); };
+
 /** A "|" inside a formula or code is not the edge of a cell. */
 function cells(line: string): string[] {
   const kept: string[] = [];
@@ -198,7 +201,7 @@ export function markdown(text: string): string {
       const outer = /^\s*\|/.test(line);
       for (i += 2; i < lines.length && (outer ? /^\s*\|/ : /\|/).test(lines[i]!); i++) rows.push(cells(lines[i]!));
       const [head, ...rest] = rows;
-      html.push(`<table><thead><tr>${head!.map(cell => `<th>${inline(cell)}</th>`).join("")}</tr></thead><tbody>${rest.map(row => `<tr>${head!.map((_, n) => `<td>${inline(row[n] ?? "")}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
+      html.push(`<table><thead><tr>${head!.map(cell => `<th>${inline(cell)}</th>`).join("")}</tr></thead><tbody>${rest.map(row => `<tr>${head!.map((_, n) => `<td>${rank(row[n] ?? "")}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
     } else if (/^\s*(?:[-*+]|\d+[.)])\s/.test(line)) {
       const start = i;
       const items: Array<{ deep: boolean; mark: string; text: string }> = [];
@@ -249,6 +252,7 @@ li { display: flex; gap: 2.2mm; margin-bottom: 1mm; }
 li.deep { margin-left: 7mm; }
 li > span:last-child { flex: 1; min-width: 0; }
 .mark { flex: none; min-width: 4mm; color: #0a3c45; }
+.rank { font-weight: 600; white-space: nowrap; } .rank.very { color: #a61b1b; } .rank.high { color: #8a5200; }
 pre { margin: 1.5mm 0 3mm; padding: 3mm 4mm; background: #f3f5f5; border-radius: 1.5mm; font: 9pt/1.45 Consolas, "Nirmala UI", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 code { font: 9.6pt Consolas, monospace; }
 table { margin: 1.5mm 0 3.5mm; border-collapse: collapse; max-width: 100%; }

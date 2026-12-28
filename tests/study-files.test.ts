@@ -11,7 +11,7 @@ import type { LanguageModelProvider } from "../core/llm.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
 import { StudyFiles, type StudyRequest } from "../core/studyFiles.ts";
-import { asksForQuestion, fairTable, inventedQuestion, rushed } from "../core/studyLesson.ts";
+import { asksForQuestion, fairTable, inventedQuestion, rushed, opensUnit } from "../core/studyLesson.ts";
 import { createPcMediaTool } from "../core/integrations/pcMedia.ts";
 import { ToolRegistry } from "../core/tools.ts";
 
@@ -321,6 +321,11 @@ test("pages for a PDF: by unit, by topic, by file, or only what was just added; 
   assert.deepEqual((await ask({ subject: "" })).names, [], "without a subject nothing is sent by accident");
 });
 
+test("a whole unit is opened, not a question, a topic or a PDF of it", () => {
+  for (const yes of ["lets go to unit 1", "Let’s go to unit one.", "I should revise the unit one right now", "bro teach me unit 4", "Unit III", "revise unit 1 and 2 because exam tomorrow", "unit 1 revise karte hain", "Finish chapter 3 in 45 minutes, please"]) assert.ok(opensUnit(yes), yes);
+  for (const no of ["I finished unit 1", "unit 1 question 3", "teach me bayes theorem from unit 1", "make a pdf of unit 1", "unit 4 tutorial", "is unit 1 important", "done with unit 1", "skip unit 1", "unit 1 formula sheet", "i dont want unit 1", "next"]) assert.ok(!opensUnit(no), no);
+});
+
 test("asked whether something is important, the subject's old papers lie open; other messages get nothing", async t => {
   const { dataDir, course, put } = await fixture(t);
   await put("sem/Rivers/Unit 5 Tutorial.txt", "1. Draw the delta.");
@@ -341,6 +346,11 @@ test("asked whether something is important, the subject's old papers lie open; o
   const row = (asked: string, how = "Very important") => `| Comparing | ${how} | Two groups | ${asked} |`;
   assert.equal(fairTable(`Yes.\n${row("Tutorial-5 (Q. 5)")}\n${row("SEE Model Paper (Q. 5b), Tutorial-5 (Q. 4)")}\n${row("not in these files")}`), `Yes.\n${row("Tutorial-5 (Q. 5)", "When asked")}\n${row("SEE Model Paper (Q. 5b), Tutorial-5 (Q. 4)")}\n${row("not in these files")}`, "only a tutorial asks for the first");
   assert.match(await files.exam("is this important", []), /no old paper of this subject/);
+  // "Lets go to unit 1" got one question; the sheet and the papers belong to it, and a plan (2026-12-28).
+  const unit = await files.exam("lets go to unit five", ["Unit 5 of Rivers"]);
+  assert.match(unit, /5 \(b\) Draw the delta[^]*<\/papers>\nThey open a whole UNIT\. Do not begin with a question\.[^]*SEE 2025\.txt[^]*\| Topic \| Tutorial questions \| Priority \| Time \|/);
+  assert.match(await files.lesson("lets go to unit five", ["Unit 4 of Rivers"]), /exercise sheets for unit 5 of Rivers[^]*Draw the delta/, "speech writes the number as a word");
+  assert.equal(rushed("I should revise unit 5", next, ["Hello."]), undefined);
   for (const other of ["good morning", "give me question 4", "make a pdf of the important questions", "remember this, it is important"]) assert.equal(await files.exam(other, ["Unit 5 of Rivers"]), "", other);
 });
 

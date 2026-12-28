@@ -202,6 +202,7 @@ test("a question brings its table along, also one without the outer signs (2026-
   assert.equal(markdown("> > Find x.\n> > Ref: a"), "<blockquote>Find x. Ref: a</blockquote>");
   assert.equal(markdown("> P(A | B) is\n> small"), "<blockquote>P(A | B) is small</blockquote>");
   assert.equal(markdown("r_s: the coefficient, my_file, `a_b`"), "<p>r<sub>s</sub>: the coefficient, my_file, <code>a_b</code></p>");
+  assert.match(markdown("| Topic | Priority |\n| --- | --- |\n| High | **Very high** |\n| High tide | Medium |"), /<td><span class="rank high">High<\/span><\/td><td><span class="rank very">Very high<\/span><\/td><\/tr><tr><td>High tide<\/td>/);
   assert.match(markdown("## Topic\n### Step 1"), /<h3 class="big">Topic<\/h3>\n<h3>Step 1/);
 });
 

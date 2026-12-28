@@ -651,6 +651,9 @@
 .written math :global(.bar) { border-top: 1px solid; padding-top: 0.12em; }
 .written math:global(.long) { font-size: 0.95em; }
 .written li { display: flex; gap: 0.6em; margin-bottom: 0.3em; text-align: left; }
+.written :global(.rank) { display: inline-block; padding: 0.05em 0.6em; border-radius: 99px; background: rgb(255 255 255 / 0.12); font-weight: 600; white-space: nowrap; }
+.written :global(.rank.very) { background: rgb(255 90 90 / 0.2); color: #ffa8a0; }
+.written :global(.rank.high) { background: rgb(255 176 80 / 0.18); color: #ffc98a; }
 .written li > :global(.mark) { flex: none; min-width: 1.2em; color: var(--gold); }
 .written blockquote { padding: 10px 16px; border-left: 3px solid var(--gold); border-radius: 4px 14px 14px 4px; background: rgba(255, 196, 107, 0.09); text-align: left; }
 .written blockquote > * + * { margin-top: 0.6em; }

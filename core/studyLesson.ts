@@ -119,6 +119,28 @@ Under the heading "What the tutorial asks": what each question of the exercise s
 Under the heading "Practise first": a question from <papers> when one asks for this, with its paper, number and its own data; an exercise question only when no paper has one. Then what they must be able to do on their own.
 The last line, always: this is what was asked before, not a promise of what will come. Name no exam day unless their plan has the date.`;
 
+const ROUND_UNIT = new Set(("ok okay yes yeah so and then now bro please pls lets let's let us we i i'll we'll me my the a an to in into on with for of from about at it is what what's want wanna need should can could you must have got gotta think just right today tonight tomorrow again first next back quick quickly fast short whole full entire complete completely properly all everything min mins minutes hour hours " +
+  "go move start begin open do take continue study learn teach explain cover prepare practice practise practising finish revise revising revision recap refresh brush up over through introduction intro exam test see plan help hey hi bakshi karo karte kare karna karwao karao hain hai chahiye padho padhna padhao padhte shuru se ko ka ki kal aaj mujhe abhi jaldi chalo phir " +
+  "करो करते करना करवाओ हैं है चाहिए पढ़ना पढ़ाओ पढ़ते शुरू से को का की कल आज मुझे अभी जल्दी चलो फिर रिवाइज रिविजन").split(" "));
+const UNIT_NAMED = /(?<![\p{L}\p{N}])(?:units?|chapters?|modules?|यूनिट|चैप्टर)\s*[-:]?\s*(?:no\.?|number)?\s*(?:\d{1,2}|[ivx]{1,4}|one|two|three|four|five|six|seven|eight|nine|ten|वन|टू|थ्री|फोर|फाइव|एक|दो|तीन|चार|पांच)(?![\p{L}\p{N}])/iu;
+/** "Let's go to unit 1", "I should revise unit one right now": the whole unit, no topic, question or PDF of it. Only words of going and learning stand around it. */
+export const opensUnit = (message: string) => message.split(/[,.?!;\n]+|\b(?:because|since|but|as)\b/i).some(part => UNIT_NAMED.test(part)
+  && (part.replace(UNIT_NAMED, " ").toLowerCase().replaceAll("’", "'").match(/[\p{L}\p{M}\p{N}']+/gu) ?? []).every(word => /^\d+$/.test(word) || ROUND_UNIT.has(word)));
+
+/** "Lets go to unit 1" got question 1 thrown at him; GPT looked at the tutorial and the papers first, and made a plan (2026-12-28). */
+export const unitPage = (papers: readonly string[]) => `They open a whole UNIT. Do not begin with a question. First look through every page of the exercise sheets${papers.length ? ` and of their old papers (${papers.join("; ")}; a model paper is called a model paper; leave out a paper whose own title is another subject)` : ""} above, then write this one page, in their language, in this order:
+Two short, friendly sentences, as a friend who has already looked at their files: which unit, how many numbered questions the exercise sheet has and into how many patterns they fall. When their notes say they did this unit before: that they do not start from zero.
+## Unit NUMBER plan
+A Markdown table: | Topic | Tutorial questions | Priority | Time |. One row for each kind of question, five to eight rows, in the order to study them; the definitions come first when a paper or the sheet asks for them. Every numbered question of the sheet stands in exactly one row (Q1–Q6), none is missing and none is made up; "Theory" where there is none. Priority is exactly one of: Very high (${papers.length ? "an old or model paper asks it, or " : ""}the sheet itself says it is important), High (many questions of the sheet), Medium (one or two of them). Time: whole minutes to revise it, such as 10 min.
+**Total: the sum of the times.** Then one sentence on why the top rows come first${papers.length ? ", with the paper and its question number" : "; there is no old paper of this subject among their files, so say that this comes only from their sheet"}. This says what was asked before, never what will come.
+## Topic 1: the first row that has questions
+### Formulas
+A Markdown table: | Situation | Formula |, with every formula this row needs and the everyday words for when to use it.
+### Tutorial question NUMBER
+The first question of this row word for word as a quote with its Ref line, then its full solution: what is given, the formula with letters, the numbers in it, and the result in a box ($$\\boxed{…}$$), each on its own line. Compare it with the answer printed in the sheet. Solve only this one.
+Last line: ask whether a step is unclear, and say what comes after it: the next question of this row, for them to try.
+If this answer is heard, the talk says in two or three sentences how the unit is built, what matters most and where you begin; the whole page stands on the SCREEN.`;
+
 /** He called what only a tutorial asks "very important", also after he was told not to (2026-12-27): the last column decides. */
 export const fairTable = (reply: string) => reply.replace(/^(\s*\|[^|\n]*\|\s*(?:\*\*)?)very important((?:\*\*)?\s*\|.*\|)([^|\n]*)(\|\s*)$/gim, (row, start: string, middle: string, asked: string, end: string) =>
   /\b(?:tutorials?|exercises?|work\s?sheets?|assignments?)\b/i.test(asked) && !/\b(?:papers?|qps?|see|tests?|exams?|tt\s?-?\d)/i.test(asked) ? `${start}When asked${middle}${asked}${end}` : row);
@@ -139,7 +161,7 @@ export function rushed(message: string, reply: string, before: readonly string[]
   }
   // The exam answer names a paper question to practise.
   // A new topic brings its own solved question.
-  if (GOES_ON.test(message) || asksWhatMatters(message) || !before.length || TOPIC_PAGE.test(reply)) return undefined;
+  if (GOES_ON.test(message) || asksWhatMatters(message) || opensUnit(message) || !before.length || TOPIC_PAGE.test(reply)) return undefined;
   const known = letters(before.join("\n"));
   const fresh = (reply.match(QUOTE) ?? []).map(quote => /^[>\s*]*(?:Q\w*\.?\s*)?\d+\s*[.):][^]*/i.exec(quote)?.[0] ?? "").find(quote => letters(quote).length >= 25 && !known.includes(letters(quote).slice(0, 60)));
   return fresh ? "Your last answer was thrown away: it began the next question, and they did not say that they are done with this one. Answer again: the same help with this question, without the next one, and end by asking whether every step is clear." : undefined;
@@ -173,6 +195,7 @@ One short sentence why, then the working. When the same thing is worked out for 
 ### Step 2: and so on, up to the result
 **Answer:** the result, and one sentence on what this number tells us.
 End by asking which step is not clear, and wait.
+When they open or revise a whole unit, write the page with the plan that is asked for above instead; when they then go on to its next topic: its formulas as a table, then its first question solved like this.
 To solve one question they gave or named, write only the question and its steps, laid out like this. A small question in between gets a short answer without headings. No separate board between \`\`\` lines, except a drawing or code.`;
 const TOPIC_PAGE = /^#{1,6}\s.*\bdefinition\b/im;
 

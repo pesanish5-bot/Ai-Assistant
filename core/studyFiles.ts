@@ -5,7 +5,7 @@ import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { MAX_STUDY_FILE, readStudyFile, readZip, STUDY_TYPES, studyPagePictures, type StudyPage } from "./integrations/studyReader.ts";
-import { asksWhatMatters, citedNames, inventedQuestion, lostLetters, whatMatters } from "./studyLesson.ts";
+import { asksWhatMatters, citedNames, inventedQuestion, lostLetters, opensUnit, unitPage, whatMatters } from "./studyLesson.ts";
 import { repeats, type SubjectRepeats } from "./studyRepeats.ts";
 
 /**
@@ -45,7 +45,7 @@ const PART = /\b(?:papers?|pyqs?|exams?|tests?|questions?|units?|modules?|chapte
 const MATERIAL = { pages: 90, chars: 240_000 };
 /** "Solve these photos": everything that came in within this time of the last one. */
 const TOGETHER_MS = 2 * 3_600_000;
-const UNIT = /\b(?:units?|modules?|chapters?|ch|lectures?|tutorials?|tut)\s*(\d+|(?<=\s)[ivx]+)\b/gi;
+const UNIT = /\b(?:units?|modules?|chapters?|ch|lectures?|tutorials?|tut)\s*(\d+|(?<=\s)(?:[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten))\b/gi;
 /** Files a student works through question by question. */
 const SHEET = /\b(?:tutorials?|tut|exercises?|work\s?sheets?|problems?|assignments?|practice|question\s?(?:banks?|sets?))\b/i;
 /** The sheets of one unit in a lesson: about ten full pages. */
@@ -430,11 +430,12 @@ export class StudyFiles {
 
   /** What goes to the model with such a question; nothing for any other. `more`: another shelf, the class files on the website. */
   async exam(message: string, replies: readonly string[], more?: StudyFiles): Promise<string> {
-    if (!asksWhatMatters(message)) return "";
+    const matters = asksWhatMatters(message);
+    if (!matters && !opensUnit(message)) return "";
     const found = await Promise.all([this, ...(more ? [more] : [])].map(files => files.papersOn([message, ...replies])));
     const text = found.map(({ text }) => text).filter(Boolean).join("\n");
     // The rules come after the papers: before them they were half forgotten (2026-12-27).
-    return (text ? `${NOTICE}\n<papers>\n${text}\n</papers>\n` : "") + whatMatters(found.flatMap(({ names }) => names));
+    return (text ? `${NOTICE}\n<papers>\n${text}\n</papers>\n` : "") + (matters ? whatMatters : unitPage)(found.flatMap(({ names }) => names));
   }
 
   /** Whether the sheet a message names ("Tutorial-5") is here; undefined when it names none. */
@@ -558,7 +559,9 @@ export class StudyFiles {
 }
 
 const ROMAN: Record<string, string> = { i: "1", ii: "2", iii: "3", iv: "4", v: "5", vi: "6", vii: "7", viii: "8", ix: "9", x: "10" };
-const unitNumber = (number: string) => ROMAN[number.toLowerCase()] ?? String(Number(number));
+/** Speech writes "unit one". */
+const SPOKEN = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+const unitNumber = (number: string) => SPOKEN.includes(number.toLowerCase()) ? String(SPOKEN.indexOf(number.toLowerCase())) : ROMAN[number.toLowerCase()] ?? String(Number(number));
 /** "Unit 3", "module-iii" and "tutorial 3" are the same part of a course. */
 const unitsIn = (text: string) => [...plain(text).matchAll(UNIT)].map(([, number]) => unitNumber(number!));
 
