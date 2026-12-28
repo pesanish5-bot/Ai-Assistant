@@ -1,10 +1,10 @@
-import { boxOf } from "./drawing.ts";
+import { boxOf, drawValues, show } from "./drawing.ts";
 
 /**
  * The small model writes a sum out correctly and then gets it wrong: "(1 * 0.20/0.45) + (2 * 0.10/0.45) = 4/9"
  * (it is 8/9; 2026-12-26). Every "sum = number" in a lesson is worked out here before the owner sees it.
  */
-export interface WrongSum { sum: string; said: string; real: number }
+export interface WrongSum { sum: string; said: string; real: number; /** The values a wrong quartile belongs to. */ data?: number[] }
 
 /** Numbers, + - * / ^ and brackets; anything else is not a sum and gives undefined. */
 function value(text: string): number | undefined {
@@ -48,18 +48,35 @@ function wrongQuartile(text: string, earlier: readonly string[]): WrongSum | und
   const from = [text, ...earlier.slice(0, 4)].find(said => VALUES.test(said)) ?? "";
   const lists = (from.match(/\d+(?:\.\d+)?(?:\s*,\s*\d+(?:\.\d+)?){4,}/g) ?? []).map(list => list.split(",").map(Number)).sort((a, b) => b.length - a.length);
   const data = lists[0];
+  // His own "smallest, Q1, median, Q3, largest", in a sentence or a drawing: a claim about the values, not a second group.
+  const claims = data && data.length > 5 ? lists.filter(list => list.length === 5 && list[0] === Math.min(...data) && list[4] === Math.max(...data) && list.every((number, i) => !i || number >= list[i - 1]!)) : [];
   // Two groups of values: which one a quartile belongs to cannot be told.
-  if (!data || data.length < 6 || !lists.every(list => list.every(number => data.includes(number)))) return undefined;
+  if (!data || data.length < 6 || !lists.every(list => claims.includes(list) || list.every(number => data.includes(number)))) return undefined;
   const { five } = boxOf("", data);
-  const drawn = /"five"\s*:\s*\[([^\]]+)\]/.exec(text)?.[1]?.split(",").map(Number);
+  // The values may stand in an earlier answer and his five numbers in this one.
+  const drawn = [...claims, ...[...text.matchAll(/"five"\s*:\s*\[([^\]]+)\]/g)].map(([, list]) => list!.split(",").map(Number))];
   for (const [name, i] of [["Q1", 1], ["Q3", 3]] as const) {
     const said = [...text.replaceAll("**", "").replaceAll("₁", "1").replaceAll("₃", "3").matchAll(new RegExp(`^(.*?)\\b${name}\\s*(?:=|≈|:|\\bis\\b)((?:(?!\\band\\b|\\bQ[1-3])[^\\n,;])*)`, "gm"))]
       .filter(([, before]) => !/\S\s*[-+*/×−–]\s*$|\b(?:position|rank|place)\b/i.test(before!))
       .map(([, , after]) => /^\s*(\d+(?:\.\d+)?)\s*(?:$|[.)](?!\d)|\band\b)/.exec(after!.split(/[=≈]/).at(-1)!)?.[1]).filter(Boolean).map(Number);
-    const wrong = [...said, ...(drawn ? [drawn[i]!] : [])].find(number => Math.abs(number - five[i]) > 0.051);
-    if (wrong !== undefined) return { sum: `for these ${data.length} values Q1 = ${five[1]} and Q3 = ${five[3]}, at positions (n + 1)/4 and 3(n + 1)/4; ${name}`, said: String(wrong), real: five[i] };
+    const wrong = [...said, ...drawn.map(list => list[i]!)].find(number => Math.abs(number - five[i]) > 0.051);
+    if (wrong !== undefined) return { sum: name, said: String(wrong), real: five[i], data };
   }
   return undefined;
+}
+
+/** The way to the five numbers, worked out here: told only the right Q3, he wrote the wrong steps to it again (2026-12-28). */
+function quartileSteps(data: readonly number[]): string {
+  const sorted = [...data].sort((a, b) => a - b), n = sorted.length;
+  const { five: [, q1, , q3], outliers = [] } = boxOf("", data);
+  const step = (name: string, i: number) => {
+    const place = i * (n + 1) / 4, low = Math.floor(place), [below, above] = [sorted[low - 1]!, sorted[low]!];
+    return `${name}: position ${i === 1 ? "" : `${i} × `}(${n} + 1)/4 = ${show(place)}. ${place === low ? `Value number ${low} is ${show(below)}, so ${name} = ${show(below)}`
+      : `Value number ${low} is ${show(below)} and number ${low + 1} is ${show(above)}, so ${name} = ${show(below)} + ${show(place - low)} × (${show(above)} − ${show(below)}) = ${show(below + (place - low) * (above - below))}`}`;
+  };
+  const reach = 1.5 * (q3 - q1);
+  return [`In order: ${sorted.map(show).join(", ")} (n = ${n})`, step("Q1", 1), step("Median", 2), step("Q3", 3), `IQR = Q3 − Q1 = ${show(q3)} − ${show(q1)} = ${show(q3 - q1)}`,
+    `Limits: ${show(q1)} − 1.5 × ${show(q3 - q1)} = ${show(q1 - reach)} and ${show(q3)} + 1.5 × ${show(q3 - q1)} = ${show(q3 + reach)}`, `Outliers: ${outliers.map(show).join(", ") || "none"}`].map(line => `- ${line}`).join("\n");
 }
 
 /** `earlier`: what was said before, newest first. */
@@ -88,11 +105,16 @@ export function wrongSum(text: string, earlier: readonly string[] = []): WrongSu
   return undefined;
 }
 
-export const sumAgain = ({ sum, said, real }: WrongSum, draft: string) => `STOP. Your draft for this answer was thrown away: Bakshi worked it out and ${sum} is ${real}, not ${said}. The draft:\n<draft>\n${draft.slice(0, 3_000)}\n</draft>\nWrite the whole answer again with every sum right, one small step per line, and correct everything that came from the wrong number. Do not mention the draft.`;
+export const sumAgain = ({ sum, said, real, data }: WrongSum, draft: string) => `STOP. Your draft for this answer was thrown away: Bakshi worked it out and ${sum} is ${real}, not ${said}.${data ? ` This is the right working; take every position and number from it:\n${quartileSteps(data)}\n` : ""} The draft:\n<draft>\n${draft.slice(0, 3_000)}\n</draft>\nWrite the whole answer again with every sum right, one small step per line, and correct everything that came from the wrong number. Do not mention the draft.`;
 
 const NOTE = {
-  en: ({ sum, said, real }: WrongSum) => `Careful, I worked it out again: ${sum} = ${real}, not ${said}.`,
-  hi: ({ sum, said, real }: WrongSum) => `ध्यान दो, मैंने दोबारा हिसाब किया: ${sum} = ${real}, ${said} नहीं।`,
-  bn: ({ sum, said, real }: WrongSum) => `খেয়াল করো, আমি আবার হিসাব করলাম: ${sum} = ${real}, ${said} নয়।`,
+  en: ({ sum, said, real }: WrongSum) => `Careful, one number below is wrong. I worked it out again: ${sum} = ${real}, not ${said}.`,
+  hi: ({ sum, said, real }: WrongSum) => `ध्यान दो, नीचे एक संख्या ग़लत है। मैंने दोबारा हिसाब किया: ${sum} = ${real}, ${said} नहीं।`,
+  bn: ({ sum, said, real }: WrongSum) => `খেয়াল করো, নিচে একটা সংখ্যা ভুল। আমি আবার হিসাব করলাম: ${sum} = ${real}, ${said} নয়।`,
 };
-export const sumNote = (wrong: WrongSum, language: "en" | "hi" | "bn") => NOTE[language]({ ...wrong, sum: wrong.sum.replaceAll("*", "×") });
+const STEPS = { en: "The right steps:", hi: "सही कदम:", bn: "ঠিক ধাপগুলো:" };
+/** When the second try is wrong too. The right number comes first: under a long answer nobody saw it, and the steps and the drawing showed the wrong one (2026-12-28). */
+export function withRightSum(answer: string, wrong: WrongSum, language: "en" | "hi" | "bn"): string {
+  const note = NOTE[language]({ ...wrong, sum: wrong.sum.replaceAll("*", "×") });
+  return wrong.data ? `${note} ${STEPS[language]}\n\n\`\`\`show\n${quartileSteps(wrong.data)}\n\`\`\`\n\n${drawValues(answer, [], wrong.data)}` : `${note}\n\n${answer}`;
+}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { wrongSum } from "../core/sums.ts";
+import { sumAgain, withRightSum, wrongSum } from "../core/sums.ts";
 
 test("a quartile is worked out from the values it stands with, by the class's (n + 1)/4", () => {
   const data = "4. Construct a box plot for: 10, 12, 14, 15, 16, 18, 20, 22, 24, 26, 28, 30, 75.";
@@ -11,9 +11,22 @@ test("a quartile is worked out from the values it stands with, by the class's (n
   assert.equal(wrongSum("Group A: 1, 2, 3, 4, 5, 6, 7\nGroup B: 9, 10, 11, 12, 13, 14\nQ1 = 5"), undefined, "two groups");
   assert.equal(wrongSum("For question 4, Q1 = 15 and Q3 = 26", ["I don't get it", data])?.real, 14.5, "the values stood in the answer before");
   for (const right of ["Q1 = 14.5 and Q3 = 27", "Q1 is 14.5 while Q3 is 27.", "(Q1 = 14.5) (Q3 = 27)"]) assert.equal(wrongSum(right, [data]), undefined, right);
-  assert.match(wrongSum("Q1 = 15 and Q3 = 26", [data])!.sum, /Q1 = 14\.5 and Q3 = 27/, "both, also when both are wrong");
+  const both = sumAgain(wrongSum("Q1 = 15 and Q3 = 26", [data])!, "");
+  assert.match(both, /number 3 is 14 and number 4 is 15, so Q1 = 14 \+ 0\.5 × \(15 − 14\) = 14\.5[^]*Q3 = 26 \+ 0\.5 × \(28 − 26\) = 27/, "both, also when both are wrong");
   assert.equal(wrongSum("Q1 = 14.5 and Q3 = 26", [data])?.real, 27);
   assert.equal(wrongSum("Q1 = 20 and Q3 = 40"), undefined, "a given summary has no values");
+});
+
+test("a wrong quartile beside its drawing is found, and the right steps and drawing come first (2026-12-28)", () => {
+  const lesson = "Values: 5, 1, 3, 8, 4, 10, 2, 15, 30\nQ1 = 2 + 0.5 × (3 - 2) = 2.5\nQ3 = 8 + 0.5 × (10 - 8) = 9";
+  const drawn = "```draw\n{\"kind\":\"box\",\"five\":[1,2.5,5,9,30],\"title\":\"Scores\"}\n```";
+  for (const answer of [lesson, `${lesson}\n${drawn}`, `${lesson}\nThe five numbers: 1, 2.5, 5, 9, 30`, `Values: 5, 1, 3, 8, 4, 10, 2, 15, 30\n${drawn}`]) assert.equal(wrongSum(answer)?.real, 12.5, answer);
+  assert.equal(wrongSum(`${lesson.replace("8 + 0.5 × (10 - 8) = 9", "10 + 0.5 × (15 - 10) = 12.5")}\nThe five numbers: 1, 2.5, 5, 12.5, 30`), undefined);
+  const answer = `${lesson}\n${drawn}`;
+  const right = withRightSum(answer, wrongSum(answer)!, "en");
+  assert.match(right, /^Careful, one number below is wrong\. I worked it out again: Q3 = 12\.5, not 9\. The right steps:\n\n```show\n- In order: 1, 2, 3, 4, 5, 8, 10, 15, 30 \(n = 9\)\n/);
+  assert.match(right, /- Median: position 2 × \(9 \+ 1\)\/4 = 5\. Value number 5 is 5, so Median = 5\n- Q3: position 3 × \(9 \+ 1\)\/4 = 7\.5\. Value number 7 is 10 and number 8 is 15, so Q3 = 10 \+ 0\.5 × \(15 − 10\) = 12\.5\n- IQR = Q3 − Q1 = 12\.5 − 2\.5 = 10\n- Limits: 2\.5 − 1\.5 × 10 = −12\.5 and 12\.5 \+ 1\.5 × 10 = 27\.5\n- Outliers: 30\n/);
+  assert.match(right, /"title":"Scores","data":\[5,1,3,8,4,10,2,15,30\]/, "the drawing is made from the values");
 });
 
 test("a wrong sum is found with its real value", () => {

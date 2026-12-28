@@ -1,3 +1,4 @@
+import { plainMath } from "./plainMath.ts";
 /**
  * Drawings in a lesson. The model only names the numbers; everything that is worked out or said about
  * them comes from here, so a picture never shows another result than the sum (owner, 2026-12-27).
@@ -200,17 +201,18 @@ export const quarter = ({ five }: BoxSet, i: number) => `From ${show(five[i]!)} 
  * "75 is marked as an outlier" over a box with no dot: he drew the five numbers he had worked out (2026-12-27).
  * When they belong to values that stand in the talk, the values are drawn.
  */
-export function drawValues(text: string, earlier: readonly string[] = []): string {
+export function drawValues(text: string, earlier: readonly string[] = [], /** The values, when they are known: his five numbers may be wrong. */ known?: readonly number[]): string {
   return text.replace(/(```draw\s*\n)([\s\S]*?)(```)/g, (whole, open: string, source: string, close: string) => {
     const drawing = parseDrawing(source);
     if (drawing?.kind !== "box" || drawing.sets.length !== 1) return whole;
     // The summary also comes as "data", and then its quartiles are worked out a second time.
     const five = drawing.sets[0]!.data ?? drawing.sets[0]!.five;
     if (five.length !== 5) return whole;
+    if (known && five[0] === Math.min(...known) && five[4] === Math.max(...known)) return `${open}${JSON.stringify({ kind: "box", ...(drawing.title ? { title: drawing.title } : {}), data: known })}\n${close}`;
     const lists = [text, ...earlier].flatMap(said => said.match(/\d+(?:\.\d+)?(?:\s*,\s*\d+(?:\.\d+)?){5,}/g) ?? []).map(list => list.split(",").map(Number));
     const data = lists.find(list => boxOf("", list).five.slice(1, 4).every((value, i) => Math.abs(value - five[i + 1]!) < 0.051));
     return data ? `${open}${JSON.stringify({ kind: "box", ...(drawing.title ? { title: drawing.title } : {}), data })}\n${close}` : whole;
   });
 }
 
-export const withoutDrawings = (text: string) => text.replace(/\s*```draw[\s\S]*?(?:```|$)\s*/g, " [drawing] ").trim();
+export const withoutDrawings = (text: string) => plainMath(text).replace(/\s*```draw[\s\S]*?(?:```|$)\s*/g, " [drawing] ").trim();
