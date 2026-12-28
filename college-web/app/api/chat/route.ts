@@ -98,7 +98,7 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
         const check = (said: string) => {
           const found = mistake(said, name => desk.cited(name), before.map(({ text }) => text).reverse());
           const early = found || !oneAtATime ? undefined : rushed(question, plainMath(said), before.filter(({ role }) => role === "assistant").map(({ text }) => plainMath(text)));
-          const again = found ? undefined : early ?? unclear(said);
+          const again = found ? undefined : early ?? unclear(said, question);
           return found ?? (again ? { again, note: "" } : undefined);
         };
         let wrong = check(clean);
