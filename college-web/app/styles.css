@@ -135,6 +135,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .answer th, .answer td { padding: .4rem .8rem; border: 1px solid var(--line); text-align: left; vertical-align: top; }
 .answer th { background: var(--wall); }
 blockquote { padding: .5rem 1rem; border-left: 3px solid var(--gold); background: var(--wall); }
+.answer blockquote > * + * { margin-top: .6rem; }
 math { font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", math; font-size: 1.1em; }
 math[display=block] { display: block math; margin: .6rem 0; overflow-x: auto; overflow-y: hidden; text-align: left; }
 .bar { border-top: 1px solid; padding-top: .12em; } .long { font-size: .82em; } .bold { font-weight: 700; } .boxed { border: 1px solid var(--gold); padding: .15em .35em; }
