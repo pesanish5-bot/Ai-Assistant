@@ -11,7 +11,7 @@ import type { LanguageModelProvider } from "../core/llm.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
 import { StudyFiles, type StudyRequest } from "../core/studyFiles.ts";
-import { asksForQuestion, fairTable, inventedQuestion, rushed, opensUnit } from "../core/studyLesson.ts";
+import { asksForQuestion, fairTable, inventedQuestion, rushed, opensUnit, planTotal } from "../core/studyLesson.ts";
 import { createPcMediaTool } from "../core/integrations/pcMedia.ts";
 import { ToolRegistry } from "../core/tools.ts";
 
@@ -326,6 +326,12 @@ test("a whole unit is opened, not a question, a topic or a PDF of it", () => {
   for (const no of ["I finished unit 1", "unit 1 question 3", "teach me bayes theorem from unit 1", "make a pdf of unit 1", "unit 4 tutorial", "is unit 1 important", "done with unit 1", "skip unit 1", "unit 1 formula sheet", "i dont want unit 1", "next"]) assert.ok(!opensUnit(no), no);
 });
 
+test("the total under a plan is the sum of its times", () => {
+  const plan = (total: string) => `| Topic | Priority | Time |\n|---|---|---|\n| Cards | High | 10 min |\n| Odds | Medium | 5 min |\n| Bayes | Very high | **15 min** |\n\n**Total:** ${total}. We start with cards.`;
+  for (const wrong of ["45 min", "1 hour 10 minutes", "about 20 min"]) assert.match(planTotal(plan(wrong)), /\*\*Total:\*\* (?:about )?30 min/, wrong);
+  assert.equal(planTotal("Total time: 40 min."), "Total time: 40 min.");
+});
+
 test("asked whether something is important, the subject's old papers lie open; other messages get nothing", async t => {
   const { dataDir, course, put } = await fixture(t);
   await put("sem/Rivers/Unit 5 Tutorial.txt", "1. Draw the delta.");
@@ -348,7 +354,7 @@ test("asked whether something is important, the subject's old papers lie open; o
   assert.match(await files.exam("is this important", []), /no old paper of this subject/);
   // "Lets go to unit 1" got one question; the sheet and the papers belong to it, and a plan (2026-12-28).
   const unit = await files.exam("lets go to unit five", ["Unit 5 of Rivers"]);
-  assert.match(unit, /5 \(b\) Draw the delta[^]*<\/papers>\nThey open a whole UNIT\. Do not begin with a question\.[^]*SEE 2025\.txt[^]*\| Topic \| Tutorial questions \| Priority \| Time \|/);
+  assert.match(unit, /5 \(b\) Draw the delta[^]*<\/papers>\nThey open a whole UNIT\. Do not begin with a question\.[^]*SEE 2025\.txt[^]*\| Topic \| Tutorial questions \| Asked in \| Priority \| Time \|/);
   assert.match(await files.lesson("lets go to unit five", ["Unit 4 of Rivers"]), /exercise sheets for unit 5 of Rivers[^]*Draw the delta/, "speech writes the number as a word");
   assert.match(await files.exam("I want to revise unit 5 of river", []), /They open a whole UNIT/);
   assert.equal(await files.exam("revise deltas of unit 5", []), "", "a topic");
