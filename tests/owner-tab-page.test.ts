@@ -140,6 +140,7 @@ before(async () => {
     let said = "";
     child.stderr.on("data", data => { said += data; const found = /DevTools listening on (ws:\S+)/.exec(said); if (found) resolve(found[1]); });
     child.once("exit", () => reject(new Error("The test browser did not start.")));
+    setTimeout(() => { child.kill(); reject(new Error(`The test browser said nothing for 30 s. ${said.slice(-300)}`)); }, 30_000).unref();
   });
   page = await Page.start(socketUrl);
 });

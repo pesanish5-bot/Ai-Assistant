@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, production-pass]
+    branches: [main, production-pass, "claude/**"]
   pull_request:
     branches: [main, production-pass]
 
@@ -24,6 +24,11 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=4096
       - name: Node tests
-        run: node --test tests/*.test.ts
+        run: node --test --test-concurrency=6 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=test.tap tests/*.test.ts
         env:
           NODE_OPTIONS: --max-old-space-size=4096
+      # Without this a red run says only "exit code 1": it was red for days and nobody knew which test.
+      - name: Name the failed tests
+        if: failure() && hashFiles('test.tap') != ''
+        shell: bash
+        run: grep -A 14 -E "^ *not ok " test.tap | grep -E "not ok|error:|^ {4,}[^ ]" | head -40 | while IFS= read -r line; do echo "::error::$line"; done
