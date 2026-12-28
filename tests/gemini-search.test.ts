@@ -29,9 +29,9 @@ test("Google Search defaults to off and requires an explicit on setting", () => 
 
 test("Gemini sends the original request bytes with search off", async () => {
   const bodies: string[] = [];
-  const provider = new GeminiGenerateProvider(options, async (_url, init) => {
+  const provider = new GeminiGenerateProvider(options, async (url, init) => {
     bodies.push(String(init?.body));
-    return Response.json(payload);
+    return String(url).includes(":streamGenerateContent") ? new Response(`data: ${JSON.stringify(payload)}\n\n`) : Response.json(payload);
   });
   const originalBody = {
     systemInstruction: { parts: [{ text: "test" }] },

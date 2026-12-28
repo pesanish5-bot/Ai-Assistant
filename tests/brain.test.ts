@@ -6,6 +6,7 @@ import path from "node:path";
 import { loadConfig } from "../core/config.ts";
 import { ConversationMemory } from "../core/conversationMemory.ts";
 import { GeminiGenerateProvider, ModelProviderError, OpenAIResponsesProvider, type LanguageModelProvider, type LanguageModelRequest } from "../core/llm.ts";
+import { FallbackProvider } from "../core/providers.ts";
 import { ConversationBrain, replyLanguage, replyLanguageNote } from "../core/brain.ts";
 import { BakshiRuntime } from "../core/runtime.ts";
 import { MarkdownVault } from "../core/vault.ts";
@@ -134,7 +135,7 @@ test("Gemini tool declarations omit unsupported additionalProperties without mut
       assert.deepEqual(body.tools[0].functionDeclarations[0].parameters, {
         type: "object", properties: { query: { type: "string" } }, required: ["query"],
       });
-      return Response.json({ candidates: [{ content: { parts: [{ text: "READY" }] } }] });
+      return geminiSse("READY");
     }) as typeof fetch,
   );
   await provider.generate({ ...prompt, tools: [{ type: "function", name: "search_vault", description: "Search", strict: true, parameters }] });
@@ -229,9 +230,9 @@ test("a Gemini reply that does not start is asked once more, and the slow reques
 
 test("a slow tool choice is asked again, at most three times; quick, plain and search ones are not", async () => {
   let calls = 0;
-  const reply = () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Ok." }] } }] }), { status: 200 });
-  const slowUntil = (nth: number) => slowGemini((async (_url, init) => {
-    if (++calls >= nth) return reply();
+  const reply = (url: unknown) => String(url).includes(":streamGenerateContent") ? geminiSse("Ok.") : Response.json({ candidates: [{ content: { parts: [{ text: "Ok." }] } }] });
+  const slowUntil = (nth: number) => slowGemini((async (url, init) => {
+    if (++calls >= nth) return reply(url);
     return new Promise((_resolve, reject) => init!.signal!.addEventListener("abort", () => reject(new DOMException("x", "AbortError"))));
   }) as typeof fetch);
   const tools = [{ type: "function" as const, name: "open_site", description: "Open.", parameters: { type: "object", properties: {} } }] as never;
@@ -240,12 +241,49 @@ test("a slow tool choice is asked again, at most three times; quick, plain and s
     assert.equal((await slowUntil(nth).generate({ ...prompt, tools })).text, "Ok.");
     assert.equal(calls, nth);
   }
-  const late = slowGemini((async () => { calls++; await new Promise((resolve) => setTimeout(resolve, 90)); return reply(); }) as typeof fetch);
+  const late = slowGemini((async (url) => { calls++; await new Promise((resolve) => setTimeout(resolve, 90)); return reply(url); }) as typeof fetch);
   for (const [request, asked] of [[{ ...prompt, tools }, 3], [prompt, 1], [{ ...prompt, tools, geminiSearch: true as const }, 1]] as const) {
     calls = 0;
     assert.equal((await late.generate(request)).text, "Ok.");
     assert.equal(calls, asked);
   }
+});
+
+/** Begins at once and then takes its time, like every long lesson answer. */
+const slowWriter = (texts: string[], pauseMs: number, breaks = false) => new Response(new ReadableStream({ async start(controller) {
+  for (const text of texts) {
+    controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] })}\n\n`));
+    await new Promise((resolve) => setTimeout(resolve, pauseMs));
+  }
+  if (breaks) controller.error(new TypeError("terminated")); else controller.close();
+} }));
+
+test("a long answer with tools that has begun is asked for once, shows its drafts, and a broken one goes to the next model", async () => {
+  const tools = [{ type: "function" as const, name: "save_study", description: "Save.", parameters: { type: "object", properties: {} } }] as never;
+  let calls = 0;
+  const drafts: string[] = [];
+  const answer = await slowGemini((async () => { calls++; return slowWriter(["A box ", "plot ", "shows five values."], 60); }) as typeof fetch).generate({ ...prompt, tools, onDraft: (text) => drafts.push(text) });
+  assert.equal(answer.text, "A box plot shows five values.");
+  assert.deepEqual(drafts, ["A box ", "A box plot ", "A box plot shows five values."]);
+  assert.equal(calls, 1);
+  const broken = slowGemini((async () => slowWriter(["Half an ans"], 5, true)) as typeof fetch);
+  const other: LanguageModelProvider = { id: "other", async generate() { return { text: "The whole answer.", model: "other" }; } };
+  assert.equal((await new FallbackProvider([broken, other]).generate({ ...prompt, tools })).text, "The whole answer.");
+});
+
+test("a typed question shows drafts while a tool answer is written; a spoken one only the checked answer", async () => {
+  const provider: LanguageModelProvider = { id: "mock", async generate(request) {
+    for (const text of ["{\"name\":", "Ten ", "Ten minutes."]) { request.onDraft?.(text); await new Promise((resolve) => setTimeout(resolve, 5)); }
+    return { text: "Ten minutes it is.", model: "mock" };
+  } };
+  const data = await fixture(provider);
+  try {
+    const typed = await Array.fromAsync(data.runtime.executeStream({ message: "दस मिनट बाद रिमाइंड करना" }));
+    assert.deepEqual(typed.slice(0, -1), [{ type: "draft", text: "Ten " }, { type: "draft", text: "Ten minutes." }, { type: "delta", text: "Ten minutes it is." }]);
+    assert.equal(typed.at(-1)?.type, "done");
+    const spoken = await Array.fromAsync(data.runtime.executeStream({ message: "दस मिनट बाद रिमाइंड करना", source: "voice" }));
+    assert.ok(!spoken.some(({ type }) => type === "draft"));
+  } finally { await data.cleanup(); }
 });
 
 test("a quick Gemini reply, a quick failure and a search are asked only once", async () => {

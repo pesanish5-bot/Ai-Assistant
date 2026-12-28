@@ -1,7 +1,7 @@
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { apiKeyVariable, loadConfig, type BakshiConfig } from "./config.ts";
-import { BrainChangedError, ConversationBrain, safeToolError, type BrainToolCatalog } from "./brain.ts";
+import { BrainChangedError, ConversationBrain, safeToolError, type BrainToolCatalog, type ReplyNews } from "./brain.ts";
 import { ConversationMemory } from "./conversationMemory.ts";
 import { openConversation } from "./conversationStore.ts";
 import { createBrainVaultTool } from "./integrations/brainVault.ts";
@@ -772,7 +772,7 @@ export class BakshiRuntime {
    */
   async *executeStream(request: RuntimeRequest): AsyncIterable<
     | { type: "delta"; text: string }
-    | { type: "status"; status: "working" }
+    | ReplyNews
     | { type: "done"; response: RuntimeResponse }
     | { type: "error"; response: RuntimeResponse }
   > {
@@ -829,6 +829,7 @@ export class BakshiRuntime {
           source,
         )) {
           if (typeof part !== "string") {
+            if (part.type === "draft") firstTextAt ??= performance.now();
             yield part;
             continue;
           }

@@ -29,7 +29,7 @@
 
 ## Dependencies
 
-- `npm audit --omit=dev`: 0 vulnerabilities (checked 2026-11-14).
+- `npm audit --omit=dev`: 1 moderate (checked 2026-12-28): `semver` under `next` → `sharp`, a slow pattern (GHSA-rfgr-cjwv-66j6). Bakshi never gives it text from outside. Fix: `npm audit fix`, with the owner's OK for the download.
 - Python voice env is pinned under `D:\bakshi\python-env` and is not shipped in the repo.
 
 ## What you should still do

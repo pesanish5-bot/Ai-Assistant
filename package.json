@@ -27,7 +27,7 @@
     "voice:benchmark": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/voice-tool.ps1 voice.benchmark",
     "voice:barge-in-check": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/voice-tool.ps1 voice.barge_in_check",
     "typecheck": "tsc --noEmit",
-    "test:node": "node --test tests/*.test.ts",
+    "test:node": "node --test --test-concurrency=6 tests/*.test.ts",
     "test:website": "node --test website/tests/*.test.ts",
     "test:student": "npm --prefix student-web test && npm --prefix student-web run typecheck",
     "test:voice": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-voice.ps1",
