@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, production-pass, claude/college-web]
+    branches: [main, production-pass, "claude/**"]
   pull_request:
     branches: [main, production-pass]
 
@@ -25,10 +25,16 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=4096
       - name: Website typecheck and tests
         if: hashFiles('college-web/package.json') != ''
-        run: |
-          npx tsc --noEmit -p college-web
-          node --test college-web/tests/*.test.ts
+        run: npx tsc --noEmit -p college-web && node --test college-web/tests/*.test.ts
       - name: Node tests
-        run: node --test tests/*.test.ts
+        run: node --test --test-concurrency=6 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination=test.tap tests/*.test.ts
         env:
           NODE_OPTIONS: --max-old-space-size=4096
+          # The usual one is a shortened path (RUNNER~1), which Bakshi's file tools refuse on purpose.
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+      # Without this a red run says only "exit code 1": it was red for days and nobody knew which test.
+      - name: Name the failed tests
+        if: failure() && hashFiles('test.tap') != ''
+        shell: bash
+        run: grep -A 14 -E "^ *not ok " test.tap | grep -vE "error:|---|duration_ms|type:|code:|stack" | grep -E "not ok|^ {4,}[^ ]" | head -9 | while IFS= read -r line; do echo "::error::$line"; done

@@ -198,7 +198,9 @@ test("the real printer: Edge makes a PDF, and its text can be read back", { skip
   const { pdf, pages } = await printPdf(studyHtml({ title: "Rivers", about: "", parts: [{ title: "1a", question: "Why do rivers bend?", marks: "2", body: "Because the **outer** bank is cut.", sources: [] }] }));
   assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
   assert.equal(pages.length, 1);
-  assert.match(pages[0]!, /2 marks[\s\S]*1a\s+Why do rivers bend\?[\s\S]*outer[\s\S]*1\s*\/\s*1/);
+  // Windows reads the page as a picture: another Windows sees "la" for "1a" and the marks after the question.
+  assert.match(pages[0]!, /[1l]a\s+Why do rivers bend\?[\s\S]*outer[\s\S]*1\s*\/\s*1/);
+  assert.match(pages[0]!, /2 marks/);
 });
 
 test("from the sentence to the file: he starts the PDF himself, says it is ready in the chat, and it survives a restart", { skip: !defaultEdgePath() && "Edge is not installed" }, async t => {
