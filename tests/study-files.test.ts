@@ -350,7 +350,9 @@ test("asked whether something is important, the subject's old papers lie open; o
   const unit = await files.exam("lets go to unit five", ["Unit 5 of Rivers"]);
   assert.match(unit, /5 \(b\) Draw the delta[^]*<\/papers>\nThey open a whole UNIT\. Do not begin with a question\.[^]*SEE 2025\.txt[^]*\| Topic \| Tutorial questions \| Priority \| Time \|/);
   assert.match(await files.lesson("lets go to unit five", ["Unit 4 of Rivers"]), /exercise sheets for unit 5 of Rivers[^]*Draw the delta/, "speech writes the number as a word");
-  assert.equal(rushed("I should revise unit 5", next, ["Hello."]), undefined);
+  assert.match(await files.exam("I want to revise unit 5 of river", []), /They open a whole UNIT/);
+  assert.equal(await files.exam("revise deltas of unit 5", []), "", "a topic");
+  assert.equal(rushed("I should revise unit 5", `## Unit 5 plan\n${next}`, ["Hello."]), undefined);
   for (const other of ["good morning", "give me question 4", "make a pdf of the important questions", "remember this, it is important"]) assert.equal(await files.exam(other, ["Unit 5 of Rivers"]), "", other);
 });
 

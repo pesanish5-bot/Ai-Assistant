@@ -123,9 +123,10 @@ const ROUND_UNIT = new Set(("ok okay yes yeah so and then now bro please pls let
   "go move start begin open do take continue study learn teach explain cover prepare practice practise practising finish revise revising revision recap refresh brush up over through introduction intro exam test see plan help hey hi bakshi karo karte kare karna karwao karao hain hai chahiye padho padhna padhao padhte shuru se ko ka ki kal aaj mujhe abhi jaldi chalo phir " +
   "करो करते करना करवाओ हैं है चाहिए पढ़ना पढ़ाओ पढ़ते शुरू से को का की कल आज मुझे अभी जल्दी चलो फिर रिवाइज रिविजन").split(" "));
 const UNIT_NAMED = /(?<![\p{L}\p{N}])(?:units?|chapters?|modules?|यूनिट|चैप्टर)\s*[-:]?\s*(?:no\.?|number)?\s*(?:\d{1,2}|[ivx]{1,4}|one|two|three|four|five|six|seven|eight|nine|ten|वन|टू|थ्री|फोर|फाइव|एक|दो|तीन|चार|पांच)(?![\p{L}\p{N}])/iu;
-/** "Let's go to unit 1", "I should revise unit one right now": the whole unit, no topic, question or PDF of it. Only words of going and learning stand around it. */
-export const opensUnit = (message: string) => message.split(/[,.?!;\n]+|\b(?:because|since|but|as)\b/i).some(part => UNIT_NAMED.test(part)
-  && (part.replace(UNIT_NAMED, " ").toLowerCase().replaceAll("’", "'").match(/[\p{L}\p{M}\p{N}']+/gu) ?? []).every(word => /^\d+$/.test(word) || ROUND_UNIT.has(word)));
+/** "Let's go to unit 1", "I should revise unit one right now": the whole unit, no topic, question or PDF of it. Only words of going and learning stand around it, and the names of their subjects. */
+export const opensUnit = (message: string, subjects: readonly string[] = []) => message.split(/[,.?!;\n]+|\b(?:because|since|but|as)\b/i).some(part => UNIT_NAMED.test(part)
+  && (part.replace(UNIT_NAMED, " ").toLowerCase().replaceAll("’", "'").match(/[\p{L}\p{M}\p{N}']+/gu) ?? []).every(word => /^\d+$/.test(word) || ROUND_UNIT.has(word)
+    || subjects.some(name => name.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).some(other => other === word || word.length > 3 && other.length > 3 && (other.startsWith(word) || word.startsWith(other))))));
 
 /** "Lets go to unit 1" got question 1 thrown at him; GPT looked at the tutorial and the papers first, and made a plan (2026-12-28). */
 export const unitPage = (papers: readonly string[]) => `They open a whole UNIT. Do not begin with a question. First look through every page of the exercise sheets${papers.length ? ` and of their old papers (${papers.join("; ")}; a model paper is called a model paper; leave out a paper whose own title is another subject)` : ""} above, then write this one page, in their language, in this order:
@@ -160,8 +161,8 @@ export function rushed(message: string, reply: string, before: readonly string[]
       ? "Your last answer was thrown away: they asked to read the question, and you also solved it or showed how. Answer again: only that question, word for word, then one short sentence that it is their turn." : undefined;
   }
   // The exam answer names a paper question to practise.
-  // A new topic brings its own solved question.
-  if (GOES_ON.test(message) || asksWhatMatters(message) || opensUnit(message) || !before.length || TOPIC_PAGE.test(reply)) return undefined;
+  // A new topic brings its own solved question, a unit too.
+  if (GOES_ON.test(message) || asksWhatMatters(message) || !before.length || TOPIC_PAGE.test(reply)) return undefined;
   const known = letters(before.join("\n"));
   const fresh = (reply.match(QUOTE) ?? []).map(quote => /^[>\s*]*(?:Q\w*\.?\s*)?\d+\s*[.):][^]*/i.exec(quote)?.[0] ?? "").find(quote => letters(quote).length >= 25 && !known.includes(letters(quote).slice(0, 60)));
   return fresh ? "Your last answer was thrown away: it began the next question, and they did not say that they are done with this one. Answer again: the same help with this question, without the next one, and end by asking whether every step is clear." : undefined;
@@ -197,7 +198,7 @@ One short sentence why, then the working. When the same thing is worked out for 
 End by asking which step is not clear, and wait.
 When they open or revise a whole unit, write the page with the plan that is asked for above instead; when they then go on to its next topic: its formulas as a table, then its first question solved like this.
 To solve one question they gave or named, write only the question and its steps, laid out like this. A small question in between gets a short answer without headings. No separate board between \`\`\` lines, except a drawing or code.`;
-const TOPIC_PAGE = /^#{1,6}\s.*\bdefinition\b/im;
+const TOPIC_PAGE = /^#{1,6}\s.*\b(?:definition|unit \S+ plan)\b/im;
 
 /** For a lesson by voice, on the PC and the website. It comes last: before (2026-12-27) the rules after it won, and he read a page of headings and lists aloud. */
 export const TALK = `THIS ANSWER IS HEARD, NOT READ. That comes before every rule above on form and order. It has two parts.

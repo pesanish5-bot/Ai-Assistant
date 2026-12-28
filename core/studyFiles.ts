@@ -431,7 +431,7 @@ export class StudyFiles {
   /** What goes to the model with such a question; nothing for any other. `more`: another shelf, the class files on the website. */
   async exam(message: string, replies: readonly string[], more?: StudyFiles): Promise<string> {
     const matters = asksWhatMatters(message);
-    if (!matters && !opensUnit(message)) return "";
+    if (!matters && !opensUnit(message, [this, ...(more ? [more] : [])].flatMap(files => files.all().map(({ subject }) => subject)))) return "";
     const found = await Promise.all([this, ...(more ? [more] : [])].map(files => files.papersOn([message, ...replies])));
     const text = found.map(({ text }) => text).filter(Boolean).join("\n");
     // The rules come after the papers: before them they were half forgotten (2026-12-27).
