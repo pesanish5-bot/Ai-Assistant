@@ -5,6 +5,7 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
 
+- **v0.2.95** (2026-12-28, D-180), after "lets go to unit 1" got only question 1 while GPT made a plan: opening a unit (`opensUnit`, `unitPage`) now looks through the exercise sheet and the old papers and writes one page: a plan (kinds of questions, asked in which paper, priority, time), formulas, one solved question. Priority and total are worked out in code (`fairPlan`). "Next" leaves the next question to the student (`saysNext`). "unit one" is unit 1. "Unit 1 of dbms" without files no longer gets the sheet of the lesson before.
 - **v0.2.94** (2026-12-28, D-179): a quote written with "> >" no longer shows a stray ">".
 - **v0.2.93** (2026-12-28, D-179): "Q3: the median of the upper half, which is 11.5" (and 12.5 in a note behind it) is found by the quartile check too; before, only "Q3 = 11.5" was.
 - **v0.2.92** (2026-12-28, D-179): the real model boxed "6 Σd₂" and then worked with d²; `squares()` corrects such a formula in code, on the PC and the website. r_s gets a small s, "6^th" is 6th.

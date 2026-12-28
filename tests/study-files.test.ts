@@ -368,6 +368,12 @@ test("asked whether something is important, the subject's old papers lie open; o
   assert.match(await files.lesson("lets go to unit five", ["Unit 4 of Rivers"]), /exercise sheets for unit 5 of Rivers[^]*Draw the delta/, "speech writes the number as a word");
   assert.match(await files.exam("I want to revise unit 5 of river", []), /They open a whole UNIT/);
   assert.equal(await files.exam("revise deltas of unit 5", []), "", "a topic");
+  // Another subject, with no file on it: nothing of the lesson before comes along.
+  const other = await files.exam("teach me unit 5 of dbms", ["Unit 5 of Rivers"]);
+  assert.match(other, /They open a whole UNIT[^]*Ask nothing before you begin/);
+  assert.doesNotMatch(other, /<papers>/);
+  assert.doesNotMatch(await files.lesson("teach me unit 5 of dbms", ["Unit 5 of Rivers"]), /<sheets>|Draw the delta/);
+  assert.match(await files.lesson("now unit 5 of my syllabus", ["Unit 5 of Rivers"]), /Draw the delta/);
   assert.equal(rushed("I should revise unit 5", `## Unit 5 plan\n${next}`, ["Hello."]), undefined);
   for (const other of ["good morning", "give me question 4", "make a pdf of the important questions", "remember this, it is important"]) assert.equal(await files.exam(other, ["Unit 5 of Rivers"]), "", other);
 });
