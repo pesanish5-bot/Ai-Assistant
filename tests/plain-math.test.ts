@@ -56,6 +56,7 @@ test("the chat window keeps a formula on its own line, and everything else gets 
   const page = "Here $x^2$ counts:\n$$\\boxed{r = 1 - \\frac{6\\sum d^2}{n(n^2-1)}}$$\nIt costs $5.";
   assert.equal(plainWords(page), "Here x² counts:\n$$\\boxed{r = 1 - \\frac{6\\sum d^2}{n(n^2-1)}}$$\nIt costs $5.");
   assert.equal(plainMath(page), "Here x² counts:\nr = 1 - (6Σd²)/(n(n²-1))\nIt costs $5.", "the brackets under the line stay");
+  assert.equal(plainMath("- $n = $ number of values\n- $Q_1 = $ first quartile\nIt costs $5 = $5"), "- n = number of values\n- Q₁ = first quartile\nIt costs $5 = $5");
   assert.equal(plainWords("\\[a = b\\] and\n$$c"), "$$a = b$$ and\n$$c");
   for (const growing of ["Look: $$\\boxed{r = ", "Look: $"]) assert.equal(plainWords(growing, true), "Look: ", "half a formula waits");
 });

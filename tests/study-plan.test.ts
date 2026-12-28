@@ -93,7 +93,7 @@ test("a lesson is taught before it is asked, and maths is written as on paper", 
   const { plan } = await fixture(t);
   const note = plan.note([]);
   assert.ok(note.indexOf("TEACH IT BEFORE YOU ASK ANYTHING") < note.indexOf("one question of real exam size"));
-  assert.match(note, /never LaTeX, backslashes or dollar signs/);
+  assert.match(note, /plain signs as on paper[^.]*without backslashes or dollar signs/);
   const requests: LanguageModelRequest[] = [];
   const brain = new ConversationBrain({ id: "mock", async generate(request) { requests.push(request); return { text: "Look at the board.\n```\n$P(X = 1) = \\frac{x+y}{21}$\n```", model: "mock" }; } },
     new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), { catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false }), studyPlan: plan });
@@ -105,6 +105,12 @@ test("a lesson is taught before it is asked, and maths is written as on paper", 
   assert.equal(await say("Teach me joint probability"), "Look at the board.\n```\nP(X = 1) = (x+y)/21\n```");
   assert.match(requests.at(-1)!.system!, /This is a spoken lesson[^]*THIS ANSWER IS HEARD, NOT READ[^]*$/);
   assert.doesNotMatch(requests.at(-1)!.system!, /one or two short, natural sentences/);
+  // Typed, the window draws the formula: it was flattened a second time on its way out (2026-12-28).
+  const typed = new ConversationBrain({ id: "mock", generate: async () => ({ text: "Here $x^2$ counts.\n$$\\boxed{r = \\frac{a}{b}}$$\nDone.", model: "mock" }) },
+    new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), { catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false }), studyPlan: plan });
+  let seen = "";
+  for await (const part of typed.replyStream("s", [{ role: "user", content: "Teach me ratios" }], { requestId: "typed", message: "Teach me ratios" }, "text")) if (typeof part === "string") seen += part;
+  assert.equal(seen, "Here x² counts.\n$$\\boxed{r = \\frac{a}{b}}$$\nDone.");
 });
 
 test("wrong notes are refused by name and the right ones are still kept", async t => {

@@ -653,6 +653,7 @@
 .written li { display: flex; gap: 0.6em; margin-bottom: 0.3em; text-align: left; }
 .written li > :global(.mark) { flex: none; min-width: 1.2em; color: var(--gold); }
 .written blockquote { padding: 10px 16px; border-left: 3px solid var(--gold); border-radius: 4px 14px 14px 4px; background: rgba(255, 196, 107, 0.09); text-align: left; }
+.written blockquote > * + * { margin-top: 0.6em; }
 .written table { display: block; overflow-x: auto; border-collapse: collapse; }
 .written :is(th, td) { padding: 6px 12px; border: 1px solid var(--line); text-align: left; }
 .written code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 0.94em; }
