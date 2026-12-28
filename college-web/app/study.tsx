@@ -241,13 +241,14 @@ export default function Study({ name, owner, google, search: canSearch, brain }:
           <div className="hello">
             <p>{files.length ? "Ask anything. I look in your files first and say which page I used." : shared.length ? "Ask anything. I already have your class's files, and for other subjects I teach you without any." : "Ask anything. I teach you without files too, or add your notes and old papers so I can use them."}</p>
             {been && <div className="starts">
-              <button type="button" onClick={() => open(chats[0]!.id)}>Go on with “{chats[0]!.title}”</button>
+              <button type="button" className="go-on" onClick={() => open(chats[0]!.id)}>Go on with “{chats[0]!.title}”</button>
               {task && <button type="button" onClick={() => { setDraft(startWith(task)); box.current?.focus(); }}>Today&apos;s topic: {task.topic}</button>}
             </div>}
             <div className="starts">
               <button className="main" type="button" onClick={talkTap}>{talking ? "Stop" : "Talk with Bakshi"}</button>
               {!files.length && <button type="button" onClick={() => setShown("files")}>Add my notes</button>}
-              {STARTS.map(([title, text]) => <button key={title} type="button" onClick={() => { setDraft(text); box.current?.focus(); }}>{title}</button>)}
+              {/* Examples for the first visit; later they would only push the orb off a phone. */}
+              {left && !been && STARTS.map(([title, text]) => <button key={title} type="button" onClick={() => { setDraft(text); box.current?.focus(); }}>{title}</button>)}
               <button type="button" onClick={() => setShown("days")}>My calendar</button>
               <button type="button" onClick={() => setShown("again")}>What keeps coming back</button>
             </div>

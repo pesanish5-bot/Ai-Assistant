@@ -83,8 +83,9 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .word { padding-bottom: 14px; font: 300 32px/1.1 var(--display); }
 
 .console { grid-area: console; z-index: 5; justify-self: center; display: flex; flex-direction: column; width: min(720px, 100%); min-height: 0; }
-.hello { display: grid; justify-items: center; gap: 16px; padding-bottom: 22px; text-align: center; color: var(--soft); }
+.hello { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 16px; padding-bottom: 22px; text-align: center; color: var(--soft); }
 .starts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.go-on { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ask { display: grid; gap: 8px; }
 .ask > .quiet { padding: 0 20px; text-align: center; }
 .composer { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: end; padding: 6px; border: 1px solid var(--strong); border-radius: 32px; background: rgba(3, 22, 28, .82); transition: border-color 200ms ease, box-shadow 200ms ease; }

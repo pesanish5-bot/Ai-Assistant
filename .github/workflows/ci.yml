@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, production-pass]
+    branches: [main, production-pass, claude/college-web]
   pull_request:
     branches: [main, production-pass]
 
@@ -23,6 +23,11 @@ jobs:
         run: npx tsc --noEmit
         env:
           NODE_OPTIONS: --max-old-space-size=4096
+      - name: Website typecheck and tests
+        if: hashFiles('college-web/package.json') != ''
+        run: |
+          npx tsc --noEmit -p college-web
+          node --test college-web/tests/*.test.ts
       - name: Node tests
         run: node --test tests/*.test.ts
         env:
