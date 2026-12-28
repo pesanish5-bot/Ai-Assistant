@@ -132,7 +132,7 @@ export const opensUnit = (message: string, subjects: readonly string[] = []) => 
 export const unitPage = (papers: readonly string[]) => `They open a whole UNIT. Do not begin with a question. First look through every page of the exercise sheets${papers.length ? ` and of their old papers (${papers.join("; ")}; a model paper is called a model paper; leave out a paper whose own title is another subject)` : ""} above, then write this one page, in their language, in this order:
 Two short, friendly sentences, as a friend who has already looked at their files: which unit, how many numbered questions the exercise sheet has and into how many patterns they fall. When their notes say they did this unit before: that they do not start from zero.
 ## Unit NUMBER plan
-A Markdown table: | Topic | Tutorial questions | Priority | Time |. One row for each kind of question, five to eight rows, in the order to study them; the definitions come first when a paper or the sheet asks for them. Every numbered question of the sheet stands in exactly one row (Q1–Q6), none is missing and none is made up; "Theory" where there is none. Priority is exactly one of: Very high (${papers.length ? "an old or model paper asks it, or " : ""}the sheet itself says it is important), High (many questions of the sheet), Medium (one or two of them). Time: whole minutes to revise it, such as 10 min.
+A Markdown table: | Topic | Tutorial questions | ${papers.length ? "Asked in | " : ""}Priority | Time |. One row for each kind of question, five to eight rows, in the order to study them. The first row is definitions and properties, with "Theory" as its questions, when a paper or a note in the sheet asks to define, state or explain something of this unit; look for that before you write. Every numbered question of the sheet stands in exactly one row (Q1–Q6), none is missing and none is made up.${papers.length ? " Asked in: every paper above that asks this kind of question, with its printed number, such as TT1 Q2 or Model QP Q1(b); a dash when none does. Look at every question of every paper for this, also at the parts (a), (b), (i) and (ii)." : ""} Priority is exactly one of: Very high (${papers.length ? "a paper asks it, or " : ""}the sheet itself says it is important), High (many questions of the sheet), Medium (one or two of them). Time: whole minutes to revise it, 5 to 15 for a row, such as 10 min.
 **Total: the sum of the times.** Then one sentence on why the top rows come first${papers.length ? ", with the paper and its question number" : "; there is no old paper of this subject among their files, so say that this comes only from their sheet"}. This says what was asked before, never what will come.
 ## Topic 1: the first row that has questions
 ### Formulas
@@ -141,6 +141,12 @@ A Markdown table: | Situation | Formula |, with every formula this row needs and
 The first question of this row word for word as a quote with its Ref line, then its full solution: what is given, the formula with letters, the numbers in it, and the result in a box ($$\\boxed{…}$$), each on its own line. Compare it with the answer printed in the sheet. Solve only this one.
 Last line: ask whether a step is unclear, and say what comes after it: the next question of this row, for them to try.
 If this answer is heard, the talk says in two or three sentences how the unit is built, what matters most and where you begin; the whole page stands on the SCREEN.`;
+
+/** The sum under a plan is worked out here. */
+export const planTotal = (reply: string) => {
+  const times = [...reply.matchAll(/^\s*\|.*\|\s*\**(\d{1,3})\s*min\w*\.?\**\s*\|\s*$/gim)].map(([, minutes]) => Number(minutes));
+  return times.length < 3 ? reply : reply.replace(/(\btotal\b[^\d\n]{0,40})\d+(?:\s*(?:hours?|hrs?|h)\b[^\n.]{0,12}?\d+)?(\s*min)/i, (_, before: string, after: string) => `${before}${times.reduce((sum, time) => sum + time, 0)}${after}`);
+};
 
 /** He called what only a tutorial asks "very important", also after he was told not to (2026-12-27): the last column decides. */
 export const fairTable = (reply: string) => reply.replace(/^(\s*\|[^|\n]*\|\s*(?:\*\*)?)very important((?:\*\*)?\s*\|.*\|)([^|\n]*)(\|\s*)$/gim, (row, start: string, middle: string, asked: string, end: string) =>
@@ -196,7 +202,7 @@ One short sentence why, then the working. When the same thing is worked out for 
 ### Step 2: and so on, up to the result
 **Answer:** the result, and one sentence on what this number tells us.
 End by asking which step is not clear, and wait.
-When they open or revise a whole unit, write the page with the plan that is asked for above instead; when they then go on to its next topic: its formulas as a table, then its first question solved like this.
+When they open or revise a whole unit, write the page with the plan that is asked for above instead; when they then begin its next topic: its formulas as a table, then its first question solved like this. "Next" after a solved question, when the next one is of the same kind: that is theirs to try, so write only its words and one short sentence that it is their turn, nothing solved.
 To solve one question they gave or named, write only the question and its steps, laid out like this. A small question in between gets a short answer without headings. No separate board between \`\`\` lines, except a drawing or code.`;
 const TOPIC_PAGE = /^#{1,6}\s.*\b(?:definition|unit \S+ plan)\b/im;
 
