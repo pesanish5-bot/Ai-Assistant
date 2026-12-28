@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import type { Memory } from "../lib/memory.ts";
 import { dayOf } from "../../lib/calendarDays.ts";
 import { call, said } from "./call.ts";
@@ -10,6 +10,13 @@ type Exam = View["exams"][number];
 const STATES = [["later", "To do"], ["started", "Started"], ["hard", "Hard"], ["done", "Done"]] as const;
 const WEEK = 7;
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+/** Opens by itself while something is missing; after that only the student closes it. */
+function Fold({ missing, children }: { missing: boolean; children: ReactNode }) {
+  const [opened, setOpened] = useState(missing);
+  if (missing && !opened) setOpened(true);
+  return <details open={opened || undefined}>{children}</details>;
+}
 
 /** The days up to the exams, and everything Bakshi remembers: all of it can be changed or deleted here. */
 export default function Plan({ open, google, onAgain, onDays }: { open: boolean; google: boolean; onAgain: () => void; onDays: () => void }) {
@@ -118,7 +125,7 @@ export default function Plan({ open, google, onAgain, onDays }: { open: boolean;
       <div className="part">
         <h3>Subjects and topics</h3>
         {subjects.map(({ name, topics }) => (
-          <details key={name} open={dated && !topics.length || undefined}>
+          <Fold key={name} missing={dated && !topics.length}>
             <summary>{name} <small>{topics.length ? `${topics.filter(({ state }) => state === "done").length} of ${topics.length} topics done` : "No topics yet"}</small></summary>
             <ul className="topics">{topics.map(({ name: topic, state }) => (
               <li key={topic}><button className="name" type="button" disabled={busy} aria-label={`Rename ${topic}`} onClick={() => rename("New name for this topic", topic, text => ({ kind: "topic", subject: name, topic: text, value: state, was: topic }))}>{topic}</button>
@@ -130,7 +137,7 @@ export default function Plan({ open, google, onAgain, onDays }: { open: boolean;
             </form>
             <div className="row"><button type="button" disabled={busy} onClick={() => rename("New name for this subject", name, text => ({ kind: "subject", subject: text, was: name }))}>Rename subject</button>
               <button type="button" disabled={busy} onClick={() => remove(`${name} with its exams and topics`, { kind: "remove_subject", subject: name })}>Delete subject</button></div>
-          </details>))}
+          </Fold>))}
         <form onSubmit={submit(field => [{ kind: "subject", subject: field("subject") }])}>
           <label>Add a subject<input name="subject" required maxLength={80} /></label>
           <div className="row"><button type="submit" disabled={busy}>Add</button></div>
