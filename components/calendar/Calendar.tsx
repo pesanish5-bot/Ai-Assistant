@@ -7,7 +7,7 @@ import type { CalendarScene, Design } from "../../lib/calendarScene.ts";
 import "./calendar.css";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const ask = ({ text, subject, topic }: Task) => topic ? `Teach me ${topic} (${subject}) from the beginning, for my exam.` : `Help me with this for ${subject}: ${text}.`;
+export const ask = ({ text, subject, topic }: Task) => topic ? `Teach me ${topic} (${subject}) from the beginning, for my exam.` : `Help me with this for ${subject}: ${text}.`;
 
 const localToday = () => new Date().toLocaleDateString("en-CA");
 

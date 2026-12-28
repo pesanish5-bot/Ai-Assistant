@@ -6,6 +6,7 @@ import { call, said } from "../call.ts";
 import Alert from "./alert.tsx";
 
 interface Overview {
+  back: { joined: number; asked: number; next: number; nextOf: number; week: number; weekOf: number };
   off: boolean; spent: number; budget: number; free: boolean; alertKey: string;
   asks: Array<{ id: number; name: string; contact: string; study: string; heard: string; at: number; invited: number | null }>;
   students: Array<{ contact: string; asked: number | null; invited: number | null; joined: number; id: string; name: string; owner: boolean; off: boolean; messages: number; pdfs: number; searches: number; cost: number; last: string | null }>;
@@ -96,6 +97,16 @@ export default function Admin() {
           </tbody>
         </table></div>
         <p className="quiet">You see how much they use. Their chats, files and PDFs are not shown here.</p>
+      </section>
+
+      <section>
+        <h2>Do they come back?</h2>
+        <ul>
+          <li>{view.back.asked} of {view.back.joined} who joined asked something.</li>
+          <li>{view.back.nextOf ? `${view.back.next} of ${view.back.nextOf} came back the next day.` : "Came back the next day: too early to say."}</li>
+          <li>{view.back.weekOf ? `${view.back.week} of ${view.back.weekOf} came back within a week.` : "Came back within a week: too early to say."}</li>
+        </ul>
+        <p className="quiet">Counted from the days on which they asked something, without you. Fewer questions can also mean that Bakshi helped, so ask them.</p>
       </section>
 
       <section>

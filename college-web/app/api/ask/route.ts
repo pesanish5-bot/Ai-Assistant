@@ -1,6 +1,6 @@
 import { ring } from "../../../lib/alerts.ts";
 import { contactOf } from "../../../lib/contact.ts";
-import { BadRequest, foreign, json, logProblem, problem, readJson, site, words } from "../../../lib/site.ts";
+import { addressOf, BadRequest, foreign, json, logProblem, problem, readJson, site, tooMany, words } from "../../../lib/site.ts";
 
 export const runtime = "nodejs";
 
@@ -20,14 +20,8 @@ export async function POST(request: Request) {
     if (!contact) return problem("Check your WhatsApp number or email. A number from outside India starts with + and the country code.", 400);
     if (body.adult !== true) return problem("This test is only for people who are 18 or older.", 400);
     if (body.agree !== true) return problem("Tick that Bakshi may keep your details, so we can write to you.", 400);
-    const { db, asks } = site();
-    // The proxy in front (Caddy) puts the real address last. It is only counted here and never saved.
-    const from = request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ?? "";
-    for (const [other, { until }] of asks) if (until < Date.now()) asks.delete(other);
-    const sent = asks.get(from) ?? { count: 0, until: Date.now() + 3_600_000 };
-    if (sent.count >= PER_HOUR) return problem("Too many requests from this network. Try again in an hour.", 429);
-    asks.set(from, { ...sent, count: sent.count + 1 });
-    const kept = db.ask({ name, contact, study: words(body.study, 120), heard: words(body.heard, 80) });
+    if (tooMany(`ask ${addressOf(request)}`, PER_HOUR, 3_600_000)) return problem("Too many requests from this network. Try again in an hour.", 429);
+    const kept = site().db.ask({ name, contact, study: words(body.study, 120), heard: words(body.heard, 80) });
     if (!kept) return problem("The list is full right now. Please try again in a few days.", 429);
     // Not waited for, so the answer takes as long for a contact that is known.
     if (kept.fresh) void ring(request.headers.get("host") ?? "localhost");

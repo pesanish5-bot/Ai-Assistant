@@ -16,6 +16,8 @@ export const maxDuration = 300;
 
 const MAX_QUESTION = 8_000;
 const MAX_BODY = 3 * 1024 * 1024;
+/** Answers being written for one student at once: two open tabs are fine, forty questions in one second would take everybody's turn. */
+const AT_ONCE = 2;
 
 function photoFrom(value: unknown): Buffer | undefined {
   if (value === undefined) return undefined;
@@ -52,6 +54,8 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
 
   const search = facts.search && body.search === true;
   const [{ files }, shared, sheets, pages] = await Promise.all([desk.list(), classList(), desk.lesson(question, before.slice(-8).reverse().map(({ text }) => text)), desk.pagesAbout(question.length < 60 ? `${before.at(-2)?.text ?? ""} ${question}` : question)]);
+  const { answering } = site();
+  if ((answering.get(student) ?? 0) >= AT_ONCE) return problem("Bakshi is still writing your last answers. Send this one when they are finished.", 429);
   db.take(student, "messages");
   if (search) {
     try { db.take(student, "searches"); } catch (error) { db.giveBack(student, "messages"); throw error; }
@@ -69,6 +73,7 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
   const encoder = new TextEncoder();
   return new Response(new ReadableStream<Uint8Array>({
     async start(controller) {
+      answering.set(student, (answering.get(student) ?? 0) + 1);
       let open = true;
       const send = (line: object) => { if (open) try { controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`)); } catch { open = false; } };
       let raw = "";
@@ -142,6 +147,8 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
         if (!(error instanceof LimitReached)) logProblem("/api/chat", error);
         send({ error: error instanceof LimitReached ? error.message : (error as { code?: string }).code === "rate_limit" ? "Many people are asking right now. Try again in a minute." : "The answer didn't come through. Your question is still here: try sending it again." });
       } finally {
+        const others = answering.get(student)! - 1;
+        if (others) answering.set(student, others); else answering.delete(student);
         if (open) try { controller.close(); } catch { /* The page was closed. */ }
       }
     },

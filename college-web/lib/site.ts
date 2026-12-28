@@ -3,16 +3,31 @@ import { Db, LimitReached, type Student } from "./db.ts";
 import type { Desk } from "./desk.ts";
 import type { StudyFiles } from "../../core/studyFiles.ts";
 
-interface Site { folder: string; db: Db; desks: Map<string, Desk>; failures: Map<string, { count: number; until: number }>; asks: Map<string, { count: number; until: number }>; shelf?: { made: number; files: StudyFiles } }
+interface Site { folder: string; db: Db; desks: Map<string, Desk>; tries: Map<string, { count: number; until: number }>; answering: Map<string, number>; shelf?: { made: number; files: StudyFiles } }
 const KEY = Symbol.for("bakshi.college.site");
 const shared = globalThis as { [KEY]?: Site };
 
 /** One for the whole process: Next loads each route apart, and a second copy would not know what the first is making. */
 export function site(): Site {
   const folder = dataDir();
-  if (shared[KEY]?.folder !== folder) shared[KEY] = { folder, db: new Db(folder), desks: new Map(), failures: new Map(), asks: new Map() };
+  if (shared[KEY]?.folder !== folder) shared[KEY] = { folder, db: new Db(folder), desks: new Map(), tries: new Map(), answering: new Map() };
   return shared[KEY]!;
 }
+
+/** Counts one more try and says whether there were already `most` of them within `during`. Only in memory. */
+export function tooMany(key: string, most: number, during: number): boolean {
+  const { tries } = site();
+  const now = Date.now();
+  if (tries.size > 10_000) for (const [other, { until }] of tries) if (until < now) tries.delete(other);
+  const kept = tries.get(key);
+  const mine = kept && kept.until > now ? kept : { count: 0, until: now + during };
+  if (mine.count >= most) return true;
+  mine.count++;
+  tries.set(key, mine);
+  return false;
+}
+/** The proxy in front (Caddy) puts the real address last. It is only counted here and never saved. */
+export const addressOf = (request: Request) => request.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() ?? "";
 
 const COOKIE = "bakshi_college";
 export function sessionCookie(code: string, seconds = 30 * 86_400): string {
@@ -42,6 +57,8 @@ export async function asStudent(request: Request, work: (student: Student) => Pr
   const student = signedIn(request.headers);
   if (!student) return problem("Please sign in again.", 401);
   if (!student.owner && (student.off || site().db.off)) return problem("Bakshi is taking a break. Please try again later.", 403);
+  // Far more than the pages ever ask for; it stops a program that uses someone's account.
+  if (tooMany(`calls ${student.id}`, 300, 60_000)) return problem("That was a lot at once. Wait a minute and try again.", 429);
   try { return await work(student); }
   catch (error) {
     if (error instanceof LimitReached) return problem(error.message, 429);

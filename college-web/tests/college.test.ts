@@ -30,7 +30,8 @@ import { mistake } from "../lib/check.ts";
 import { deskOf } from "../lib/desk.ts";
 import { STARTING_RULES } from "../lib/memory.ts";
 import { today } from "../lib/db.ts";
-import { site } from "../lib/site.ts";
+import { plus } from "../../core/dayPlan.ts";
+import { site, tooMany } from "../lib/site.ts";
 import { recent } from "../lib/teacher.ts";
 import { linkIn, readPage } from "../lib/web.ts";
 import { aloud, finished, languageOf } from "../app/aloud.ts";
@@ -164,6 +165,78 @@ test("guessing a password is stopped after ten tries", async t => {
   assert.equal(tries.filter(status => status === 401).length, 10);
   assert.equal(await guess("riya", PASSWORD), 429);
   assert.equal(await guess("Nobody", PASSWORD), 401, "an unknown name says the same as a wrong password");
+});
+
+test("a stranger elsewhere cannot lock a student out, and one network cannot try without end", async t => {
+  const { person, stranger } = await world(t);
+  await person("Riya");
+  const from = (address: string, name: string, password: string) => stranger(login.POST, "POST", { headers: { "x-forwarded-for": address }, body: { name, password } }).then(({ status }) => status);
+  for (let i = 0; i < 10; i++) await from("10.0.0.1", "Riya", `wrong ${i}`);
+  assert.equal(await from("10.0.0.1", "Riya", PASSWORD), 429);
+  assert.equal(await from("10.0.0.2", "Riya", PASSWORD), 200, "she sits somewhere else");
+  // The limit per network comes before any password work, so it is quick.
+  for (let i = 0; i < 200; i++) tooMany("login from 10.0.0.3", 200, 60_000);
+  assert.equal(await from("10.0.0.3", "Somebody", "x"), 429);
+});
+
+test("a flood of sign-ins from one network leaves room for a student from another", async t => {
+  const { person, stranger } = await world(t);
+  await person("Riya");
+  const from = (address: string, name: string) => stranger(login.POST, "POST", { headers: { "x-forwarded-for": address }, body: { name, password: PASSWORD } }).then(({ status }) => status);
+  const flood = Array.from({ length: 60 }, (_, i) => from("10.0.0.66", `Nobody ${i}`));
+  assert.equal(await from("10.0.0.7", "Riya"), 200);
+  const codes = await Promise.all(flood);
+  assert.equal(codes.filter(code => code === 401).length, 10);
+  assert.equal(codes.filter(code => code === 503).length, 50);
+});
+
+test("without a real link nobody can keep the server busy with passwords", async t => {
+  const { stranger, person } = await world(t);
+  const started = performance.now();
+  const answers = await Promise.all(Array.from({ length: 60 }, (_, i) => stranger(join.POST, "POST", { body: { code: `not-a-code-${i}`, name: `Nobody ${i}`, password: PASSWORD, adult: true } })));
+  assert.deepEqual([...new Set(answers.map(({ status }) => status))], [404]);
+  assert.ok(performance.now() - started < 1_000, "no password was worked on");
+  await person("Riya");
+});
+
+test("one student gets two answers at once, and no more; the others are not stopped by it", async t => {
+  const { person } = await world(t, {}, { slow: 5 });
+  const riya = await person("Riya"), dev = await person("Dev");
+  const [answers, other] = await Promise.all([Promise.all(["a", "b", "c", "d"].map(text => riya.say(text))), dev.say("hello")]);
+  assert.deepEqual(answers.map(({ status }) => status).sort(), [200, 200, 429, 429]);
+  assert.match(answers.find(({ status }) => status === 429)!.last.error, /still writing/);
+  assert.equal(other.status, 200);
+  const last = (await riya.say("e")).last;
+  assert.equal(last.done.left.messages, 37, "the refused ones cost nothing");
+});
+
+test("a desk nobody uses is put away and comes back whole", async t => {
+  const { person } = await world(t);
+  const riya = await person("Riya"), dev = await person("Dev");
+  await riya.ask(memory.POST, "POST", { body: { kind: "rule", value: "Explain in short sentences" } });
+  await dev.ask(memory.GET);
+  const { desks } = site();
+  const old = deskOf(riya.id);
+  deskOf(dev.id);
+  old.used -= 31 * 60_000;
+  deskOf(dev.id);
+  assert.deepEqual([...desks.keys()], [dev.id]);
+  assert.match(await (await riya.ask(memory.GET)).text(), /Explain in short sentences/);
+  assert.notEqual(deskOf(riya.id), old);
+});
+
+test("who comes back: counted by days, only when the days are over, without the owner", async t => {
+  const { person, db } = await world(t);
+  await person("Boss", OWNER);
+  const [riya, dev, mira] = [await person("Riya"), await person("Dev"), await person("Mira")];
+  await person("Never asked");
+  const boss = db.secretOf("Boss")!.id;
+  const asked = (student: string, ...ago: number[]) => { for (const days of ago) db["sql"].prepare("INSERT INTO used (student, day, kind, amount) VALUES (?, ?, 'messages', 3)").run(student, plus(today(), -days)); };
+  asked(riya.id, 20, 19, 3);
+  asked(dev.id, 20, 15);
+  asked(mira.id, 1, 0);
+  asked(boss, 20, 19);
+  assert.deepEqual(db.overview().back, { joined: 4, asked: 3, next: 1, nextOf: 2, week: 2, weekOf: 2 });
 });
 
 test("the owner's page shows use but no words, and only to the owner", async t => {

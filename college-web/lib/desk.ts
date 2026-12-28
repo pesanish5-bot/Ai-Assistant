@@ -1,5 +1,5 @@
 import { statSync } from "node:fs";
-import { rm, stat } from "node:fs/promises";
+import { rm, stat, statfs } from "node:fs/promises";
 import path from "node:path";
 import { ModelProviderError, type LanguageModelProvider } from "../../core/llm.ts";
 import { STUDY_PAGE_PROMPT } from "../../core/integrations/vision.ts";
@@ -15,13 +15,17 @@ import { Memory } from "./memory.ts";
 import { askModel, picture } from "./model.ts";
 import { pagePictures, printOne, studyReader } from "./reader.ts";
 import { repeats, type SubjectRepeats } from "../../core/studyRepeats.ts";
-import { BadRequest, site } from "./site.ts";
+import { BadRequest, logProblem, site } from "./site.ts";
 
 const MB = 1024 * 1024;
 export const MAX_FILE = 40 * MB;
 const MAX_ALL = 200 * MB;
 const MAX_FILES = 60;
 const MAX_PHOTO = 2 * MB;
+/** Kept free on the server's disk: a full one would stop everybody's chats, not only this upload. */
+const SPARE = 2_048 * MB;
+/** A desk nobody uses is put away; everything on it is on the disk too. */
+const IDLE_MS = 30 * 60_000;
 
 export interface DeskFile { id: string; name: string; pages?: number; problem?: string }
 
@@ -59,6 +63,7 @@ export class Desk {
   /** What could not be made and why; what was made shows in the list itself. */
   private said: string[] = [];
   private closed = false;
+  used = Date.now();
 
   constructor(student: string) {
     if (!/^[a-f0-9]{32}$/.test(student)) throw new Error("Not a student.");
@@ -91,6 +96,9 @@ export class Desk {
     catch (error) { db.giveBack(this.student, "scans"); throw error; }
   }
 
+  /** A PDF is being made or a file is being read. */
+  get busy(): boolean { return this.papers.view().making !== undefined || this.files.view().waiting > 0; }
+
   async list(): Promise<{ files: DeskFile[]; reading: number }> {
     const answer = await this.files.answer({ action: "list", subject: "" }) as { subjects?: Array<{ files?: Array<{ file: string; name: string; pages?: number; problem?: string }> }>; stillReading?: number };
     // Without any files the library answers with plain names instead of lists.
@@ -101,6 +109,11 @@ export class Desk {
     const extension = path.extname(name).toLowerCase();
     const photo = extension === ".jpg" || extension === ".jpeg";
     if (!STUDY_TYPES.has(extension) || extension === ".png") throw new BadRequest("Bakshi can read PDF, Word (.docx), PowerPoint (.pptx), photos and text files.", 415);
+    const { bavail, bsize } = await statfs(dataDir());
+    if (bavail * bsize < SPARE) {
+      logProblem("upload", { name: "DiskAlmostFull" });
+      throw new BadRequest("Bakshi has no room for new files right now. Your chats and old files are safe. Please tell the person who invited you.", 507);
+    }
     const { files } = await this.list();
     if (files.length >= MAX_FILES) throw new BadRequest(`You can keep ${MAX_FILES} files. Remove one you no longer need.`, 413);
     const sizes = await Promise.all(files.map(file => stat(this.pathOf(file.name)).then(({ size }) => size, () => 0)));
@@ -205,7 +218,14 @@ export class Desk {
 
 export function deskOf(student: string): Desk {
   const { desks } = site();
-  let desk = desks.get(student);
-  if (!desk) desks.set(student, desk = new Desk(student));
+  const desk = desks.get(student) ?? new Desk(student);
+  desk.used = Date.now();
+  // Always the last in the row, so the ones nobody uses stand first.
+  desks.delete(student);
+  desks.set(student, desk);
+  for (const [id, other] of desks) {
+    if (other.used > desk.used - IDLE_MS) break;
+    if (!other.busy) desks.delete(id);
+  }
   return desk;
 }

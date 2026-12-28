@@ -5,10 +5,11 @@ import { markdown } from "../../core/studyPage.ts";
 import { preparePhoto } from "../../student-web/lib/photo.ts";
 import { call, said } from "./call.ts";
 import Again from "./again.tsx";
-import Calendar from "../../components/calendar/Calendar.tsx";
+import Calendar, { ask as startWith } from "../../components/calendar/Calendar.tsx";
 import Drawing from "../../components/drawing/Drawing.tsx";
 import { drawValues } from "../../core/drawing.ts";
 import type { CalendarView } from "../../lib/calendarDays.ts";
+import { FREE, type Task } from "../../core/dayPlan.ts";
 import Files, { type ClassFiles, type DeskFile } from "./files.tsx";
 import LeftToday, { type Left } from "./left.tsx";
 import Orb, { type Hands } from "./orb.tsx";
@@ -76,6 +77,7 @@ export default function Study({ name, owner, google, search: canSearch, brain }:
   const [chat, setChat] = useState<string>();
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
+  const [task, setTask] = useState<Task>();
   const [search, setSearch] = useState(false);
   const [photo, setPhoto] = useState<{ name: string; blob: Blob; url: string }>();
   const [writing, setWriting] = useState<{ question: string; text: string; again?: boolean }>();
@@ -96,6 +98,11 @@ export default function Study({ name, owner, google, search: canSearch, brain }:
 
   const loadChats = useCallback(() => call<{ chats: Chat[]; left: Left; most: Left }>("/api/chats").then(answer => { setChats(answer.chats); setLeft(answer.left); setMost(answer.most); }, problem => setError(said(problem))), []);
   useEffect(() => { void loadChats(); }, [loadChats]);
+  // Only a help on the start page: without it the page is the same as before.
+  const been = chats.length > 0;
+  useEffect(() => {
+    if (been && !chat) loadDays().then(({ days }) => { const day = days.find(({ date }) => date === new Date().toLocaleDateString("en-CA")); setTask(day?.tasks.find(({ subject, topic }) => topic && subject !== FREE)); }, () => undefined);
+  }, [been, chat]);
 
   useEffect(() => {
     const tick = () => setClock(new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }));
@@ -233,6 +240,10 @@ export default function Study({ name, owner, google, search: canSearch, brain }:
         {view === "home" && (
           <div className="hello">
             <p>{files.length ? "Ask anything. I look in your files first and say which page I used." : shared.length ? "Ask anything. I already have your class's files, and for other subjects I teach you without any." : "Ask anything. I teach you without files too, or add your notes and old papers so I can use them."}</p>
+            {been && <div className="starts">
+              <button type="button" onClick={() => open(chats[0]!.id)}>Go on with “{chats[0]!.title}”</button>
+              {task && <button type="button" onClick={() => { setDraft(startWith(task)); box.current?.focus(); }}>Today&apos;s topic: {task.topic}</button>}
+            </div>}
             <div className="starts">
               <button className="main" type="button" onClick={talkTap}>{talking ? "Stop" : "Talk with Bakshi"}</button>
               {!files.length && <button type="button" onClick={() => setShown("files")}>Add my notes</button>}

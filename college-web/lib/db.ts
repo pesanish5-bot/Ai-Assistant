@@ -2,6 +2,7 @@ import { randomBytes, createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { plus } from "../../core/dayPlan.ts";
 import { limits, type Counted } from "./config.ts";
 
 export interface Student { id: string; name: string; owner: boolean }
@@ -50,6 +51,10 @@ export class Db {
       CREATE TABLE IF NOT EXISTS asks (id INTEGER PRIMARY KEY, name TEXT NOT NULL, contact TEXT NOT NULL, study TEXT NOT NULL, heard TEXT NOT NULL, at INTEGER NOT NULL, invited INTEGER, code TEXT, student TEXT REFERENCES students (id) ON DELETE CASCADE) STRICT;
       CREATE TABLE IF NOT EXISTS alerts (address TEXT PRIMARY KEY, at INTEGER NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+      CREATE INDEX IF NOT EXISTS used_cost ON used (amount) WHERE kind = 'cost' AND amount <> 0;
+      CREATE INDEX IF NOT EXISTS sessions_student ON sessions (student);
+      CREATE INDEX IF NOT EXISTS invites_student ON invites (student);
+      CREATE INDEX IF NOT EXISTS asks_student ON asks (student);
     `);
     const columns = this.sql.prepare("PRAGMA table_info(feedback)").all().map(({ name }) => name);
     for (const [name, first] of [["kind", "feedback"], ["contact", ""]]) if (!columns.includes(name!)) this.sql.exec(`ALTER TABLE feedback ADD COLUMN ${name} TEXT NOT NULL DEFAULT '${first}'`);
@@ -200,7 +205,7 @@ export class Db {
     return Number(this.sql.prepare("SELECT amount FROM used WHERE day = ? AND student = ? AND kind = ?").get(today(), student, kind)?.amount ?? 0);
   }
 
-  spent(): number { return Number(this.sql.prepare("SELECT COALESCE(SUM(amount), 0) AS total FROM used WHERE kind = 'cost'").get()!.total); }
+  spent(): number { return Number(this.sql.prepare("SELECT COALESCE(SUM(amount), 0) AS total FROM used WHERE kind = 'cost' AND amount <> 0").get()!.total); }
 
   /** One more of today's allowance, or LimitReached. */
   take(student: string, kind: Counted): void {
@@ -281,10 +286,36 @@ export class Db {
     this.sql.exec("DELETE FROM problems WHERE id <= (SELECT MAX(id) FROM problems) - 500");
   }
 
+  /**
+   * Do they come back? Only accounts that still exist, without the owner. "Next day": asked something on the day after the first question;
+   * "week": on any of the seven days after it. `of` counts only those for whom these days are over.
+   */
+  private comingBack() {
+    const days = new Map<string, string[]>();
+    for (const { student, day } of this.sql.prepare("SELECT student, day FROM used WHERE kind = 'messages' AND amount > 0 AND student IN (SELECT id FROM students WHERE owner = 0) ORDER BY day").all()) {
+      const mine = days.get(String(student));
+      if (mine) mine.push(String(day)); else days.set(String(student), [String(day)]);
+    }
+    const now = today();
+    const back = { joined: Number(this.sql.prepare("SELECT COUNT(*) AS n FROM students WHERE owner = 0").get()!.n), asked: days.size, next: 0, nextOf: 0, week: 0, weekOf: 0 };
+    for (const [first, second] of days.values()) {
+      if (plus(first!, 1) < now) { back.nextOf++; if (second === plus(first!, 1)) back.next++; }
+      if (plus(first!, 7) < now) { back.weekOf++; if (second && second <= plus(first!, 7)) back.week++; }
+    }
+    return back;
+  }
+
   overview() {
     this.forgetOldAsks();
-    const sum = (kind: string, student: string) => Number(this.sql.prepare("SELECT COALESCE(SUM(amount), 0) AS total FROM used WHERE kind = ? AND student = ?").get(kind, student)!.total);
+    // Read once for everybody: asked for each student apart, 1,000 students stopped the whole site for two seconds.
+    const all = new Map<string, Record<string, number> & { last?: string }>();
+    for (const { student, kind, total, day } of this.sql.prepare("SELECT student, kind, SUM(amount) AS total, MAX(day) AS day FROM used GROUP BY student, kind").all()) {
+      const mine = all.get(String(student)) ?? {} as Record<string, number> & { last?: string };
+      all.set(String(student), { ...mine, [String(kind)]: Number(total), last: [mine.last ?? "", String(day)].sort()[1] } as typeof mine);
+    }
+    const sum = (kind: string, student: string) => all.get(student)?.[kind] ?? 0;
     return {
+      back: this.comingBack(),
       off: this.off, spent: this.spent(), budget: limits().site,
       asks: this.sql.prepare("SELECT id, name, contact, study, heard, at, invited FROM asks WHERE student IS NULL ORDER BY at DESC, id DESC").all().map(row => ({
         id: Number(row.id), name: String(row.name), contact: String(row.contact), study: String(row.study), heard: String(row.heard), at: Number(row.at),
@@ -294,7 +325,7 @@ export class Db {
         contact: String(row.contact ?? ""), asked: row.at as number | null, invited: row.invited as number | null, joined: Number(row.created),
         id: String(row.id), name: String(row.name), owner: row.owner === 1, off: row.off === 1,
         messages: sum("messages", String(row.id)), pdfs: sum("pdfs", String(row.id)), searches: sum("searches", String(row.id)), cost: sum("cost", String(row.id)),
-        last: this.sql.prepare("SELECT MAX(day) AS day FROM used WHERE student = ?").get(String(row.id))?.day as string | null,
+        last: all.get(String(row.id))?.last ?? null,
       })),
       problems: this.sql.prepare("SELECT place, what, COUNT(*) AS times, MAX(at) AS at FROM problems WHERE at > ? GROUP BY place, what ORDER BY at DESC LIMIT 20").all(Date.now() - 7 * DAY).map(row => ({ place: String(row.place), what: String(row.what), times: Number(row.times), at: Number(row.at) })),
       feedback: this.sql.prepare("SELECT name, kind, text, contact, at FROM feedback ORDER BY id DESC LIMIT 100").all().map(row => ({ name: String(row.name), kind: String(row.kind), contact: String(row.contact), text: String(row.text), at: Number(row.at) })),
