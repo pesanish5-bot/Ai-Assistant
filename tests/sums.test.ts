@@ -29,6 +29,13 @@ test("a wrong quartile beside its drawing is found, and the right steps and draw
   assert.match(right, /"title":"Scores","data":\[5,1,3,8,4,10,2,15,30\]/, "the drawing is made from the values");
 });
 
+test("a wrong quartile told in a sentence is found (2026-12-28)", () => {
+  const told = (line: string) => wrongSum(`Data: 5, 1, 3, 8, 4, 10, 2, 15, 30\n${line}`)?.said;
+  assert.equal(told("- Third Quartile (Q₃): the median of the upper half (8, 10, 15, 30), which is 11.5. (Note: it is 12.5)"), "11.5");
+  for (const right of ["- Third Quartile (Q₃): the median of the upper half (8, 10, 15, 30), which is 12.5.", "IQR = Q₃ - Q₁, which is 10.", "Q₃ is found in the upper half, which is 8, 10, 15, 30.", "Q₁: position (9 + 1)/4, which is 2.5.",
+    "The box goes from Q₁ to the median, which is 5.", "Q₁ is where a quarter lies below\n- the median, which is 5."]) assert.equal(told(right), undefined, right);
+});
+
 test("a wrong sum is found with its real value", () => {
   assert.deepEqual(wrongSum("E(X/Y=1) = (0 * 0.15/0.45) + (1 * 0.20/0.45) + (2 * 0.10/0.45) = 4/9 = 0.444"), { sum: "(0 * 0.15/0.45) + (1 * 0.20/0.45) + (2 * 0.10/0.45)", said: "4/9", real: 0.88889 });
   assert.equal(wrongSum("E = (20×5)×(10/100) + (60*15)*(50/100)\n  = 525")?.real, 460);
