@@ -144,7 +144,7 @@ Without an exercise sheet of this unit above: leave the column Tutorial question
 ### Formulas
 A Markdown table: | Situation | Formula |, with every formula this row needs and the everyday words for when to use it.
 ### Tutorial question NUMBER
-The first question of this row word for word as a quote with its Ref line, then its full solution: what is given, the formula with letters, the numbers in it, and the result in a box ($$\\boxed{…}$$), each on its own line. Compare it with the answer printed in the sheet. Solve only this one.
+The first question of this row word for word as a quote with its Ref line, then its full solution: what is given, the formula with letters, the numbers in it, and the result in a box ($$\\boxed{…}$$), each on its own line. When it has parts, such as (i), (ii), (iii), solve every one of them, each under its own label. Compare it with the answer printed in the sheet. Solve only this one question.
 Last line: ask whether a step is unclear, and say what comes after it: the next question of this row, for them to try.
 If this answer is heard, the talk says in two or three sentences how the unit is built, what matters most and where you begin; the whole page stands on the SCREEN.`;
 
@@ -196,9 +196,19 @@ export function rushed(message: string, reply: string, before: readonly string[]
 export const EXPLAIN = "How to explain so that it is understood: first the idea in one everyday sentence, with a comparison from daily life when there is a good one. Then one small step at a time: what we do, why we do it, and what the result tells us. Short sentences, no word that was not explained before; the exam word comes after its everyday meaning. Repeating the given numbers is not a step. End with what the answer means in plain words, not only with a number. Work everything out before you write: never correct yourself in the middle of an answer (\"wait\", \"actually\").";
 
 const DESCRIBED = /\((?:described|in words)[^)]*\)|\b(?:draw|place|put|add)\b[^.\n]{0,40}\b(?:whiskers?|rectangular box|number line)\b|\bbox (?:extends|is drawn|stretches)\b/i;
-/** For a second try: a picture told in words, or a mistake corrected in the middle. */
-export function unclear(reply: string): string | undefined {
+const PART = /(?:^|[\s>])\(?(i{1,3}|iv|v|[a-e])\)(?=\s)/gim;
+/** A question with three parts was "solved" with the first one only, and he went on (2026-12-28). */
+function partsLeft(reply: string, message: string): string[] {
   const words = reply.replace(QUOTE, "");
+  if (!/\\boxed|\*\*\W*(?:final |the )?(?:answer|result)/i.test(words) || /\bpart\b|\bonly\b|\(?\b(?:i{2,3}|iv|[b-e])\)/i.test(message)) return [];
+  const asked = [...new Set([...(reply.match(QUOTE) ?? []).join("\n").matchAll(PART)].map(([, part]) => part!.toLowerCase()))];
+  return asked.length < 2 ? [] : asked.filter(part => !new RegExp(`(?:\\(|\\bpart\\s+|\\b)${part}\\)|\\bpart\\s+${part}\\b`, "i").test(words));
+}
+/** For a second try: a picture told in words, a mistake corrected in the middle, or a part left out. */
+export function unclear(reply: string, message = ""): string | undefined {
+  const words = reply.replace(QUOTE, "");
+  const left = partsLeft(reply, message);
+  if (left.length) return `Your last answer was thrown away: the question has parts, and nothing was marked as the answer to ${left.map(part => `(${part})`).join(", ")}. Answer again the same way, with every part solved to its result under its own label.`;
   if (!reply.includes("```draw") && DESCRIBED.test(words)) return "Your last answer was thrown away: it described a drawing in words, and nobody can see that. Answer again with the drawing itself between ```draw and ```, as you were told, and two or three sentences on what it shows.";
   if (/\b(?:no,? |oh,? |but )?wait\s*(?:[—–,:]|-{1,2}|\.{3}|…)|\blet me (?:recalculate|correct (?:that|this|myself))\b/i.test(words)) return "Your last answer was thrown away: it corrected itself in the middle, which confuses a student. Work it out first, then answer again with only the right version.";
   return undefined;
