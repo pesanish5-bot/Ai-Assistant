@@ -55,11 +55,14 @@ function wrongQuartile(text: string, earlier: readonly string[]): WrongSum | und
   const { five } = boxOf("", data);
   // The values may stand in an earlier answer and his five numbers in this one.
   const drawn = [...claims, ...[...text.matchAll(/"five"\s*:\s*\[([^\]]+)\]/g)].map(([, list]) => list!.split(",").map(Number))];
+  const words = text.replaceAll("**", "").replaceAll("₁", "1").replaceAll("₃", "3");
   for (const [name, i] of [["Q1", 1], ["Q3", 3]] as const) {
-    const said = [...text.replaceAll("**", "").replaceAll("₁", "1").replaceAll("₃", "3").matchAll(new RegExp(`^(.*?)\\b${name}\\s*(?:=|≈|:|\\bis\\b)((?:(?!\\band\\b|\\bQ[1-3])[^\\n,;])*)`, "gm"))]
+    // "Third Quartile (Q3): the median of the upper half (8, 10, 15, 30), which is 11.5. (Note: ... 12.5)" (the real model, 2026-12-28).
+    const told = [...words.matchAll(new RegExp(`(?<![-+*/×−–]\\s*)\\b${name}\\s*\\)?\\s*(?::|=|\\bis\\b)(?:(?!\\bQ[1-3]\\b|\\bIQR\\b|\\bposition|\\n\\s*(?:[-*•]\\s|[#|>]))[^]){0,200}?\\bwhich\\s+(?:is|gives|equals)\\s+(\\d+(?:\\.\\d+)?)(?=\\s*(?:$|\\n|[.,;)](?!\\s*\\d)))`, "g"))].map(([, number]) => Number(number));
+    const said = [...words.matchAll(new RegExp(`^(.*?)\\b${name}\\s*(?:=|≈|:|\\bis\\b)((?:(?!\\band\\b|\\bQ[1-3])[^\\n,;])*)`, "gm"))]
       .filter(([, before]) => !/\S\s*[-+*/×−–]\s*$|\b(?:position|rank|place)\b/i.test(before!))
       .map(([, , after]) => /^\s*(\d+(?:\.\d+)?)\s*(?:$|[.)](?!\d)|\band\b)/.exec(after!.split(/[=≈]/).at(-1)!)?.[1]).filter(Boolean).map(Number);
-    const wrong = [...said, ...drawn.map(list => list[i]!)].find(number => Math.abs(number - five[i]) > 0.051);
+    const wrong = [...said, ...told, ...drawn.map(list => list[i]!)].find(number => Math.abs(number - five[i]) > 0.051);
     if (wrong !== undefined) return { sum: name, said: String(wrong), real: five[i], data };
   }
   return undefined;

@@ -5,6 +5,7 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
 
+- **v0.2.93** (2026-12-28, D-179): "Q3: the median of the upper half, which is 11.5" (and 12.5 in a note behind it) is found by the quartile check too; before, only "Q3 = 11.5" was.
 - **v0.2.92** (2026-12-28, D-179): the real model boxed "6 Σd₂" and then worked with d²; `squares()` corrects such a formula in code, on the PC and the website. r_s gets a small s, "6^th" is 6th.
 - **v0.2.91** (2026-12-28, D-179): the first real lesson on v0.2.90 still showed the formula as plain text (typed answers were cleaned a second time in `replyStream`) and the question's table without lines (an old rule asked for spaces); both fixed, seen in the window.
 - **v0.2.90** (2026-12-28, D-179), after a real test lesson had Q3 = 9 instead of 12.5 and the owner showed how a good explanation looks: (1) the quartile check gave up in silence when the five numbers stood in the same answer; it now checks them too; (2) the second try gets the whole right working (`quartileSteps`), and when it is wrong again, the right steps stand on top and the drawing is made from the values (`withRightSum`); (3) a typed topic is **one clean page** (`LAYOUT`): definition, formula in a box, every letter, then the tutorial's own question solved in steps with tables; (4) the chat window draws formulas on their own line (`plainWords`, `mathml`); a voice still gets plain words.
