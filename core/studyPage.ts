@@ -166,6 +166,7 @@ function inline(text: string): string {
     .replace(/(?<![\\$\w])\$[ \t]+([^$\n]*\\[a-z][^$\n]*?)[ \t]*\$(?!\d)/g, "$$$1$$")
     .replace(LOOSE, "$$$1$$").replace(FORMULA, (_, a?: string, b?: string, c?: string, d?: string) => keep(mathml((a ?? b ?? c ?? d)!, a !== undefined || b !== undefined)));
   return escape(marked.replace(/\\([$%#&_])/g, "$1")).replace(/\*\*(\S(?:[^\n]*?\S)?)\*\*/g, "<strong>$1</strong>").replace(/(?<![\w*])\*(\S(?:[^*\n]*?\S)?)\*(?![\w*])/g, "<em>$1</em>")
+    .replace(/(?<![\w/\\])([A-Za-z])_([A-Za-z0-9])(?!\w)/g, "$1<sub>$2</sub>")
     .replace(/\uE000(\d+)\uE001/g, (_, i: string) => kept[Number(i)]!);
 }
 

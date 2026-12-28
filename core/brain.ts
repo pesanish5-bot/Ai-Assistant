@@ -29,7 +29,7 @@ import { HEART_RULES, type Heart } from "./heart.ts";
 import { STUDY_CHANGES, type StudyChange, type StudyPlan } from "./studyPlan.ts";
 import { PAPER_KINDS, type PaperChange, type PaperKind, type PaperRequest, type StudyPapers } from "./studyPapers.ts";
 import type { StudyMode } from "./studyMode.ts";
-import { plainMath, plainMathStream, plainWords } from "./plainMath.ts";
+import { plainMath, plainMathStream, plainWords, squares } from "./plainMath.ts";
 import type { BrowserJobInput } from "./browserJob.ts";
 import type { ScreenWatch } from "./screenWatch.ts";
 import { youtubeMusicQuery, type YoutubeMusicSource } from "./integrations/youtubeMusic.ts";
@@ -2172,7 +2172,7 @@ export class ConversationBrain {
         if (!response.text.trim()) throw new Error("Conversation returned no text.");
         const written = toolWrittenAsText(response.text);
         if (written) return toolMisuseReply(written);
-        const said = drawn ? plainWords(response.text) : plainMath(response.text);
+        const said = (drawn ? plainWords : plainMath)(squares(response.text));
         const text = asksWhatMatters(invocation.message) && offer.studyNote ? fairTable(said) : said;
         const bare = plainMath(text);
         const page = offer.studyNote && source === "voice" ? readsLikeAPage(text) : undefined;

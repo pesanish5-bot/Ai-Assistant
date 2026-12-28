@@ -200,6 +200,7 @@ test("a question brings its table along, also one without the outer signs (2026-
   assert.ok(markdown("The ranks:\nStudent | A\n--- | ---\nRank | 1\nDone.").includes(`<p>The ranks:</p>\n${table}\n<p>Done.</p>`));
   assert.equal(markdown("P(A | B)\n---\nnext"), "<p>P(A | B)</p>\n<p>next</p>");
   assert.equal(markdown("> P(A | B) is\n> small"), "<blockquote>P(A | B) is small</blockquote>");
+  assert.equal(markdown("r_s: the coefficient, my_file, `a_b`"), "<p>r<sub>s</sub>: the coefficient, my_file, <code>a_b</code></p>");
   assert.match(markdown("## Topic\n### Step 1"), /<h3 class="big">Topic<\/h3>\n<h3>Step 1/);
 });
 

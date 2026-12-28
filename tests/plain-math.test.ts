@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { plainMath, plainMathStream, plainWords } from "../core/plainMath.ts";
+import { plainMath, plainMathStream, plainWords, squares } from "../core/plainMath.ts";
 
 const cases: Array<[string, string]> = [
   ["marginal probability $P(X = 1)$ means: keep $X$ fixed", "marginal probability P(X = 1) means: keep X fixed"],
@@ -58,5 +58,8 @@ test("the chat window keeps a formula on its own line, and everything else gets 
   assert.equal(plainMath(page), "Here x² counts:\nr = 1 - (6Σd²)/(n(n²-1))\nIt costs $5.", "the brackets under the line stay");
   assert.equal(plainMath("- $n = $ number of values\n- $Q_1 = $ first quartile\nIt costs $5 = $5"), "- n = number of values\n- Q₁ = first quartile\nIt costs $5 = $5");
   assert.equal(plainWords("\\[a = b\\] and\n$$c"), "$$a = b$$ and\n$$c");
+  assert.equal(squares("$$\\boxed{r_s = 1 - \\frac{6 \\sum d_2}{n(n^2 - 1)}}$$ Σd² = 4"), "$$\\boxed{r_s = 1 - \\frac{6 \\sum d^2}{n(n^2 - 1)}}$$ Σd² = 4");
+  for (const meant of ["$$Q_2 = 5$$ Q_1 = 3, Q² = 25", "$$x_1^2 + x_2^2$$", "$$d_2 = 4$$", "$$d_{21}$$ d²", "d_2 and d²"]) assert.equal(squares(meant), meant);
+  assert.equal(plainMath("the $6^{th}$ and $3^{\\text{rd}}$ value, $x^{n}$"), "the 6th and 3rd value, xⁿ");
   for (const growing of ["Look: $$\\boxed{r = ", "Look: $"]) assert.equal(plainWords(growing, true), "Look: ", "half a formula waits");
 });
