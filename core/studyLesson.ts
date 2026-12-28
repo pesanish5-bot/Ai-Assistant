@@ -165,7 +165,7 @@ One short, friendly line in their own tone: what it is good for, or what makes i
 ## 1. Definition
 One or two sentences as they could write them in an exam, then the same in everyday words.
 ## 2. Formula
-The main formula in a box, on its own line: $$\\boxed{y = mx + c}$$ Then "Where:" and a list with EVERY letter in it and what it stands for. No formula in this topic: the few points that matter, or a table that compares.
+The main formula in a box, on its own line: $$\\boxed{y = mx + c}$$ Then "Where:" and a list with EVERY letter in it and what it stands for. The steps below use exactly the method and formulas written here, never a second one. No formula in this topic: the few points that matter, or a table that compares.
 ## 3. Solved question
 One question on exactly this topic from their own tutorial, exercise sheet or paper, copied word for word as a quote: every line begins with > , values in rows are a table inside the quote, and its last line is > Ref: FILE NAME, page NUMBER. Look in their files for it first. Only when there is none: your own small question, called "Example", without a quote and without a Ref.
 ### Step 1: what we do
