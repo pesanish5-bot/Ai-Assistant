@@ -199,6 +199,7 @@ test("a question brings its table along, also one without the outer signs (2026-
   for (const rows of ["> Student | A\n> --- | ---\n> Rank | 1", "> | Student | A |\n> | --- | --- |\n> | Rank | 1 |"]) assert.ok(markdown(`> 1. Find it:\n>\n${rows}\n> Ref: Sheet.pdf, page 4`).includes(table), rows);
   assert.ok(markdown("The ranks:\nStudent | A\n--- | ---\nRank | 1\nDone.").includes(`<p>The ranks:</p>\n${table}\n<p>Done.</p>`));
   assert.equal(markdown("P(A | B)\n---\nnext"), "<p>P(A | B)</p>\n<p>next</p>");
+  assert.equal(markdown("> > Find x.\n> > Ref: a"), "<blockquote>Find x. Ref: a</blockquote>");
   assert.equal(markdown("> P(A | B) is\n> small"), "<blockquote>P(A | B) is small</blockquote>");
   assert.equal(markdown("r_s: the coefficient, my_file, `a_b`"), "<p>r<sub>s</sub>: the coefficient, my_file, <code>a_b</code></p>");
   assert.match(markdown("## Topic\n### Step 1"), /<h3 class="big">Topic<\/h3>\n<h3>Step 1/);
