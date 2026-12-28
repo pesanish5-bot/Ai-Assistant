@@ -11,7 +11,7 @@ import type { LanguageModelProvider } from "../core/llm.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
 import { StudyFiles, type StudyRequest } from "../core/studyFiles.ts";
-import { asksForQuestion, fairTable, inventedQuestion, rushed, opensUnit, planTotal } from "../core/studyLesson.ts";
+import { asksForQuestion, fairTable, inventedQuestion, rushed, opensUnit, fairPlan, saysNext } from "../core/studyLesson.ts";
 import { createPcMediaTool } from "../core/integrations/pcMedia.ts";
 import { ToolRegistry } from "../core/tools.ts";
 
@@ -328,8 +328,18 @@ test("a whole unit is opened, not a question, a topic or a PDF of it", () => {
 
 test("the total under a plan is the sum of its times", () => {
   const plan = (total: string) => `| Topic | Priority | Time |\n|---|---|---|\n| Cards | High | 10 min |\n| Odds | Medium | 5 min |\n| Bayes | Very high | **15 min** |\n\n**Total:** ${total}. We start with cards.`;
-  for (const wrong of ["45 min", "1 hour 10 minutes", "about 20 min"]) assert.match(planTotal(plan(wrong)), /\*\*Total:\*\* (?:about )?30 min/, wrong);
-  assert.equal(planTotal("Total time: 40 min."), "Total time: 40 min.");
+  for (const wrong of ["45 min", "1 hour 10 minutes", "about 20 min"]) assert.match(fairPlan(plan(wrong)), /\*\*Total:\*\* (?:about )?30 min/, wrong);
+  assert.equal(fairPlan("Total time: 40 min."), "Total time: 40 min.");
+  const row = (asked: string, how: string) => fairPlan(`| Topic | Tutorial questions | Asked in | Priority | Time |\n|---|---|---|---|---|\n| Cards | Q1–Q6 | ${asked} | ${how} | 10 min |`).split("\n")[2]!.split("|")[4]!.trim();
+  assert.equal(row("TT1 Q1(i), Model QP Q1(a), SEE Model Q1(a)", "Medium"), "Very high");
+  assert.equal(row("TT1 Q1(iii), TT1 Q2(ii)", "**Very high**"), "High", "one paper, two questions");
+  assert.equal(row("—", "Very high"), "High");
+  assert.equal(row("—", "Medium"), "Medium");
+});
+
+test("\"next\" after a solved question leaves the next one to them", () => {
+  for (const yes of ["next", "Ok, next.", "yes clear next one"]) assert.ok(saysNext(yes, "$$\\boxed{0.92}$$"), yes);
+  for (const [no, last] of [["next", "Give it your try!"], ["next week", "**Answer:** 4"], ["what is next", "**Answer:** 4"]] as const) assert.ok(!saysNext(no, last), no);
 });
 
 test("asked whether something is important, the subject's old papers lie open; other messages get nothing", async t => {
