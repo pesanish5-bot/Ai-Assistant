@@ -1984,7 +1984,7 @@ export class ConversationBrain {
     try {
       yield* plainMathStream((async function* () {
         for (; !next.done; next = await parts.next()) if (typeof next.value === "string") yield next.value;
-      })());
+      })(), turn[3] === "voice" ? plainMath : plainWords);
     } finally { await parts.return?.(); }
   }
 
@@ -2152,7 +2152,7 @@ export class ConversationBrain {
     const tier = invocation.confirmationId ? { tier: previous!.tier } : this.tier(invocation.message, source);
     const wish = offer.studyNote ? asksToRemember(invocation.message) : undefined;
     // The window draws a formula on its own line; a voice would read its code.
-    const drawn = offer.studyNote && source !== "voice";
+    const drawn = source !== "voice";
     let noted = false;
     for (; remaining > 0; remaining--) {
       // Keep the matching schema for the response envelope, but never execute

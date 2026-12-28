@@ -54,9 +54,12 @@ const MATHS = /\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|(?<![$\\
 const notMaths = (inner: string) => /\\[dwsDWSbB](?![A-Za-z])/.test(inner)
   || (![...inner.matchAll(/\\([A-Za-z]+)/g)].some(([, name]) => name! in SIGNS || WITH_BRACES.test(name!)) && /(?:^|\s)[A-Za-z]{2,},?\s+[A-Za-z]{2,}\b|^\d[\d,.]*\s+[A-Za-z]{2,}\b|[.?!]\s+[A-Z][a-z]/.test(inner));
 
+export const LOOSE = /(?<![$\\\w])\$([A-Za-z](?:_\{?\w+\}?)?\s*=)\s+\$(?=\s)/g;
+
 export function plainMath(text: string): string {
   if (!/[$\\]/.test(text)) return text;
-  return text.replace(MATHS, (whole, a?: string, b?: string, c?: string, d?: string) => {
+  // "$n = $ number of values": the sign closes after a space.
+  return text.replace(LOOSE, (_, inner: string) => plain(inner)).replace(MATHS, (whole, a?: string, b?: string, c?: string, d?: string) => {
     const inner = (a ?? b ?? c ?? d)!;
     return notMaths(inner) ? whole : plain(inner);
   })
@@ -71,7 +74,7 @@ export function plainWords(text: string, growing = false): string {
 }
 
 /** The same for a streamed answer: only an unfinished formula is held back, and never past its line. */
-export async function* plainMathStream(deltas: AsyncIterable<string>): AsyncIterable<string> {
+export async function* plainMathStream(deltas: AsyncIterable<string>, clean: (text: string) => string = plainMath): AsyncIterable<string> {
   let held = "";
   try {
     for await (const delta of deltas) {
@@ -80,13 +83,13 @@ export async function* plainMathStream(deltas: AsyncIterable<string>): AsyncIter
       if (cut === 0) continue;
       const ready = held.slice(0, cut);
       held = held.slice(cut);
-      yield plainMath(ready);
+      yield clean(ready);
     }
   } catch (error) {
-    if (held) yield plainMath(held); // what already came is kept, as without this step
+    if (held) yield clean(held); // what already came is kept, as without this step
     throw error;
   }
-  if (held) yield plainMath(held);
+  if (held) yield clean(held);
 }
 
 function openFormula(text: string): number {
