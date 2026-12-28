@@ -41,7 +41,7 @@ function plain(tex: string): string {
     before = text;
     text = text.replace(WORDS!, "$1").replace(OVER, (_, kind: string, many?: string, one?: string) => marked(kind, (many ?? one)!.trim())).replace(FRACTION!, (_, top: string, bottom: string) => `${group(top.trim())}/${group(bottom.trim())}`)
       .replace(CHOOSE!, (_, n: string, k: string) => `C(${n.trim()}, ${k.trim()})`).replace(ROOT!, (_, inner: string) => `√${group(inner.trim())}`)
-      .replace(/\^\s*(?:\{([^{}\\]*)\}|([\p{L}\p{N}]))/gu, (_, many?: string, one?: string) => small((many ?? one)!, UP) ?? `^${group((many ?? one)!)}`)
+      .replace(/\^\s*(?:\{([^{}\\]*)\}|([\p{L}\p{N}]))/gu, (_, many?: string, one?: string) => small((many ?? one)!, UP) ?? (/^(?:st|nd|rd|th)$/.test(many ?? "") ? many! : undefined) ?? `^${group((many ?? one)!)}`)
       .replace(/_\s*(?:\{([^{}\\]*)\}|([\p{L}\p{N}]))/gu, (_, many?: string, one?: string) => small((many ?? one)!, DOWN) ?? `_${(many ?? one)!}`);
   }
   return text.replace(/\\\\/g, "\n").replace(/\\_/g, "_").replace(/\\([A-Za-z]+) ?/g, "$1 ")
@@ -64,6 +64,12 @@ export function plainMath(text: string): string {
     return notMaths(inner) ? whole : plain(inner);
   })
     .replace(/\\[dt]?frac\s*\{[^{}]*\}\s*\{[^{}]*\}|\\sqrt\s*\{[^{}]*\}/g, plain);
+}
+
+/** The real model boxed "6 Σd_2" and worked with d² below (2026-12-28). A letter with a small 2 under it, never a 1 or 3, that is squared elsewhere in the same answer, is meant squared. */
+export function squares(text: string): string {
+  return text.replace(/\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]/g, formula => formula.replace(/(?<![\\A-Za-z])([A-Za-z])_(?:2(?!\d)|\{2\})(?!\s*\^)/g, (whole, letter: string) =>
+    new RegExp(`(?<![A-Za-z])${letter}(?:²|\\^2(?!\\d)|\\^\\{2\\})`).test(text) && !new RegExp(`(?<![A-Za-z])${letter}(?:[₁₃]|_\\{?[13])`).test(text) ? `${letter}^2` : whole));
 }
 
 /** For the chat window, which draws formulas: one on its own line ($$…$$) stays, the others become plain signs. A formula that is still being written waits. */
