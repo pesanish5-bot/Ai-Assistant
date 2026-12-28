@@ -184,16 +184,18 @@ for (const scenario of [
       await vault.save({ namespace: "knowledge", kind: "project", title: "Sample project", data: { status: "active" } });
       const requests: Array<{ url: string; body: string }> = [];
       const permissions = new PermissionService(new MemoryPermissionGrantStore());
+      // Google sends an answer with tools piece by piece.
+      const google = (part: object) => new Response(`data: ${JSON.stringify({ candidates: [{ content: { parts: [part] } }] })}\n\n`);
       const fetcher = (async (url: string, init?: RequestInit) => {
         requests.push({ url: String(url), body: String(init?.body) });
         if (requests.length === 1) {
           if (scenario.switchDuringRequest) runtime.setBrainChoice(scenario.next);
           if (scenario.initial === null) {
-            return Response.json({ candidates: [{ content: { parts: [{ functionCall: { name: "search_vault", args: { query: "sample" } } }] } }] });
+            return google({ functionCall: { name: "search_vault", args: { query: "sample" } } });
           }
           return Response.json({ choices: [{ message: { tool_calls: [{ id: "vault-call", function: { name: "search_vault", arguments: '{"query":"sample"}' } }] } }] });
         }
-        return Response.json({ candidates: [{ content: { parts: [{ text: "Your sample project is active." }] } }] });
+        return google({ text: "Your sample project is active." });
       }) as unknown as typeof fetch;
       const runtime = new BakshiRuntime({ config, vault, fetcher, permissions, logger: new MemoryLogger() });
       const invoke = t.mock.method(runtime.tools, "invoke");
