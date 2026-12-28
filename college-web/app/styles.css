@@ -122,7 +122,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 @keyframes blink { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
 
 .answer { overflow-wrap: anywhere; }
-.answer h3 { margin: 1.4rem 0 .4rem; font-size: 1.1rem; }
+.answer h3 { margin: 1.4rem 0 .4rem; font-size: 1.1rem; } .answer h3.big { margin-top: 1.8rem; font-size: 1.4rem; } .answer > div:first-child > h3:first-child { margin-top: 0; }
 .answer p, .answer > div > ul, .answer blockquote { margin-bottom: .8rem; }
 .answer > div > ul li { display: flex; gap: .6rem; margin-bottom: .3rem; }
 .answer li.deep { margin-left: 1.4rem; }

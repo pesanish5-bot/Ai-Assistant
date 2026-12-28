@@ -977,7 +977,13 @@ test("a made-up tutorial question or a wrong sum is answered again before it is 
   replies = [WRONG, WRONG.replace("{4}", "{8}")];
   assert.match((await riya.say("go on")).last.done.text, /frac\{8\}\{9\}\$\$$/);
   replies = [WRONG, 500];
-  assert.match((await riya.say("go on")).last.done.text, /frac\{4\}\{9\}\$\$\n\n> Careful, I worked it out again: 1 × 0\.20\/0\.45 \+ 2 × 0\.10\/0\.45 = 0\.88889, not 4\/9\.$/, "the first answer is not lost when the second does not come");
+  assert.match((await riya.say("go on")).last.done.text, /^Careful, one number below is wrong\. I worked it out again: 1 × 0\.20\/0\.45 \+ 2 × 0\.10\/0\.45 = 0\.88889, not 4\/9\.\n\nSo\n\n[^]*frac\{4\}\{9\}\$\$$/, "the first answer is not lost when the second does not come");
+  // The real model, 2026-12-28: Q3 = 9 in the steps and in the drawing, twice.
+  const BOX = "The marks are $5, 1, 3, 8, 4, 10, 2, 15, 30$.\n$$Q_1 = 2.5$$\n$$Q_3 = 8 + 0.5 \\times (10 - 8) = 9$$\n```draw\n{\"kind\":\"box\",\"five\":[1,2.5,5,9,30]}\n```";
+  replies = [BOX, BOX];
+  const box = (await riya.say("draw the box plot")).last.done.text;
+  assert.match(sent(api.asked.length - 1), /This is the right working; take every position and number from it:[^]*Q3 = 10 \+ 0\.5 × \(15 − 10\) = 12\.5/);
+  assert.match(box, /^Careful, one number below is wrong\. I worked it out again: Q3 = 12\.5, not 9\. The right steps:[^]*"data":\[5,1,3,8,4,10,2,15,30\]/);
 });
 
 test("sums as this teacher writes them: nothing right is called wrong", () => {

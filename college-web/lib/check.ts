@@ -1,6 +1,6 @@
 import { plainMath } from "../../core/plainMath.ts";
 import { inventedAgain, inventedQuestion, inventedWarning, type CitedFile } from "../../core/studyLesson.ts";
-import { sumAgain, sumNote, wrongSum } from "../../core/sums.ts";
+import { sumAgain, withRightSum, wrongSum } from "../../core/sums.ts";
 import { languageOf } from "../app/aloud.ts";
 
 /** Told to the teacher, so that a copied question can be found in the answer and held against its file. */
@@ -28,8 +28,8 @@ const quotes = (markdown: string) => [...plainMath(markdown).matchAll(/(?:^[ \t]
 /** "I focus on engineering subjects, so I have nothing on Class 10": the real model said it beside files of one college class (2026-12-26). */
 const SENT_AWAY = /\b(?:I|we)(?:'m| am| are)?\s+(?:\w+\s+)?(?:focus(?:ed|ing)?|here)\b[^.!?\n]{0,60}\b(?:engineering|college|semester|your (?:current )?(?:subjects|courses))\b/i;
 
-/** What is wrong with an answer: `again` asks for a better one, `note` stands under it when that is wrong too. */
-export function mistake(answer: string, find: (name: string) => CitedFile | undefined, /** Newest first. */ earlier: readonly string[] = []): { again: string; note: string } | undefined {
+/** What is wrong with an answer: `again` asks for a better one; when that is wrong too, `note` stands under it, or `right` puts the right number on top. */
+export function mistake(answer: string, find: (name: string) => CitedFile | undefined, /** Newest first. */ earlier: readonly string[] = []): { again: string; note: string; right?: (answer: string) => string } | undefined {
   if (SENT_AWAY.test(answer)) return { again: "Your last answer sent the student away to other subjects. You teach every subject of every class. Answer their question itself now, in full, from what you know.", note: "" };
   // "> Ref: Unit IV Tutorial.pdf, page 4" with no question above it (the real model, 2026-12-27).
   const said = answer.split("\n").filter(line => !/^[ \t>]*$/.test(line));
@@ -37,8 +37,10 @@ export function mistake(answer: string, find: (name: string) => CitedFile | unde
   // Also a quote whose file is named in the sentence above it, not in a Ref.
   const invented = inventedQuestion(quotes(answer), find) ?? inventedQuestion(plainMath(answer).replace(/```[\s\S]*?(?:```|$)/g, ""), find);
   if (invented) return { again: inventedAgain(invented, answer).replace("<sheets>", "<sheets> or <pages>"), note: inventedWarning(invented, languageOf(answer)) };
-  const found = wrongSum(sums(answer), earlier.slice(0, 4).map(sums));
+  // sums() leaves drawings out, and a drawing says its five numbers too.
+  const drawn = [...answer.matchAll(/```draw[\s\S]*?("five"\s*:\s*\[[^\]]*\])/g)].map(([, five]) => five);
+  const found = wrongSum([sums(answer), ...drawn].join("\n"), earlier.slice(0, 4).map(sums));
   const short = (sum: string) => sum.replace(/\(\(([\d.]+)\)\/\(([\d.]+)\)\)/g, "$1/$2");
   const wrong = found && { ...found, sum: short(found.sum), said: short(found.said) };
-  return wrong && { again: sumAgain(wrong, answer), note: sumNote(wrong, languageOf(answer)) };
+  return wrong && { again: sumAgain(wrong, answer), note: "", right: answer => withRightSum(answer, wrong, languageOf(answer)) };
 }
