@@ -1,7 +1,7 @@
 import { cleanPhoto } from "../../../../student-web/lib/photo-clean.ts";
 import { withoutClaims } from "../../../../core/remember.ts";
 import { mistake } from "../../../lib/check.ts";
-import { plainMath } from "../../../../core/plainMath.ts";
+import { plainMath, squares } from "../../../../core/plainMath.ts";
 import { asksForQuestion, asksWhatMatters, fairTable, QUESTION_ONLY, rushed, unclear } from "../../../../core/studyLesson.ts";
 import { LimitReached } from "../../../lib/db.ts";
 import { classList, deskOf } from "../../../lib/desk.ts";
@@ -94,7 +94,7 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
         const write = (more = "") => askModel({ student, search: search && !more, system: system + more, onText: show,
           messages: [...recent(before).map(({ role, text: said }) => ({ role, content: said })), { role: "user", content: photo ? [picture(photo), { type: "text", text }] : text }] });
         let answer = await write();
-        let { text: clean, notes } = split(answer.text);
+        let { text: clean, notes } = split(squares(answer.text));
         const check = (said: string) => {
           const found = mistake(said, name => desk.cited(name), before.map(({ text }) => text).reverse());
           const early = found || !oneAtATime ? undefined : rushed(question, plainMath(said), before.filter(({ role }) => role === "assistant").map(({ text }) => plainMath(text)));
@@ -109,7 +109,7 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
           send({ again: true });
           try {
             const second = await write(`\n${wrong.again}`);
-            const better = split(second.text);
+            const better = split(squares(second.text));
             if (better.text.trim()) {
               answer = { ...second, sources: answer.sources };
               clean = better.text;
