@@ -3,6 +3,7 @@ export const TEST_CHECK_NOTE_LIMIT = 200;
 /** The owner's daily worksheet: what was built, in the order to try it. The next one replaces these lines and the title. */
 export const WORKSHEET_TITLE = "Daily worksheet, 28 Dec";
 export const WORKSHEET = [
+  { id: "w-unit", label: "Opening a unit: type “lets go to unit 1”, then “next”. Do you get a plan with priorities and the papers that asked it, the formulas and one solved question, and then a question to try yourself?" },
   { id: "w-page", label: "A topic as one clean page: type “teach me Spearman's rank correlation”. Do you get the definition, the formula in a box, what every letter means, and a tutorial question solved step by step with a table?" },
   { id: "w-draft", label: "Typed answers: type “teach me box plots from the beginning”. Do the words appear while he writes, after a second or two, and does the finished answer stay as it is?" },
   { id: "w-talk", label: "By voice in a lesson: ask him to explain one step. Does he talk like a person beside you, while the question and the formula only stand on the screen? He must never say “read the rest on screen”." },

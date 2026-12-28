@@ -123,8 +123,13 @@ const ROUND_UNIT = new Set(("ok okay yes yeah so and then now bro please pls let
   "go move start begin open do take continue study learn teach explain cover prepare practice practise practising finish revise revising revision recap refresh brush up over through introduction intro exam test see plan help hey hi bakshi karo karte kare karna karwao karao hain hai chahiye padho padhna padhao padhte shuru se ko ka ki kal aaj mujhe abhi jaldi chalo phir " +
   "करो करते करना करवाओ हैं है चाहिए पढ़ना पढ़ाओ पढ़ते शुरू से को का की कल आज मुझे अभी जल्दी चलो फिर रिवाइज रिविजन").split(" "));
 const UNIT_NAMED = /(?<![\p{L}\p{N}])(?:units?|chapters?|modules?|यूनिट|चैप्टर)\s*[-:]?\s*(?:no\.?|number)?\s*(?:\d{1,2}|[ivx]{1,4}|one|two|three|four|five|six|seven|eight|nine|ten|वन|टू|थ्री|फोर|फाइव|एक|दो|तीन|चार|पांच)(?![\p{L}\p{N}])/iu;
+/** "Unit 1 of dbms": what stands behind "of" is a subject, also one without files. */
+export const subjectNamed = (message: string) => new RegExp(`${UNIT_NAMED.source}\\s+of\\s+((?:[\\p{L}\\p{M}\\p{N}&+#'’-]+\\s*){1,6})`, "iu").exec(message)?.[1]?.trim();
 /** "Let's go to unit 1", "I should revise unit one right now": the whole unit, no topic, question or PDF of it. Only words of going and learning stand around it, and the names of their subjects. */
-export const opensUnit = (message: string, subjects: readonly string[] = []) => message.split(/[,.?!;\n]+|\b(?:because|since|but|as)\b/i).some(part => UNIT_NAMED.test(part)
+export const opensUnit = (message: string, subjects: readonly string[] = []) => message.split(/[,.?!;\n]+|\b(?:because|since|but|as)\b/i).map(part => {
+  const name = subjectNamed(part);
+  return name && !/\b(?:tutorials?|questions?|pdf|sheets?|papers?|formulas?)\b/i.test(name) ? part.slice(0, part.lastIndexOf(name)) : part;
+}).some(part => UNIT_NAMED.test(part)
   && (part.replace(UNIT_NAMED, " ").toLowerCase().replaceAll("’", "'").match(/[\p{L}\p{M}\p{N}']+/gu) ?? []).every(word => /^\d+$/.test(word) || ROUND_UNIT.has(word)
     || subjects.some(name => name.toLowerCase().split(/[^\p{L}\p{M}\p{N}]+/u).some(other => other === word || word.length > 3 && other.length > 3 && (other.startsWith(word) || word.startsWith(other))))));
 
@@ -134,6 +139,7 @@ Two short, friendly sentences, as a friend who has already looked at their files
 ## Unit NUMBER plan
 A Markdown table: | Topic | Tutorial questions | ${papers.length ? "Asked in | " : ""}Priority | Time |. One row for each kind of question, five to eight rows, in the order to study them. The first row is definitions and properties, with "Theory" as its questions, when a paper or a note in the sheet asks to define, state or explain something of this unit; look for that before you write. Every numbered question of the sheet stands in exactly one row (Q1–Q6), none is missing and none is made up.${papers.length ? " Asked in: every paper above that asks this kind of question, with its printed number, such as TT1 Q2 or Model QP Q1(b); a dash when none does. Look at every question of every paper for this, also at the parts (a), (b), (i) and (ii); one question can ask for several kinds (\"mean, median, mode and range\") and then stands in each of their rows." : ""} Priority is exactly one of: ${papers.length ? "Very high (two or more papers ask it), High (one paper asks it, or a note in the sheet says it is important), Medium (only the sheet)" : "Very high (a note in the sheet says it is important), High (many questions of the sheet), Medium (one or two of them)"}. Time: whole minutes to revise it, 5 to 15 for a row, such as 10 min.
 **Total: the sum of the times.** Then one sentence on why the top rows come first${papers.length ? ", with the paper and its question number" : "; there is no old paper of this subject among their files, so say that this comes only from their sheet"}. This says what was asked before, never what will come.
+Without an exercise sheet of this unit above: leave the column Tutorial questions out, say in one sentence that the rows are the usual topics of this unit and their college may cut it differently, and solve a small question of your own under the heading "Example", without a Ref. Ask nothing before you begin.
 ## Topic 1: the first row that has questions
 ### Formulas
 A Markdown table: | Situation | Formula |, with every formula this row needs and the everyday words for when to use it.

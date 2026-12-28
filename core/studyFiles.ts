@@ -5,7 +5,7 @@ import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { MAX_STUDY_FILE, readStudyFile, readZip, STUDY_TYPES, studyPagePictures, type StudyPage } from "./integrations/studyReader.ts";
-import { asksWhatMatters, citedNames, inventedQuestion, lostLetters, opensUnit, unitPage, whatMatters } from "./studyLesson.ts";
+import { asksWhatMatters, citedNames, inventedQuestion, lostLetters, opensUnit, subjectNamed, unitPage, whatMatters } from "./studyLesson.ts";
 import { repeats, type SubjectRepeats } from "./studyRepeats.ts";
 
 /**
@@ -338,8 +338,9 @@ export class StudyFiles {
    * gone by the next message, so "one more question" was answered from memory, and invented (2026-12-26).
    * `replies`: his own last ones, newest first, then what the study plan says was last worked on.
    */
-  async lesson(message: string, replies: readonly string[]): Promise<string> {
+  async lesson(message: string, before: readonly string[]): Promise<string> {
     const all = this.all();
+    const replies = this.elsewhere(message) ? [] : before;
     const lines: string[] = [];
     const fresh = [...new Set(all.filter(({ source, file }) => source.added && Date.now() - file.changed < JUST_ADDED_MS).map(({ file }) => path.basename(file.rel)))];
     if (fresh.length) lines.push(`Added with the paperclip in the last minutes, so "these files" means them: ${fresh.slice(0, 20).join("; ")}.`);
@@ -432,10 +433,17 @@ export class StudyFiles {
   async exam(message: string, replies: readonly string[], more?: StudyFiles): Promise<string> {
     const matters = asksWhatMatters(message);
     if (!matters && !opensUnit(message, [this, ...(more ? [more] : [])].flatMap(files => files.all().map(({ subject }) => subject)))) return "";
-    const found = await Promise.all([this, ...(more ? [more] : [])].map(files => files.papersOn([message, ...replies])));
+    const found = await Promise.all([this, ...(more ? [more] : [])].map(files => files.papersOn([message, ...(files.elsewhere(message) ? [] : replies)])));
     const text = found.map(({ text }) => text).filter(Boolean).join("\n");
     // The rules come after the papers: before them they were half forgotten (2026-12-27).
     return (text ? `${NOTICE}\n<papers>\n${text}\n</papers>\n` : "") + (matters ? whatMatters : unitPage)(found.flatMap(({ names }) => names));
+  }
+
+  /** "Unit 1 of dbms" with no file on dbms: the sheet of the lesson before came along and confused him (2026-12-28). */
+  private elsewhere(message: string): boolean {
+    const heard = words(subjectNamed(message) ?? "").filter(word => word.length > 1 && !/^(?:my|the|our|thi|that|and|it|syllabu|course|book|note?|class?|subject|now|today|please)$/.test(word));
+    return heard.length > 0 && !this.all().some(({ subject, source, file }) => heard.includes(subject.split(/[^\p{L}]+/u).map(word => word[0] ?? "").join("").toLowerCase())
+      || words(`${subject} ${source.added ? file.pages[0]?.text.slice(0, 1_500) ?? "" : ""}`).some(word => heard.some(other => other === word || word.length > 3 && other.length > 3 && (other.startsWith(word) || word.startsWith(other)))));
   }
 
   /** Whether the sheet a message names ("Tutorial-5") is here; undefined when it names none. */
