@@ -21,15 +21,15 @@ import { createDocumentTool, type DocumentChangeInput, type DocumentInput, type 
 import { createPcMediaTool, pcMediaAction, PC_MEDIA_ACTIONS, type PcMediaAction } from "./integrations/pcMedia.ts";
 import { createPcSettingsTool, isBrightnessLevel, isPowerAction, isRiskyPcSettingsAction, pcSettingsInput, PC_SETTINGS_ACTIONS, type PcSettingsInput, type PcSettingsAction } from "./integrations/pcSettings.ts";
 import type { StudyFiles, StudyRequest } from "./studyFiles.ts";
-import { asksForQuestion, asksWhatMatters, fairTable, fromFile, inventedAgain, inventedWarning, QUESTION_ONLY, readsLikeAPage, rushed, TALK, talkAndShow, unclear } from "./studyLesson.ts";
+import { asksForQuestion, asksWhatMatters, fairTable, fromFile, inventedAgain, inventedWarning, QUESTION_ONLY, readsLikeAPage, rushed, LAYOUT, TALK, talkAndShow, unclear } from "./studyLesson.ts";
 import { AskTwice, asksToRemember, rulesToForget, withoutClaims } from "./remember.ts";
 import { drawValues } from "./drawing.ts";
-import { sumAgain, sumNote, wrongSum } from "./sums.ts";
+import { sumAgain, withRightSum, wrongSum } from "./sums.ts";
 import { HEART_RULES, type Heart } from "./heart.ts";
 import { STUDY_CHANGES, type StudyChange, type StudyPlan } from "./studyPlan.ts";
 import { PAPER_KINDS, type PaperChange, type PaperKind, type PaperRequest, type StudyPapers } from "./studyPapers.ts";
 import type { StudyMode } from "./studyMode.ts";
-import { plainMath, plainMathStream } from "./plainMath.ts";
+import { plainMath, plainMathStream, plainWords } from "./plainMath.ts";
 import type { BrowserJobInput } from "./browserJob.ts";
 import type { ScreenWatch } from "./screenWatch.ts";
 import { youtubeMusicQuery, type YoutubeMusicSource } from "./integrations/youtubeMusic.ts";
@@ -2143,7 +2143,7 @@ export class ConversationBrain {
     const sheets = offer.studyNote && [await this.studyLesson?.lesson(invocation.message, replies), await this.studyLesson?.exam?.(invocation.message, replies)].filter(Boolean).join("\n");
     let system = [this.systemFor(source, offer, note), ...(offer.studyNote ? [offer.studyNote] : []), ...(sheets ? [sheets] : []),
       ...(offer.studyNote && asksForQuestion(invocation.message) ? [QUESTION_ONLY] : []),
-      ...(offer.studyNote && source === "voice" ? [TALK] : []),
+      ...(offer.studyNote && source === "voice" ? [TALK] : offer.studyNote ? [LAYOUT] : []),
       // "Okay" to his question had no tool, and he said songs need an app list (owner, 2026-12-24).
       ...(this.youtubeMusic?.waits?.() ? ["The song they asked for waits only for one click on Yes, on the card on Bakshi's screen. If they say yes or ask about it, tell them that; nothing else is missing."] : []),
       ...(seen ? [seen.note] : [])].join("\n");
@@ -2151,6 +2151,8 @@ export class ConversationBrain {
     if ((offer.studyNote || offer.tools?.some(({ name }) => name === "study_files")) && !invocation.confirmationId) remaining += 2;
     const tier = invocation.confirmationId ? { tier: previous!.tier } : this.tier(invocation.message, source);
     const wish = offer.studyNote ? asksToRemember(invocation.message) : undefined;
+    // The window draws a formula on its own line; a voice would read its code.
+    const drawn = offer.studyNote && source !== "voice";
     let noted = false;
     for (; remaining > 0; remaining--) {
       // Keep the matching schema for the response envelope, but never execute
@@ -2162,7 +2164,7 @@ export class ConversationBrain {
         ...(offer.search ? { geminiSearch: true as const } : {}),
         ...(offered?.length ? { tools: offered } : {}),
         ...(lastTool ? { noProviderFallback: true as const } : {}),
-        ...(onDraft ? { onDraft: (text: string) => { if (!mightBeToolJson(text)) onDraft(plainMath(text)); } } : {}),
+        ...(onDraft ? { onDraft: (text: string) => { if (!mightBeToolJson(text)) onDraft(drawn ? plainWords(text, true) : plainMath(text)); } } : {}),
         ...tier,
       });
       const calls = response.toolCalls ?? [];
@@ -2170,19 +2172,22 @@ export class ConversationBrain {
         if (!response.text.trim()) throw new Error("Conversation returned no text.");
         const written = toolWrittenAsText(response.text);
         if (written) return toolMisuseReply(written);
-        const text = asksWhatMatters(invocation.message) && offer.studyNote ? fairTable(plainMath(response.text)) : plainMath(response.text);
+        const said = drawn ? plainWords(response.text) : plainMath(response.text);
+        const text = asksWhatMatters(invocation.message) && offer.studyNote ? fairTable(said) : said;
+        const bare = plainMath(text);
         const page = offer.studyNote && source === "voice" ? readsLikeAPage(text) : undefined;
         const answer = drawValues(page ? talkAndShow(text) : text, messages.map(({ content }) => content).reverse());
-        const invented = offer.studyNote && this.studyLesson?.invented(text);
+        const invented = offer.studyNote && this.studyLesson?.invented(bare);
         // With the sheet open in front of him he still made up "question 2" (2026-12-26), so he gets one more try.
-        const wrong = offer.studyNote ? wrongSum(answer, messages.map(({ content }) => content).reverse()) : undefined;
-        const early = offer.studyNote ? rushed(invocation.message, text, messages.filter(({ role }) => role === "assistant").map(({ content }) => content)) ?? unclear(text) ?? page : undefined;
+        const wrong = offer.studyNote ? wrongSum(plainMath(answer), messages.map(({ content }) => content).reverse()) : undefined;
+        const early = offer.studyNote ? rushed(invocation.message, bare, messages.filter(({ role }) => role === "assistant").map(({ content }) => content)) ?? unclear(bare) ?? page : undefined;
         if ((invented && sheets || wrong || early) && remaining > 1 && !system.endsWith(AGAIN)) {
           system += `\n${invented && sheets ? inventedAgain(invented, answer) : wrong ? sumAgain(wrong, answer) : early}\n${AGAIN}`;
           continue;
         }
         const waiting = this.askTwice.waiting(sessionId);
-        return [...(waiting ? [withoutClaims(answer)].filter(Boolean) : [answer]), ...(wish && !noted && !waiting ? [this.keepRule(wish)] : []), ...(waiting ? [waiting] : []), ...(invented ? [inventedWarning(invented, language ?? "en")] : []), ...(wrong ? [sumNote(wrong, language ?? "en")] : [])].join("\n\n");
+        const right = wrong ? withRightSum(answer, wrong, language ?? "en") : answer;
+        return [...(waiting ? [withoutClaims(right)].filter(Boolean) : [right]), ...(wish && !noted && !waiting ? [this.keepRule(wish)] : []), ...(waiting ? [waiting] : []), ...(invented ? [inventedWarning(invented, language ?? "en")] : [])].join("\n\n");
       }
       if (lastTool === "read_owner_tab") return tabLine("afterRead", language ?? "en");
       if (lastTool) throw new Error("Clipboard results cannot trigger an additional tool.");

@@ -33,7 +33,9 @@ const triples = (text: string) => {
 /** "Question 2 from `A.pdf, page 2`:" and the question in a quote under it: he left the board empty and made it up below (2026-12-27). */
 const QUOTED = /^.*?([^\n`*:/\\]+?\.(?:pdf|pptx|docx)),?\s*pages?\s*(\d+)[^\n]*\n\s*((?:^[ \t]*>.*(?:\n|$))+)/gim;
 const boards = (reply: string) => [...[...reply.matchAll(/```[^\n]*\n([\s\S]*?)```/g)].map(([, board]) => board!.replace(/^[ \t]*>[ \t]?/gm, "").replaceAll("**", "")),
-  ...[...reply.matchAll(QUOTED)].map(([, name, page, quote]) => `Question\n${quote!.replace(/^[ \t]*>[ \t]?/gm, "").replace(/(?<!\*)\*\(.*\)\*/g, "").replaceAll("**", "")}\nRef: ${name!.trim()}, page ${page}`)];
+  ...[...reply.matchAll(QUOTED)].map(([, name, page, quote]) => `Question\n${quote!.replace(/^[ \t]*>[ \t]?/gm, "").replace(/(?<!\*)\*\(.*\)\*/g, "").replaceAll("**", "")}\nRef: ${name!.trim()}, page ${page}`),
+  // The same with "Ref:" as its last line.
+  ...[...reply.replace(/```[\s\S]*?(?:```|$)/g, "").matchAll(/(?:^[ \t]*>.*(?:\n|$))+/gm)].map(([quote]) => quote.replace(/^[ \t]*>[ \t]?/gm, "").replaceAll("**", "")).filter(quote => /\bRef:/i.test(quote)).map(quote => `Question\n${quote}`)];
 
 /** "10, 15, 20, 25": the values a question gives in its sentence. */
 const values = (text: string) => (text.match(/\d+(?:\.\d+)?(?:\s*,\s*\d+(?:\.\d+)?){3,}/g) ?? []).map(list => list.replace(/\s/g, ""));
@@ -136,7 +138,8 @@ export function rushed(message: string, reply: string, before: readonly string[]
       ? "Your last answer was thrown away: they asked to read the question, and you also solved it or showed how. Answer again: only that question, word for word, then one short sentence that it is their turn." : undefined;
   }
   // The exam answer names a paper question to practise.
-  if (GOES_ON.test(message) || asksWhatMatters(message) || !before.length) return undefined;
+  // A new topic brings its own solved question.
+  if (GOES_ON.test(message) || asksWhatMatters(message) || !before.length || TOPIC_PAGE.test(reply)) return undefined;
   const known = letters(before.join("\n"));
   const fresh = (reply.match(QUOTE) ?? []).map(quote => /^[>\s*]*(?:Q\w*\.?\s*)?\d+\s*[.):][^]*/i.exec(quote)?.[0] ?? "").find(quote => letters(quote).length >= 25 && !known.includes(letters(quote).slice(0, 60)));
   return fresh ? "Your last answer was thrown away: it began the next question, and they did not say that they are done with this one. Answer again: the same help with this question, without the next one, and end by asking whether every step is clear." : undefined;
@@ -153,6 +156,25 @@ export function unclear(reply: string): string | undefined {
   if (/\b(?:no,? |oh,? |but )?wait\s*(?:[—–,:]|-{1,2}|\.{3}|…)|\blet me (?:recalculate|correct (?:that|this|myself))\b/i.test(words)) return "Your last answer was thrown away: it corrected itself in the middle, which confuses a student. Work it out first, then answer again with only the right version.";
   return undefined;
 }
+
+/** The owner showed how an answer he can learn from looks (2026-12-28): one clean page, the formula in a box, the tutorial's own question solved with tables. */
+export const LAYOUT = `THIS ANSWER IS READ ON A SCREEN. That comes before every rule above on form and order, except that a question they want to try stays unsolved.
+When they want to learn or understand a topic, write one clean page in Markdown, in their language, with these headings:
+## Topic name (with its unit when a file shows it)
+One short, friendly line in their own tone: what it is good for, or what makes it easier than it looks. True, no flattery.
+## 1. Definition
+One or two sentences as they could write them in an exam, then the same in everyday words.
+## 2. Formula
+The main formula in a box, on its own line: $$\\boxed{y = mx + c}$$ Then "Where:" and a list with EVERY letter in it and what it stands for. No formula in this topic: the few points that matter, or a table that compares.
+## 3. Solved question
+One question on exactly this topic from their own tutorial, exercise sheet or paper, copied word for word as a quote: every line begins with > , values in rows are a table inside the quote, and its last line is > Ref: FILE NAME, page NUMBER. Look in their files for it first. Only when there is none: your own small question, called "Example", without a quote and without a Ref.
+### Step 1: what we do
+One short sentence why, then the working. When the same thing is worked out for several values, make a table: one column for each thing, a last row with the totals. Every formula stands on its own line between $$ and $$: first with letters, then with the numbers in it, then the result.
+### Step 2: and so on, up to the result
+**Answer:** the result, and one sentence on what this number tells us.
+End by asking which step is not clear, and wait.
+To solve one question they gave or named, write only the question and its steps, laid out like this. A small question in between gets a short answer without headings. No separate board between \`\`\` lines, except a drawing or code.`;
+const TOPIC_PAGE = /^#{1,6}\s.*\bdefinition\b/im;
 
 /** For a lesson by voice, on the PC and the website. It comes last: before (2026-12-27) the rules after it won, and he read a page of headings and lists aloud. */
 export const TALK = `THIS ANSWER IS HEARD, NOT READ. That comes before every rule above on form and order. It has two parts.

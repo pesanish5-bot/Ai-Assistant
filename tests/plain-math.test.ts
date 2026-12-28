@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { plainMath, plainMathStream } from "../core/plainMath.ts";
+import { plainMath, plainMathStream, plainWords } from "../core/plainMath.ts";
 
 const cases: Array<[string, string]> = [
   ["marginal probability $P(X = 1)$ means: keep $X$ fixed", "marginal probability P(X = 1) means: keep X fixed"],
@@ -50,4 +50,12 @@ test("a price does not hold up the words after it, and a failure keeps what alre
     for await (const part of plainMathStream((async function* () { yield "So $x + "; throw new Error("timeout"); })())) text += part;
   }, /timeout/);
   assert.equal(text, "So $x + ");
+});
+
+test("the chat window keeps a formula on its own line, and everything else gets plain signs (2026-12-28)", () => {
+  const page = "Here $x^2$ counts:\n$$\\boxed{r = 1 - \\frac{6\\sum d^2}{n(n^2-1)}}$$\nIt costs $5.";
+  assert.equal(plainWords(page), "Here x² counts:\n$$\\boxed{r = 1 - \\frac{6\\sum d^2}{n(n^2-1)}}$$\nIt costs $5.");
+  assert.equal(plainMath(page), "Here x² counts:\nr = 1 - (6Σd²)/(n(n²-1))\nIt costs $5.", "the brackets under the line stay");
+  assert.equal(plainWords("\\[a = b\\] and\n$$c"), "$$a = b$$ and\n$$c");
+  for (const growing of ["Look: $$\\boxed{r = ", "Look: $"]) assert.equal(plainWords(growing, true), "Look: ", "half a formula waits");
 });

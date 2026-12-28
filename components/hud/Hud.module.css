@@ -643,6 +643,13 @@
 .written > * { margin: 0 0 0.7em; padding: 0; list-style: none; }
 .written > :last-child { margin-bottom: 0; }
 .written h3 { font: 400 1.15em/1.3 var(--display); }
+.written h3:global(.big) { margin-top: 1.1em; font-size: 1.4em; }
+.written h3:first-child { margin-top: 0; }
+.written math { font-family: "Cambria Math", math; font-size: 1.15em; }
+.written math[display="block"] { display: block math; margin: 0.8em 0; overflow-x: auto; overflow-y: hidden; }
+.written math :global(.boxed) { border: 1px solid var(--gold); padding: 0.4em 0.7em; }
+.written math :global(.bar) { border-top: 1px solid; padding-top: 0.12em; }
+.written math:global(.long) { font-size: 0.95em; }
 .written li { display: flex; gap: 0.6em; margin-bottom: 0.3em; text-align: left; }
 .written li > :global(.mark) { flex: none; min-width: 1.2em; color: var(--gold); }
 .written blockquote { padding: 10px 16px; border-left: 3px solid var(--gold); border-radius: 4px 14px 14px 4px; background: rgba(255, 196, 107, 0.09); text-align: left; }

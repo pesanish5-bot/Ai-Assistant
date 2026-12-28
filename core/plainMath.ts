@@ -14,14 +14,14 @@ export const SIGNS: Record<string, string> = {
 const UP = new Map([..."0123456789+-=()n"].map((sign, i) => [sign, [..."⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁼⁽⁾ⁿ"][i]!]));
 const DOWN = new Map([..."0123456789"].map((sign, i) => [sign, [..."₀₁₂₃₄₅₆₇₈₉"][i]!]));
 const small = (text: string, signs: Map<string, string>) => [...text].every(sign => signs.has(sign)) ? [...text].map(sign => signs.get(sign)).join("") : undefined;
-/** "x+y" and "2a" need brackets in a fraction, "21" or "f(x)" does not. */
-const group = (text: string) => /^(?:\p{L}[\p{L}\p{M}\p{N}′]*|[\d.]+|\p{L}+\([^()]*\))$/u.test(text) ? text : `(${text})`;
+/** "x+y", "2a" and "n(n²-1)" need brackets in a fraction, "21" or "f(x)" does not. */
+const group = (text: string) => /^(?:\p{L}[\p{L}\p{M}\p{N}′]*|[\d.]+|\p{L}+\([^()+\-−*/×·]*\))$/u.test(text) ? text : `(${text})`;
 
 const ARG = String.raw`\{((?:[^{}\\]|\\[{}_])*)\}`;
 /** Commands with something in braces; every other one is a sign or a name. */
-const WITH_BRACES = /^(?:[dt]?frac|[dt]?binom|sqrt|text|textbf|textit|mathrm|mathbf|mathit|mathbb|mathcal|operatorname|overline|bar|hat|vec)$/;
+const WITH_BRACES = /^(?:[dt]?frac|[dt]?binom|sqrt|boxed|text|textbf|textit|mathrm|mathbf|mathit|mathbb|mathcal|operatorname|overline|bar|hat|vec)$/;
 const [FRACTION, CHOOSE, ROOT, WORDS] = [String.raw`\\[dt]?frac\s*${ARG}\s*${ARG}`, String.raw`\\[dt]?binom\s*${ARG}\s*${ARG}`, String.raw`\\sqrt\s*${ARG}`,
-  String.raw`\\(?:text|textbf|textit|mathrm|mathbf|mathit|mathbb|mathcal|operatorname)\s*${ARG}`].map(source => new RegExp(source, "g"));
+  String.raw`\\(?:boxed|text|textbf|textit|mathrm|mathbf|mathit|mathbb|mathcal|operatorname)\s*${ARG}`].map(source => new RegExp(source, "g"));
 
 const OVER = new RegExp(String.raw`\\(overline|bar|hat|vec)\s*(?:${ARG}|(\p{L}))`, "gu");
 /** A bar changes the meaning: x̄ is the mean, (A ∪ B)′ is "not A or B". */
@@ -61,6 +61,13 @@ export function plainMath(text: string): string {
     return notMaths(inner) ? whole : plain(inner);
   })
     .replace(/\\[dt]?frac\s*\{[^{}]*\}\s*\{[^{}]*\}|\\sqrt\s*\{[^{}]*\}/g, plain);
+}
+
+/** For the chat window, which draws formulas: one on its own line ($$…$$) stays, the others become plain signs. A formula that is still being written waits. */
+export function plainWords(text: string, growing = false): string {
+  const parts = text.split(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]/);
+  if (growing) parts[parts.length - 1] = parts.at(-1)!.replace(/(?:\$\$|\\\[)[\s\S]*$|\$$/, "");
+  return parts.map((part, i) => i % 3 === 0 ? plainMath(part ?? "") : part === undefined ? "" : `$$${part.trim()}$$`).join("");
 }
 
 /** The same for a streamed answer: only an unfinished formula is held back, and never past its line. */

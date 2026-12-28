@@ -189,7 +189,7 @@ export function markdown(text: string): string {
       for (i++; i < lines.length && !/^\s*```/.test(lines[i]!); i++) code.push(lines[i]!);
       i++;
       html.push(`<pre>${escape(code.join("\n"))}</pre>`);
-    } else if (/^\s*#{1,6}\s/.test(line)) { html.push(`<h3>${inline(line.replace(/^\s*#+\s+/, "").replace(/\s+#+$/, ""))}</h3>`); i++; }
+    } else if (/^\s*#{1,6}\s/.test(line)) { html.push(`<h3${/^\s*##?\s/.test(line) ? ' class="big"' : ""}>${inline(line.replace(/^\s*#+\s+/, "").replace(/\s+#+$/, ""))}</h3>`); i++; }
     else if (/^\s*\|/.test(line) && /^\s*\|?\s*:?-+/.test(lines[i + 1] ?? "")) {
       const rows = [cells(line)];
       for (i += 2; i < lines.length && /^\s*\|/.test(lines[i]!); i++) rows.push(cells(lines[i]!));
@@ -212,7 +212,8 @@ export function markdown(text: string): string {
     } else if (/^\s*>/.test(line)) {
       const quote: string[] = [];
       for (; i < lines.length && /^\s*>/.test(lines[i]!); i++) quote.push(lines[i]!.replace(/^\s*>\s?/, ""));
-      html.push(`<blockquote>${inline(quote.join(" "))}</blockquote>`);
+      // A copied question can bring its table along.
+      html.push(`<blockquote>${quote.some(row => /^\s*\|/.test(row)) ? markdown(quote.join("\n")) : inline(quote.join(" "))}</blockquote>`);
     } else {
       const words = [line.trim()];
       for (i++; i < lines.length && lines[i]!.trim() && !special.test(lines[i]!); i++) words.push(lines[i]!.trim());

@@ -470,15 +470,25 @@ test("the brain opens the sheets each study turn, warns about an invented questi
   second.mock.restore();
   now += 50 * 60_000;
   assert.doesNotMatch(await say("How are you?"), /can't find/);
-  // A wrong sum is thrown away too; if the second try is wrong as well, the right number stands under it.
+  // A wrong sum is thrown away too; if the second try is wrong as well, the right number stands above it.
   now += 1_000;
   await say("Teach me rivers for my exam");
   const sums = t.mock.method(provider, "generate", async (request: Parameters<LanguageModelProvider["generate"]>[0]) =>
     ({ text: /is 0\.88889, not 4\/9/.test(request.system) ? "E = (1 * 0.20/0.45) + (2 * 0.10/0.45) = 8/9" : "E = (1 * 0.20/0.45) + (2 * 0.10/0.45) = 4/9", model: "mock" }));
   assert.match(await say("solve question 2"), /= 8\/9$/);
   sums.mock.restore();
+  // A new topic is one page with the formula drawn and a solved question, also in the middle of a lesson (2026-12-28).
+  let told = "";
+  const page = t.mock.method(provider, "generate", async (request: Parameters<LanguageModelProvider["generate"]>[0]) => (told = request.system,
+    { text: "## Rank correlation\n## 1. Definition\nHow alike two orders are.\n## 2. Formula\n$$\\boxed{r = 1 - \\frac{6 \\times 4}{5(25 - 1)}}$$\n## 3. Solved question\n> 7. Find the rank correlation of these five students for the marks in the table.\n### Step 1: put it in\n$$r = 1 - \\frac{6 \\times 4}{5(25 - 1)} = 0.8$$", model: "mock" }));
+  const lesson = await say("explain rank correlation to me");
+  assert.match(lesson, /\$\$\\boxed\{r = 1 - \\frac/);
+  assert.match(lesson, /= 0\.8\$\$$/);
+  assert.equal(page.mock.callCount(), 1, "not thrown away as a question begun unasked");
+  assert.match(told, /THIS ANSWER IS READ ON A SCREEN[^]*## 2\. Formula/);
+  page.mock.restore();
   const always = t.mock.method(provider, "generate", async () => ({ text: "3 * 4 = 13", model: "mock" }));
-  assert.match(await say("solve question 3"), /= 13\n\nCareful, I worked it out again: 3 × 4 = 12, not 13\.$/);
+  assert.match(await say("solve question 3"), /^Careful, one number below is wrong\. I worked it out again: 3 × 4 = 12, not 13\.\n\n3 \* 4 = 13$/);
   always.mock.restore();
   now += 50 * 60_000;
   // A lesson also starts with asking for a question, and "one more" belongs to it.
