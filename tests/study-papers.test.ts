@@ -194,6 +194,15 @@ test("formulas: fractions, bars, matrices and limits become signs; unknown code 
   assert.match(markdown("| a | b |\n|---|---|\n| $|x|$ | 2 |"), /<td><math>.*<\/td><td>2<\/td>/);
 });
 
+test("a question brings its table along, also one without the outer signs (2026-12-28)", () => {
+  const table = "<table><thead><tr><th>Student</th><th>A</th></tr></thead><tbody><tr><td>Rank</td><td>1</td></tr></tbody></table>";
+  for (const rows of ["> Student | A\n> --- | ---\n> Rank | 1", "> | Student | A |\n> | --- | --- |\n> | Rank | 1 |"]) assert.ok(markdown(`> 1. Find it:\n>\n${rows}\n> Ref: Sheet.pdf, page 4`).includes(table), rows);
+  assert.ok(markdown("The ranks:\nStudent | A\n--- | ---\nRank | 1\nDone.").includes(`<p>The ranks:</p>\n${table}\n<p>Done.</p>`));
+  assert.equal(markdown("P(A | B)\n---\nnext"), "<p>P(A | B)</p>\n<p>next</p>");
+  assert.equal(markdown("> P(A | B) is\n> small"), "<blockquote>P(A | B) is small</blockquote>");
+  assert.match(markdown("## Topic\n### Step 1"), /<h3 class="big">Topic<\/h3>\n<h3>Step 1/);
+});
+
 test("the real printer: Edge makes a PDF, and its text can be read back", { skip: !defaultEdgePath() && "Edge is not installed" }, async () => {
   const { pdf, pages } = await printPdf(studyHtml({ title: "Rivers", about: "", parts: [{ title: "1a", question: "Why do rivers bend?", marks: "2", body: "Because the **outer** bank is cut.", sources: [] }] }));
   assert.equal(pdf.subarray(0, 5).toString(), "%PDF-");
