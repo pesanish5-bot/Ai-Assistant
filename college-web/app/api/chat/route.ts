@@ -2,7 +2,7 @@ import { cleanPhoto } from "../../../../student-web/lib/photo-clean.ts";
 import { withoutClaims } from "../../../../core/remember.ts";
 import { mistake } from "../../../lib/check.ts";
 import { plainMath, squares } from "../../../../core/plainMath.ts";
-import { asksForQuestion, asksWhatMatters, fairTable, planTotal, QUESTION_ONLY, rushed, unclear } from "../../../../core/studyLesson.ts";
+import { asksForQuestion, asksWhatMatters, fairPlan, fairTable, NEXT_ONE, QUESTION_ONLY, saysNext, rushed, unclear } from "../../../../core/studyLesson.ts";
 import { LimitReached } from "../../../lib/db.ts";
 import { classList, deskOf } from "../../../lib/desk.ts";
 import { ONE_AT_A_TIME, shown, split } from "../../../lib/memory.ts";
@@ -90,7 +90,7 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
         if (read) text += `\n\n<website>\n${read.title}\n${read.text.replace(/<\/website>/gi, "")}\n</website>`;
         if (unread) text += "\n\n(The page at this address could not be read. Say nothing about what is on it.)";
         const oneAtATime = ONE_AT_A_TIME.every(rule => memory.startingRules.includes(rule));
-        const system = teacher(files.map(file => file.name), shared, today, facts.search, body.spoken === true, memory.note(), memory.startingRules) + (oneAtATime && asksForQuestion(question) ? `\n${QUESTION_ONLY}` : "");
+        const system = teacher(files.map(file => file.name), shared, today, facts.search, body.spoken === true, memory.note(), memory.startingRules) + (oneAtATime && asksForQuestion(question) ? `\n${QUESTION_ONLY}` : oneAtATime && saysNext(question, before.at(-1)?.text) ? `\n${NEXT_ONE}` : "");
         const write = (more = "") => askModel({ student, search: search && !more, system: system + more, onText: show,
           messages: [...recent(before).map(({ role, text: said }) => ({ role, content: said })), { role: "user", content: photo ? [picture(photo), { type: "text", text }] : text }] });
         let answer = await write();
@@ -120,7 +120,7 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
           } catch (error) { if (!(error instanceof LimitReached)) logProblem("/api/chat again", error); }
         }
         if (read) answer = { ...answer, sources: [{ title: read.title, url: read.url }, ...answer.sources] };
-        clean = asksWhatMatters(question) ? fairTable(clean) : planTotal(clean);
+        clean = asksWhatMatters(question) ? fairTable(clean) : fairPlan(clean);
         const said = clean.trim() || "Okay. What do you want to work on first?";
         // Not after the chat was deleted, or the memory changed by hand, while the answer was written. A plan is part of the answer, so this comes first; a mistake here never loses the answer.
         let kept: string[] = [];
