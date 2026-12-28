@@ -11,7 +11,7 @@ import type { LanguageModelProvider } from "../core/llm.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
 import { StudyFiles, type StudyRequest } from "../core/studyFiles.ts";
-import { asksForQuestion, fairTable, inventedQuestion, rushed, opensUnit, fairPlan, saysNext } from "../core/studyLesson.ts";
+import { asksForQuestion, fairTable, inventedQuestion, rushed, opensUnit, fairPlan, saysNext, unclear } from "../core/studyLesson.ts";
 import { createPcMediaTool } from "../core/integrations/pcMedia.ts";
 import { ToolRegistry } from "../core/tools.ts";
 
@@ -324,6 +324,13 @@ test("pages for a PDF: by unit, by topic, by file, or only what was just added; 
 test("a whole unit is opened, not a question, a topic or a PDF of it", () => {
   for (const yes of ["lets go to unit 1", "Let’s go to unit one.", "I should revise the unit one right now", "bro teach me unit 4", "Unit III", "revise unit 1 and 2 because exam tomorrow", "unit 1 revise karte hain", "Finish chapter 3 in 45 minutes, please"]) assert.ok(opensUnit(yes), yes);
   for (const no of ["I finished unit 1", "unit 1 question 3", "teach me bayes theorem from unit 1", "make a pdf of unit 1", "unit 4 tutorial", "is unit 1 important", "done with unit 1", "skip unit 1", "unit 1 formula sheet", "i dont want unit 1", "next"]) assert.ok(!opensUnit(no), no);
+});
+
+test("a question with parts is solved with all of them", () => {
+  const quote = "> 1. Complete the table.\n> (i) Find the missing values\n> (ii) Find the totals\n> (iii) Find P(X < 2)\n> Ref: Unit 5.pdf, page 1\n\n";
+  assert.match(unclear(`${quote}**Result:** 6/72\n\nIs it clear?`)!, /\(i\), \(ii\), \(iii\)/);
+  assert.match(unclear(`${quote}**(i)** 6/72 **(ii)** 1/3\n\n**Answer:** done`)!, /to \(iii\)\./);
+  for (const [fine, message] of [[`${quote}**(i)** 6/72\n**(ii)** 1/3\n**Part iii:** 1/2\n**Answer:** done`, "next"], [`${quote}It is your turn.`, "next"], [`${quote}**Answer:** 1/3`, "solve part 2"], ["> 1. Find P(A).\n\n**Answer:** 0.9", "next"]] as const) assert.equal(unclear(fine, message), undefined, fine);
 });
 
 test("the total under a plan is the sum of its times", () => {
