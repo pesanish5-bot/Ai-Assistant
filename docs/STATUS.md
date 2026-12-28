@@ -5,6 +5,7 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
 
+- **v0.2.94** (2026-12-28, D-179): a quote written with "> >" no longer shows a stray ">".
 - **v0.2.93** (2026-12-28, D-179): "Q3: the median of the upper half, which is 11.5" (and 12.5 in a note behind it) is found by the quartile check too; before, only "Q3 = 11.5" was.
 - **v0.2.92** (2026-12-28, D-179): the real model boxed "6 Σd₂" and then worked with d²; `squares()` corrects such a formula in code, on the PC and the website. r_s gets a small s, "6^th" is 6th.
 - **v0.2.91** (2026-12-28, D-179): the first real lesson on v0.2.90 still showed the formula as plain text (typed answers were cleaned a second time in `replyStream`) and the question's table without lines (an old rule asked for spaces); both fixed, seen in the window.

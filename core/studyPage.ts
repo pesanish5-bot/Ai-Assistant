@@ -215,7 +215,7 @@ export function markdown(text: string): string {
       html.push(`<ul>${items.map(({ deep, mark, text }) => `<li${deep ? ' class="deep"' : ""}><span class="mark">${/\d/.test(mark) ? escape(mark) : "•"}</span><span>${inline(text)}</span></li>`).join("")}</ul>`);
     } else if (/^\s*>/.test(line)) {
       const quote: string[] = [];
-      for (; i < lines.length && /^\s*>/.test(lines[i]!); i++) quote.push(lines[i]!.replace(/^\s*>\s?/, ""));
+      for (; i < lines.length && /^\s*>/.test(lines[i]!); i++) quote.push(lines[i]!.replace(/^\s*(?:>\s?)+/, ""));
       // A copied question can bring its table along.
       html.push(`<blockquote>${quote.some(row => /^[\s|:-]*-[\s|:-]*\|[\s|:-]*$/.test(row)) ? markdown(quote.join("\n")) : inline(quote.join(" "))}</blockquote>`);
     } else {
