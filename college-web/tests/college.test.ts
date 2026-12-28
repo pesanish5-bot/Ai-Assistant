@@ -995,5 +995,8 @@ test("sums as this teacher writes them: nothing right is called wrong", () => {
   const asked = ["I don't understand", "> 4. Data: 10, 12, 14, 15, 16, 18, 20, 22, 24, 26, 28, 30, 75."];
   assert.match(mistake("For question 4, $Q_1 = 15$ and $Q_3 = 26$, so $IQR = 11$.", none, asked)!.right!(""), /14\.5, not 15/);
   assert.equal(mistake("For question 4, $Q_1 = 14.5$ and $Q_3 = 27$, so $IQR = 27 - 14.5 = 12.5$.", none, asked), undefined);
+  const half = (q3: string) => `$$5, 1, 3, 8, 4, 10, 2, 15, 30$$\n- Third Quartile ($Q_3$): the median of the upper half ($8, 10, 15, 30$), which is $${q3}$. (Note: page 22 leaves it blank)`;
+  assert.match(mistake(half("11.5"), none)!.right!(""), /Q3 = 12\.5, not 11\.5/);
+  assert.equal(mistake(half("12.5"), none), undefined);
   assert.match(mistake("तो $2 + 3 = 6$ है", none)!.right!(""), /ध्यान दो/);
 });
