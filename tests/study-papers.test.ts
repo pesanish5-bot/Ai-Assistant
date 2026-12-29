@@ -122,6 +122,18 @@ test("a formula sheet is read however the model marks its chapters, and an empty
   assert.match(asked[1]!.system, /no chapter in it/);
 });
 
+test("a short sheet says each topic once, also when three files teach it", async t => {
+  const long = "Mean and range. ".repeat(800);
+  const answers = ["=== Mean | a.pdf | 1\n$2$\n=== END", "=== mean | b.pdf | 1\n$3$\n=== END", "=== END"];
+  const { papers, asked } = await fixture(t, system => /Collect every formula/.test(system) ? answers.shift()! : good(system), ["a.pdf", "b.pdf", "c.pdf"].map(name => page(name, 1, long)));
+  papers.start(request({ kind: "formulas", subject: "Statistics", justAdded: false }));
+  await papers.settled();
+  assert.deepEqual(papers.view().papers[0]!.parts, ["Mean"]);
+  const written = asked.filter(({ system }) => /Collect every formula/.test(system));
+  assert.equal(written.length, 3, "a file with nothing new is not asked again");
+  assert.match(written[2]!.system, /The sheet already has: [Mm]ean/);
+});
+
 test("a mock exam keeps the answers for the end; one PDF per unit is really one per unit", async t => {
   const { papers } = await fixture(t, system => /Set a mock/.test(system) ? "=== MADE | 5\nWhat is a meander?\n=== END" : /model answers/.test(system) ? "=== 1\nA bend.\n=== END" : "=== 1 | OK\n=== END", [page("unit 1.pdf", 1, "Meanders bend.")]);
   assert.equal(papers.start(request({ kind: "mock_exam", subject: "Rivers", topics: ["Unit 1", "Unit 2"], separate: true, justAdded: false })).started, 2);

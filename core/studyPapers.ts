@@ -403,19 +403,24 @@ export class StudyPapers {
           : "Write clear notes: the idea in simple words, definitions, formulas with every letter explained, and a small solved example for each method.";
     const chunks: StudyMaterialPage[][] = pages.length ? inChunks(pages, false) : [[]];
     let done = 0;
-    const written = (await inTurn(chunks, async chunk => {
+    // Several files teach the same thing: a short sheet says it once.
+    const short = kind === "formulas" || kind === "revision";
+    const have: string[] = [];
+    const written = oneOfEach(short, (await inTurn(chunks, async chunk => {
       this.step(`Writing (${++done} of ${chunks.length})`);
       const write = (more: string[] = []) => this.ask([what,
         chunk.length ? "Cover what is on these pages and nothing they do not teach. When a page announces a formula but its signs are missing (it was a picture), write the standard formula and under it a line that starts with > saying it is not copied from the page. If two pages disagree, say so in a line that starts with > and name both. Skip notices, dates and names of people." : "No pages were found, so use general knowledge at the level of the student.",
-        "One chapter for each topic: === topic name | file | page, then its text.", FORMAT, DATA, END, ...more].join(" "), `${title}${wishes}\n\n${pagesText(chunk)}`);
-      let parts = chaptersIn(await write(), title);
-      if (!parts.length) parts = chaptersIn(await write(["Your last answer had no chapter in it. Begin now with the first line === topic name | file | page."]), title);
+        "One chapter for each topic, with everything about it together: === topic name | file | page, then its text.", ...(short && have.length ? [`The sheet already has: ${have.join("; ")}. Leave out what these surely hold; write only what is new. When nothing is new, write only === END.`] : []), FORMAT, DATA, END, ...more].join(" "), `${title}${wishes}\n\n${pagesText(chunk)}`);
+      const first = await write();
+      let parts = chaptersIn(first, title);
+      if (!parts.length && !(short && have.length && /^=== *END/m.test(first))) parts = chaptersIn(await write(["Your last answer had no chapter in it. Begin now with the first line === topic name | file | page."]), title);
+      have.push(...parts.map(({ head }) => head[0]!.slice(0, 80)));
       return parts.map(({ head, body }): StudyPart => {
         const source = chunk.find(({ name, page }) => name === head[1] && page === Number(/\d+/.exec(head[2] ?? "")?.[0]));
         return { title: plainMath(head[0]!).slice(0, 120), body, sources: source ? [`${source.name}, page ${source.page}`] : [] };
       });
-    })).flat();
-    if ((kind !== "formulas" && kind !== "revision") || !written.length) return written;
+    })).flat());
+    if (!short || !written.length) return written;
     // Short sheets are what a student learns by heart: one wrong sign there costs the most, so they are checked too.
     this.step("Checking the formulas");
     const groups: StudyPart[][] = [];
@@ -488,6 +493,18 @@ function related(questions: Question[], pages: StudyMaterialPage[]): string {
   const said = new Set(questions.flatMap(({ text }) => [...wordsOf(text)]).filter(word => word.length > 3));
   return pagesText(pages.filter(({ paper }) => !paper).map(page => ({ page, score: [...said].filter(word => wordsOf(page.text).has(word)).length })).filter(({ score }) => score > 3)
     .sort((a, b) => b.score - a.score).slice(0, 3).map(({ page }) => ({ ...page, text: page.text.slice(0, 3_000) })));
+}
+
+/** On a short sheet one topic has one heading. */
+function oneOfEach(short: boolean, parts: StudyPart[]): StudyPart[] {
+  if (!short) return parts;
+  const byTitle = new Map<string, StudyPart>();
+  for (const part of parts) {
+    const key = flat(part.title).toLowerCase();
+    const old = byTitle.get(key);
+    byTitle.set(key, old ? { ...old, body: `${old.body}\n\n${part.body}`, sources: [...new Set([...old.sources, ...part.sources])] } : part);
+  }
+  return [...byTitle.values()];
 }
 
 /** Two at a time, results in order. */

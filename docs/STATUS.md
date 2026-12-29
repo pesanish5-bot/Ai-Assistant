@@ -6,6 +6,7 @@ adding history (history lives in CHANGELOG.md and git).
 ## Versions
 
 - **v0.2.108** (2026-12-30, D-184): a PDF waits 20, 40 and 60 s when Google breaks off, not only when it says "busy". On the website a PDF that failed because the model did not answer no longer uses up one of the three.
+- **v0.2.109** (2026-12-30, D-184): a PDF of a whole subject used only the first 90 pages, which was 3 of 31 files when they are slides. Typed pages now count by their letters (240,000), only scans by the page. A formula or revision sheet has each topic once.
 - **v0.2.107** (2026-12-29, D-183): when Google breaks off in the middle it is asked again now, after 3 s and after 7 s more. If it stays too busy, the answer ends with "This answer is not complete", never with half a table that looks whole.
 - **v0.2.106** (2026-12-29, D-183): "yes, start" under an overview was still taken for small talk, because the overview opens no file; Bakshi now knows a lesson has begun. Long table cells keep a readable width on a phone. "Let's start, you know what is done, so plan" gets the whole page too, also when one topic is noted as started.
 - **v0.2.105** (2026-12-29, D-183): when Google says it is too busy (503/429) before an answer begins, the PC waits 2.7 s and asks once more, as the website already did.

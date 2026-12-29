@@ -41,8 +41,8 @@ const ANSWER_CHARS = 30_000;
 const PAPER = /(?:^|\/)(?:(?:old|past|previous|question|exam|sample|model)?\s*(?:year\s*)?(?:question\s*)?papers?|pyqs?)\/|\b(?:see|tt\s?\d|pyqs?|(?:term|unit|class|mid\s?sem|end\s?sem)\s?(?:tests?|exams?)|question\s(?:papers?|bank)|(?:model|sample|past|old|previous)\s(?:year\s)?(?:question\s)?(?:papers?|qps?)|qps?)\b/i;
 /** Folders inside one subject, not subjects. */
 const PART = /\b(?:papers?|pyqs?|exams?|tests?|questions?|units?|modules?|chapters?|notes?|slides?|ppts?|pdfs?|lectures?|tutorials?|labs?|assignments?|books?)\b/i;
-/** One PDF: about 90 pages of notes, or 40 calls to the model. */
-const MATERIAL = { pages: 90, chars: 240_000 };
+/** One PDF. The letters are what it costs; only pages that must be looked at as pictures are counted apart. */
+const MATERIAL = { pictures: 90, chars: 240_000 };
 /** "Solve these photos": everything that came in within this time of the last one. */
 const TOGETHER_MS = 2 * 3_600_000;
 const UNIT = /\b(?:units?|modules?|chapters?|ch|lectures?|tutorials?|tut)\s*(\d+|(?<=\s)(?:[ivx]+|one|two|three|four|five|six|seven|eight|nine|ten))\b/gi;
@@ -323,8 +323,9 @@ export class StudyFiles {
       const talks = inUnit.length ? [] : topics.flatMap(topic => this.ranked(entries, topic).slice(0, Math.ceil(24 / topics.length)));
       chosen = inUnit.length ? inUnit : chosen.filter(({ entry, page }) => talks.some(found => found.page.file === entry.file && found.page.page === page));
     }
-    const room = { pages: MATERIAL.pages, chars: MATERIAL.chars };
-    const kept = chosen.filter(({ entry, page }) => entry.file.pages[page - 1]!.text.trim() && room.pages-- > 0 && (room.chars -= Math.min(entry.file.pages[page - 1]!.text.length, 7_000)) > 0);
+    // Slides hold a few lines each: 90 of them were 3 files of 31, and the sheet had no K-map in it (2026-12-30).
+    const room = { pictures: MATERIAL.pictures, chars: MATERIAL.chars };
+    const kept = chosen.filter(({ entry, page }) => entry.file.pages[page - 1]!.text.trim() && (!badlyRead(entry.file.pages[page - 1]) || room.pictures-- > 0) && (room.chars -= Math.min(entry.file.pages[page - 1]!.text.length, 7_000)) > 0);
     const byFile = new Map<StudyFile, { entry: (typeof kept)[number]["entry"]; pages: number[] }>();
     for (const { entry, page } of kept) byFile.set(entry.file, { entry, pages: [...byFile.get(entry.file)?.pages ?? [], page] });
     await this.look([...byFile.values()]);

@@ -322,6 +322,18 @@ test("pages for a PDF: by unit, by topic, by file, or only what was just added; 
   assert.deepEqual((await ask({ subject: "" })).names, [], "without a subject nothing is sent by accident");
 });
 
+test("a PDF of a subject uses every file, also after a deck of 120 slides", async t => {
+  const { put, course, files } = await fixture(t);
+  await put("sem/Rivers/z-last.txt", "Meanders bend.");
+  await writeFile(path.join(course, "sem/Rivers/a-slides.pptx"), zip(Array.from({ length: 120 }, (_, i) => ({ name: `ppt/slides/slide${i + 1}.xml`, data: `<p:sld><a:p><a:r><a:t>Slide ${i + 1} about rivers</a:t></a:r></a:p></p:sld>` }))));
+  await files.addFolder(course);
+  await files.settled();
+  const { pages, left } = await files.material({ subject: "Rivers", topics: [], files: [], justAdded: false, papersOnly: false });
+  assert.equal(pages.filter(({ name }) => name === "a-slides.pptx").length, 120);
+  assert.ok(pages.some(({ name }) => name === "z-last.txt"));
+  assert.deepEqual(left, []);
+});
+
 test("a whole unit is opened, not a question, a topic or a PDF of it", () => {
   for (const yes of ["lets go to unit 1", "Let’s go to unit one.", "I should revise the unit one right now", "bro teach me unit 4", "Unit III", "revise unit 1 and 2 because exam tomorrow", "unit 1 revise karte hain", "Finish chapter 3 in 45 minutes, please"]) assert.ok(opensUnit(yes), yes);
   for (const no of ["I finished unit 1", "unit 1 question 3", "teach me bayes theorem from unit 1", "make a pdf of unit 1", "unit 4 tutorial", "is unit 1 important", "done with unit 1", "skip unit 1", "unit 1 formula sheet", "i dont want unit 1", "next"]) assert.ok(!opensUnit(no), no);
