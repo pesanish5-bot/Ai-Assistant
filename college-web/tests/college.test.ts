@@ -318,6 +318,18 @@ test("an answer that breaks off stays counted in full and is not saved", async t
   assert.deepEqual(db.chats(riya.id), []);
 });
 
+test("a PDF the model never answered is not counted", async t => {
+  const { person, db, api } = await world(t, FREE, { reply: () => ({ status: 400, body: {} }) });
+  const riya = await person("Riya");
+  const before = db.leftToday(riya.id).pdfs;
+  assert.equal((await riya.ask(papers.POST, "POST", { body: { kind: "formulas", subject: "Rivers", topics: "oxbow lakes" } })).status, 200);
+  assert.equal(db.leftToday(riya.id).pdfs, before - 1);
+  await deskOf(riya.id).papers.settled();
+  assert.ok(api.asked.length > 0);
+  assert.match(deskOf(riya.id).view().said[0]!, /did not answer/);
+  assert.equal(db.leftToday(riya.id).pdfs, before);
+});
+
 test("search is off until it is asked for, and its sources are shown", async t => {
   const { person, api, db } = await world(t);
   const riya = await person("Riya");

@@ -85,6 +85,7 @@ export class Desk {
       },
     };
     this.papers = new StudyPapers({ dataDir: this.folder, material: request => this.material(request), model: () => model, print: printOne,
+      noAnswer: () => site().db.giveBack(this.student, "pdfs"),
       tell: async text => { if (!text.startsWith("Your PDF")) this.said = [...this.said, text].slice(-3); } });
   }
 
