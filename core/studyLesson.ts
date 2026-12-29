@@ -148,6 +148,99 @@ The first question of this row word for word as a quote with its Ref line, then 
 Last line: ask whether a step is unclear, and say what comes after it: the next question of this row, for them to try.
 If this answer is heard, the talk says in two or three sentences how the unit is built, what matters most and where you begin; the whole page stands on the SCREEN.`;
 
+const TOPICS = "(?:topics?|chapters?|syllabus|portions?|टॉपिक\\S*|सिलेबस|টপিক\\S*|সিলেবাস)";
+const DONE_OR_LEFT = "(?:left|remain\\w*|pending|done|covered|completed?|finished|new|baa?ki|bacha\\w*|बाकी|বাকি)";
+/** Alone these mean the whole subject; the others only beside its name, or "exam". */
+const COUNTS = new RegExp(`(?:\\bhow (?:many|much)\\b|\\bkitn[aei]\\b|कितन\\S*|কত\\S*)[^.?!\\n]{0,40}${TOPICS}|\\b(?:which|what)\\b[^.?!\\n]{0,40}${TOPICS}[^.?!\\n]{0,40}\\b${DONE_OR_LEFT}`, "iu");
+const WAY = new RegExp(`\\bwhat\\b[^.?!\\n]{0,30}\\b(?:left|remaining|pending|start (?:from|with)|study (?:first|next))\\b|\\b(?:where|how)\\b[^.?!\\n]{0,25}\\b(?:start|begin|prepare|proceed)\\b|\\b(?:plan|road\\s?map|strategy|overview|status|progress)\\b|\\bkaha+n? se\\b|कहाँ से|কোথা থেকে`, "iu");
+const ONE_THING = /\b(?:pdf|questions?|formulas?|tutorials?|papers?|remind\w*|remember|calendar|delete|website|app)\b/i;
+/** "Tomorrow is logic design: how many topics, how many done, where do I start?" (2026-12-29). Not one unit, a question or a PDF. */
+export const asksOverview = (message: string, subjects: readonly string[] = []) => !ONE_THING.test(message) && !UNIT_NAMED.test(message)
+  && (COUNTS.test(message) || WAY.test(message) && (/\b(?:exams?|syllabus)\b/i.test(message)
+    || (message.toLowerCase().match(/[\p{L}\p{M}]{4,}/gu) ?? []).some(word => subjects.some(name => name.toLowerCase().split(/[^\p{L}\p{M}]+/u).some(other => other.length > 3 && (other.startsWith(word) || word.startsWith(other)))))));
+
+/** GPT answered it with counts, a done list, a list of what is left and an order; Bakshi named five broad areas (2026-12-29). */
+export const subjectPage = (papers: readonly string[], own: readonly string[] = []) => `They ask how a whole SUBJECT stands before an exam. Everything you need is above: <outline> (the titles in their slides and notes), ${papers.length ? `<papers> (${papers.join("; ")}), ` : ""}and what they told you before. Open no file and ask nothing first. Write this one page in their language; only its headings, column names and the words Very high, High and Medium stay in English.
+Two short, friendly sentences, as a friend who has just been through their files: that you went through their slides${papers.length ? ` and ${papers.length} old papers` : ""} (say it like that, never list the files), and one true thing that helps them now.
+Progress: DONE of ALL
+Split the subject into 12 to 24 study blocks, the size of one exam question each. Take them from <outline>${papers.length ? " and <papers>" : ""} only, with the words used there ("SR, JK, D and T flip-flops", never "Unit 4" or "advanced circuits"). Everything a paper asks belongs to a block. What only the slides have is a block too, with a dash for the papers. Each block stands in exactly one of the two tables.
+## 1. Already covered
+| No. | Topic | How we know | Asked in | Time |
+A block belongs here only when what they told you before has it as done or practised ("Done with me")${own.length ? `, or when one of THEIR OWN class tests of this term asked it: ${own.join(", ")}. Go through every question of ${own.length > 1 ? "those" : "that one"}: its block belongs here, and How we know is "In your class test" with its name` : ""}. Time: 5 or 10 min to revise it with one question. With no such block: no table, but one sentence that nothing is noted yet and that they can tell you what is done.
+## 2. Still to do
+| No. | Topic | Asked in | Priority | Time |
+All other blocks, in the order to study them: first what the papers ask most, but never before something it needs. Time: 10 to 45 min to learn it and solve one question.
+${papers.length ? `Asked in, in both tables: every paper that asks this block, with the printed question number and marks, like: SEE Jan 2026 Q5 (10 marks); TT2-2026 Q4 (5 marks). Use the names of the files, final papers first. Go through every question of every paper for this. A dash when none does.
+## 3. What the old papers tell us
+Three to five short points, only what can be read there: how the final paper is built (how many questions to answer, marks, time), which blocks carry the most marks, and the questions of <again> that came back in two final papers, with their own data, since they are the first to practise. Never write the names between < and >. It says what was asked before, never what will come.` : "Asked in: a dash everywhere; say in one sentence that no old paper of this subject is among their files, and that the order comes from their notes."}
+## ${papers.length ? 4 : 3}. How we go on
+Four short numbered steps: the new blocks that matter most, by name; the other new ones; the covered ones, by solving instead of reading; one mock in the pattern of the paper, written without help.
+**Total: the sum of the times**
+One sentence: when time is short, which three or four blocks to do first, by name, never by number.
+The last line: that you would begin with the first block of "Still to do" and why, and ask whether to start. ${own.length ? "Add that being in a class test is not the same as knowing it: that  they can tell you the numbers that are not really done, and you will move them." : "Add that they can tell you the numbers that are done, and you will move them."}
+If this answer is heard, the talk says in two or three sentences how many are covered, how many are left and where to begin; the whole page stands on the SCREEN.`;
+
+export const CUT = "Your last answer was thrown away: it broke off in the middle. Answer again from the beginning, shorter, and to the end.";
+/** For a second try: he was asked how the subject stands and left out the tables. */
+export const unfinishedOverview = (reply: string, sheets: unknown) => typeof sheets === "string" && sheets.includes("<outline>") && !/^\|.*\| *Priority *\|/im.test(reply)
+  ? "Your last answer was thrown away: the page was not there. Answer again with the whole page as asked above, with its headings and both tables." : undefined;
+const COMMON = /^(?:usin|desig|circu|funct|logic|binar|digit|syste|imple|basic|type|form|with|from|metho|probl|their|intro|appli|opera|half$|full$|diffe|worki|using|simpl|expre|conve)/;
+/** The same thing under its short name. */
+const SHORT: Record<string, string> = { karna: "karna|k.{0,2}map", multi: "multi|mux", mux: "mux|multip" };
+const FINAL = /(?<![a-z])(?:see|end\s?sem\w*|semester|finals?|annual|university|board)(?![a-z])/i;
+export const repeatedInFinals = (asked: ReadonlyArray<{ paper: string }>) => asked.filter(({ paper }) => FINAL.test(paper)).length;
+/** The tests of this term, by the date printed on them: an older one belongs to another batch. */
+export const ownTests = (papers: ReadonlyMap<string, string>, now = Date.now()) => [...papers].filter(([name, text]) => !FINAL.test(name)
+  && [...text.matchAll(/(?<!\d)(\d{1,2})\s?[/.-]\s?(\d{1,2})\s?[/.-]\s?(20\d\d)(?!\d)/g)].some(([, day, month, year]) => { const age = now - Date.UTC(Number(year), Number(month) - 1, Number(day)); return age > -2 * 86_400_000 && age < 183 * 86_400_000; })).map(([name]) => name);
+/** Paper by paper, the text between the "[name, page 1 of 2]" lines. */
+export const papersIn = (given: string) => [...given.matchAll(/^\[(.+?)\.\w{3,4}, page \d+ of \d+\]\n([\s\S]*?)(?=^\[.+?, page \d+ of \d+\]$|<\/papers>|$(?![\s\S]))/gm)].reduce<Map<string, string>>((all, [, name, text]) => all.set(name!, `${all.get(name!) ?? ""}\n${text!.toLowerCase()}`), new Map());
+/** Both tables are built again here: he is a language model, and it is their exam. `given`: what he was shown. */
+export function fairOverview(reply: string, given: string, now = Date.now()): string {
+  const papers = papersIn(given), own = ownTests(papers, now);
+  const parts = (text: string): string[] => text.toLowerCase().match(/[a-z]+|\d+/g) ?? [];
+  const paperOf = (claim: string) => { const said = parts(claim.split(/\bQ\.?\s?\d/i)[0]!); return [...papers.keys()].find(name => said.length > 0 && said.every(word => parts(name).includes(word))); };
+  /** Only a paper that holds a telling word of the topic asks it. */
+  const asks = (paper: string, topic: string) => {
+    const names = [...topic.matchAll(/(?<!\p{L})(?:[A-Z]{2,}|\p{L}{4,})/gu)].map(([word]) => word === word.toUpperCase() ? word.toLowerCase() : word.toLowerCase().slice(0, 5)).filter(word => !COMMON.test(word));
+    return !names.length || names.some(word => new RegExp(`(?<![a-z])(?:${SHORT[word] ?? word})`).test(papers.get(paper)!));
+  };
+  const lines = reply.split("\n");
+  const first = lines.findIndex(line => /^#+ .*already covered/i.test(line)), second = lines.findIndex(line => /^#+ .*still to do/i.test(line));
+  if (first < 0 || second < first) return reply;
+  const covered: string[][] = [], left: string[][] = [];
+  let after = second + 1;
+  for (let i = first + 1; i < lines.length && (i <= second || !/^#/.test(lines[i]!)); i++) {
+    const cells = /^\s*\|(.*)\|\s*$/.exec(lines[i]!)?.[1]!.split("|").map(cell => cell.trim());
+    if (!cells) continue;
+    if (i > second) after = i + 1;
+    const [, topic = "", third = "", fourth = "", time = ""] = cells;
+    const minutes = Number(/\d+/.exec(time)?.[0] ?? 0);
+    if (!minutes) continue; // The head, the ruler, or "none yet".
+    const claims = (i < second ? fourth : third).split(/[;,]\s*(?=[A-Z])/).map(claim => ({ claim: claim.trim(), paper: paperOf(claim) })).filter((entry): entry is { claim: string; paper: string } => entry.paper !== undefined && asks(entry.paper, topic));
+    const rank = ({ paper }: { paper: string }) => FINAL.test(paper) ? 0 : own.includes(paper) ? 1 : 2;
+    claims.sort((one, other) => rank(one) - rank(other));
+    const asked = claims.slice(0, 3).map(({ claim }) => claim).join("; ") + (claims.length > 3 ? `; +${claims.length - 3} more` : "") || "–";
+    const tested = claims.find(({ paper }) => own.includes(paper));
+    if (tested || i < second && !/test/i.test(third)) covered.push([topic, i < second && !/test/i.test(third) ? third : `In your class test ${tested!.paper}`, asked, `${Math.min(minutes, 10)} min`]);
+    else {
+      const finals = claims.filter(entry => !rank(entry));
+      const heavy = new Set(finals.map(({ paper }) => paper)).size > 1 || finals.some(({ claim }) => Number(/(\d+)\s*marks/i.exec(claim)?.[1] ?? 0) >= 10);
+      left.push([topic, asked, heavy ? "Very high" : finals.length || claims.length > 1 ? "High" : "Medium", `${minutes} min`]);
+    }
+  }
+  const all = covered.length + left.length;
+  if (!all) return reply;
+  const sum = (rows: string[][]) => rows.reduce((total, row) => total + parseInt(row[3]!), 0);
+  const long = (minutes: number) => minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`;
+  const table = (head: string, rows: string[][], from: number) => [head, "|---|---|---|---|---|", ...rows.map((row, i) => `| ${[from + i, ...row].join(" | ")} |`)];
+  // The rows got new numbers, so the text may only name them.
+  const rest = lines.slice(after).join("\n").replace(/\b(?:topics? |blocks? |no\. ?)?\d{1,2} \(((?!marks)[A-Z][^()]{2,60})\)/g, "$1").replace(/\b(?:topic|block) \d{1,2}(?::\s*|(?=\W))/gi, "").replace(/<\/?(?:again|papers|outline)>/g, "the old papers")
+    .replace(/^\W*total\b.*$/im, `**Total: ${long(sum(covered) + sum(left))}** (${long(sum(left))} new, ${long(sum(covered))} revision)`);
+  return [...lines.slice(0, first).filter(line => !/^\W*progress:/i.test(line)), `Progress: ${covered.length} of ${all}`, "", lines[first],
+    ...(covered.length ? table("| No. | Topic | How we know | Asked in | Time |", covered, 1) : lines.slice(first + 1, second).filter(line => line.trim() && !/^\s*\|/.test(line))), "",
+    lines[second], ...table("| No. | Topic | Asked in | Priority | Time |", left, covered.length + 1), rest].join("\n");
+}
+
 const SAYS_NEXT = /^\W*(?:(?:ok(?:ay)?|yes|yeah|clear|done|got it|understood|bro|and|so|now|all|it'?s|is|please|the)\W+)*next(?:\s+one)?(?:\W+(?:please|bro))?\W*$/i;
 /** "Next up is question 2, your turn", and on "next" he solved it as well (2026-12-28). `last`: his own last answer. */
 export const saysNext = (message: string, last = "") => SAYS_NEXT.test(message) && /\\boxed|\*\*answer/i.test(last);
@@ -230,9 +323,9 @@ One short sentence why, then the working. When the same thing is worked out for 
 ### Step 2: and so on, up to the result
 **Answer:** the result, and one sentence on what this number tells us.
 End by asking which step is not clear, and wait.
-When they open or revise a whole unit, write the page with the plan that is asked for above instead; when they then begin its next topic: its formulas as a table, then its first question solved like this.
+When they open or revise a whole unit, or ask how a whole subject stands, write the page that is asked for above instead; when they then begin its next topic: its formulas as a table, then its first question solved like this.
 To solve one question they gave or named, write only the question and its steps, laid out like this. A small question in between gets a short answer without headings. No separate board between \`\`\` lines, except a drawing or code.`;
-const TOPIC_PAGE = /^#{1,6}\s.*\b(?:definition|unit \S+ plan)\b/im;
+const TOPIC_PAGE = /^#{1,6}\s.*\b(?:definition|unit \S+ plan|still to do)\b/im;
 
 /** For a lesson by voice, on the PC and the website. It comes last: before (2026-12-27) the rules after it won, and he read a page of headings and lists aloud. */
 export const TALK = `THIS ANSWER IS HEARD, NOT READ. That comes before every rule above on form and order. It has two parts.

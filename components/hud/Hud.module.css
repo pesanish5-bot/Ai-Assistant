@@ -44,7 +44,7 @@
   background: linear-gradient(#0a3c45, #03141b 85%);
   font-size: 16px;
   line-height: 1.5;
-  transition: --mood 700ms ease;
+  transition: --mood 700ms ease, --dive 1300ms cubic-bezier(0.35, 0, 0.2, 1);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
@@ -656,6 +656,14 @@
 .written math :global(.boxed) { border: 1px solid var(--gold); padding: 0.4em 0.7em; }
 .written math :global(.bar) { border-top: 1px solid; padding-top: 0.12em; }
 .written math:global(.long) { font-size: 0.95em; }
+.written :global(.progress) { max-width: 560px; margin: 1em 0; }
+.written :global(.progress) p { display: flex; justify-content: space-between; margin: 0 0 8px; color: var(--text-soft); }
+.written :global(.progress) b { display: block; color: var(--text); font: 400 1.9em/1.1 var(--display); }
+.written :global(.progress) p :nth-child(2) b { color: #7df0b5; }
+.written :global(.progress) p :nth-child(3) b { color: var(--gold); }
+.written progress { width: 100%; height: 8px; border: 0; border-radius: 4px; overflow: hidden; background: rgba(255, 196, 107, 0.5); appearance: none; }
+.written progress::-webkit-progress-bar { background: rgba(255, 196, 107, 0.5); }
+.written progress::-webkit-progress-value { background: #7df0b5; }
 .written li { display: flex; gap: 0.6em; margin-bottom: 0.3em; text-align: left; }
 .written :global(.rank) { display: inline-block; padding: 0.05em 0.6em; border-radius: 99px; background: rgb(255 255 255 / 0.12); font-weight: 600; white-space: nowrap; }
 .written :global(.rank.very) { background: rgb(255 90 90 / 0.2); color: #ffa8a0; }
@@ -779,31 +787,114 @@
   .shell:not([data-view="chat"]) .copy { display: none; } /* Copy lives in the chat view on touch screens. */
 }
 
-/* The chat view: the whole conversation and its tools. */
+/* The chat view is a dive: no box, words on the open water. The question is the title, the answer opens
+   one depth after the other, and the water darkens around the orb's own light. */
+.shell:has([data-dive="1"]) { --dive: 1; }
+.shell:has([data-dive="2"]) { --dive: 2; }
+.shell:has([data-dive="3"]) { --dive: 3; }
+.shell:has([data-dive="4"]) { --dive: 4; }
+
+.shell[data-view="chat"] .water::before,
+.shell[data-view="chat"] .water::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.shell[data-view="chat"] .water::before {
+  background: linear-gradient(rgba(150, 245, 230, 0.27), transparent 42%);
+  opacity: calc(1 - var(--dive) * 0.8);
+}
+
+.shell[data-view="chat"] .water::after {
+  background: radial-gradient(58vw 78vh at 22% 46%, transparent 28%, rgba(0, 5, 11, 0.9));
+  opacity: calc(var(--dive) * 0.32);
+}
+
+.shell[data-view="chat"] .orbAnchor { translate: 0 calc(var(--dive) * 2.5cqh); }
+
 .shell[data-view="chat"] .console {
   justify-self: stretch;
   width: auto;
 }
 
+.shell[data-view="chat"] .consoleHead { min-height: 44px; }
+.shell[data-view="chat"] .consoleHead:not(:has(.wordmarkSmall)) .wordmark { position: absolute; clip-path: inset(50%); }
+.shell[data-view="chat"] .consoleTools:not([data-open]) { display: none; }
+.shell:not([data-view="chat"]) :is(.toolsBtn, .diveActions) { display: none; }
+
+.toolsBtn {
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+
+.toolsBtn:hover, .toolsBtn[aria-expanded="true"] { color: var(--gold); }
+
 .shell[data-view="chat"] .messages {
   flex: 1;
-  padding: 18px 6px 8px 0;
+  padding: 14px 6px 24px 0;
+  container-type: size;
+  mask-image: linear-gradient(transparent, #000 26px calc(100% - 40px), transparent);
 }
 
-.shell[data-view="chat"] .message { margin-bottom: 20px; }
+.shell[data-view="chat"] .message { margin-bottom: 14px; scroll-margin-top: 14px; }
+.shell[data-view="chat"] .message[data-role="bakshi"] { margin-bottom: 64px; }
+/* The newest answer keeps the room below it, so its question stands at the top like a title. */
+.shell[data-view="chat"] .message[data-role="user"] + .message[data-role="bakshi"]:nth-last-child(2) { min-height: calc(100cqh - 70px); margin-bottom: 0; }
 
-.shell[data-view="chat"] .message[data-role="user"] {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-}
+.shell[data-view="chat"] .body { font-size: 17px; line-height: 1.6; text-shadow: 0 1px 10px rgba(3, 20, 27, 0.7); }
 
 .shell[data-view="chat"] .message[data-role="user"] .body {
-  max-width: 86%;
-  padding: 10px 18px;
-  border-radius: 24px 24px 6px 24px;
-  background: #11525c;
+  font: 400 clamp(25px, 2.7vw, 38px) / 1.2 var(--display);
+  text-wrap: balance;
 }
+
+.shell[data-view="chat"] .message[data-role="user"] .body[data-long] { font-size: 21px; line-height: 1.35; text-wrap: wrap; }
+
+/* Who and when: there when you look for it, beside Copy. */
+.shell[data-view="chat"] .message[data-role="bakshi"] { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; }
+.shell[data-view="chat"] .message[data-role="bakshi"] > * { grid-column: 1 / -1; }
+.shell[data-view="chat"] .message[data-role="bakshi"] > .copy { grid-area: 2 / 1; }
+.shell[data-view="chat"] .message[data-role="bakshi"] > .meta { grid-area: 2 / 2; align-self: center; justify-self: end; margin: 0; }
+@media (hover: hover) {
+  .shell[data-view="chat"] .message:not([data-temporary]) .meta { opacity: 0; transition: opacity 140ms ease; }
+  .shell[data-view="chat"] .message:is(:hover, :focus-within) .meta { opacity: 1; }
+}
+
+.depth + .depth { margin-top: 1.1em; }
+
+.shell[data-view="chat"] .depth[data-now] { min-height: 62cqh; scroll-margin-top: 16cqh; }
+.shell[data-view="chat"] .depth[data-deeper="far"] { display: none; }
+/* The next depth lies dim below; "Go deeper" brings the light there. */
+.shell[data-view="chat"] .depth[data-deeper="next"] {
+  max-height: 150px;
+  overflow: hidden;
+  filter: blur(4px);
+  opacity: 0.3;
+  pointer-events: none;
+  user-select: none;
+  mask-image: linear-gradient(#000, transparent);
+}
+.shell[data-view="chat"] .depth[data-deeper="next"] button { visibility: hidden; }
+
+.diveActions { display: flex; flex-wrap: wrap; gap: 10px; padding: 4px 0 14px; }
+.console:has(.approval) .diveActions { display: none; } /* One decision at a time. */
+
+.diveActions button {
+  min-height: 46px;
+  padding: 0 24px;
+  border: 1px solid var(--line-strong);
+  border-radius: 23px;
+  background: rgba(4, 28, 35, 0.86);
+  font-weight: 600;
+}
+
+.diveActions .primary { border-color: var(--lit-edge); background: var(--lit-strong); }
 
 .earlier { padding: 4px 0 20px; text-align: center; }
 
@@ -931,8 +1022,9 @@
   scrollbar-color: var(--line-strong) transparent;
 }
 
-.shell[data-sheet] .instruments,
-.shell[data-view="chat"] .console {
+.shell[data-view="chat"] .console { margin-top: 56px; }
+
+.shell[data-sheet] .instruments {
   margin-top: 64px;
   padding: 26px 28px;
   border: 1px solid var(--line);
@@ -1449,8 +1541,16 @@
     align-self: end;
   }
 
-  .shell[data-sheet] .instruments,
-  .shell[data-view="chat"] .console {
+  .shell[data-view="chat"] .console { margin-top: 0; }
+  /* Little room: the title without its small print, so the answer itself is on the first screen. */
+  .shell[data-view="chat"] .message[data-role="user"] :is(.meta, .copy) { display: none; }
+  .shell[data-view="chat"] .message[data-role="user"] { scroll-margin-top: 28px; }
+  .shell[data-view="chat"] .body { font-size: 16px; }
+  .shell[data-view="chat"] .message[data-role="user"] .body:not([data-long]) { font-size: 23px; }
+  .shell[data-view="chat"] .written h3:global(.big) { font-size: 19px; }
+  .shell[data-view="chat"] .water::after { background: radial-gradient(120vw 44vh at 50% 14%, transparent 24%, rgba(0, 5, 11, 0.9)); }
+
+  .shell[data-sheet] .instruments {
     margin-top: 0;
     padding: 20px 18px;
     border-radius: 28px;
@@ -1519,8 +1619,9 @@
     align-self: end;
   }
 
-  .shell[data-sheet] .instruments,
-  .shell[data-view="chat"] .console {
+  .shell[data-view="chat"] .console { margin-top: 48px; }
+
+  .shell[data-sheet] .instruments {
     margin-top: 58px;
     padding: 12px 18px;
     border-radius: 26px;

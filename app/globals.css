@@ -25,6 +25,13 @@ body {
 }
 
 /* The colour of Bakshi's current state; registered so it can fade between states. */
+/* How deep the reader is in an answer: the water darkens and the orb sinks with it. */
+@property --dive {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
 @property --mood {
   syntax: "<color>";
   inherits: true;

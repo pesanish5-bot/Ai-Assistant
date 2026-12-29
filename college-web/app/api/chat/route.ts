@@ -1,8 +1,9 @@
 import { cleanPhoto } from "../../../../student-web/lib/photo-clean.ts";
+import { ModelProviderError } from "../../../../core/llm.ts";
 import { withoutClaims } from "../../../../core/remember.ts";
 import { mistake } from "../../../lib/check.ts";
 import { plainMath, squares } from "../../../../core/plainMath.ts";
-import { asksForQuestion, asksWhatMatters, fairPlan, fairTable, NEXT_ONE, QUESTION_ONLY, saysNext, rushed, unclear } from "../../../../core/studyLesson.ts";
+import { asksForQuestion, asksWhatMatters, fairOverview, fairPlan, fairTable, NEXT_ONE, QUESTION_ONLY, saysNext, rushed, unclear, unfinishedOverview } from "../../../../core/studyLesson.ts";
 import { LimitReached } from "../../../lib/db.ts";
 import { classList, deskOf } from "../../../lib/desk.ts";
 import { ONE_AT_A_TIME, shown, split } from "../../../lib/memory.ts";
@@ -93,12 +94,20 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
         const system = teacher(files.map(file => file.name), shared, today, facts.search, body.spoken === true, memory.note(), memory.startingRules) + (oneAtATime && asksForQuestion(question) ? `\n${QUESTION_ONLY}` : oneAtATime && saysNext(question, before.at(-1)?.text) ? `\n${NEXT_ONE}` : "");
         const write = (more = "") => askModel({ student, search: search && !more, system: system + more, onText: show,
           messages: [...recent(before).map(({ role, text: said }) => ({ role, content: said })), { role: "user", content: photo ? [picture(photo), { type: "text", text }] : text }] });
-        let answer = await write();
+        // Google's stream sometimes closes in the middle of a page (2026-12-29): then once more from the start, and not when nothing came at all.
+        let answer = await write().catch(error => {
+          if (!(error instanceof ModelProviderError) || !sent) throw error;
+          logProblem("/api/chat broke off", error);
+          raw = "";
+          sent = 0;
+          send({ again: true });
+          return write();
+        });
         let { text: clean, notes } = split(squares(answer.text));
         const check = (said: string) => {
           const found = mistake(said, name => desk.cited(name), before.map(({ text }) => text).reverse());
           const early = found || !oneAtATime ? undefined : rushed(question, plainMath(said), before.filter(({ role }) => role === "assistant").map(({ text }) => plainMath(text)));
-          const again = found ? undefined : early ?? unclear(said, question);
+          const again = found ? undefined : unfinishedOverview(said, sheets) ?? early ?? unclear(said, question);
           return found ?? (again ? { again, note: "" } : undefined);
         };
         let wrong = check(clean);
@@ -120,7 +129,7 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
           } catch (error) { if (!(error instanceof LimitReached)) logProblem("/api/chat again", error); }
         }
         if (read) answer = { ...answer, sources: [{ title: read.title, url: read.url }, ...answer.sources] };
-        clean = asksWhatMatters(question) ? fairTable(clean) : fairPlan(clean);
+        clean = asksWhatMatters(question) ? fairTable(clean) : sheets.includes("<outline>") ? fairOverview(clean, sheets) : fairPlan(clean);
         const said = clean.trim() || "Okay. What do you want to work on first?";
         // Not after the chat was deleted, or the memory changed by hand, while the answer was written. A plan is part of the answer, so this comes first; a mistake here never loses the answer.
         let kept: string[] = [];

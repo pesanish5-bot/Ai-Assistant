@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { markdown } from "../../core/studyPage.ts";
 import { preparePhoto } from "../../student-web/lib/photo.ts";
 import { call, said } from "./call.ts";
@@ -8,6 +8,7 @@ import Again from "./again.tsx";
 import Calendar, { ask as startWith } from "../../components/calendar/Calendar.tsx";
 import Drawing from "../../components/drawing/Drawing.tsx";
 import { drawValues } from "../../core/drawing.ts";
+import { depths } from "../../lib/dive.ts";
 import type { CalendarView } from "../../lib/calendarDays.ts";
 import { FREE, type Task } from "../../core/dayPlan.ts";
 import Files, { type ClassFiles, type DeskFile } from "./files.tsx";
@@ -91,7 +92,11 @@ export default function Study({ name, owner, google, search: canSearch, brain }:
   const [stay, setStay] = useState(false);
   useStay(stay);
   const box = useRef<HTMLTextAreaElement>(null);
-  const log = useRef<HTMLDivElement>(null);
+  const title = useRef<HTMLParagraphElement>(null);
+  const depthNow = useRef<HTMLDivElement>(null);
+  /** How many depths of the newest answer are open. An old chat and a spoken answer are shown whole. */
+  const [depth, setDepth] = useState(Infinity);
+  const [turn, setTurn] = useState(0);
   const picker = useRef<HTMLInputElement>(null);
   const showing = useRef<string>(undefined);
   const busy = writing !== undefined;
@@ -114,19 +119,19 @@ export default function Study({ name, owner, google, search: canSearch, brain }:
   }, []);
   const toggle = useCallback(() => setShown(now => now ? "" : "menu"), []);
 
-  // Follows the answer only while the student is reading at the end of it.
-  const near = useRef(true);
-  useEffect(() => { if (near.current && log.current) log.current.scrollTop = log.current.scrollHeight; }, [messages, writing, shown]);
+  // The newest question stands at the top like a title; the page is never pulled away from somebody who reads.
+  useEffect(() => { title.current?.scrollIntoView({ block: "start" }); }, [turn, shown]);
+  useEffect(() => { if (depth > 1) depthNow.current?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); }, [depth]);
 
   async function open(id?: string) {
     if (busy) return;
     showing.current = id;
     setChat(id); setMessages([]); setError(""); setShown("");
-    near.current = true;
+    setDepth(Infinity);
     if (!id) return box.current?.focus();
     try {
       const answer = await call<{ messages: Message[] }>(`/api/chats/${id}`);
-      if (showing.current === id) setMessages(answer.messages);
+      if (showing.current === id) { setMessages(answer.messages); setTurn(now => now + 1); }
     } catch (problem) { setError(said(problem)); }
   }
 
@@ -155,7 +160,8 @@ export default function Study({ name, owner, google, search: canSearch, brain }:
     if (busy || (!text && !photo)) return;
     setError("");
     setShown("");
-    near.current = true;
+    setDepth(spoken ? Infinity : 1);
+    setTurn(now => now + 1);
     const question = `${text || "Solve or explain what is on this photo."}${photo ? "\n\n[Photo attached]" : ""}`;
     setWriting({ question, text: "" });
     try {
@@ -205,12 +211,16 @@ export default function Study({ name, owner, google, search: canSearch, brain }:
     try { await call(forever ? "/api/account" : "/api/logout", { method: forever ? "DELETE" : "POST" }); location.assign("/login"); } catch (problem) { setNote(said(problem)); }
   }
 
+  const drawn = messages.map((message, i) => message.role === "assistant" && message.text.includes("```draw") ? { ...message, text: drawValues(message.text, messages.slice(0, i).reverse().map(({ text }) => text)) } : message);
+  const log: Message[] = writing ? [...drawn, { role: "user", text: writing.question }, { role: "assistant", text: writing.text }] : drawn;
+  const parts = log.at(-1)?.role === "assistant" ? depths(log.at(-1)!.text, !writing) : [];
+  const diving = parts.length > 1 && depth !== Infinity;
   const sheet = shown !== "" && shown !== "menu" && shown !== "days";
   const view = sheet ? "sheet" : shown || (messages.length || busy || chat ? "chat" : "home");
   const mood = voice.talk === "hearing" ? "listening" : voice.talk === "speaking" ? "speaking" : writing ? writing.text ? "speaking" : "thinking" : error ? "error" : "idle";
   const word = voice.talk === "hearing" ? "Listening" : voice.talk === "speaking" ? "Speaking" : writing ? writing.text ? "Answering" : writing.again ? "Checking that again" : search ? "Searching" : "Thinking" : view === "home" ? `What are we studying, ${name}?` : "";
   return (
-    <div className="room" data-view={view} data-mood={mood}>
+    <div className="room" data-view={view} data-mood={mood} data-dive={(view === "chat" && diving && depth - 1) || undefined}>
       <Orb mood={mood} onTap={toggle} camera={hands === "starting" || hands === "on"} onHands={setHands} />
 
       <div className="glance"><time>{clock}</time>{left && <span data-low={(most && left.messages <= most.messages / 5) || undefined}>{left.messages} {left.messages === 1 ? "question" : "questions"} left today</span>}</div>
@@ -228,15 +238,19 @@ export default function Study({ name, owner, google, search: canSearch, brain }:
 
       <main className="console">
         {view === "chat" && (
-          <div className="log" ref={log} onScroll={({ currentTarget: at }) => { near.current = at.scrollHeight - at.scrollTop - at.clientHeight < 80; }}>
-            {messages.map((message, i) => message.role === "user" ? <p className="mine" key={i}>{message.text}</p> : (
-              <Fragment key={i}>
-                <Answer text={message.text.includes("```draw") ? drawValues(message.text, messages.slice(0, i).reverse().map(({ text }) => text)) : message.text} sources={message.sources} />
+          <div className="log">
+            {log.map((message, i) => message.role === "user" ? <p className="mine" key={i} ref={i >= log.length - 2 ? title : undefined} data-long={message.text.length > 90 || undefined}>{message.text}</p> : (
+              <div className="said" key={i}>
+                {!message.text && writing ? <p className="typing" aria-hidden="true"><i /><i /><i /></p> : i < log.length - 1 || !diving ? <Answer text={message.text} sources={message.sources} /> : parts.map((part, n) => (
+                  <div key={n} className="depth" ref={n > 0 && n === depth - 1 ? depthNow : undefined} data-now={(n > 0 && n === depth - 1) || undefined} data-deeper={n < depth ? undefined : n === depth ? "next" : "far"} inert={n >= depth}><Answer text={part} sources={n === parts.length - 1 ? message.sources : undefined} /></div>))}
                 {(message.kept || message.missed) && <p className="kept" role="status"><span>{[message.kept && `Remembered: ${message.kept.join("; ").replace(/[.!?।]$/, "")}.`, message.missed && "Something you told me couldn't be kept. You can write it there yourself."].filter(Boolean).join(" ")}</span> <button type="button" onClick={() => setShown("plan")}>See what I remember</button></p>}
-              </Fragment>))}
-            {writing && <><p className="mine">{writing.question}</p>{writing.text ? <Answer text={writing.text} /> : <p className="typing" aria-hidden="true"><i /><i /><i /></p>}</>}
+              </div>))}
           </div>
         )}
+        {view === "chat" && diving && <div className="dive">{depth < parts.length ? <>
+          <button type="button" className="main" onClick={() => setDepth(depth + 1)}>Go deeper</button>
+          <button type="button" onClick={() => setDepth(Infinity)}>Show it all</button>
+        </> : <button type="button" onClick={() => { setDepth(Infinity); setTurn(now => now + 1); }}>Back to the top</button>}</div>}
         {view === "home" && (
           <div className="hello">
             <p>{files.length ? "Ask anything. I look in your files first and say which page I used." : shared.length ? "Ask anything. I already have your class's files, and for other subjects I teach you without any." : "Ask anything. I teach you without files too, or add your notes and old papers so I can use them."}</p>

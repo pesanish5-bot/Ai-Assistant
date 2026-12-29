@@ -552,6 +552,16 @@ test("Gemini: an answer it refuses, one that is too long, and one that breaks of
   assert.equal(db.chats(riya.id).length, 2);
 });
 
+test("Gemini: an answer that breaks off once is written again by itself", async t => {
+  let asked = 0;
+  const { person, db } = await world(t, FREE, { reply: Object.assign(() => "The whole answer.", { finish: () => ++asked === 1 ? undefined : "STOP" }) });
+  const riya = await person("Riya");
+  const { last, lines } = await riya.say("one");
+  assert.equal(last.done.text, "The whole answer.");
+  assert.equal(lines.filter(({ again }) => again).length, 1);
+  assert.deepEqual([asked, db.chats(riya.id).length], [2, 1]);
+});
+
 /** Answers with whatever hidden lines the test wants after a normal sentence. */
 const noting = () => { const model = { lines: "", answer: "Good, let us begin.\n\n", reply: () => model.answer + model.lines }; return model; };
 const block = (...changes: object[]) => `<student-memory>\n${changes.map(change => JSON.stringify(change)).join("\n")}\n</student-memory>`;

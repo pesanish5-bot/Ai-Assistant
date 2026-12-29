@@ -24,6 +24,7 @@ import { isSafeClipboardPreview } from "./hud/clipboardPreviewCheck";
 import Drawing from "./drawing/Drawing";
 import { withoutDrawings } from "../core/drawing.ts";
 import { markdown } from "../core/studyPage.ts";
+import { depths } from "../lib/dive.ts";
 import type { PermissionPreview } from "../core/permissions";
 
 interface ConsoleMessage {
@@ -135,6 +136,9 @@ export default function AssistantConsole() {
   const [grants, setGrants] = useState<StoredGrant[]>([]);
   const [vaultOpen, setVaultOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  /** How many depths of the newest answer are open. A chat that was there before is shown whole. */
+  const [dive, setDive] = useState<{ asked?: string; open: number }>({ open: Infinity });
   const [vaultEntries, setVaultEntries] = useState<VaultListEntry[]>([]);
   const [vaultDetail, setVaultDetail] = useState("");
   const [remoteGate, setRemoteGate] = useState(false);
@@ -142,9 +146,26 @@ export default function AssistantConsole() {
   const nextId = useRef(1);
   const errorTimer = useRef<number | null>(null);
   const messagesEnd = useRef<HTMLLIElement | null>(null);
+  const depthNow = useRef<HTMLDivElement | null>(null);
   const helpButton = useRef<HTMLButtonElement | null>(null);
   const helpPanel = useRef<HTMLElement | null>(null);
   const working = busy || remoteBusy;
+  const asked = messages.findLast(({ role }) => role === "user");
+  if (asked && asked.text !== dive.asked) setDive({ asked: asked.text, open: dive.asked === undefined ? Infinity : 1 });
+  const newest = messages[messages.length - 1];
+  // A spoken question is answered aloud while the page is read: that page stays whole.
+  const parts = newest?.role === "assistant" && asked && asked.source !== "voice" ? depths(newest.text, !working) : [];
+  const deeper = parts.length > dive.open;
+  const diving = parts.length > 1 && dive.open !== Infinity;
+
+  useEffect(() => {
+    if (dive.open > 1) depthNow.current?.scrollIntoView({ block: "start", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [dive.open]);
+
+  function surface() {
+    setDive({ ...dive, open: Infinity });
+    if (asked) document.getElementById(`message-${asked.id}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
 
   useEffect(() => {
     if (helpOpen) helpPanel.current?.focus();
@@ -282,7 +303,28 @@ export default function AssistantConsole() {
     window.addEventListener(DRAFT_EVENT, draft);
     return () => window.removeEventListener(DRAFT_EVENT, draft);
   }, []);
-  useEffect(() => { if (atEnd.current) messagesEnd.current?.scrollIntoView({ block: "nearest" }); }, [lastId]);
+  // In the chat the newest question stands at the top like a title; elsewhere the end of the answer shows.
+  const placed = useRef<string | undefined>(undefined);
+  const place = useRef(() => {});
+  place.current = () => {
+    if (!atEnd.current) return;
+    const title = messagesEnd.current?.closest('[data-view="chat"]') && asked && document.getElementById(`message-${asked.id}`);
+    if (!title) {
+      placed.current = undefined;
+      messagesEnd.current?.scrollIntoView({ block: "nearest" });
+    } else if (placed.current !== asked.text || title.getBoundingClientRect().top >= title.parentElement!.getBoundingClientRect().top) { // Once read past, it is never pulled back.
+      placed.current = asked.text;
+      title.scrollIntoView({ block: "start" });
+    }
+  };
+  useEffect(() => { place.current(); }, [lastId]);
+  useEffect(() => {
+    const list = messagesEnd.current?.parentElement;
+    if (!list) return;
+    const sized = new ResizeObserver(() => place.current()); // The chat was opened, or buttons came under it.
+    sized.observe(list);
+    return () => sized.disconnect();
+  }, [remoteGate]);
   const kept = messages.filter(({ id }) => typeof id === "string");
   const hidden = kept.length ? Math.max(total - kept.length, 0) : 0;
 
@@ -309,6 +351,7 @@ export default function AssistantConsole() {
   /** Goes back in the conversation until the message is there. */
   async function showMessage(id: string | number) {
     setSearchOpen(false);
+    setDive({ ...dive, open: Infinity }); // What was found may lie deeper.
     atEnd.current = false;
     let first = kept[0]?.id;
     for (let there = kept.some((item) => item.id === id); !there && first !== undefined;) {
@@ -491,6 +534,7 @@ export default function AssistantConsole() {
     if (!message || working) return;
     atEnd.current = true;
     append("user", message);
+    setDive({ asked: message, open: 1 });
     setInput("");
     setPending(null);
     void run(message);
@@ -611,14 +655,15 @@ export default function AssistantConsole() {
   const statusWord = pending ? "Needs approval" : working ? "Working" : configured ? "Ready" : "Local only";
 
   return (
-    <aside className={s.console} aria-label="Bakshi console">
+    <aside className={s.console} aria-label="Bakshi console" data-dive={diving ? dive.open - 1 : undefined}>
       <header className={s.consoleHead}>
         <h1 className={s.wordmark}>Bakshi</h1>
         <span className={s.status} data-tone={statusTone}>
           <span className={s.dot} />
           {statusWord}
         </span>
-        <nav className={s.consoleTools} aria-label="Console tools">
+        <button type="button" className={s.toolsBtn} aria-expanded={toolsOpen} aria-controls="console-tools" onClick={() => setToolsOpen(!toolsOpen)}>Tools</button>
+        <nav id="console-tools" className={s.consoleTools} aria-label="Console tools" data-open={toolsOpen || undefined}>
           <button type="button" onClick={() => setSearchOpen(!searchOpen)} aria-expanded={searchOpen} title="Search everything you two said">
             Search
           </button>
@@ -682,7 +727,7 @@ export default function AssistantConsole() {
           </li>
         )}
         {messages.map((message) => (
-          <li key={message.id} id={`message-${message.id}`} className={s.message} data-role={message.role === "user" ? "user" : "bakshi"} data-starter={message.id === 0 || undefined}>
+          <li key={message.id} id={`message-${message.id}`} className={s.message} data-role={message.role === "user" ? "user" : "bakshi"} data-starter={message.id === 0 || undefined} data-temporary={message.temporary}>
             <p className={s.meta}>
               <span>{message.role === "user" ? "You" : "Bakshi"}</span>
               {message.timestamp && <time dateTime={message.timestamp}>{when(message.timestamp)}</time>}
@@ -694,7 +739,11 @@ export default function AssistantConsole() {
                 </svg>
               )}
             </p>
-            <div className={s.body} data-long={message.text.length > 180 || undefined}>{message.role === "user" ? message.text : withBoard(message.text)}</div>
+            <div className={s.body} data-long={message.text.length > (message.role === "user" ? 90 : 180) || undefined}>
+              {message.role === "user" ? message.text : message !== newest || parts.length < 2 ? withBoard(message.text) : parts.map((part, i) => (
+                <div key={i} ref={i && i === dive.open - 1 ? depthNow : undefined} className={s.depth} data-now={(i > 0 && i === dive.open - 1) || undefined} data-deeper={i < dive.open ? undefined : i === dive.open ? "next" : "far"}>{withBoard(part)}</div>
+              ))}
+            </div>
             {message.id !== 0 && !message.temporary && (
               <button type="button" className={s.copy} onClick={() => void copyMessage(message)}>
                 {copied === message.id ? "Copied" : "Copy"}
@@ -721,6 +770,17 @@ export default function AssistantConsole() {
       </ol>
 
       <div>
+        {diving && (
+          <div className={s.diveActions}>
+            {deeper ? (
+              <>
+                <button type="button" className={s.primary} onClick={() => setDive({ ...dive, open: dive.open + 1 })}>Go deeper</button>
+                <button type="button" onClick={() => setDive({ ...dive, open: Infinity })}>Show it all</button>
+              </>
+            ) : <button type="button" onClick={surface}>Back to the top</button>}
+          </div>
+        )}
+
         {notice && <p className={s.notice} role="status">{notice}</p>}
 
         <section
