@@ -36,7 +36,7 @@ function fixture(t: TestContext, answer: (system: string, content: string, call:
     // Reads like a printed PDF: the words without the tags.
     const words = (html: string) => html.replace(/<style>.*?<\/style>/s, "").replace(/<[^>]+>/g, " \n").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
     const papers = new StudyPapers({ dataDir, model: () => provider, material: async () => ({ pages, left: [] }), tell: async (text, details = "") => { told.push(`${text} ${details}`); },
-      pause: async () => undefined, print: print ?? (async html => ({ pdf: Buffer.from(`%PDF-${html}`), pages: [words(html)] })) });
+      noAnswer: () => told.push("NOT COUNTED"), pause: async () => undefined, print: print ?? (async html => ({ pdf: Buffer.from(`%PDF-${html}`), pages: [words(html)] })) });
     return { papers, told, asked, dataDir };
   });
 }
@@ -132,14 +132,16 @@ test("a mock exam keeps the answers for the end; one PDF per unit is really one 
 });
 
 test("a busy model is waited for; a dead one is told honestly and leaves no half PDF", async t => {
-  let busy = 2;
-  const patient = await fixture(t, system => { if (busy-- > 0) throw new ModelProviderError("rate_limit"); return good(system); });
+  let busy = 3;
+  const patient = await fixture(t, system => { if (busy-- > 0) throw new ModelProviderError(busy ? "unavailable" : "rate_limit"); return good(system); });
   patient.papers.start(request());
   await patient.papers.settled();
   assert.equal(patient.papers.view().papers.length, 1);
+  assert.equal(patient.told.filter(text => text === "NOT COUNTED").length, 0);
   const dead = await fixture(t, () => { throw new ModelProviderError("unavailable"); });
   dead.papers.start(request());
   await dead.papers.settled();
+  assert.equal(dead.told.shift(), "NOT COUNTED");
   assert.match(dead.told[0]!, /I could not make the PDF.*did not answer/);
   assert.deepEqual(await readdir(dead.dataDir), []);
   const empty = await fixture(t, good, []);
