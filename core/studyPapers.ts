@@ -102,6 +102,9 @@ export function mergeQuestions(questions: Question[]): Question[] {
 const partsOf = (question: Question, body: string, warn?: string): StudyPart => ({ title: question.number, question: question.text, ...(question.marks ? { marks: question.marks } : {}), body, sources: question.sources,
   ...(question.made ? { made: true as const } : {}), ...(question.warn || warn ? { warn: [question.warn, warn].filter(Boolean).join(" ") } : {}) });
 
+const NO_ANSWER = "The brain model did not answer. Please ask me again in a few minutes.";
+const EMPTY_ANSWER = "The brain model sent an empty answer twice. That is not your fault: ask me for it once more.";
+
 export class StudyPapers {
   private readonly root: string;
   private readonly options: {
@@ -111,6 +114,8 @@ export class StudyPapers {
     tell: (text: string, details?: string) => Promise<void>;
     print?: typeof printPdf;
     pause?: (ms: number) => Promise<void>;
+    /** Nothing was made because the model did not answer: this try should not count for the student. */
+    noAnswer?: () => void;
   };
   private readonly queue: Array<{ title: string; run: () => Promise<void> }> = [];
   private now?: { title: string; step: string; stopped: boolean; usage: Usage };
@@ -195,7 +200,9 @@ export class StudyPapers {
       this.now = { title: job.title, step: "Reading your pages", stopped: false, usage: { calls: 0, input: 0, output: 0 } };
       try { await job.run(); }
       catch (error) {
-        if (!this.now.stopped) await this.options.tell(`I could not make the PDF “${job.title}”. ${error instanceof PaperProblem ? error.message : "The brain model did not answer. Please ask me again in a few minutes."}`).catch(() => undefined);
+        const why = error instanceof PaperProblem ? error.message : NO_ANSWER;
+        if (!this.now.stopped && (why === NO_ANSWER || why === EMPTY_ANSWER)) this.options.noAnswer?.();
+        if (!this.now.stopped) await this.options.tell(`I could not make the PDF “${job.title}”. ${why}`).catch(() => undefined);
       }
       this.now = undefined;
     }
@@ -215,8 +222,8 @@ export class StudyPapers {
         now.usage.output += answer.usage?.outputTokens ?? 0;
         return answer.text;
       } catch (error) {
-        // A free key allows only so many questions a minute: waiting is the cure.
-        const busy = (error as { code?: string }).code === "rate_limit";
+        // A free key allows only so many questions a minute, and a busy Google also breaks off in the middle (2026-12-29): waiting is the cure.
+        const busy = ["rate_limit", "unavailable", "invalid_response"].includes((error as { code?: string }).code ?? "");
         if (attempt >= (busy ? 3 : 1)) throw error;
         await (this.options.pause ?? (ms => new Promise(resolve => setTimeout(resolve, ms))))(busy ? 20_000 * (attempt + 1) : 2_000);
       }
@@ -246,9 +253,9 @@ export class StudyPapers {
       parts = await this.chapters(kind, title, material.pages, wishes);
       if (kind === "guide") parts.push(...await this.solve(await this.chooseQuestions({ ...request, count: request.count || 10 }, material.pages, wishes, notes), material.pages, wishes));
     }
-    if (!parts.length) throw new PaperProblem("The brain model sent an empty answer twice. That is not your fault: ask me for it once more.");
+    if (!parts.length) throw new PaperProblem(EMPTY_ANSWER);
     const unsolved = parts.filter(({ body }) => !body).length;
-    if (unsolved === parts.length) throw new PaperProblem("The brain model did not answer. Please ask me again in a few minutes.");
+    if (unsolved === parts.length) throw new PaperProblem(NO_ANSWER);
     const used = new Set(material.pages.map(({ name }) => name));
     const from = used.size ? `From ${material.pages.length} ${material.pages.length === 1 ? "page" : "pages"} of ${used.size === 1 ? [...used][0] : `${used.size} files`}.` : "";
     const marks = parts.reduce((sum, { marks }) => sum + (Number(marks) || 0), 0);
