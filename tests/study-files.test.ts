@@ -605,7 +605,7 @@ test("how a whole subject stands: heard, counted in code, and only what a paper 
   assert.equal(unfinishedOverview(reply, "<outline>"), undefined);
   assert.match(unfinishedOverview("I looked at your slides: L1, L2-", "<outline>")!, /both tables/);
   assert.match(reply, /^Progress: 1 of 4$/m);
-  assert.match(reply, /^\| 1 \| Multiplexer \| In your class test TT1 \| SEE Jan 2026 Q2 \(5 marks\); TT1 Q1 \(5 marks\) \| 10 min \|$/m);
+  assert.match(reply, /^\| 1 \| Multiplexer \| In the class test TT1 \| SEE Jan 2026 Q2 \(5 marks\); TT1 Q1 \(5 marks\) \| 10 min \|$/m);
   assert.match(reply, /^\| 2 \| SR.*\| SEE Jan 2025 Q6 \(5 marks\); SEE Jan 2026 Q4 \(10 marks\); TT 2024 Q1 \(1 mark\) \| Very high \| 45 min \|$/m);
   assert.match(reply, /^\| 3 \| Shift registers \| SEE Jan 2026 Q5 \(10 marks\) \| Very high/m); // No register stands in the 2025 paper.
   assert.match(reply, /^\| 4 \| Quine-McCluskey method \| TT 2024 Q1 \(5 marks\) \| Medium/m);

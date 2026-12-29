@@ -213,7 +213,7 @@ test("missing Gemini key returns a local message for both text and streamed voic
   } finally { await data.cleanup(); }
 });
 
-const geminiSse = (text: string) => new Response(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] })}\n\n`, { status: 200 });
+const geminiSse = (text: string) => new Response(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, finishReason: "STOP" }] })}\n\n`, { status: 200 });
 const slowGemini = (fetcher: typeof fetch) => new GeminiGenerateProvider({ ...options, model: "gemini-2.5-flash", timeoutMs: 5_000, slowStartMs: 20 }, fetcher);
 
 test("a Gemini reply that does not start is asked once more, and the slow request is dropped", async () => {
@@ -255,7 +255,9 @@ const slowWriter = (texts: string[], pauseMs: number, breaks = false) => new Res
     controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] })}\n\n`));
     await new Promise((resolve) => setTimeout(resolve, pauseMs));
   }
-  if (breaks) controller.error(new TypeError("terminated")); else controller.close();
+  if (breaks) return controller.error(new TypeError("terminated"));
+  controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ candidates: [{ finishReason: "STOP" }] })}\n\n`)); // As Google ends a whole answer.
+  controller.close();
 } }));
 
 test("a long answer with tools that has begun is asked for once, shows its drafts, and a broken one goes to the next model", async () => {

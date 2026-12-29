@@ -166,7 +166,7 @@ Progress: DONE of ALL
 Split the subject into 12 to 24 study blocks, the size of one exam question each. Take them from <outline>${papers.length ? " and <papers>" : ""} only, with the words used there ("SR, JK, D and T flip-flops", never "Unit 4" or "advanced circuits"). Everything a paper asks belongs to a block. What only the slides have is a block too, with a dash for the papers. Each block stands in exactly one of the two tables.
 ## 1. Already covered
 | No. | Topic | How we know | Asked in | Time |
-A block belongs here only when what they told you before has it as done or practised ("Done with me")${own.length ? `, or when one of THEIR OWN class tests of this term asked it: ${own.join(", ")}. Go through every question of ${own.length > 1 ? "those" : "that one"}: its block belongs here, and How we know is "In your class test" with its name` : ""}. Time: 5 or 10 min to revise it with one question. With no such block: no table, but one sentence that nothing is noted yet and that they can tell you what is done.
+A block belongs here only when what they told you before has it as done or practised ("Done with me")${own.length ? `, or when one of THEIR OWN class tests of this term asked it: ${own.join(", ")}. Go through every question of ${own.length > 1 ? "those" : "that one"}: its block belongs here, and How we know is "In the class test" with its name` : ""}. Time: 5 or 10 min to revise it with one question. With no such block: no table, but one sentence that nothing is noted yet and that they can tell you what is done.
 ## 2. Still to do
 | No. | Topic | Asked in | Priority | Time |
 All other blocks, in the order to study them: first what the papers ask most, but never before something it needs. Time: 10 to 45 min to learn it and solve one question.
@@ -221,7 +221,7 @@ export function fairOverview(reply: string, given: string, now = Date.now()): st
     claims.sort((one, other) => rank(one) - rank(other));
     const asked = claims.slice(0, 3).map(({ claim }) => claim).join("; ") + (claims.length > 3 ? `; +${claims.length - 3} more` : "") || "–";
     const tested = claims.find(({ paper }) => own.includes(paper));
-    if (tested || i < second && !/test/i.test(third)) covered.push([topic, i < second && !/test/i.test(third) ? third : `In your class test ${tested!.paper}`, asked, `${Math.min(minutes, 10)} min`]);
+    if (tested || i < second && !/test/i.test(third)) covered.push([topic, i < second && !/test/i.test(third) ? third : `In the class test ${tested!.paper}`, asked, `${Math.min(minutes, 10)} min`]);
     else {
       const finals = claims.filter(entry => !rank(entry));
       const heavy = new Set(finals.map(({ paper }) => paper)).size > 1 || finals.some(({ claim }) => Number(/(\d+)\s*marks/i.exec(claim)?.[1] ?? 0) >= 10);

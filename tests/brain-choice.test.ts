@@ -185,7 +185,7 @@ for (const scenario of [
       const requests: Array<{ url: string; body: string }> = [];
       const permissions = new PermissionService(new MemoryPermissionGrantStore());
       // Google sends an answer with tools piece by piece.
-      const google = (part: object) => new Response(`data: ${JSON.stringify({ candidates: [{ content: { parts: [part] } }] })}\n\n`);
+      const google = (part: object) => new Response(`data: ${JSON.stringify({ candidates: [{ content: { parts: [part] }, finishReason: "STOP" }] })}\n\n`);
       const fetcher = (async (url: string, init?: RequestInit) => {
         requests.push({ url: String(url), body: String(init?.body) });
         if (requests.length === 1) {
