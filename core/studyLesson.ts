@@ -166,7 +166,7 @@ Progress: DONE of ALL
 Split the subject into 12 to 24 study blocks, the size of one exam question each. Take them from <outline>${papers.length ? " and <papers>" : ""} only, with the words used there ("SR, JK, D and T flip-flops", never "Unit 4" or "advanced circuits"). Everything a paper asks belongs to a block. What only the slides have is a block too, with a dash for the papers. Each block stands in exactly one of the two tables.
 ## 1. Already covered
 | No. | Topic | How we know | Asked in | Time |
-A block belongs here only when what they told you before has it as done or practised ("Done with me")${own.length ? `, or when one of THEIR OWN class tests of this term asked it: ${own.join(", ")}. Go through every question of ${own.length > 1 ? "those" : "that one"}: its block belongs here, and How we know is "In your class test" with its name` : ""}. Time: 5 or 10 min to revise it with one question. With no such block: no table, but one sentence that nothing is noted yet and that they can tell you what is done.
+A block belongs here only when what they told you before has it as done or practised ("Done with me")${own.length ? `, or when one of THEIR OWN class tests of this term asked it: ${own.join(", ")}. Go through every question of ${own.length > 1 ? "those" : "that one"}: its block belongs here, and How we know is "In the class test" with its name` : ""}. Time: 5 or 10 min to revise it with one question. With no such block: no table, but one sentence that nothing is noted yet and that they can tell you what is done.
 ## 2. Still to do
 | No. | Topic | Asked in | Priority | Time |
 All other blocks, in the order to study them: first what the papers ask most, but never before something it needs. Time: 10 to 45 min to learn it and solve one question.
@@ -221,7 +221,7 @@ export function fairOverview(reply: string, given: string, now = Date.now()): st
     claims.sort((one, other) => rank(one) - rank(other));
     const asked = claims.slice(0, 3).map(({ claim }) => claim).join("; ") + (claims.length > 3 ? `; +${claims.length - 3} more` : "") || "–";
     const tested = claims.find(({ paper }) => own.includes(paper));
-    if (tested || i < second && !/test/i.test(third)) covered.push([topic, i < second && !/test/i.test(third) ? third : `In your class test ${tested!.paper}`, asked, `${Math.min(minutes, 10)} min`]);
+    if (tested || i < second && !/test/i.test(third)) covered.push([topic, i < second && !/test/i.test(third) ? third : `In the class test ${tested!.paper}`, asked, `${Math.min(minutes, 10)} min`]);
     else {
       const finals = claims.filter(entry => !rank(entry));
       const heavy = new Set(finals.map(({ paper }) => paper)).size > 1 || finals.some(({ claim }) => Number(/(\d+)\s*marks/i.exec(claim)?.[1] ?? 0) >= 10);
@@ -233,18 +233,40 @@ export function fairOverview(reply: string, given: string, now = Date.now()): st
   const sum = (rows: string[][]) => rows.reduce((total, row) => total + parseInt(row[3]!), 0);
   const long = (minutes: number) => minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`;
   const table = (head: string, rows: string[][], from: number) => [head, "|---|---|---|---|---|", ...rows.map((row, i) => `| ${[from + i, ...row].join(" | ")} |`)];
+  const RANKS = ["Very high", "High", "Medium"];
+  left.sort((one, other) => RANKS.indexOf(one[2]!) - RANKS.indexOf(other[2]!));
   // The rows got new numbers, so the text may only name them.
   const rest = lines.slice(after).join("\n").replace(/\b(?:topics? |blocks? |no\. ?)?\d{1,2} \(((?!marks)[A-Z][^()]{2,60})\)/g, "$1").replace(/\b(?:topic|block) \d{1,2}(?::\s*|(?=\W))/gi, "").replace(/<\/?(?:again|papers|outline)>/g, "the old papers")
     .replace(/^\W*total\b.*$/im, `**Total: ${long(sum(covered) + sum(left))}** (${long(sum(left))} new, ${long(sum(covered))} revision)`);
+  // His own plan began with a block that stands under "covered" (2026-12-29). In another script his words stay.
+  const plan = rest.search(/^#+ .*how we go on/im);
+  const named = (rows: string[][]) => `**${rows.map(([topic]) => topic).join("**, **")}** (${long(sum(rows))})`;
+  const top = left.filter(row => row[2] === "Very high"), others = left.filter(row => row[2] !== "Very high"), start = left[0] ?? covered[0]!;
+  const steps = [...(top.length ? [`New, and asked most: ${named(top)}`] : []), ...(others.length ? [`${top.length ? "The other new ones" : "The new ones"}: ${named(others)}`] : []),
+    ...(covered.length ? [`The covered ones: solve one old question of each instead of reading it again (${long(sum(covered))})`] : []), papers.size ? "One old paper from start to end, against the clock and without help" : "A mock exam against the clock, without help"];
+  const goOn = plan < 0 || !/^[\x00-\u024f\u0370-\u03ff\u2000-\u2bff]*$/.test(rest.slice(plan)) ? rest : `${rest.slice(0, plan)}${/^.*/.exec(rest.slice(plan))![0]}
+${steps.map((step, i) => `${i + 1}. ${step}`).join("\n")}
+
+**Total: ${long(sum(covered) + sum(left))}** (${long(sum(left))} new, ${long(sum(covered))} revision), without the ${papers.size ? "old paper" : "mock"}
+
+${top.length && left.length > 3 ? `When time is short, do step 1 and then solve old questions.\n\n` : ""}I would begin with **${start[0]}**${start[2] === "Very high" ? ", because the old papers ask it most" : ""}. ${covered.some(([, how]) => /class test/.test(how!)) ? "Being in a class test is not the same as knowing it: tell me the numbers you are not sure of, and we do those too. " : covered.length ? "" : "Tell me the numbers you already know, and we only practise those. "}Shall we start?`;
   return [...lines.slice(0, first).filter(line => !/^\W*progress:/i.test(line)), `Progress: ${covered.length} of ${all}`, "", lines[first],
     ...(covered.length ? table("| No. | Topic | How we know | Asked in | Time |", covered, 1) : lines.slice(first + 1, second).filter(line => line.trim() && !/^\s*\|/.test(line))), "",
-    lines[second], ...table("| No. | Topic | Asked in | Priority | Time |", left, covered.length + 1), rest].join("\n");
+    lines[second], ...table("| No. | Topic | Asked in | Priority | Time |", left, covered.length + 1), goOn].join("\n");
 }
 
 const SAYS_NEXT = /^\W*(?:(?:ok(?:ay)?|yes|yeah|clear|done|got it|understood|bro|and|so|now|all|it'?s|is|please|the)\W+)*next(?:\s+one)?(?:\W+(?:please|bro))?\W*$/i;
 /** "Next up is question 2, your turn", and on "next" he solved it as well (2026-12-28). `last`: his own last answer. */
 export const saysNext = (message: string, last = "") => SAYS_NEXT.test(message) && /\\boxed|\*\*answer/i.test(last);
 export const NEXT_ONE = "They say \"next\" after a question you solved. When the next question of the sheet is of the same kind, it is theirs to try: write only that question, word for word with its number and Ref, and one short sentence that it is their turn; no given values, no method, nothing solved. Only when it begins another kind of question: first the formulas for it as a table, then that one question solved.";
+
+const AGREES = /^\W*(?:(?:ok(?:ay)?|yes|yeah|yep|sure|start|begin|go|ahead|let'?s|lets|do|it|this|that|with|now|bro|please|haan?|ji|chalo|shuru|kar\w*|हाँ|हां|चलो|शुरू|করো|হ্যাঁ|শুরু)(?:\W+|$))+$/iu;
+/** "Yes, start" under the page of a whole subject brought a question about a thing he had never taught (2026-12-29). */
+export const startsPlan = (message: string, last = "") => {
+  if (!AGREES.test(message) || !/^Progress: \d+ of \d+$/m.test(last)) return undefined;
+  const topic = /I would begin with \*\*(.+?)\*\*/.exec(last)?.[1];
+  return `They said yes to your plan. This topic is new to them, so teach it now from the very beginning${topic ? `: ${topic}` : ", the one you wanted to begin with"}. The whole lesson of a new topic as described below, with what it is, how it works, and one old question solved to the end. Do not ask them anything before that. When the topic holds several things, begin with the simplest one and say in one line which come after it.`;
+};
 
 const LEVEL = /^(\s*\|.*\|)([^|\n]*)\|\s*\**(?:very high|high|medium|low)\**\s*(\|[^|\n]*\|\s*)$/gim;
 /** How much a row matters follows from the papers it names, and the total from its times: both are worked out here. */

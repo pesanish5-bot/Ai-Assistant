@@ -21,7 +21,7 @@ import { createDocumentTool, type DocumentChangeInput, type DocumentInput, type 
 import { createPcMediaTool, pcMediaAction, PC_MEDIA_ACTIONS, type PcMediaAction } from "./integrations/pcMedia.ts";
 import { createPcSettingsTool, isBrightnessLevel, isPowerAction, isRiskyPcSettingsAction, pcSettingsInput, PC_SETTINGS_ACTIONS, type PcSettingsInput, type PcSettingsAction } from "./integrations/pcSettings.ts";
 import type { StudyFiles, StudyRequest } from "./studyFiles.ts";
-import { asksForQuestion, asksWhatMatters, CUT, fairOverview, fairTable, unfinishedOverview, fromFile, inventedAgain, inventedWarning, fairPlan, NEXT_ONE, QUESTION_ONLY, saysNext, readsLikeAPage, rushed, LAYOUT, TALK, talkAndShow, unclear } from "./studyLesson.ts";
+import { asksForQuestion, asksWhatMatters, CUT, fairOverview, fairTable, unfinishedOverview, fromFile, inventedAgain, inventedWarning, fairPlan, NEXT_ONE, QUESTION_ONLY, saysNext, startsPlan, readsLikeAPage, rushed, LAYOUT, TALK, talkAndShow, unclear } from "./studyLesson.ts";
 import { AskTwice, asksToRemember, rulesToForget, withoutClaims } from "./remember.ts";
 import { drawValues } from "./drawing.ts";
 import { sumAgain, withRightSum, wrongSum } from "./sums.ts";
@@ -2146,6 +2146,7 @@ export class ConversationBrain {
     let system = [this.systemFor(source, offer, note), ...(offer.studyNote ? [offer.studyNote] : []), ...(sheets ? [sheets] : []),
       ...(offer.studyNote && asksForQuestion(invocation.message) ? [QUESTION_ONLY] : []),
       ...(offer.studyNote && saysNext(invocation.message, replies[0]) ? [NEXT_ONE] : []),
+      ...(offer.studyNote ? [startsPlan(invocation.message, replies[0])].filter(note => note !== undefined) : []),
       ...(offer.studyNote && source === "voice" ? [TALK] : offer.studyNote ? [LAYOUT] : []),
       // "Okay" to his question had no tool, and he said songs need an app list (owner, 2026-12-24).
       ...(this.youtubeMusic?.waits?.() ? ["The song they asked for waits only for one click on Yes, on the card on Bakshi's screen. If they say yes or ask about it, tell them that; nothing else is missing."] : []),

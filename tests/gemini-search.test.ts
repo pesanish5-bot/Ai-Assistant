@@ -11,7 +11,7 @@ const apiKey = "test-gemini-key";
 const options = { apiKey, model: "gemini-3.5-flash-lite", timeoutMs: 1_000, maxOutputTokens: 500 };
 const message = "What's the latest score?";
 const prompt: LanguageModelRequest = { system: "test", messages: [{ role: "user", content: message }] };
-const payload = { candidates: [{ content: { parts: [{ text: "The score is 2–1." }] } }] };
+const payload = { candidates: [{ content: { parts: [{ text: "The score is 2–1." }] }, finishReason: "STOP" }] };
 const functionTool: ModelFunctionTool = {
   type: "function", strict: true, name: "search_web", description: "Search with approval",
   parameters: { type: "object", properties: { query: { type: "string" } } },
@@ -188,4 +188,27 @@ test("a long page gets more room, and an answer that broke off says why", async 
   const provider = new GeminiGenerateProvider(options, async (_url, init) => { room = JSON.parse(String(init?.body)).generationConfig.maxOutputTokens; return new Response(`data: ${JSON.stringify(cut)}\n\n`); });
   assert.equal((await provider.generate({ ...prompt, tools: [functionTool], maxOutputTokens: 8_192 })).stopped, "MAX_TOKENS");
   assert.equal(room, 8_192);
+});
+
+test("Google too busy for a moment is asked once more, and then the failure is told", async () => {
+  let calls = 0;
+  const busy = (times: number) => new GeminiGenerateProvider({ ...options, slowStartMs: 20 }, async () => ++calls <= times ? new Response("{}", { status: 503 }) : new Response(`data: ${JSON.stringify(payload)}\n\n`));
+  assert.equal((await busy(1).generate({ ...prompt, tools: [functionTool] })).text, "The score is 2–1.");
+  assert.equal(calls, 2);
+  calls = 0;
+  await assert.rejects(busy(9).generate({ ...prompt, tools: [functionTool] }), { code: "rate_limit" });
+  assert.equal(calls, 2);
+});
+
+test("a stream that closes in the middle of a sentence is asked for once more, in one piece", async () => {
+  const urls: string[] = [];
+  const whole = { candidates: [{ content: { parts: [{ text: "Here is the whole page." }] }, finishReason: "STOP" }] };
+  const half = { candidates: [{ content: { parts: [{ text: "Here is" }] } }] };
+  const provider = (second: () => Response) => new GeminiGenerateProvider(options, async url => { urls.push(String(url)); return String(url).includes(":stream") ? new Response(`data: ${JSON.stringify(half)}\n\ndata: ${JSON.stringify({ error: { status: "UNAVAILABLE" } })}\n\n`) : second(); });
+  const answer = await provider(() => Response.json(whole)).generate({ ...prompt, tools: [functionTool] });
+  assert.equal(answer.text, "Here is the whole page.");
+  assert.equal(answer.stopped, undefined);
+  assert.equal(urls.length, 2);
+  const part = await provider(() => new Response("{}", { status: 503 })).generate({ ...prompt, tools: [functionTool] });
+  assert.deepEqual([part.text, part.stopped], ["Here is", "ERROR UNAVAILABLE"]);
 });

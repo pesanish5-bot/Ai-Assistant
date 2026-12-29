@@ -11,7 +11,7 @@ import type { LanguageModelProvider } from "../core/llm.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
 import { StudyFiles, type StudyRequest } from "../core/studyFiles.ts";
-import { asksForQuestion, asksOverview, fairOverview, ownTests, papersIn, unfinishedOverview, fairTable, inventedQuestion, rushed, opensUnit, fairPlan, saysNext, unclear } from "../core/studyLesson.ts";
+import { asksForQuestion, asksOverview, fairOverview, ownTests, papersIn, unfinishedOverview, fairTable, inventedQuestion, rushed, opensUnit, fairPlan, saysNext, startsPlan, unclear } from "../core/studyLesson.ts";
 import { markdown } from "../core/studyPage.ts";
 import { createPcMediaTool } from "../core/integrations/pcMedia.ts";
 import { ToolRegistry } from "../core/tools.ts";
@@ -606,11 +606,18 @@ test("how a whole subject stands: heard, counted in code, and only what a paper 
   assert.equal(unfinishedOverview(reply, "<outline>"), undefined);
   assert.match(unfinishedOverview("I looked at your slides: L1, L2-", "<outline>")!, /both tables/);
   assert.match(reply, /^Progress: 1 of 4$/m);
-  assert.match(reply, /^\| 1 \| Multiplexer \| In your class test TT1 \| SEE Jan 2026 Q2 \(5 marks\); TT1 Q1 \(5 marks\) \| 10 min \|$/m);
+  assert.match(reply, /^\| 1 \| Multiplexer \| In the class test TT1 \| SEE Jan 2026 Q2 \(5 marks\); TT1 Q1 \(5 marks\) \| 10 min \|$/m);
   assert.match(reply, /^\| 2 \| SR.*\| SEE Jan 2025 Q6 \(5 marks\); SEE Jan 2026 Q4 \(10 marks\); TT 2024 Q1 \(1 mark\) \| Very high \| 45 min \|$/m);
   assert.match(reply, /^\| 3 \| Shift registers \| SEE Jan 2026 Q5 \(10 marks\) \| Very high/m); // No register stands in the 2025 paper.
   assert.match(reply, /^\| 4 \| Quine-McCluskey method \| TT 2024 Q1 \(5 marks\) \| Medium/m);
   assert.match(reply, /^\*\*Total: 2 h\*\* \(1 h 50 min new, 10 min revision\)$/m);
+  const page = fairOverview(reply + "\n## 4. How we go on\n1. Begin with Multiplexer.\n**Total: 9 h**\nI would begin with Multiplexer.", given, Date.UTC(2026, 11, 29));
+  assert.match(page, /1\. New, and asked most: \*\*SR, JK, D and T flip-flops\*\*, \*\*Shift registers\*\* \(1 h 20 min\)\n2\. The other new ones: \*\*Quine-McCluskey method\*\* \(30 min\)\n3\. The covered ones/);
+  assert.match(page, /\*\*Total: 2 h\*\* .*\n\n.*\*\*SR, JK, D and T flip-flops\*\*, because the old papers ask it most\. Being in a class test/);
+  assert.ok(!/begin with Multiplexer/i.test(page));
+  for (const yes of ["yes start", "ok lets go", "haan shuru karo"]) assert.match(startsPlan(yes, page)!, /beginning: SR, JK, D and T flip-flops\./, yes);
+  for (const [no, last] of [["yes start", "Shall we start?"], ["1 to 3 are done", page], ["start with multiplexer", page]] as const) assert.equal(startsPlan(no, last), undefined, no);
+  assert.match(fairOverview(reply + "\n## 4. How we go on\nपहले Multiplexer करो।", given), /पहले Multiplexer करो।$/);
   assert.match(reply, /Seen in the old papers\. Short of time: SR flip-flops, Shift registers\. Start with Shift registers\?/);
   assert.match(markdown("Progress: 1 of 4"), /Left <b>3<\/b>.*<progress max="4" value="1">/);
 });
