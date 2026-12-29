@@ -240,3 +240,18 @@ test("what he is asked to remember is saved even when the model only says so, an
   calls = undefined;
   assert.equal(await say("no"), "Rule saved!", "the same date again is no change, so nothing was asked");
 });
+
+test("yes under the page of a whole subject begins its first lesson, and not small talk", async t => {
+  const dataDir = await mkdtemp(path.join(tmpdir(), "bakshi-overview-"));
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  let system = "";
+  const provider: LanguageModelProvider = { id: "mock", async generate(request) { system = request.system; return { text: "Done", model: "mock" }; }, async *streamText() { yield "Small talk"; } };
+  const brain = new ConversationBrain(provider, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), {
+    catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false, studySubjects: ["Rivers"] }), studyPlan: new StudyPlan({ dataDir, timezone: "Asia/Kolkata" }),
+  });
+  const page = "Progress: 1 of 4\n\nI would begin with **Oxbow lakes**, because the old papers ask it most. Shall we start?";
+  const say = async (message: string, before = page) => (await Array.fromAsync(brain.replyStream("local", [{ role: "assistant", content: before }, { role: "user", content: message }], { requestId: message, message }))).join("");
+  assert.equal(await say("yes start", "Shall I tell a joke?"), "Small talk");
+  assert.match(await say("yes start"), /Done/);
+  assert.match(system, /from the very beginning: Oxbow lakes\./);
+});

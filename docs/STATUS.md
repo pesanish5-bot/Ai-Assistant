@@ -5,6 +5,7 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
 
+- **v0.2.106** (2026-12-29, D-183): "yes, start" under an overview was still taken for small talk, because the overview opens no file; Bakshi now knows a lesson has begun. Long table cells keep a readable width on a phone.
 - **v0.2.105** (2026-12-29, D-183): when Google says it is too busy (503/429) before an answer begins, the PC waits 2.7 s and asks once more, as the website already did.
 - **v0.2.104** (2026-12-29, D-183): "yes, start" under an overview brought a question on something never taught; it now begins the lesson of that topic (`startsPlan`). The broken streams are Google's `UNAVAILABLE` in the middle of an answer (seen in the log); the second request brought the whole page.
 - **v0.2.103** (2026-12-29, D-183): the plan under an overview ("How we go on", total, where to begin) is built from the two tables, so it can no longer begin with a covered topic. In Hindi and Bengali the model's own words stay.

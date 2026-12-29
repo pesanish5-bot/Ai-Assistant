@@ -673,6 +673,8 @@
 .written blockquote > * + * { margin-top: 0.6em; }
 .written table { display: block; overflow-x: auto; border-collapse: collapse; }
 .written :is(th, td) { padding: 6px 12px; border: 1px solid var(--line); text-align: left; }
+/* On a phone a long cell was one word wide; the table slides sideways instead. */
+.written td[data-long] { min-width: 11em; }
 .written code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 0.94em; }
 
 /* What he shows while he talks. */
