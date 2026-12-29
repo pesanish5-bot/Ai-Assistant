@@ -205,7 +205,7 @@ export function markdown(text: string): string {
       const outer = /^\s*\|/.test(line);
       for (i += 2; i < lines.length && (outer ? /^\s*\|/ : /\|/).test(lines[i]!); i++) rows.push(cells(lines[i]!));
       const [head, ...rest] = rows;
-      html.push(`<table><thead><tr>${head!.map(cell => `<th>${inline(cell)}</th>`).join("")}</tr></thead><tbody>${rest.map(row => `<tr>${head!.map((_, n) => `<td>${rank(row[n] ?? "")}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
+      html.push(`<table><thead><tr>${head!.map(cell => `<th>${inline(cell)}</th>`).join("")}</tr></thead><tbody>${rest.map(row => `<tr>${head!.map((_, n) => `<td${(row[n] ?? "").length > 24 && !/[$\\]/.test(row[n]!) ? " data-long" : ""}>${rank(row[n] ?? "")}</td>`).join("")}</tr>`).join("")}</tbody></table>`);
     } else if (/^\s*(?:[-*+]|\d+[.)])\s/.test(line)) {
       const start = i;
       const items: Array<{ deep: boolean; mark: string; text: string }> = [];

@@ -21,7 +21,7 @@ import { createDocumentTool, type DocumentChangeInput, type DocumentInput, type 
 import { createPcMediaTool, pcMediaAction, PC_MEDIA_ACTIONS, type PcMediaAction } from "./integrations/pcMedia.ts";
 import { createPcSettingsTool, isBrightnessLevel, isPowerAction, isRiskyPcSettingsAction, pcSettingsInput, PC_SETTINGS_ACTIONS, type PcSettingsInput, type PcSettingsAction } from "./integrations/pcSettings.ts";
 import type { StudyFiles, StudyRequest } from "./studyFiles.ts";
-import { asksForQuestion, asksWhatMatters, CUT, fairOverview, fairTable, unfinishedOverview, fromFile, inventedAgain, inventedWarning, fairPlan, NEXT_ONE, QUESTION_ONLY, saysNext, startsPlan, readsLikeAPage, rushed, LAYOUT, TALK, talkAndShow, unclear } from "./studyLesson.ts";
+import { asksForQuestion, asksOverview, asksWhatMatters, CUT, fairOverview, fairTable, unfinishedOverview, fromFile, inventedAgain, inventedWarning, fairPlan, NEXT_ONE, QUESTION_ONLY, saysNext, startsPlan, readsLikeAPage, rushed, LAYOUT, TALK, talkAndShow, unclear } from "./studyLesson.ts";
 import { AskTwice, asksToRemember, rulesToForget, withoutClaims } from "./remember.ts";
 import { drawValues } from "./drawing.ts";
 import { sumAgain, withRightSum, wrongSum } from "./sums.ts";
@@ -1786,6 +1786,8 @@ export class ConversationBrain {
 
   /** Back after a long break: "questions" had no sheet and no check, and "next" skipped a song (2026-12-27). */
   private resumeLesson(messages: LanguageModelRequest["messages"], message: string): void {
+    // The page of a whole subject names no file and no tool was used for it, so "yes, start" was taken for small talk (2026-12-29).
+    if (this.studyPlan && startsPlan(message, messages.findLast(({ role }) => role === "assistant")?.content)) this.studyUntil = Date.now() + STUDY_FOLLOW_UP_MS;
     if (!this.studyPlan?.started || !(LESSON_WORDS.test(message) || STUDY_GO_ON.test(message) || /^skip\b/i.test(pcCommand(message)))) return;
     if (messages.filter(({ role }) => role === "assistant").slice(-2).some(({ content }) => fromFile(content))) this.studyUntil = Date.now() + STUDY_FOLLOW_UP_MS;
   }
@@ -1806,6 +1808,10 @@ export class ConversationBrain {
       return true;
     }
     subjects = [...subjects, ...teacher?.subjects ?? []];
+    if (teacher && asksOverview(message, subjects)) {
+      this.studyUntil = Date.now() + STUDY_FOLLOW_UP_MS;
+      return true;
+    }
     if (Date.now() < this.studyUntil) {
       if (LESSON_WORDS.test(message)) this.studyUntil = Date.now() + STUDY_FOLLOW_UP_MS;
       return true;
