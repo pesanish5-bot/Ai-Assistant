@@ -160,7 +160,7 @@ export const asksOverview = (message: string, subjects: readonly string[] = []) 
     || (message.toLowerCase().match(/[\p{L}\p{M}]{4,}/gu) ?? []).some(word => subjects.some(name => name.toLowerCase().split(/[^\p{L}\p{M}]+/u).some(other => other.length > 3 && (other.startsWith(word) || word.startsWith(other)))))));
 
 /** GPT answered it with counts, a done list, a list of what is left and an order; Bakshi named five broad areas (2026-12-29). */
-export const subjectPage = (papers: readonly string[], own: readonly string[] = []) => `They ask how a whole SUBJECT stands before an exam. Everything you need is above: <outline> (the titles in their slides and notes), ${papers.length ? `<papers> (${papers.join("; ")}), ` : ""}and what they told you before. Open no file and ask nothing first. Write this one page in their language; only its headings, column names and the words Very high, High and Medium stay in English.
+export const subjectPage = (papers: readonly string[], own: readonly string[] = []) => `They ask how a whole SUBJECT stands before an exam. Everything you need is above: <outline> (the titles in their slides and notes), ${papers.length ? `<papers> (${papers.join("; ")}), ` : ""}and what they told you before. Open no file and ask nothing first. Also when they say "let's start" or a topic is noted as started, this page comes first and no lesson: a started topic is one row of it, under Still to do. Write this one page in their language; only its headings, column names and the words Very high, High and Medium stay in English.
 Two short, friendly sentences, as a friend who has just been through their files: that you went through their slides${papers.length ? ` and ${papers.length} old papers` : ""} (say it like that, never list the files), and one true thing that helps them now.
 Progress: DONE of ALL
 Split the subject into 12 to 24 study blocks, the size of one exam question each. Take them from <outline>${papers.length ? " and <papers>" : ""} only, with the words used there ("SR, JK, D and T flip-flops", never "Unit 4" or "advanced circuits"). Everything a paper asks belongs to a block. What only the slides have is a block too, with a dash for the papers. Each block stands in exactly one of the two tables.
@@ -181,6 +181,12 @@ The last line: that you would begin with the first block of "Still to do" and wh
 If this answer is heard, the talk says in two or three sentences how many are covered, how many are left and where to begin; the whole page stands on the SCREEN.`;
 
 export const CUT = "Your last answer was thrown away: it broke off in the middle. Answer again from the beginning, shorter, and to the end.";
+/** Google gave up in the middle, also when asked again: say so, half a table looks like a whole answer (2026-12-29). */
+export const BROKE_OFF = {
+  en: "**This answer is not complete.** Google is too busy right now and broke off here. Ask me again in a minute.",
+  hi: "**यह जवाब पूरा नहीं है।** Google अभी बहुत व्यस्त है और यहीं रुक गया। एक मिनट बाद फिर पूछिए।",
+  bn: "**এই উত্তরটা পুরো নয়।** Google এখন খুব ব্যস্ত, এখানেই থেমে গেছে। এক মিনিট পরে আবার জিজ্ঞেস করুন।",
+};
 /** For a second try: he was asked how the subject stands and left out the tables. */
 export const unfinishedOverview = (reply: string, sheets: unknown) => typeof sheets === "string" && sheets.includes("<outline>") && !/^\|.*\| *Priority *\|/im.test(reply)
   ? "Your last answer was thrown away: the page was not there. Answer again with the whole page as asked above, with its headings and both tables." : undefined;

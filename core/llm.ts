@@ -378,7 +378,13 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
     if (!finishReason && said) {
       // Google's stream closed in the middle of a page, twice in a row (2026-12-29); in one piece the answer is whole or fails openly.
       console.warn(JSON.stringify({ event: "answer.broke", reason: broken, letters: said.length }));
-      try { return await this.generateOnce(body, new AbortController().signal); } catch { /* The part that came is better than nothing. */ }
+      // Too busy to finish is also too busy one moment later: now, after 3 seconds and after 7 more.
+      for (const wait of [0, 1.5, 4]) {
+        await new Promise((resolve) => setTimeout(resolve, (this.options.slowStartMs ?? SLOW_START_MS) * wait));
+        try { return await this.generateOnce(body, new AbortController().signal); }
+        catch (error) { if (!(error instanceof ModelProviderError) || !["rate_limit", "unavailable"].includes(error.code)) break; }
+      }
+      // The part that came is better than nothing.
     }
     return parseGeminiResponse({ candidates: [{ content: { parts }, finishReason: finishReason ?? broken }], usageMetadata }, this.options.model, body.toolConfig ? this.toolContext : undefined);
   }

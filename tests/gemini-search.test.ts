@@ -204,11 +204,13 @@ test("a stream that closes in the middle of a sentence is asked for once more, i
   const urls: string[] = [];
   const whole = { candidates: [{ content: { parts: [{ text: "Here is the whole page." }] }, finishReason: "STOP" }] };
   const half = { candidates: [{ content: { parts: [{ text: "Here is" }] } }] };
-  const provider = (second: () => Response) => new GeminiGenerateProvider(options, async url => { urls.push(String(url)); return String(url).includes(":stream") ? new Response(`data: ${JSON.stringify(half)}\n\ndata: ${JSON.stringify({ error: { status: "UNAVAILABLE" } })}\n\n`) : second(); });
+  const provider = (second: () => Response) => new GeminiGenerateProvider({ ...options, slowStartMs: 5 }, async url => { urls.push(String(url)); return String(url).includes(":stream") ? new Response(`data: ${JSON.stringify(half)}\n\ndata: ${JSON.stringify({ error: { status: "UNAVAILABLE" } })}\n\n`) : second(); });
   const answer = await provider(() => Response.json(whole)).generate({ ...prompt, tools: [functionTool] });
   assert.equal(answer.text, "Here is the whole page.");
   assert.equal(answer.stopped, undefined);
   assert.equal(urls.length, 2);
   const part = await provider(() => new Response("{}", { status: 503 })).generate({ ...prompt, tools: [functionTool] });
-  assert.deepEqual([part.text, part.stopped], ["Here is", "ERROR UNAVAILABLE"]);
+  assert.deepEqual([part.text, part.stopped, urls.length], ["Here is", "ERROR UNAVAILABLE", 6]);
+  let busy = 2;
+  assert.equal((await provider(() => busy-- > 0 ? new Response("{}", { status: 503 }) : Response.json(whole)).generate({ ...prompt, tools: [functionTool] })).text, "Here is the whole page.");
 });
