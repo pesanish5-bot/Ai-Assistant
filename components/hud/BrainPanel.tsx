@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
+import { brainPrivacy } from "@/lib/brainPrivacy";
 import s from "./Hud.module.css";
 
 interface BrainState {
@@ -57,6 +58,7 @@ export default function BrainPanel() {
       <p className={s.panelHint}>
         {state ? <>Now: <strong>{state.active.model ?? "none"}</strong> ({state.active.provider})</> : "Checking the brain…"}
       </p>
+      {state && brainPrivacy(state.active.provider) && <p className={s.panelHint}>{brainPrivacy(state.active.provider)!.long}</p>}
       {state?.chosen && (
         <button type="button" className={s.smallBtn} disabled={busy} onClick={() => void useDefault()}>
           Switch back to {state.default.model ?? "the default brain"}

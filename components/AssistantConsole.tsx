@@ -9,6 +9,7 @@ import {
   readStoredDeviceToken,
   storeDeviceToken,
 } from "@/lib/deviceToken";
+import { brainPrivacy } from "@/lib/brainPrivacy";
 import { APPROVAL_EVENT, DRAFT_EVENT, OPEN_PDF_EVENT, WRITE_RESOLVED_EVENT } from "@/lib/hudEvents";
 import s from "./hud/Hud.module.css";
 import StudyFiles from "./hud/StudyFiles";
@@ -88,7 +89,7 @@ interface ConversationSnapshot {
   /** How many older messages the PC still has. */
   earlier: number;
   busy: boolean;
-  brain: { configured: boolean };
+  brain: { configured: boolean; provider?: string };
   pending: (PendingConfirmation & { expiresAt: string }) | null;
 }
 
@@ -129,6 +130,7 @@ export default function AssistantConsole() {
   const [busy, setBusy] = useState(false);
   const [remoteBusy, setRemoteBusy] = useState(false);
   const [configured, setConfigured] = useState(false);
+  const [provider, setProvider] = useState<string>();
   const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState<string | number | null>(null);
   const [pending, setPending] = useState<PendingConfirmation | null>(null);
@@ -193,6 +195,7 @@ export default function AssistantConsole() {
     setTotal(snapshot.earlier + snapshot.messages.length);
     setRemoteBusy(snapshot.busy);
     setConfigured(snapshot.brain.configured);
+    setProvider(snapshot.brain.provider);
     setPending(snapshot.pending && Date.parse(snapshot.pending.expiresAt) > Date.now() ? snapshot.pending : null);
   }, []);
 
@@ -942,6 +945,7 @@ export default function AssistantConsole() {
           <kbd className={s.key}>Enter</kbd> send <kbd className={s.key}>Shift</kbd>+<kbd className={s.key}>Enter</kbd> new line
         </p>
       </form>
+      {configured && <p className={s.fairNote}>{brainPrivacy(provider)?.short} Bakshi can make mistakes.</p>}
     </aside>
   );
 }

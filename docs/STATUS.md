@@ -5,6 +5,7 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
 
+- **v0.2.110** (2026-12-30, D-185): the PC now says where questions go: under the chat box ("Goes to Google, where people may read it. Bakshi can make mistakes.") and longer in Menu, Brain; the words follow the brain in use. When Bakshi is worried about someone he asks how they are once a day, not in every answer.
 - **v0.2.108** (2026-12-30, D-184): a PDF waits 20, 40 and 60 s when Google breaks off, not only when it says "busy". On the website a PDF that failed because the model did not answer no longer uses up one of the three.
 - **v0.2.109** (2026-12-30, D-184): a PDF of a whole subject used only the first 90 pages, which was 3 of 31 files when they are slides. Typed pages now count by their letters (240,000), only scans by the page. A formula or revision sheet has each topic once.
 - **v0.2.107** (2026-12-29, D-183): when Google breaks off in the middle it is asked again now, after 3 s and after 7 s more. If it stays too busy, the answer ends with "This answer is not complete", never with half a table that looks whole.

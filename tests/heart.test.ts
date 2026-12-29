@@ -65,6 +65,25 @@ test("after a talk he writes what matters, uses it in the next answer, and it su
   assert.equal(requests.length, 1, "the same talk is not sent twice");
 });
 
+test("a worried Bakshi asks how they are once a day, not in every answer", async t => {
+  const { heart, model, open } = await fixture(t);
+  await heart.set(true);
+  model.answer = { worry: { level: 3, why: "giving up" } };
+  heart.heard("I can't do this", "One step at a time.");
+  await heart.reflect();
+  assert.match(heart.note(), /One short caring question/);
+  heart.heard("What is a mean?", "The sum over the count. Which numbers would you add first?");
+  assert.match(heart.note(), /One short caring question/, "a lesson's own question is not a caring one");
+  for (const asked of ["How are you holding up right now?", "56. Are you feeling safe right now?", "तुम कैसे हो?", "তুমি কেমন আছ?"]) {
+    model.answer = {};
+    await heart.forget("all"); await heart.set(true);
+    model.answer = { worry: { level: 3, why: "giving up" } };
+    heart.heard("I can't do this", "One step."); await heart.reflect();
+    heart.heard("7 x 8?", asked);
+    assert.match(open().note(), /quite worried: giving up[\s\S]*already asked today/, asked);
+  }
+});
+
 test("a slipped plan is remembered with its reason, a kept one counts, and worry fades", async t => {
   const { heart, model, clock, reminders } = await fixture(t);
   await heart.set(true);

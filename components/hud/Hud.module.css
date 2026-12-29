@@ -745,7 +745,7 @@
 .shell:not([data-view="chat"]) .message[data-starter],
 .shell:not([data-view="chat"]) .message .meta,
 .shell:not([data-view="chat"]) .card,
-.shell:not([data-view="chat"]) .composerHint,
+.shell:not([data-view="chat"]) :is(.composerHint, .fairNote),
 .shell:not([data-view="chat"]) .consoleTools,
 .shell:not([data-view="chat"]) .earlier,
 .shell:not([data-view="chat"]) .pdfView,
@@ -1410,6 +1410,12 @@
 .askedAgain details { padding-left: 14px; }
 .askedAgain .list li { align-items: flex-start; border-top: 1px solid var(--line); }
 .askedAgain .list li > div { flex: 1; min-width: 0; overflow-x: auto; }
+
+.fairNote {
+  padding: 8px 20px 0;
+  color: var(--muted);
+  font-size: 14px;
+}
 
 .composerHint {
   grid-column: 1 / -1;
