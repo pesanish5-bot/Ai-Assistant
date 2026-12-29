@@ -190,6 +190,16 @@ test("a long page gets more room, and an answer that broke off says why", async 
   assert.equal(room, 8_192);
 });
 
+test("Google too busy for a moment is asked once more, and then the failure is told", async () => {
+  let calls = 0;
+  const busy = (times: number) => new GeminiGenerateProvider({ ...options, slowStartMs: 20 }, async () => ++calls <= times ? new Response("{}", { status: 503 }) : new Response(`data: ${JSON.stringify(payload)}\n\n`));
+  assert.equal((await busy(1).generate({ ...prompt, tools: [functionTool] })).text, "The score is 2–1.");
+  assert.equal(calls, 2);
+  calls = 0;
+  await assert.rejects(busy(9).generate({ ...prompt, tools: [functionTool] }), { code: "rate_limit" });
+  assert.equal(calls, 2);
+});
+
 test("a stream that closes in the middle of a sentence is asked for once more, in one piece", async () => {
   const urls: string[] = [];
   const whole = { candidates: [{ content: { parts: [{ text: "Here is the whole page." }] }, finishReason: "STOP" }] };

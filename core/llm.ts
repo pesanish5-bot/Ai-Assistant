@@ -347,10 +347,16 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
    * "slow" means "has not begun": waiting for the whole text asked Google three times for every long lesson answer (2026-12-28).
    */
   private async generateInPieces(body: Record<string, unknown>, onDraft?: (text: string) => void): Promise<LanguageModelResponse> {
-    const { value: { pieces, first }, stop } = await firstAnswer(async (signal) => {
+    const begin = () => firstAnswer(async (signal) => {
       const pieces = this.openPieces(body, signal);
       return { pieces, first: await pieces.next() };
     }, this.options.slowStartMs ?? SLOW_START_MS);
+    // Google was too busy for one moment, and the lesson ended there (2026-12-29): once more after a short wait.
+    const { value: { pieces, first }, stop } = await begin().catch(async (error) => {
+      if (!(error instanceof ModelProviderError) || error.code !== "rate_limit") throw error;
+      await new Promise((resolve) => setTimeout(resolve, (this.options.slowStartMs ?? SLOW_START_MS) * 1.5));
+      return begin();
+    });
     const parts: unknown[] = [];
     let usageMetadata: unknown;
     let finishReason: unknown;
