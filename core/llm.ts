@@ -21,6 +21,8 @@ export interface LanguageModelRequest {
   noProviderFallback?: true;
   /** One JPEG that belongs to the last message. Only GeminiGenerateProvider sends it. */
   picture?: Buffer;
+  /** Room for a page that is longer than a chat answer. Only GeminiGenerateProvider raises its limit to it. */
+  maxOutputTokens?: number;
   /** Everything written so far, again and again while `generate` works; the returned answer replaces it. Only GeminiGenerateProvider calls it. */
   onDraft?: (text: string) => void;
 }
@@ -32,6 +34,8 @@ export interface LanguageModelResponse {
   provider?: string;
   output?: Record<string, unknown>[];
   toolCalls?: ModelToolCall[];
+  /** Why Google stopped before the end, such as MAX_TOKENS. */
+  stopped?: string;
   usage?: {
     inputTokens?: number;
     outputTokens?: number;
@@ -319,7 +323,7 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
       systemInstruction: { parts: [{ text: request.system }] },
       contents,
       generationConfig: {
-        maxOutputTokens: this.options.maxOutputTokens,
+        maxOutputTokens: Math.max(this.options.maxOutputTokens, request.maxOutputTokens ?? 0),
         ...(request.responseFormat === "json" ? { responseMimeType: "application/json" } : {}),
       },
       ...(tools.length ? { tools } : {}),
@@ -349,18 +353,20 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
     }, this.options.slowStartMs ?? SLOW_START_MS);
     const parts: unknown[] = [];
     let usageMetadata: unknown;
+    let finishReason: unknown;
     let said = "";
     try {
       for (let piece = first; !piece.done; piece = await pieces.next()) {
         parts.push(...geminiParts(piece.value));
         usageMetadata = piece.value.usageMetadata ?? usageMetadata;
+        finishReason = asRecord((piece.value.candidates as unknown[] | undefined)?.[0])?.finishReason ?? finishReason;
         const text = geminiStreamDelta(piece.value);
         if (text) onDraft?.(said += text);
       }
     } catch (error) {
       throw error instanceof ModelProviderError ? error : new ModelProviderError(error instanceof Error && /Timeout|Abort/.test(error.name) ? "timeout" : "unavailable");
     } finally { stop(); }
-    return parseGeminiResponse({ candidates: [{ content: { parts } }], usageMetadata }, this.options.model, body.toolConfig ? this.toolContext : undefined);
+    return parseGeminiResponse({ candidates: [{ content: { parts }, finishReason }], usageMetadata }, this.options.model, body.toolConfig ? this.toolContext : undefined);
   }
 
   private async generateOnce(body: Record<string, unknown>, signal: AbortSignal): Promise<LanguageModelResponse> {
@@ -586,6 +592,7 @@ function parseGeminiResponse(payload: Record<string, unknown>, fallbackModel: st
   if ((!said && !toolCalls.length) || toolCalls.length > 1) throw new ModelProviderError("invalid_response");
   const count = asRecord(payload.usageMetadata);
   const tokens = (key: string) => typeof count?.[key] === "number" ? count[key] : 0;
+  const why = asRecord((payload.candidates as unknown[] | undefined)?.[0])?.finishReason;
   // Thinking is billed as output.
-  return { text: said, model: fallbackModel, output, toolCalls, ...(count ? { usage: { inputTokens: tokens("promptTokenCount"), outputTokens: tokens("candidatesTokenCount") + tokens("thoughtsTokenCount") } } : {}) };
+  return { text: said, model: fallbackModel, output, toolCalls, ...(typeof why === "string" && why !== "STOP" ? { stopped: why } : {}), ...(count ? { usage: { inputTokens: tokens("promptTokenCount"), outputTokens: tokens("candidatesTokenCount") + tokens("thoughtsTokenCount") } } : {}) };
 }

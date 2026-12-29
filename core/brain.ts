@@ -21,7 +21,7 @@ import { createDocumentTool, type DocumentChangeInput, type DocumentInput, type 
 import { createPcMediaTool, pcMediaAction, PC_MEDIA_ACTIONS, type PcMediaAction } from "./integrations/pcMedia.ts";
 import { createPcSettingsTool, isBrightnessLevel, isPowerAction, isRiskyPcSettingsAction, pcSettingsInput, PC_SETTINGS_ACTIONS, type PcSettingsInput, type PcSettingsAction } from "./integrations/pcSettings.ts";
 import type { StudyFiles, StudyRequest } from "./studyFiles.ts";
-import { asksForQuestion, asksWhatMatters, fairOverview, fairTable, fromFile, inventedAgain, inventedWarning, fairPlan, NEXT_ONE, QUESTION_ONLY, saysNext, readsLikeAPage, rushed, LAYOUT, TALK, talkAndShow, unclear } from "./studyLesson.ts";
+import { asksForQuestion, asksWhatMatters, CUT, fairOverview, fairTable, unfinishedOverview, fromFile, inventedAgain, inventedWarning, fairPlan, NEXT_ONE, QUESTION_ONLY, saysNext, readsLikeAPage, rushed, LAYOUT, TALK, talkAndShow, unclear } from "./studyLesson.ts";
 import { AskTwice, asksToRemember, rulesToForget, withoutClaims } from "./remember.ts";
 import { drawValues } from "./drawing.ts";
 import { sumAgain, withRightSum, wrongSum } from "./sums.ts";
@@ -180,6 +180,8 @@ const LIVE_WHILE_STUDYING = /\bnext\s+(?:\w+\s+){0,2}(?:match|game|fixture|fligh
 /** Something only a signed-in page can answer: attendance, tasks, marks, and the like. */
 const STUDY_QUESTION = /\b(?:stud(?:y|ying)|exams?|syllabus|notes?|slides?|lectures?|tutorials?|chapters?|units?|modules?|subjects?|topics?|question\s*(?:papers?|banks?)|(?:old|past|previous|model|sample)\s+papers?|papers|pyqs?|keeps\s+coming\s+back|asked\s+again|quiz|practi[cs]e|revis(?:e|ion)|semester|sem|mock|marks|course\s+files?|zip|pdfs?|photos?|photographs?|formulas?|formulae|cheat\s*sheet|explain|teach|define|derive|solve|prove|doubt)\b|पढ़|परीक्षा|एग्ज़?ाम|सिलेबस|नोट्स|पेपर|प्रश्न|सवाल|अध्याय|यूनिट|समझा|हल\s+कर|পড়|পরীক্ষা|সিলেবাস|নোট|প্রশ্ন|অধ্যায়|ইউনিট|বোঝা|বুঝি/iu;
 /** Clear enough to start being someone's teacher before anything about their course is known. */
+/** A whole-subject page is about 2,500 tokens, and the model's thinking counts too: at 2,048 it broke off in its second sentence (2026-12-29). */
+const PAGE_TOKENS = 8_192;
 const STUDY_HELP = /\b(?:study\s+mode|(?:begin|continue)\s+study(?:ing)?|let'?s\s+(?:study|revise)|exams?|syllabus|semester|revis(?:e|ion)|pyqs?|question\s+papers?|teach\s+me|personal\s+teacher|(?:help\s+(?:me\s+)?(?:with\s+)?(?:my\s+)?|start\s+|(?:have|need|want)\s+to\s+)(?:study|studying|studies|prepare)|study\s+(?:plan|with\s+me|for)|my\s+(?:studies|marks|course|subjects))\b|पढ़ाई|पढ़ा\s*(?:ओ|दो|दे)|परीक्षा|एग्ज़?ाम|सिलेबस|পড়াশোনা|পড়া(?:ও|বে)|পরীক্ষা|সিলেবাস/iu;
 /** What a student says to go on, maybe a day later. */
 const STUDY_GO_ON = /^\W*(?:(?:ok(?:ay)?|yes|so|and)[\s,]+)?(?:next(?:\s+(?:one|topic|question))?|(?:one\s+more|another)(?:\s+(?:one|question))?|answer|done|finished|continue|(?:what'?s|what\s+is)\s+(?:left|next|remaining)|where\s+(?:did|were)\s+we.*|आगे|हो\s+गया|क्या\s+बचा.*|পরেরটা|হয়ে\s+গেছে|কী\s+বাকি.*)\W*$/iu;
@@ -2163,6 +2165,7 @@ export class ConversationBrain {
         system, ...(seen ? { picture: seen.picture, noProviderFallback: true as const } : {}),
         messages: withNote(messages, source, note), continuation,
         ...(offer.search ? { geminiSearch: true as const } : {}),
+        ...(sheets ? { maxOutputTokens: PAGE_TOKENS } : {}),
         ...(offered?.length ? { tools: offered } : {}),
         ...(lastTool ? { noProviderFallback: true as const } : {}),
         ...(onDraft ? { onDraft: (text: string) => { if (!mightBeToolJson(text)) onDraft(drawn ? plainWords(text, true) : plainMath(text)); } } : {}),
@@ -2181,7 +2184,9 @@ export class ConversationBrain {
         const invented = offer.studyNote && this.studyLesson?.invented(bare);
         // With the sheet open in front of him he still made up "question 2" (2026-12-26), so he gets one more try.
         const wrong = offer.studyNote ? wrongSum(plainMath(answer), messages.map(({ content }) => content).reverse()) : undefined;
-        const early = offer.studyNote ? rushed(invocation.message, bare, messages.filter(({ role }) => role === "assistant").map(({ content }) => content)) ?? unclear(text, invocation.message) ?? page : undefined;
+        // Only the reason and the size: what was said stays out of the log.
+        if (response.stopped) console.warn(JSON.stringify({ event: "answer.cut", reason: response.stopped, letters: response.text.length, written: response.usage?.outputTokens }));
+        const early = offer.studyNote ? (response.stopped && sheets ? CUT : undefined) ?? unfinishedOverview(text, sheets) ?? rushed(invocation.message, bare, messages.filter(({ role }) => role === "assistant").map(({ content }) => content)) ?? unclear(text, invocation.message) ?? page : undefined;
         if ((invented && sheets || wrong || early) && remaining > 1 && !system.endsWith(AGAIN)) {
           system += `\n${invented && sheets ? inventedAgain(invented, answer) : wrong ? sumAgain(wrong, answer) : early}\n${AGAIN}`;
           continue;

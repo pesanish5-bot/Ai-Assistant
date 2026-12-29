@@ -161,7 +161,7 @@ export const asksOverview = (message: string, subjects: readonly string[] = []) 
 
 /** GPT answered it with counts, a done list, a list of what is left and an order; Bakshi named five broad areas (2026-12-29). */
 export const subjectPage = (papers: readonly string[]) => `They ask how a whole SUBJECT stands before an exam. Everything you need is above: <outline> (the titles in their slides and notes), ${papers.length ? `<papers> (${papers.join("; ")}), ` : ""}and what they told you before. Open no file and ask nothing first. Write this one page in their language; only its headings, column names and the words Very high, High and Medium stay in English.
-Two short, friendly sentences, as a friend who has just been through their files: which files you looked at${papers.length ? ", with the papers" : ""}, and one true thing that helps them now.
+Two short, friendly sentences, as a friend who has just been through their files: that you went through their slides${papers.length ? ` and ${papers.length} old papers` : ""} (say it like that, never list the files), and one true thing that helps them now.
 Progress: DONE of ALL
 Split the subject into 12 to 24 study blocks, the size of one exam question each. Take them from <outline>${papers.length ? " and <papers>" : ""} only, with the words used there ("SR, JK, D and T flip-flops", never "Unit 4" or "advanced circuits"). Everything a paper asks belongs to a block. Each block stands in exactly one of the two tables.
 ## 1. Already covered
@@ -180,6 +180,10 @@ One sentence: when time is short, which three or four blocks to do first.
 The last line: which block you would begin with and why, and ask whether to start. ${papers.length ? "When a block is covered only because a class test had it, add that they can tell you the numbers that are not really done, and you will move them." : "Add that they can tell you the numbers that are done, and you will move them."}
 If this answer is heard, the talk says in two or three sentences how many are covered, how many are left and where to begin; the whole page stands on the SCREEN.`;
 
+export const CUT = "Your last answer was thrown away: it broke off in the middle. Answer again from the beginning, shorter, and to the end.";
+/** For a second try: he was asked how the subject stands and left out the tables. */
+export const unfinishedOverview = (reply: string, sheets: unknown) => typeof sheets === "string" && sheets.includes("<outline>") && !/^\|.*\| *Priority *\|/im.test(reply)
+  ? "Your last answer was thrown away: the page was not there. Answer again with the whole page as asked above, with its headings and both tables." : undefined;
 const COMMON = /^(?:usin|desig|circu|funct|logic|binar|digit|syste|imple|basic|type|form|with|from|metho|probl|their|intro|appli|opera)/;
 /** What a heading, a count and a paper claim is worked out here: he is a language model, and it is their exam. `given`: what he was shown. */
 export function fairOverview(reply: string, given: string): string {

@@ -11,7 +11,7 @@ import type { LanguageModelProvider } from "../core/llm.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
 import { StudyFiles, type StudyRequest } from "../core/studyFiles.ts";
-import { asksForQuestion, asksOverview, fairOverview, fairTable, inventedQuestion, rushed, opensUnit, fairPlan, saysNext, unclear } from "../core/studyLesson.ts";
+import { asksForQuestion, asksOverview, fairOverview, unfinishedOverview, fairTable, inventedQuestion, rushed, opensUnit, fairPlan, saysNext, unclear } from "../core/studyLesson.ts";
 import { markdown } from "../core/studyPage.ts";
 import { createPcMediaTool } from "../core/integrations/pcMedia.ts";
 import { ToolRegistry } from "../core/tools.ts";
@@ -600,6 +600,8 @@ test("how a whole subject stands: heard, counted in code, and only what a paper 
   const reply = fairOverview(["Hi.", "Progress: 9 of 40", "", "## 1. Already covered", "| No. | Topic | How we know | Asked in | Time |", "|---|---|---|---|---|", "| 1 | Multiplexer | Done with me | SEE Jan 2026 Q2 (5 marks) | 10 min |",
     "## 2. Still to do", "| No. | Topic | Asked in | Priority | Time |", "|---|---|---|---|---|", "| 1 | SR, JK, D and T flip-flops | SEE Jan 2025 Q6 (5 marks); SEE Jan 2026 Q4 (10 marks) | Medium | 45 min |",
     "| 2 | Shift registers | SEE Jan 2025 Q3 (5 marks); SEE Jan 2026 Q5 (10 marks) | High | 35 min |", "| 3 | Quine-McCluskey method | SEE Jan 2026 Q9 (5 marks); SEE Jan 2019 Q1 | Very high | 30 min |", "**Total: 5 hours**"].join("\n"), given);
+  assert.equal(unfinishedOverview(reply, "<outline>"), undefined);
+  assert.match(unfinishedOverview("I looked at your slides: L1, L2-", "<outline>")!, /both tables/);
   assert.match(reply, /^Progress: 1 of 4$/m);
   assert.match(reply, /^\| 2 \| SR.*Q6 \(5 marks\); SEE Jan 2026 Q4 \(10 marks\) \| Very high \| 45 min \|$/m);
   assert.match(reply, /^\| 3 \| Shift registers \| SEE Jan 2026 Q5 \(10 marks\) \| Very high/m); // No register stands in the 2025 paper.
