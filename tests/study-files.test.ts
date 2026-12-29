@@ -11,7 +11,8 @@ import type { LanguageModelProvider } from "../core/llm.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
 import { StudyFiles, type StudyRequest } from "../core/studyFiles.ts";
-import { asksForQuestion, fairTable, inventedQuestion, rushed, opensUnit, fairPlan, saysNext, unclear } from "../core/studyLesson.ts";
+import { asksForQuestion, asksOverview, fairOverview, fairTable, inventedQuestion, rushed, opensUnit, fairPlan, saysNext, unclear } from "../core/studyLesson.ts";
+import { markdown } from "../core/studyPage.ts";
 import { createPcMediaTool } from "../core/integrations/pcMedia.ts";
 import { ToolRegistry } from "../core/tools.ts";
 
@@ -589,4 +590,20 @@ test("a question asked for comes without its solution, and the next one only whe
   calls = [{ topic: "Box plot", value: "done" }];
   await say("yes that is clear");
   assert.deepEqual(saved, ["Variance started", "Box plot done"]);
+});
+
+test("how a whole subject stands: heard, counted in code, and only what a paper really asks", async () => {
+  const subjects = ["Logic Design", "Probability & statistics"];
+  for (const yes of ["logic design is tomorrow, how many topics does it have and how many did we finish", "how much of the syllabus is left", "what is left in probability", "make a plan for my logic design exam", "where should i start with logic design", "kitne topics baaki hai"]) assert.ok(asksOverview(yes, subjects), yes);
+  for (const no of ["what is left in this step", "how do i start question 3 of probability", "lets go to unit 1", "i finished the topic box plot", "make a pdf plan for logic design", "how many tosses are left", "what should i start with"]) assert.ok(!asksOverview(no, subjects), no);
+  const given = "<papers>\n[SEE Jan 2025.pdf, page 1 of 1]\nQ1 convert the number; Q6 discuss the SR flip-flop\n[SEE Jan 2026.pdf, page 1 of 1]\nQ4 SR, JK, D and T Flip-flop 10. Q5 SISO, SIPO registers 10. Q2 multiplexer\n</papers>";
+  const reply = fairOverview(["Hi.", "Progress: 9 of 40", "", "## 1. Already covered", "| No. | Topic | How we know | Asked in | Time |", "|---|---|---|---|---|", "| 1 | Multiplexer | Done with me | SEE Jan 2026 Q2 (5 marks) | 10 min |",
+    "## 2. Still to do", "| No. | Topic | Asked in | Priority | Time |", "|---|---|---|---|---|", "| 1 | SR, JK, D and T flip-flops | SEE Jan 2025 Q6 (5 marks); SEE Jan 2026 Q4 (10 marks) | Medium | 45 min |",
+    "| 2 | Shift registers | SEE Jan 2025 Q3 (5 marks); SEE Jan 2026 Q5 (10 marks) | High | 35 min |", "| 3 | Quine-McCluskey method | SEE Jan 2026 Q9 (5 marks); SEE Jan 2019 Q1 | Very high | 30 min |", "**Total: 5 hours**"].join("\n"), given);
+  assert.match(reply, /^Progress: 1 of 4$/m);
+  assert.match(reply, /^\| 2 \| SR.*Q6 \(5 marks\); SEE Jan 2026 Q4 \(10 marks\) \| Very high \| 45 min \|$/m);
+  assert.match(reply, /^\| 3 \| Shift registers \| SEE Jan 2026 Q5 \(10 marks\) \| Very high/m); // No register stands in the 2025 paper.
+  assert.match(reply, /^\| 4 \| Quine-McCluskey method \| – \| Medium/m);
+  assert.match(reply, /^\*\*Total: 2 h\*\* \(1 h 50 min new, 10 min revision\)$/m);
+  assert.match(markdown("Progress: 1 of 4"), /Left <b>3<\/b>.*<progress max="4" value="1">/);
 });

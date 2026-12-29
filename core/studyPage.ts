@@ -184,7 +184,7 @@ export function markdown(text: string): string {
   // A formula over several lines becomes one line, so the line rules below do not cut it.
   const lines = text.replace(/\r/g, "").split(/(```[\s\S]*?(?:```|$))/).map((part, i) => i % 2 ? part : part.replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]/g, (_, a?: string, b?: string) => "\n$$" + (a ?? b)!.replace(/\s*\n\s*/g, " ") + "$$\n")).join("").split("\n");
   const html: string[] = [];
-  const special = /^\s*(?:```|#{1,6}\s|[-*+]\s|\d+[.)]\s|>|\||\$\$|(?:---|\*\*\*)\s*$)/;
+  const special = /^\s*(?:```|Progress: \d+ of \d+$|#{1,6}\s|[-*+]\s|\d+[.)]\s|>|\||\$\$|(?:---|\*\*\*)\s*$)/;
   // He also writes tables without the outer signs: "Student | A | B" (2026-12-28).
   const table = (i: number) => (lines[i] ?? "").includes("|") && /^\s*\|?\s*:?-+:?\s*(?:\||$)/.test(lines[i + 1] ?? "") && (/^\s*\|/.test(lines[i]!) || lines[i + 1]!.includes("|"));
   for (let i = 0; i < lines.length;) {
@@ -195,6 +195,10 @@ export function markdown(text: string): string {
       for (i++; i < lines.length && !/^\s*```/.test(lines[i]!); i++) code.push(lines[i]!);
       i++;
       html.push(`<pre>${escape(code.join("\n"))}</pre>`);
+    } else if (/^Progress: \d+ of \d+$/.test(line)) {
+      const [done, all] = line.match(/\d+/g)!.map(Number) as [number, number];
+      html.push(`<div class="progress"><p><span>Topics <b>${all}</b></span><span>Covered <b>${done}</b></span><span>Left <b>${Math.max(all - done, 0)}</b></span></p><progress max="${all}" value="${done}"></progress></div>`);
+      i++;
     } else if (/^\s*#{1,6}\s/.test(line)) { html.push(`<h3${/^\s*##?\s/.test(line) ? ' class="big"' : ""}>${inline(line.replace(/^\s*#+\s+/, "").replace(/\s+#+$/, ""))}</h3>`); i++; }
     else if (table(i)) {
       const rows = [cells(line)];

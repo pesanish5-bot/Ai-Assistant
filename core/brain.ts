@@ -21,7 +21,7 @@ import { createDocumentTool, type DocumentChangeInput, type DocumentInput, type 
 import { createPcMediaTool, pcMediaAction, PC_MEDIA_ACTIONS, type PcMediaAction } from "./integrations/pcMedia.ts";
 import { createPcSettingsTool, isBrightnessLevel, isPowerAction, isRiskyPcSettingsAction, pcSettingsInput, PC_SETTINGS_ACTIONS, type PcSettingsInput, type PcSettingsAction } from "./integrations/pcSettings.ts";
 import type { StudyFiles, StudyRequest } from "./studyFiles.ts";
-import { asksForQuestion, asksWhatMatters, fairTable, fromFile, inventedAgain, inventedWarning, fairPlan, NEXT_ONE, QUESTION_ONLY, saysNext, readsLikeAPage, rushed, LAYOUT, TALK, talkAndShow, unclear } from "./studyLesson.ts";
+import { asksForQuestion, asksWhatMatters, fairOverview, fairTable, fromFile, inventedAgain, inventedWarning, fairPlan, NEXT_ONE, QUESTION_ONLY, saysNext, readsLikeAPage, rushed, LAYOUT, TALK, talkAndShow, unclear } from "./studyLesson.ts";
 import { AskTwice, asksToRemember, rulesToForget, withoutClaims } from "./remember.ts";
 import { drawValues } from "./drawing.ts";
 import { sumAgain, withRightSum, wrongSum } from "./sums.ts";
@@ -2174,7 +2174,7 @@ export class ConversationBrain {
         const written = toolWrittenAsText(response.text);
         if (written) return toolMisuseReply(written);
         const said = (drawn ? plainWords : plainMath)(squares(response.text));
-        const text = asksWhatMatters(invocation.message) && offer.studyNote ? fairTable(said) : fairPlan(said);
+        const text = asksWhatMatters(invocation.message) && offer.studyNote ? fairTable(said) : sheets && sheets.includes("<outline>") ? fairOverview(said, sheets) : fairPlan(said);
         const bare = plainMath(text);
         const page = offer.studyNote && source === "voice" ? readsLikeAPage(text) : undefined;
         const answer = drawValues(page ? talkAndShow(text) : text, messages.map(({ content }) => content).reverse());
