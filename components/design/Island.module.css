@@ -295,14 +295,15 @@
   outline-offset: 2px;
 }
 
+/* The HUD's button look: warm light inside dark glass. */
 .allow {
-  border: 0;
-  background: var(--gold);
-  color: #2a1203;
+  border: 1.5px solid rgba(120, 232, 220, 0.6);
+  background: radial-gradient(70% 120% at 50% 118%, rgba(255, 205, 130, 0.95), rgba(255, 160, 80, 0.38) 45%, transparent 78%), #06242c;
+  color: #fff;
 }
 
 .allow:hover {
-  background: #ffdba0;
+  filter: brightness(1.2);
 }
 
 .deny {
