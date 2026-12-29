@@ -167,6 +167,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round
 .answer table { display: block; max-width: 100%; overflow-x: auto; margin: .5rem 0 1rem; border-collapse: collapse; overflow-wrap: normal; }
 .answer th, .answer td { padding: .4rem .8rem; border: 1px solid var(--line); text-align: left; vertical-align: top; }
 .answer th { background: var(--wall); }
+.answer td[data-long] { min-width: 11em; }
 blockquote { padding: .5rem 1rem; border-left: 3px solid var(--gold); background: var(--wall); }
 .answer blockquote > * + * { margin-top: .6rem; }
 math { font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", math; font-size: 1.1em; }

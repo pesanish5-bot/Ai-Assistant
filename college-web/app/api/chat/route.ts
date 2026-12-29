@@ -3,7 +3,7 @@ import { ModelProviderError } from "../../../../core/llm.ts";
 import { withoutClaims } from "../../../../core/remember.ts";
 import { mistake } from "../../../lib/check.ts";
 import { plainMath, squares } from "../../../../core/plainMath.ts";
-import { asksForQuestion, asksWhatMatters, fairOverview, fairPlan, fairTable, NEXT_ONE, QUESTION_ONLY, saysNext, rushed, unclear, unfinishedOverview } from "../../../../core/studyLesson.ts";
+import { asksForQuestion, asksWhatMatters, fairOverview, fairPlan, fairTable, NEXT_ONE, QUESTION_ONLY, saysNext, startsPlan, rushed, unclear, unfinishedOverview } from "../../../../core/studyLesson.ts";
 import { LimitReached } from "../../../lib/db.ts";
 import { classList, deskOf } from "../../../lib/desk.ts";
 import { ONE_AT_A_TIME, shown, split } from "../../../lib/memory.ts";
@@ -92,7 +92,8 @@ export const POST = (request: Request) => asStudent(request, async ({ id: studen
         if (unread) text += "\n\n(The page at this address could not be read. Say nothing about what is on it.)";
         const oneAtATime = ONE_AT_A_TIME.every(rule => memory.startingRules.includes(rule));
         const system = teacher(files.map(file => file.name), shared, today, facts.search, body.spoken === true, memory.note(), memory.startingRules) + (oneAtATime && asksForQuestion(question) ? `\n${QUESTION_ONLY}` : oneAtATime && saysNext(question, before.at(-1)?.text) ? `\n${NEXT_ONE}` : "");
-        const write = (more = "") => askModel({ student, search: search && !more, system: system + more, onText: show,
+        const begins = startsPlan(question, before.at(-1)?.text);
+        const write = (more = "") => askModel({ student, search: search && !more, system: system + (begins ? `\n${begins}` : "") + more, onText: show,
           messages: [...recent(before).map(({ role, text: said }) => ({ role, content: said })), { role: "user", content: photo ? [picture(photo), { type: "text", text }] : text }] });
         // Google's stream sometimes closes in the middle of a page (2026-12-29): then once more from the start, and not when nothing came at all.
         let answer = await write().catch(error => {
