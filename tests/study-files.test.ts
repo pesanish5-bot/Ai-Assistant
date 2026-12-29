@@ -594,7 +594,7 @@ test("a question asked for comes without its solution, and the next one only whe
 
 test("how a whole subject stands: heard, counted in code, and only what a paper really asks", async () => {
   const subjects = ["Logic Design", "Probability & statistics"];
-  for (const yes of ["logic design is tomorrow, how many topics does it have and how many did we finish", "how much of the syllabus is left", "what is left in probability", "make a plan for my logic design exam", "where should i start with logic design", "kitne topics baaki hai"]) assert.ok(asksOverview(yes, subjects), yes);
+  for (const yes of ["logic design is tomorrow, how many topics does it have and how many did we finish", "how much of the syllabus is left", "what is left in probability", "make a plan for my logic design exam", "where should i start with logic design", "kitne topics baaki hai", "lets start logic design, you know how much is completed, so plan our reading on that"]) assert.ok(asksOverview(yes, subjects), yes);
   for (const no of ["what is left in this step", "how do i start question 3 of probability", "lets go to unit 1", "i finished the topic box plot", "make a pdf plan for logic design", "how many tosses are left", "what should i start with"]) assert.ok(!asksOverview(no, subjects), no);
   const given = "<outline>\n</outline>\n<papers>\n[SEE Jan 2025.pdf, page 1 of 1]\nQ1 convert the number; Q6 discuss the SR flip-flop\n[SEE Jan 2026.pdf, page 1 of 1]\nQ4 SR, JK, D and T Flip-flop 10. Q5 SISO, SIPO registers 10. Q2 multiplexer\n[TT1.pdf, page 1 of 1]\nDate: 06/10/2026 Q1 multiplexer\n[TT 2024.pdf, page 1 of 1]\nDate: 08/11/2024 Q1 Quine-McCluskey, SR flip-flop\n</papers>";
   assert.deepEqual(ownTests(papersIn(given), Date.UTC(2026, 11, 29)), ["TT1"]);
