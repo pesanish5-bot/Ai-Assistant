@@ -1,6 +1,6 @@
 /* The public page, in the design the owner chose (2026-12-26). One living orb swims down the page; it uses the same colours as the study room. */
 html:has(.landing) { scroll-behavior: smooth; background: linear-gradient(#0a3c45, #03141b 85%) fixed var(--void); }
-.landing { --gold-hover: #ffd896; --edge: clamp(20px, 5vw, 88px); font-size: 18px; overflow-x: clip; -webkit-font-smoothing: antialiased; }
+.landing { --edge: clamp(20px, 5vw, 88px); font-size: 18px; overflow-x: clip; -webkit-font-smoothing: antialiased; }
 .landing .sea { position: fixed; inset: 0; z-index: -1; }
 .landing .sea canvas { display: block; pointer-events: none; }
 .landing .berth { position: fixed; left: 0; top: 0; pointer-events: none; visibility: hidden; }
@@ -21,8 +21,8 @@ html:has(.landing) { scroll-behavior: smooth; background: linear-gradient(#0a3c4
 
 .landing .pill { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 8px 22px; border-radius: 99px; border: 1px solid var(--line); background: rgba(6, 34, 42, .7); text-decoration: none; cursor: pointer; transition: background .2s, border-color .2s; }
 .landing .pill:hover { border-color: var(--text); }
-.landing .pill--go { background: var(--gold); border-color: transparent; color: var(--on-gold); font-weight: 600; }
-.landing .pill--go:hover { background: var(--gold-hover); border-color: transparent; }
+.landing .pill--go { background: var(--lit-strong); border-color: var(--lit-edge); box-shadow: var(--lit-glow); color: var(--on-lit); font-weight: 600; }
+.landing .pill--go:hover { background: var(--lit-strong); border-color: var(--lit-edge); box-shadow: var(--lit-glow-hover); }
 .landing .pill--big { min-height: 58px; padding: 12px 30px; font-size: 1.1rem; }
 
 .landing .top { position: fixed; inset: 0 0 auto; z-index: 5; display: flex; align-items: center; gap: 28px; padding: 18px var(--edge); }
@@ -128,7 +128,7 @@ html:has(.landing) { scroll-behavior: smooth; background: linear-gradient(#0a3c4
 
 /* What this page says differently from the design. */
 .landing h1 { white-space: normal; font-size: clamp(2.7rem, 5.6vw, 6.4rem); line-height: 1; }
-.landing .pill--go { color: var(--on-gold); }
+.landing .pill--go { color: var(--on-lit); }
 .landing .promise .lead { max-width: 32em; }
 .landing .steps-orb { width: min(38vw, 68svh); aspect-ratio: 1; }
 .landing .mixed { min-height: 100svh; display: grid; align-content: center; gap: 5vh; padding-block: 14vh; }
