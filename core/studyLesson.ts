@@ -233,12 +233,26 @@ export function fairOverview(reply: string, given: string, now = Date.now()): st
   const sum = (rows: string[][]) => rows.reduce((total, row) => total + parseInt(row[3]!), 0);
   const long = (minutes: number) => minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${minutes % 60} min` : ""}`;
   const table = (head: string, rows: string[][], from: number) => [head, "|---|---|---|---|---|", ...rows.map((row, i) => `| ${[from + i, ...row].join(" | ")} |`)];
+  const RANKS = ["Very high", "High", "Medium"];
+  left.sort((one, other) => RANKS.indexOf(one[2]!) - RANKS.indexOf(other[2]!));
   // The rows got new numbers, so the text may only name them.
   const rest = lines.slice(after).join("\n").replace(/\b(?:topics? |blocks? |no\. ?)?\d{1,2} \(((?!marks)[A-Z][^()]{2,60})\)/g, "$1").replace(/\b(?:topic|block) \d{1,2}(?::\s*|(?=\W))/gi, "").replace(/<\/?(?:again|papers|outline)>/g, "the old papers")
     .replace(/^\W*total\b.*$/im, `**Total: ${long(sum(covered) + sum(left))}** (${long(sum(left))} new, ${long(sum(covered))} revision)`);
+  // His own plan began with a block that stands under "covered" (2026-12-29). In another script his words stay.
+  const plan = rest.search(/^#+ .*how we go on/im);
+  const named = (rows: string[][]) => `**${rows.map(([topic]) => topic).join("**, **")}** (${long(sum(rows))})`;
+  const top = left.filter(row => row[2] === "Very high"), others = left.filter(row => row[2] !== "Very high"), start = left[0] ?? covered[0]!;
+  const steps = [...(top.length ? [`New, and asked most: ${named(top)}`] : []), ...(others.length ? [`${top.length ? "The other new ones" : "The new ones"}: ${named(others)}`] : []),
+    ...(covered.length ? [`The covered ones: solve one old question of each instead of reading it again (${long(sum(covered))})`] : []), papers.size ? "One old paper from start to end, against the clock and without help" : "A mock exam against the clock, without help"];
+  const goOn = plan < 0 || !/^[\x00-\u024f\u0370-\u03ff\u2000-\u2bff]*$/.test(rest.slice(plan)) ? rest : `${rest.slice(0, plan)}${/^.*/.exec(rest.slice(plan))![0]}
+${steps.map((step, i) => `${i + 1}. ${step}`).join("\n")}
+
+**Total: ${long(sum(covered) + sum(left))}** (${long(sum(left))} new, ${long(sum(covered))} revision), without the ${papers.size ? "old paper" : "mock"}
+
+${top.length && left.length > 3 ? `When time is short, do step 1 and then solve old questions.\n\n` : ""}I would begin with **${start[0]}**${start[2] === "Very high" ? ", because the old papers ask it most" : ""}. ${covered.some(([, how]) => /class test/.test(how!)) ? "Being in a class test is not the same as knowing it: tell me the numbers you are not sure of, and we do those too. " : covered.length ? "" : "Tell me the numbers you already know, and we only practise those. "}Shall we start?`;
   return [...lines.slice(0, first).filter(line => !/^\W*progress:/i.test(line)), `Progress: ${covered.length} of ${all}`, "", lines[first],
     ...(covered.length ? table("| No. | Topic | How we know | Asked in | Time |", covered, 1) : lines.slice(first + 1, second).filter(line => line.trim() && !/^\s*\|/.test(line))), "",
-    lines[second], ...table("| No. | Topic | Asked in | Priority | Time |", left, covered.length + 1), rest].join("\n");
+    lines[second], ...table("| No. | Topic | Asked in | Priority | Time |", left, covered.length + 1), goOn].join("\n");
 }
 
 const SAYS_NEXT = /^\W*(?:(?:ok(?:ay)?|yes|yeah|clear|done|got it|understood|bro|and|so|now|all|it'?s|is|please|the)\W+)*next(?:\s+one)?(?:\W+(?:please|bro))?\W*$/i;
