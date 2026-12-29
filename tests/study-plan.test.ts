@@ -245,7 +245,8 @@ test("yes under the page of a whole subject begins its first lesson, and not sma
   const dataDir = await mkdtemp(path.join(tmpdir(), "bakshi-overview-"));
   t.after(() => rm(dataDir, { recursive: true, force: true }));
   let system = "";
-  const provider: LanguageModelProvider = { id: "mock", async generate(request) { system = request.system; return { text: "Done", model: "mock" }; }, async *streamText() { yield "Small talk"; } };
+  let stopped: string | undefined;
+  const provider: LanguageModelProvider = { id: "mock", async generate(request) { system = request.system; return { text: "Done", model: "mock", stopped }; }, async *streamText() { yield "Small talk"; } };
   const brain = new ConversationBrain(provider, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), {
     catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false, studySubjects: ["Rivers"] }), studyPlan: new StudyPlan({ dataDir, timezone: "Asia/Kolkata" }),
   });
@@ -254,4 +255,6 @@ test("yes under the page of a whole subject begins its first lesson, and not sma
   assert.equal(await say("yes start", "Shall I tell a joke?"), "Small talk");
   assert.match(await say("yes start"), /Done/);
   assert.match(system, /from the very beginning: Oxbow lakes\./);
+  stopped = "ERROR UNAVAILABLE";
+  assert.match(await say("yes start"), /Done\n\n\*\*This answer is not complete/);
 });

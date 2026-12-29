@@ -181,6 +181,12 @@ The last line: that you would begin with the first block of "Still to do" and wh
 If this answer is heard, the talk says in two or three sentences how many are covered, how many are left and where to begin; the whole page stands on the SCREEN.`;
 
 export const CUT = "Your last answer was thrown away: it broke off in the middle. Answer again from the beginning, shorter, and to the end.";
+/** Google gave up in the middle, also when asked again: say so, half a table looks like a whole answer (2026-12-29). */
+export const BROKE_OFF = {
+  en: "**This answer is not complete.** Google is too busy right now and broke off here. Ask me again in a minute.",
+  hi: "**यह जवाब पूरा नहीं है।** Google अभी बहुत व्यस्त है और यहीं रुक गया। एक मिनट बाद फिर पूछिए।",
+  bn: "**এই উত্তরটা পুরো নয়।** Google এখন খুব ব্যস্ত, এখানেই থেমে গেছে। এক মিনিট পরে আবার জিজ্ঞেস করুন।",
+};
 /** For a second try: he was asked how the subject stands and left out the tables. */
 export const unfinishedOverview = (reply: string, sheets: unknown) => typeof sheets === "string" && sheets.includes("<outline>") && !/^\|.*\| *Priority *\|/im.test(reply)
   ? "Your last answer was thrown away: the page was not there. Answer again with the whole page as asked above, with its headings and both tables." : undefined;

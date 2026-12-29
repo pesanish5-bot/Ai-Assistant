@@ -21,7 +21,7 @@ import { createDocumentTool, type DocumentChangeInput, type DocumentInput, type 
 import { createPcMediaTool, pcMediaAction, PC_MEDIA_ACTIONS, type PcMediaAction } from "./integrations/pcMedia.ts";
 import { createPcSettingsTool, isBrightnessLevel, isPowerAction, isRiskyPcSettingsAction, pcSettingsInput, PC_SETTINGS_ACTIONS, type PcSettingsInput, type PcSettingsAction } from "./integrations/pcSettings.ts";
 import type { StudyFiles, StudyRequest } from "./studyFiles.ts";
-import { asksForQuestion, asksOverview, asksWhatMatters, CUT, fairOverview, fairTable, unfinishedOverview, fromFile, inventedAgain, inventedWarning, fairPlan, NEXT_ONE, QUESTION_ONLY, saysNext, startsPlan, readsLikeAPage, rushed, LAYOUT, TALK, talkAndShow, unclear } from "./studyLesson.ts";
+import { asksForQuestion, asksOverview, asksWhatMatters, BROKE_OFF, CUT, fairOverview, fairTable, unfinishedOverview, fromFile, inventedAgain, inventedWarning, fairPlan, NEXT_ONE, QUESTION_ONLY, saysNext, startsPlan, readsLikeAPage, rushed, LAYOUT, TALK, talkAndShow, unclear } from "./studyLesson.ts";
 import { AskTwice, asksToRemember, rulesToForget, withoutClaims } from "./remember.ts";
 import { drawValues } from "./drawing.ts";
 import { sumAgain, withRightSum, wrongSum } from "./sums.ts";
@@ -2193,14 +2193,15 @@ export class ConversationBrain {
         const wrong = offer.studyNote ? wrongSum(plainMath(answer), messages.map(({ content }) => content).reverse()) : undefined;
         // Only the reason and the size: what was said stays out of the log.
         if (response.stopped) console.warn(JSON.stringify({ event: "answer.cut", reason: response.stopped, letters: response.text.length, written: response.usage?.outputTokens }));
-        const early = offer.studyNote ? (response.stopped && sheets ? CUT : undefined) ?? unfinishedOverview(text, sheets) ?? rushed(invocation.message, bare, messages.filter(({ role }) => role === "assistant").map(({ content }) => content)) ?? unclear(text, invocation.message) ?? page : undefined;
-        if ((invented && sheets || wrong || early) && remaining > 1 && !system.endsWith(AGAIN)) {
+        const busy = !!response.stopped && response.stopped !== "MAX_TOKENS"; // It was asked again already, inside the provider.
+        const early = offer.studyNote && !busy ? (response.stopped && sheets ? CUT : undefined) ?? unfinishedOverview(text, sheets) ?? rushed(invocation.message, bare, messages.filter(({ role }) => role === "assistant").map(({ content }) => content)) ?? unclear(text, invocation.message) ?? page : undefined;
+        if (!busy && (invented && sheets || wrong || early) && remaining > 1 && !system.endsWith(AGAIN)) {
           system += `\n${invented && sheets ? inventedAgain(invented, answer) : wrong ? sumAgain(wrong, answer) : early}\n${AGAIN}`;
           continue;
         }
         const waiting = this.askTwice.waiting(sessionId);
         const right = wrong ? withRightSum(answer, wrong, language ?? "en") : answer;
-        return [...(waiting ? [withoutClaims(right)].filter(Boolean) : [right]), ...(wish && !noted && !waiting ? [this.keepRule(wish)] : []), ...(waiting ? [waiting] : []), ...(invented ? [inventedWarning(invented, language ?? "en")] : [])].join("\n\n");
+        return [...(waiting ? [withoutClaims(right)].filter(Boolean) : [right]), ...(wish && !noted && !waiting ? [this.keepRule(wish)] : []), ...(waiting ? [waiting] : []), ...(invented ? [inventedWarning(invented, language ?? "en")] : []), ...(busy ? [BROKE_OFF[language ?? "en"]] : [])].join("\n\n");
       }
       if (lastTool === "read_owner_tab") return tabLine("afterRead", language ?? "en");
       if (lastTool) throw new Error("Clipboard results cannot trigger an additional tool.");
