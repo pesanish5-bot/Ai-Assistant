@@ -5,7 +5,7 @@ import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { MAX_STUDY_FILE, readStudyFile, readZip, STUDY_TYPES, studyPagePictures, type StudyPage } from "./integrations/studyReader.ts";
-import { asksOverview, asksWhatMatters, citedNames, inventedQuestion, lostLetters, opensUnit, subjectNamed, subjectPage, unitPage, whatMatters } from "./studyLesson.ts";
+import { asksOverview, asksWhatMatters, citedNames, inventedQuestion, lostLetters, opensUnit, ownTests, papersIn, repeatedInFinals, subjectNamed, subjectPage, unitPage, whatMatters } from "./studyLesson.ts";
 import { repeats, type SubjectRepeats } from "./studyRepeats.ts";
 
 /**
@@ -453,11 +453,12 @@ export class StudyFiles {
     const found = named.some(({ subject }) => subject) ? named : await find(replies);
     const outline = [...new Set(shelves.flatMap((files, i) => files.titles(found[i]!.subject)))].join("\n").slice(0, OUTLINE_CHARS);
     if (!outline && !found.some(({ text }) => text)) return "";
-    const again = shelves.flatMap((files, i) => files.repeats().filter(({ subject }) => subject === found[i]!.subject).flatMap(({ repeats }) => repeats)).slice(0, 8)
-      .map(({ asked }) => `- ${asked.map(({ paper, question }) => `${paper}: ${question.slice(0, 220)}`).join(" // ")}`).join("\n");
+    const again = shelves.flatMap((files, i) => files.repeats().filter(({ subject }) => subject === found[i]!.subject).flatMap(({ repeats }) => repeats))
+      .sort((one, other) => repeatedInFinals(other.asked) - repeatedInFinals(one.asked)).slice(0, 8)
+      .map(({ asked }) => `- ${repeatedInFinals(asked) > 1 ? "IN TWO FINAL PAPERS: " : ""}${asked.map(({ paper, question }) => `${paper}: ${question.slice(0, 220)}`).join(" // ")}`).join("\n");
     const text = found.map(({ text }) => text).filter(Boolean).join("\n");
     return [NOTICE, `<outline>\n${outline}\n</outline>`, ...(text ? [`<papers>\n${text}\n</papers>`] : []), ...(again ? [`Asked more than once, found by comparing words:\n<again>\n${again}\n</again>`] : []),
-      subjectPage(found.flatMap(({ names }) => names))].join("\n");
+      subjectPage(found.flatMap(({ names }) => names), ownTests(papersIn(text)))].join("\n");
   }
 
   /** Every file of a subject that is no paper, with the titles of its pages; loose files when they have no subject. */

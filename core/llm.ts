@@ -34,7 +34,7 @@ export interface LanguageModelResponse {
   provider?: string;
   output?: Record<string, unknown>[];
   toolCalls?: ModelToolCall[];
-  /** Why Google stopped before the end, such as MAX_TOKENS. */
+  /** Why Google stopped before the end, such as MAX_TOKENS; ENDED when its stream closed without a word. */
   stopped?: string;
   usage?: {
     inputTokens?: number;
@@ -366,7 +366,7 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
     } catch (error) {
       throw error instanceof ModelProviderError ? error : new ModelProviderError(error instanceof Error && /Timeout|Abort/.test(error.name) ? "timeout" : "unavailable");
     } finally { stop(); }
-    return parseGeminiResponse({ candidates: [{ content: { parts }, finishReason }], usageMetadata }, this.options.model, body.toolConfig ? this.toolContext : undefined);
+    return parseGeminiResponse({ candidates: [{ content: { parts }, finishReason: finishReason ?? "ENDED" }], usageMetadata }, this.options.model, body.toolConfig ? this.toolContext : undefined);
   }
 
   private async generateOnce(body: Record<string, unknown>, signal: AbortSignal): Promise<LanguageModelResponse> {

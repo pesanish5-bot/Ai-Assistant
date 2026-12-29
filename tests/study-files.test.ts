@@ -11,7 +11,7 @@ import type { LanguageModelProvider } from "../core/llm.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
 import { StudyFiles, type StudyRequest } from "../core/studyFiles.ts";
-import { asksForQuestion, asksOverview, fairOverview, unfinishedOverview, fairTable, inventedQuestion, rushed, opensUnit, fairPlan, saysNext, unclear } from "../core/studyLesson.ts";
+import { asksForQuestion, asksOverview, fairOverview, ownTests, papersIn, unfinishedOverview, fairTable, inventedQuestion, rushed, opensUnit, fairPlan, saysNext, unclear } from "../core/studyLesson.ts";
 import { markdown } from "../core/studyPage.ts";
 import { createPcMediaTool } from "../core/integrations/pcMedia.ts";
 import { ToolRegistry } from "../core/tools.ts";
@@ -596,16 +596,20 @@ test("how a whole subject stands: heard, counted in code, and only what a paper 
   const subjects = ["Logic Design", "Probability & statistics"];
   for (const yes of ["logic design is tomorrow, how many topics does it have and how many did we finish", "how much of the syllabus is left", "what is left in probability", "make a plan for my logic design exam", "where should i start with logic design", "kitne topics baaki hai"]) assert.ok(asksOverview(yes, subjects), yes);
   for (const no of ["what is left in this step", "how do i start question 3 of probability", "lets go to unit 1", "i finished the topic box plot", "make a pdf plan for logic design", "how many tosses are left", "what should i start with"]) assert.ok(!asksOverview(no, subjects), no);
-  const given = "<papers>\n[SEE Jan 2025.pdf, page 1 of 1]\nQ1 convert the number; Q6 discuss the SR flip-flop\n[SEE Jan 2026.pdf, page 1 of 1]\nQ4 SR, JK, D and T Flip-flop 10. Q5 SISO, SIPO registers 10. Q2 multiplexer\n</papers>";
-  const reply = fairOverview(["Hi.", "Progress: 9 of 40", "", "## 1. Already covered", "| No. | Topic | How we know | Asked in | Time |", "|---|---|---|---|---|", "| 1 | Multiplexer | Done with me | SEE Jan 2026 Q2 (5 marks) | 10 min |",
-    "## 2. Still to do", "| No. | Topic | Asked in | Priority | Time |", "|---|---|---|---|---|", "| 1 | SR, JK, D and T flip-flops | SEE Jan 2025 Q6 (5 marks); SEE Jan 2026 Q4 (10 marks) | Medium | 45 min |",
-    "| 2 | Shift registers | SEE Jan 2025 Q3 (5 marks); SEE Jan 2026 Q5 (10 marks) | High | 35 min |", "| 3 | Quine-McCluskey method | SEE Jan 2026 Q9 (5 marks); SEE Jan 2019 Q1 | Very high | 30 min |", "**Total: 5 hours**"].join("\n"), given);
+  const given = "<outline>\n</outline>\n<papers>\n[SEE Jan 2025.pdf, page 1 of 1]\nQ1 convert the number; Q6 discuss the SR flip-flop\n[SEE Jan 2026.pdf, page 1 of 1]\nQ4 SR, JK, D and T Flip-flop 10. Q5 SISO, SIPO registers 10. Q2 multiplexer\n[TT1.pdf, page 1 of 1]\nDate: 06/10/2026 Q1 multiplexer\n[TT 2024.pdf, page 1 of 1]\nDate: 08/11/2024 Q1 Quine-McCluskey, SR flip-flop\n</papers>";
+  assert.deepEqual(ownTests(papersIn(given), Date.UTC(2026, 11, 29)), ["TT1"]);
+  const reply = fairOverview(["Hi.", "Progress: 9 of 40", "", "## 1. Already covered", "Nothing is noted yet.",
+    "## 2. Still to do", "| No. | Topic | Asked in | Priority | Time |", "| :--- | :--- | :--- | :--- | :--- |", "| 1 | SR, JK, D and T flip-flops | TT 2024 Q1 (1 mark); SEE Jan 2025 Q6 (5 marks); SEE Jan 2026 Q4 (10 marks) | Medium | 45 min |",
+    "| 2 | Multiplexer | SEE Jan 2026 Q2 (5 marks), TT1 Q1 (5 marks) | High | 25 min |", "| 3 | Shift registers | SEE Jan 2025 Q3 (5 marks); SEE Jan 2026 Q5 (10 marks) | High | 35 min |", "| 4 | Quine-McCluskey method | TT 2024 Q1 (5 marks); SEE Jan 2026 Q9 (5 marks); SEE Jan 2019 Q1 | Very high | 30 min |", "**Total: 5 hours**",
+    "## 3. What the old papers tell us", "Seen in <again>. Short of time: topics 1 (SR flip-flops), 3 (Shift registers). Start with Topic 3: Shift registers?"].join("\n"), given, Date.UTC(2026, 11, 29));
   assert.equal(unfinishedOverview(reply, "<outline>"), undefined);
   assert.match(unfinishedOverview("I looked at your slides: L1, L2-", "<outline>")!, /both tables/);
   assert.match(reply, /^Progress: 1 of 4$/m);
-  assert.match(reply, /^\| 2 \| SR.*Q6 \(5 marks\); SEE Jan 2026 Q4 \(10 marks\) \| Very high \| 45 min \|$/m);
+  assert.match(reply, /^\| 1 \| Multiplexer \| In your class test TT1 \| SEE Jan 2026 Q2 \(5 marks\); TT1 Q1 \(5 marks\) \| 10 min \|$/m);
+  assert.match(reply, /^\| 2 \| SR.*\| SEE Jan 2025 Q6 \(5 marks\); SEE Jan 2026 Q4 \(10 marks\); TT 2024 Q1 \(1 mark\) \| Very high \| 45 min \|$/m);
   assert.match(reply, /^\| 3 \| Shift registers \| SEE Jan 2026 Q5 \(10 marks\) \| Very high/m); // No register stands in the 2025 paper.
-  assert.match(reply, /^\| 4 \| Quine-McCluskey method \| – \| Medium/m);
+  assert.match(reply, /^\| 4 \| Quine-McCluskey method \| TT 2024 Q1 \(5 marks\) \| Medium/m);
   assert.match(reply, /^\*\*Total: 2 h\*\* \(1 h 50 min new, 10 min revision\)$/m);
+  assert.match(reply, /Seen in the old papers\. Short of time: SR flip-flops, Shift registers\. Start with Shift registers\?/);
   assert.match(markdown("Progress: 1 of 4"), /Left <b>3<\/b>.*<progress max="4" value="1">/);
 });

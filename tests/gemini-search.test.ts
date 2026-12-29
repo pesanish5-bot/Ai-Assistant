@@ -186,6 +186,6 @@ test("a long page gets more room, and an answer that broke off says why", async 
   let room = 0;
   const cut = { candidates: [{ content: { parts: [{ text: "Here is" }] }, finishReason: "MAX_TOKENS" }] };
   const provider = new GeminiGenerateProvider(options, async (_url, init) => { room = JSON.parse(String(init?.body)).generationConfig.maxOutputTokens; return new Response(`data: ${JSON.stringify(cut)}\n\n`); });
-  assert.equal((await provider.generate({ ...prompt, maxOutputTokens: 8_192 })).stopped, "MAX_TOKENS");
+  assert.equal((await provider.generate({ ...prompt, tools: [functionTool], maxOutputTokens: 8_192 })).stopped, "MAX_TOKENS");
   assert.equal(room, 8_192);
 });
