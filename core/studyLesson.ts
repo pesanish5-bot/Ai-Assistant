@@ -260,6 +260,14 @@ const SAYS_NEXT = /^\W*(?:(?:ok(?:ay)?|yes|yeah|clear|done|got it|understood|bro
 export const saysNext = (message: string, last = "") => SAYS_NEXT.test(message) && /\\boxed|\*\*answer/i.test(last);
 export const NEXT_ONE = "They say \"next\" after a question you solved. When the next question of the sheet is of the same kind, it is theirs to try: write only that question, word for word with its number and Ref, and one short sentence that it is their turn; no given values, no method, nothing solved. Only when it begins another kind of question: first the formulas for it as a table, then that one question solved.";
 
+const AGREES = /^\W*(?:(?:ok(?:ay)?|yes|yeah|yep|sure|start|begin|go|ahead|let'?s|lets|do|it|this|that|with|now|bro|please|haan?|ji|chalo|shuru|kar\w*|हाँ|हां|चलो|शुरू|করো|হ্যাঁ|শুরু)(?:\W+|$))+$/iu;
+/** "Yes, start" under the page of a whole subject brought a question about a thing he had never taught (2026-12-29). */
+export const startsPlan = (message: string, last = "") => {
+  if (!AGREES.test(message) || !/^Progress: \d+ of \d+$/m.test(last)) return undefined;
+  const topic = /I would begin with \*\*(.+?)\*\*/.exec(last)?.[1];
+  return `They said yes to your plan. This topic is new to them, so teach it now from the very beginning${topic ? `: ${topic}` : ", the one you wanted to begin with"}. The whole lesson of a new topic as described below, with what it is, how it works, and one old question solved to the end. Do not ask them anything before that. When the topic holds several things, begin with the simplest one and say in one line which come after it.`;
+};
+
 const LEVEL = /^(\s*\|.*\|)([^|\n]*)\|\s*\**(?:very high|high|medium|low)\**\s*(\|[^|\n]*\|\s*)$/gim;
 /** How much a row matters follows from the papers it names, and the total from its times: both are worked out here. */
 export const fairPlan = (reply: string) => planTotal(!/^\s*\|.*\basked in\b[^|]*\|\s*priority\s*\|/im.test(reply) ? reply : reply.replace(LEVEL, (row, start: string, asked: string, end: string) => {

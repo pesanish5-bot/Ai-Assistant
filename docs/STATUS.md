@@ -5,6 +5,7 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
 
+- **v0.2.104** (2026-12-29, D-183): "yes, start" under an overview brought a question on something never taught; it now begins the lesson of that topic (`startsPlan`). The broken streams are Google's `UNAVAILABLE` in the middle of an answer (seen in the log); the second request brought the whole page.
 - **v0.2.103** (2026-12-29, D-183): the plan under an overview ("How we go on", total, where to begin) is built from the two tables, so it can no longer begin with a covered topic. In Hindi and Bengali the model's own words stay.
 - **v0.2.102** (2026-12-29, D-183): Google's stream sometimes closes in the middle of an answer without a finish reason; the half was then shown as the answer. It is now fetched once more in one piece (`generateInPieces`), and the log says `answer.broke` with the reason.
 - **v0.2.101** (2026-12-29, D-183): the first full overview had 0 topics covered and every topic "Very high". `fairOverview` now builds both tables itself: what a class test of this term asked (by the date printed on it) counts as covered, with that reason beside it; "Very high" needs two final papers or 10 marks in one. A stream that closes without a finish reason counts as cut. v0.2.100 was shipped with one new test failing (the test was wrong, not the code); fixed here.
