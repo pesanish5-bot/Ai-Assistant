@@ -4,8 +4,8 @@
 .calendar :is(.when, .day-card) button { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 1.25rem; border: 1px solid var(--line); border-radius: 23px; background: rgba(4, 28, 35, .72); color: var(--text); cursor: pointer; }
 .calendar :is(.when, .day-card) button:hover:enabled { border-color: var(--mood); background: rgba(11, 50, 59, .9); }
 .calendar :is(.when, .day-card) button:disabled { opacity: .45; cursor: default; }
-.calendar .day-card button.main { border-color: var(--gold); background: var(--gold); color: var(--on-gold); font-weight: 600; }
-.calendar .day-card button.main:hover:enabled { background: #ffd896; }
+.calendar .day-card button.main { border-color: var(--lit-edge, var(--gold)); background: var(--lit-strong, var(--gold)); color: var(--on-gold); font-weight: 600; }
+.calendar .day-card button.main:hover:enabled { filter: brightness(1.12); }
 .calendar button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
 .calendar :is(small, .quiet) { color: var(--muted); font-size: .875rem; }
 

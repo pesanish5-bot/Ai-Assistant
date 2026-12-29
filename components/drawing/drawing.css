@@ -23,7 +23,7 @@
 .drawing .steps span { margin-right: auto; color: var(--muted); font-size: .9rem; }
 .drawing .steps button { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 22px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
 .drawing .steps button:hover:enabled { border-color: var(--gold); } .drawing .steps button:disabled { opacity: .4; cursor: default; } .drawing .steps button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
-.drawing .steps button.next { border-color: var(--gold); background: var(--gold); color: #2b1500; font-weight: 600; }
+.drawing .steps button.next { border-color: var(--lit-edge, var(--gold)); background: var(--lit-strong, var(--gold)); color: var(--on-lit, #2b1500); font-weight: 600; }
 .drawing .flow { display: grid; justify-items: center; gap: 30px; margin: 0; padding: 0; list-style: none; }
 .drawing .flow li { position: relative; max-width: 90%; padding: 9px 18px; border: 1px solid var(--line); border-radius: 14px; background: rgba(159, 214, 208, .12); text-align: center; }
 .drawing .flow li[data-now] { border-color: var(--gold); } .drawing .flow li[hidden] { display: none; }
