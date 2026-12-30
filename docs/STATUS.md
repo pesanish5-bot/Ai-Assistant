@@ -5,6 +5,7 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
 
+- **Website** (2026-12-30): online with v0.2.109 (whole-subject PDF fix, D-184) as 20261230-021407; 0.2.110 and 0.2.111 are PC only.
 - **v0.2.111** (2026-12-30, D-186): when no answer comes, Bakshi says in plain words what happened and what to do ("Google is busy right now... Wait a minute and ask me again"), naming the company in use, instead of "model provider", "billing" or "server log". The window's own notices too. Wording in core/brainFailure.ts.
 - **v0.2.110** (2026-12-30, D-185): the PC now says where questions go: under the chat box ("Goes to Google, where people may read it. Bakshi can make mistakes.") and longer in Menu, Brain; the words follow the brain in use. When Bakshi is worried about someone he asks how they are once a day, not in every answer.
 - **v0.2.108** (2026-12-30, D-184): a PDF waits 20, 40 and 60 s when Google breaks off, not only when it says "busy". On the website a PDF that failed because the model did not answer no longer uses up one of the three.
