@@ -70,7 +70,7 @@ test("a long streamed answer that times out keeps the delivered text (reliabilit
     assert.match(last.response.human, /^Once upon a time.*over the river\.$/);
     const saved = runtime.conversation.snapshot("local").messages.at(-1);
     assert.equal(saved?.role, "assistant");
-    assert.doesNotMatch(saved?.text ?? "", /could not complete/);
+    assert.doesNotMatch(saved?.text ?? "", /could not finish/);
     assert.ok(logger.records.some((record) => record.event === "brain.partial"));
   } finally {
     await rm(dir, { recursive: true, force: true });

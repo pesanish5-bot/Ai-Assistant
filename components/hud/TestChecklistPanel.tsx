@@ -19,7 +19,7 @@ export default function TestChecklistPanel() {
         const body = await response.json() as { checks: TestCheckRecords };
         if (!controller.signal.aborted) setChecks(body.checks);
       })
-      .catch(() => { if (!controller.signal.aborted) setNotice("Checklist unavailable. Reload the HUD to try again."); });
+      .catch(() => { if (!controller.signal.aborted) setNotice("Checklist unavailable. Reload this window to try again."); });
     return () => controller.abort();
   }, []);
 

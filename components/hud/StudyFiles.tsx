@@ -35,8 +35,8 @@ export default function StudyFiles({ onPractise }: { onPractise: (question: stri
     try {
       const response = await fetch("/api/study", { cache: "no-store", headers: deviceAuthHeaders(), signal });
       if (response.ok) setView(await response.json() as StudyView);
-      else setNotice("Course files are unavailable. Reload the HUD to try again.");
-    } catch { if (!signal?.aborted) setNotice("Course files are unavailable. Reload the HUD to try again."); }
+      else setNotice("Course files are unavailable. Reload this window to try again.");
+    } catch { if (!signal?.aborted) setNotice("Course files are unavailable. Reload this window to try again."); }
   }, []);
 
   useEffect(() => {

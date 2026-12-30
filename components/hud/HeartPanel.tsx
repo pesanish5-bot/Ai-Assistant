@@ -31,7 +31,7 @@ export default function HeartPanel() {
       if (response.ok) setView(body);
       setNotice(response.ok ? "" : body.error ?? "That did not work. Please try again.");
     } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError")) setNotice("Bakshi's notes are unavailable. Reload the HUD to try again.");
+      if (!(error instanceof DOMException && error.name === "AbortError")) setNotice("Bakshi's notes are unavailable. Reload this window to try again.");
     }
   }, []);
 

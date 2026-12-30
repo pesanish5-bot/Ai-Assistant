@@ -90,7 +90,7 @@ export async function POST(request: Request) {
         } catch {
           controller.enqueue(encoder.encode(`${JSON.stringify({
             type: "error",
-            response: { status: "error", requestId: "stream", human: "Bakshi could not stream that reply." },
+            response: { status: "error", requestId: "stream", human: "The answer broke off. Ask me again." },
           })}\n`));
         } finally {
           controller.close();

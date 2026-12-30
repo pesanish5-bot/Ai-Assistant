@@ -198,7 +198,7 @@ test("missing Gemini key returns a local message for both text and streamed voic
   });
   const data = await fixture(undefined, { BAKSHI_LLM_PROVIDER: "gemini", GEMINI_API_KEY: " " });
   try {
-    const message = "No AI key is set. Add GEMINI_API_KEY to .env.local and restart Bakshi (see docs/SETUP.md step 3).";
+    const message = "I need a key before I can answer. Put GEMINI_API_KEY in the file .env.local, then restart me. Step 3 in docs/SETUP.md shows how.";
     const text = await data.runtime.execute({ message: "How are you?" });
     assert.ok("human" in text);
     assert.equal(text.human, message);
@@ -405,7 +405,7 @@ test("Gemini credential errors show fixed instructions without leaking upstream 
     try {
       const reply = await data.runtime.execute({ message: "How are you?" });
       assert.equal(reply.status, "error");
-      if (reply.status === "error") assert.equal(reply.human, "Your AI key was rejected. Check GEMINI_API_KEY in .env.local.");
+      if (reply.status === "error") assert.equal(reply.human, "Google did not accept my key. Put a working GEMINI_API_KEY in the file .env.local, then restart me.");
       const snapshot = await data.runtime.diagnostics();
       assert.equal(snapshot.providerKeyPresent, true);
       for (const output of [reply, snapshot, data.logger.records]) {

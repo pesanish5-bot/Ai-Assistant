@@ -26,7 +26,7 @@ export default function FeaturesPanel() {
         const body = await response.json() as { features: FeatureState };
         if (!controller.signal.aborted) setFeatures(body.features);
       })
-      .catch(() => { if (!controller.signal.aborted) setNotice("Feature settings unavailable. Reload the HUD to try again."); });
+      .catch(() => { if (!controller.signal.aborted) setNotice("Feature settings unavailable. Reload this window to try again."); });
     return () => controller.abort();
   }, []);
 
@@ -40,7 +40,7 @@ export default function FeaturesPanel() {
         body: JSON.stringify({ [key]: enabled }),
       });
       if (!response.ok) {
-        setNotice(response.status === 409 ? "This feature is disabled or unavailable in the launch configuration." : "Could not change the feature. Try again from the HUD.");
+        setNotice(response.status === 409 ? "This feature is switched off in Bakshi's settings file, so it cannot be turned on here." : "Could not change the feature. Please try again.");
         return;
       }
       setFeatures(((await response.json()) as { features: FeatureState }).features);

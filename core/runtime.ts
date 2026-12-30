@@ -45,6 +45,7 @@ import { ScreenWatch, WATCH_PROMPT } from "./screenWatch.ts";
 import { SiteWatch } from "./siteWatch.ts";
 import { StudyFiles } from "./studyFiles.ts";
 import { StudyPapers } from "./studyPapers.ts";
+import { brainFailureMessage } from "./brainFailure.ts";
 import { Heart } from "./heart.ts";
 import { StudyMode } from "./studyMode.ts";
 import { StudyPlan } from "./studyPlan.ts";
@@ -867,7 +868,7 @@ export class BakshiRuntime {
           return;
         }
         this.logger.log("error", "brain.failed", { requestId, code, reason: safeToolError(error) });
-        const response: RuntimeResponse = { status: "error", requestId, human: this.brainFailureMessage(code) };
+        const response: RuntimeResponse = { status: "error", requestId, human: this.failure(code) };
         await this.finalizeSession(sessionId, request, response, source, { startedAt, firstTextAt, streamed: true });
         yield { type: "error", response };
       }
@@ -976,7 +977,7 @@ export class BakshiRuntime {
       return {
         status: "error",
         requestId,
-        human: "Bakshi could not complete that request. Check the server log for the safe error summary.",
+        human: "Something went wrong and I could not finish that. Ask me again in a moment.",
       };
     }
   }
@@ -993,19 +994,8 @@ export class BakshiRuntime {
   }
 
   /** User-facing wording for a model failure after the whole fallback chain was tried. */
-  private brainFailureMessage(code: string): string {
-    const local = this.config.brain?.provider === "local";
-    if (code === "authentication") return local
-      ? "The local model endpoint denied access. Check its settings in .env.local."
-      : `Your AI key was rejected. Check ${this.brainKeyName()} in .env.local.`;
-    if (code === "rate_limit") return "The model provider rejected this request because of a usage or rate limit. Check your API billing and retry later.";
-    if (code === "timeout") return "The model response timed out. Local skill and dictation commands are still available.";
-    if (code === "configuration") return "The model provider rejected the request configuration. Check the model name in .env.local and restart Bakshi.";
-    if (code === "unavailable") return local
-      ? "The local model server is not reachable. Start it, then try again. Local skill and dictation commands are still available."
-      : "The model provider is not reachable right now. Check the internet connection. Local skill and dictation commands are still available.";
-    if (code === "approval_missing") return "Nothing was sent or changed: that approval was not confirmed with Yes in the Windows dialog, or it expired. Ask again and click Yes in the dialog.";
-    return "The conversational brain could not complete this request. Nothing was sent or changed in your external applications.";
+  private failure(code: string): string {
+    return brainFailureMessage(code, this.chosenModel ? "openrouter" : this.config.brain?.provider, this.brainKeyName());
   }
 
   private async applyCompanionGuidance(): Promise<void> {
@@ -1025,10 +1015,10 @@ export class BakshiRuntime {
         return {
           status: "unsupported",
           requestId,
-          human: `No AI key is set. Add ${this.brainKeyName()} to .env.local and restart Bakshi (see docs/SETUP.md step 3).`,
+          human: `I need a key before I can answer. Put ${this.brainKeyName()} in the file .env.local, then restart me. Step 3 in docs/SETUP.md shows how.`,
         };
       }
-      return { status: "unsupported", requestId, human: `Bakshi's conversational brain needs configuration. Add ${this.brainKeyName()} privately in .env.local and restart Bakshi. Local dictation, plan, inbox, metrics, trends, and Vault commands still work.` };
+      return { status: "unsupported", requestId, human: `No AI is set up yet, so I cannot answer questions. Put ${this.brainKeyName()} in the file .env.local, then restart me. Your tasks and notes still work.` };
     }
     const route: RouteDecision = { target: { type: "workflow", id: "conversation" }, score: 0, matchedPhrase: "conversation" };
     const sessionId = request.sessionId ?? "local";
@@ -1050,7 +1040,7 @@ export class BakshiRuntime {
       if (error instanceof BrainChangedError) return { status: "error", requestId, human: error.message };
       const code = error instanceof ModelProviderError ? error.code : error instanceof PermissionConfirmationError ? "approval_missing" : "conversation_failed";
       this.logger.log("error", "brain.failed", { requestId, code, reason: safeToolError(error) });
-      return { status: "error", requestId, human: this.brainFailureMessage(code) };
+      return { status: "error", requestId, human: this.failure(code) };
     }
   }
 }

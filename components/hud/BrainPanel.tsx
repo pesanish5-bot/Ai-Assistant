@@ -28,7 +28,7 @@ export default function BrainPanel() {
         if (!response.ok) throw new Error();
         if (!controller.signal.aborted) setState(await response.json() as BrainState);
       })
-      .catch(() => { if (!controller.signal.aborted) setNotice("Brain settings unavailable. Reload the HUD to try again."); });
+      .catch(() => { if (!controller.signal.aborted) setNotice("Brain settings unavailable. Reload this window to try again."); });
     return () => controller.abort();
   }, []);
 

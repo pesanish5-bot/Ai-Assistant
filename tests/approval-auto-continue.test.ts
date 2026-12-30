@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { WRITE_RESOLVED_EVENT } from "../lib/hudEvents.ts";
+import { brainFailureMessage } from "../core/brainFailure.ts";
 
 const read = (file: string) => readFile(new URL(`../${file}`, import.meta.url), "utf8");
 
@@ -17,7 +18,7 @@ test("the HUD bridge forwards only the dialog outcome for a challenge id", async
 test("a missing or expired approval gets a clear message, not a generic failure", async () => {
   const runtime = await read("core/runtime.ts");
   assert.equal((runtime.match(/error instanceof PermissionConfirmationError \? "approval_missing"/g) ?? []).length, 2, "text and stream replies");
-  assert.match(runtime, /code === "approval_missing"\) return "Nothing was sent or changed: that approval was not confirmed with Yes in the Windows dialog/);
+  assert.match(brainFailureMessage("approval_missing", "gemini", ""), /did not send or change anything.*not answered with Yes/);
 });
 
 test("the console continues on Yes and cancels on No, only for its own pending write", async () => {

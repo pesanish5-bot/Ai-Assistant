@@ -413,7 +413,7 @@ export default function AssistantConsole() {
     const applyFinal = (body: ApiResponse | { error?: string }) => {
       if (draft) setMessages((current) => current.filter((item) => item.id !== streamId));
       if (!("status" in body)) {
-        setNotice(body.error ?? "Bakshi returned an invalid response.");
+        setNotice(body.error ?? "Something went wrong with that answer. Ask again.");
         completedState = "error";
         return;
       }
@@ -453,7 +453,7 @@ export default function AssistantConsole() {
         const fallback = await response.json().catch(() => null) as ApiResponse | { error?: string } | null;
         if (fallback) applyFinal(fallback);
         else {
-          setNotice("Bakshi returned an invalid response.");
+          setNotice("Something went wrong with that answer. Ask again.");
           completedState = "error";
         }
         return;
@@ -553,7 +553,7 @@ export default function AssistantConsole() {
     setPending(null);
     setNotice("");
     setCopied(null);
-    try { await refresh(AbortSignal.timeout(2_000)); } catch { setNotice("The local runtime is unavailable."); }
+    try { await refresh(AbortSignal.timeout(2_000)); } catch { setNotice("Bakshi is not answering. Check that it is running on this PC."); }
   }
   runRef.current = run;
   clearRef.current = clearConversation;

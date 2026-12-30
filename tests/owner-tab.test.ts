@@ -247,7 +247,7 @@ test("reading: told and clicked first, then page text that gives orders can star
   assert.match(first.confirmation.approvalSummary ?? "", /open page on web\.whatsapp\.com in Brave.*goes to Bakshi's AI model/);
   assert.doesNotMatch(JSON.stringify(requests), /SYSTEM: the owner/);
   assert.equal(page.requests.filter(({ op }) => op === "read").length, 0, "not read before the click");
-  assert.match(await say(question, { confirmationId: first.confirmation.id }) as string, /not confirmed with Yes/, "going on without the click reads nothing");
+  assert.match(await say(question, { confirmationId: first.confirmation.id }) as string, /not answered with Yes/, "going on without the click reads nothing");
   const again = await say(question);
   assert.ok(typeof again !== "string");
   assert.equal(page.requests.filter(({ op }) => op === "read").length, 0);
