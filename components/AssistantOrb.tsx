@@ -12,7 +12,7 @@ import type { FaceState } from "@/lib/faceState";
 import { createOrbScene, type OrbSceneApi } from "@/lib/orbScene";
 import { HandTracker, type TrackerStatus } from "@/lib/handTracker";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
-import { APPROVAL_EVENT, ORB_TAP_EVENT, VOICE_LOAD_EVENT } from "@/lib/hudEvents";
+import { APPROVAL_EVENT, ORB_TAP_EVENT, sendGesture, VOICE_LOAD_EVENT } from "@/lib/hudEvents";
 import s from "./hud/Hud.module.css";
 
 const MODE_LABEL: Record<TrackerStatus["mode"], string> = {
@@ -323,7 +323,11 @@ export default function AssistantOrb() {
 
     let tracker: HandTracker;
     tracker = new HandTracker(video, overlay, {
-      onRotate: (dt, dp) => sceneRef.current?.rotateBy(dt, dp),
+      onRotate: (dt, dp) => { if (!sendGesture({ kind: "turn", across: dt })) sceneRef.current?.rotateBy(dt, dp); },
+      onGesture: (gesture) => {
+        if (gesture.kind !== "stop") sendGesture(gesture);
+        else if (["thinking", "working", "speaking"].includes(faceRef.current)) void requestStop();
+      },
       onZoom: (factor) => sceneRef.current?.zoomBy(factor),
       onStatus: setStatus,
       onError: () => {
@@ -352,7 +356,7 @@ export default function AssistantOrb() {
       setError(message);
       publishCameraState("error", message);
     }
-  }, [publishCameraState]);
+  }, [publishCameraState, requestStop]);
 
   const toggleGestures = useCallback(() => {
     if (trackerRef.current) stopGestures();
@@ -562,7 +566,7 @@ export default function AssistantOrb() {
           aria-pressed={cameraOn}
           onClick={toggleGestures}
           disabled={camera === "starting"}
-          title="Control the orb with your hands (G)"
+          title="Use your hands: an open hand stops him, a swipe turns the page (G)"
         >
           {camera === "starting" ? "Starting…" : camera === "error" ? "Retry gestures" : "Gestures"}
         </button>
@@ -587,8 +591,9 @@ export default function AssistantOrb() {
       <p className={s.hint}>
         {cameraOn ? (
           <>
-            <span><Key>Pinch</Key> and move to spin</span>
-            <span><Key>Both hands</Key> spread to zoom</span>
+            <span><Key>Open hand</Key> stops him</span>
+            <span><Key>Swipe</Key> next page</span>
+            <span><Key>Pinch</Key> turn; in the chat down for help, up for alone</span>
           </>
         ) : (
           <>

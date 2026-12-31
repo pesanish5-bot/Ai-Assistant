@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { isOpenHand } from "../lib/handTracker.ts";
 import { InteractionEventBus } from "../interaction/events.ts";
 import { cameraReadiness } from "../interaction/gesture/cameraState.ts";
 import {
@@ -167,4 +168,50 @@ test("one broken interaction listener does not block later listeners", () => {
   });
   assert.equal(errors.length, 1);
   assert.deepEqual(delivered, ["active"]);
+});
+
+const open = (x: number, y = 0.5): HandGestureObservation => ({ id: "Right", pinchRatio: 1.2, grab: { x, y }, palm: { x, y } });
+
+test("an open hand held still says stop once, and a passing hand does not", () => {
+  const controller = new GestureController();
+  const seen = (from: number, to: number, step = 0) => Array.from({ length: Math.round((to - from) / 50) }, (_, i) => controller.update([open(0.5 + i * step)], 1, from + i * 50).intent?.kind).filter(Boolean);
+  assert.deepEqual(seen(1000, 1500), []);
+  assert.deepEqual(seen(1500, 4000), ["stop"]);
+  controller.update([], 0, 4300);
+  assert.deepEqual(seen(5000, 6500, 0.012), [], "a hand that drifts along means nothing");
+});
+
+test("a quick open hand turns one page, also when it is blurred in between or comes back", () => {
+  const controller = new GestureController();
+  assert.equal(controller.update([open(0.8)], 1, 1000).intent, null);
+  assert.equal(controller.update([{ id: "Right", pinchRatio: 0.9, grab: { x: 0.6, y: 0.5 } }], 1, 1100).intent, null);
+  assert.deepEqual(controller.update([open(0.45)], 1, 1200).intent, { kind: "swipe", to: "next" });
+  controller.update([open(0.5)], 1, 1300);
+  assert.equal(controller.update([open(0.85)], 1, 1450).intent, null, "coming back is not a second page");
+  controller.update([], 0, 2000);
+  controller.update([open(0.2)], 1, 2500);
+  assert.deepEqual(controller.update([open(0.55)], 1, 2700).intent, { kind: "swipe", to: "previous" });
+});
+
+test("a pinch pulled down asks for help when it is let go; a sideways or lost one does not", () => {
+  const drag = (toX: number, toY: number, end: "open" | "gone", ms = 800) => {
+    const controller = new GestureController({ smoothing: 1 });
+    controller.update([hand("Right", 0.2, 0.5, 0.5)], 1, 1000);
+    assert.equal(controller.update([hand("Right", 0.2, toX, toY)], 1, 1000 + ms).intent?.kind, "spin");
+    return controller.update(end === "open" ? [hand("Right", 0.7, toX, toY)] : [], end === "open" ? 1 : 0, 1050 + ms).intent;
+  };
+  assert.deepEqual(drag(0.52, 0.8, "open"), { kind: "help", to: "more" });
+  assert.deepEqual(drag(0.5, 0.2, "open"), { kind: "help", to: "less" });
+  assert.equal(drag(0.8, 0.8, "open"), null);
+  assert.equal(drag(0.5, 0.8, "gone"), null);
+  assert.equal(drag(0.5, 0.8, "open", 4000), null);
+});
+
+test("an open hand is told from a fist and from a pinch", () => {
+  const points = Array.from({ length: 21 }, () => ({ x: 0.5, y: 0.9 }));
+  for (const [joint, tip] of [[6, 8], [10, 12], [14, 16], [18, 20]]) { points[joint!] = { x: 0.5, y: 0.5 }; points[tip!] = { x: 0.5, y: 0.3 }; }
+  assert.equal(isOpenHand(points, 1), true);
+  assert.equal(isOpenHand(points, 0.3), false);
+  points[16] = { x: 0.5, y: 0.6 };
+  assert.equal(isOpenHand(points, 1), false);
 });

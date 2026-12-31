@@ -16,7 +16,8 @@ interface StudyView {
   /** What the student told Bakshi; null until they do. */
   plan: {
     about: string; style: string; rules: string[];
-    subjects: Array<{ name: string; exams: Array<{ name: string; date: string; when: string; mark?: string }>; done: number; hard: string[] }>;
+    subjects: Array<{ name: string; exams: Array<{ name: string; date: string; when: string; mark?: string }>; done: number; hard: string[]; alone: string[] }>;
+    mistakes: Array<{ topic: string; text: string; fixed: boolean }>;
   } | null;
 }
 
@@ -180,16 +181,23 @@ export default function StudyFiles({ onPractise }: { onPractise: (question: stri
               {view.plan.about && <p>{view.plan.about}</p>}
               {view.plan.rules.length > 0 && <p>Your rules: {view.plan.rules.join(" ")}</p>}
               <ul className={s.list}>
-                {view.plan.subjects.map(({ name, exams, done, hard }) => (
+                {view.plan.subjects.map(({ name, exams, done, hard, alone }) => (
                   <li key={name}>
                     <span>
                       {[name, ...exams.map(exam => `${exam.name}: ${exam.mark ?? exam.when}`)].join(", ")}
                       {done > 0 && `, ${done} ${done === 1 ? "topic" : "topics"} done`}
                       {hard.length > 0 && `, hard: ${hard.join(", ")}`}
+                      {alone.length > 0 && `. You don't need Bakshi for: ${alone.join(", ")}`}
                     </span>
                   </li>
                 ))}
               </ul>
+              {view.plan.mistakes.length > 0 && (
+                <details>
+                  <summary>Your mistakes: {view.plan.mistakes.filter(({ fixed }) => fixed).length} of {view.plan.mistakes.length} solved alone since</summary>
+                  <ul className={s.list}>{view.plan.mistakes.map(({ topic, text, fixed }, i) => <li key={i}><span>{fixed ? "Solved. " : ""}{topic}: {text}</span></li>)}</ul>
+                </details>
+              )}
               <p className={s.fine}>To correct something, just tell him. This stays on this PC and goes to Gemini only when you study with him.</p>
               <button type="button" className={s.smallBtn} disabled={busy} onClick={() => { if (window.confirm("Forget your course, exams, marks, rules and progress? Your files stay.") && window.confirm("Last check: Bakshi forgets all of it and this can't be undone. Really forget it?")) void change({ action: "forget-plan" }); }}>
                 Forget all of it

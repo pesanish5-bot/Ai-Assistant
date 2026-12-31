@@ -14,11 +14,19 @@ export interface HandGestureObservation {
   id: string;
   pinchRatio: number;
   grab: GesturePoint;
+  /** Where the palm is, while the hand is open towards the camera. */
+  palm?: GesturePoint;
 }
 
 export type GestureIntent =
   | { kind: "spin"; deltaTheta: number; deltaPhi: number }
-  | { kind: "zoom"; factor: number };
+  | { kind: "zoom"; factor: number }
+  /** An open hand held still. */
+  | { kind: "stop" }
+  /** An open hand moved across: next is to the left, as with a page. */
+  | { kind: "swipe"; to: "next" | "previous" }
+  /** A pinch pulled down (more) or pushed up (less), known when it is let go. */
+  | { kind: "help"; to: "more" | "less" };
 
 export interface GestureFrameResult {
   status: TrackerStatus;
@@ -47,6 +55,12 @@ export const DEFAULT_GESTURE_OPTIONS: Readonly<GestureControllerOptions> = {
   maximumZoomFactor: 1.18,
 };
 
+const HOLD_MS = 600, HOLD_STILL = 0.05;
+const SWIPE_MS = 400, SWIPE_FAR = 0.28, REST_MS = 900;
+/** A fast hand is blurred: for this long it may go unseen. */
+const BLUR_MS = 200;
+const PULL_FAR = 0.2, PULL_MS = 2_500;
+
 interface HandState {
   pinching: boolean;
   grab: GesturePoint;
@@ -68,6 +82,10 @@ export class GestureController {
   private previousMode: GestureMode = "idle";
   private previousSpinGrab: GesturePoint | null = null;
   private previousZoomDistance: number | null = null;
+  private pull: { from: GesturePoint; to: GesturePoint; at: number } | null = null;
+  private palms: Array<GesturePoint & { at: number }> = [];
+  private held: { from: GesturePoint; at: number; told: boolean } | null = null;
+  private restUntil = 0;
 
   constructor(options: Partial<GestureControllerOptions> = {}) {
     this.options = { ...DEFAULT_GESTURE_OPTIONS, ...options };
@@ -76,6 +94,7 @@ export class GestureController {
   update(
     observations: readonly HandGestureObservation[],
     handsDetected = observations.length,
+    now = performance.now(),
   ): GestureFrameResult {
     const pinchedGrabs: GesturePoint[] = [];
     const seen = new Set<string>();
@@ -113,6 +132,15 @@ export class GestureController {
     }
 
     const mode = classifyGestureMode(pinchedGrabs.length);
+    let released: typeof this.pull = null;
+    if (mode === "spin") {
+      this.pull ??= { from: pinchedGrabs[0], to: pinchedGrabs[0], at: now };
+      this.pull.to = pinchedGrabs[0];
+    } else {
+      // Only a hand that is still seen let go; one that left the picture did not.
+      if (mode === "idle" && observations.length) released = this.pull;
+      this.pull = null;
+    }
     if (mode !== this.previousMode) {
       this.previousSpinGrab = null;
       this.previousZoomDistance = null;
@@ -161,7 +189,29 @@ export class GestureController {
       this.previousZoomDistance = distance;
     }
 
-    return { status: { hands: handsDetected, mode }, intent };
+    if (!intent && released) intent = pulled(released, now);
+    const palm = mode === "idle" && observations.length === 1 ? observations[0].palm : undefined;
+    return { status: { hands: handsDetected, mode }, intent: this.openHand(palm, now) ?? intent };
+  }
+
+  private openHand(palm: GesturePoint | undefined, now: number): GestureIntent | null {
+    if (!palm) {
+      if (now - (this.palms.at(-1)?.at ?? 0) > BLUR_MS) { this.palms = []; this.held = null; }
+      return null;
+    }
+    this.palms = [...this.palms.filter(({ at }) => now - at <= SWIPE_MS), { ...palm, at: now }];
+    if (!this.held || Math.hypot(palm.x - this.held.from.x, palm.y - this.held.from.y) > HOLD_STILL) this.held = { from: palm, at: now, told: false };
+    const dx = palm.x - this.palms[0].x, dy = palm.y - this.palms[0].y;
+    if (Math.abs(dx) > SWIPE_FAR && Math.abs(dy) < Math.abs(dx) / 2) {
+      this.palms = [];
+      // The hand comes back the same way; that is not a second swipe.
+      if (now < this.restUntil) return null;
+      this.restUntil = now + REST_MS;
+      return { kind: "swipe", to: dx < 0 ? "next" : "previous" };
+    }
+    if (this.held.told || now - this.held.at < HOLD_MS) return null;
+    this.held.told = true;
+    return { kind: "stop" };
   }
 
   reset(): void {
@@ -169,5 +219,15 @@ export class GestureController {
     this.previousMode = "idle";
     this.previousSpinGrab = null;
     this.previousZoomDistance = null;
+    this.pull = null;
+    this.palms = [];
+    this.held = null;
+    this.restUntil = 0;
   }
+}
+
+function pulled({ from, to, at }: { from: GesturePoint; to: GesturePoint; at: number }, now: number): GestureIntent | null {
+  const dx = to.x - from.x, dy = to.y - from.y;
+  if (now - at > PULL_MS || Math.abs(dy) < PULL_FAR || Math.abs(dx) > Math.abs(dy) / 2) return null;
+  return { kind: "help", to: dy > 0 ? "more" : "less" };
 }

@@ -6,6 +6,7 @@ import {
 import {
   DEFAULT_GESTURE_OPTIONS,
   GestureController,
+  type GestureIntent,
   type GestureMode,
   type HandGestureObservation,
   type TrackerStatus,
@@ -27,12 +28,16 @@ const WRIST = 0;
 const THUMB_TIP = 4;
 const INDEX_TIP = 8;
 const MIDDLE_MCP = 9;
+/** The four fingers: the middle joint and the tip. */
+const FINGERS = [[6, 8], [10, 12], [14, 16], [18, 20]] as const;
 
 export interface HandTrackerCallbacks {
   /** Called when a single pinched hand drags: deltas in mirrored normalized coords. */
   onRotate(deltaTheta: number, deltaPhi: number): void;
   /** Called when both hands pinch and spread/close: multiply camera distance by factor. */
   onZoom(factor: number): void;
+  /** An open hand held still or moved across, or a pinch pulled up or down. */
+  onGesture?(gesture: Exclude<GestureIntent, { kind: "spin" | "zoom" }>): void;
   onStatus(status: TrackerStatus): void;
   /** A runtime camera/model failure after successful initialization. */
   onError(error: unknown): void;
@@ -201,6 +206,7 @@ export class HandTracker {
           x: 1 - (lm[THUMB_TIP].x + lm[INDEX_TIP].x) / 2,
           y: (lm[THUMB_TIP].y + lm[INDEX_TIP].y) / 2,
         },
+        ...(isOpenHand(lm, pinchRatio) ? { palm: { x: 1 - lm[MIDDLE_MCP].x, y: lm[MIDDLE_MCP].y } } : {}),
       });
     });
 
@@ -233,7 +239,7 @@ export class HandTracker {
           factor: result.intent.factor,
         },
       });
-    }
+    } else if (result.intent) this.callbacks.onGesture?.(result.intent);
 
     this.emitStatus(result.status);
   }
@@ -288,6 +294,11 @@ export class HandTracker {
   }
 }
 
-function dist2d(a: NormalizedLandmark, b: NormalizedLandmark): number {
+/** All four fingers are stretched and the thumb is away from them. */
+export function isOpenHand(lm: ReadonlyArray<{ x: number; y: number }>, pinchRatio: number): boolean {
+  return pinchRatio > 0.6 && FINGERS.every(([joint, tip]) => dist2d(lm[WRIST], lm[tip]) > dist2d(lm[WRIST], lm[joint]) * 1.15);
+}
+
+function dist2d(a: { x: number; y: number }, b: { x: number; y: number }): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }

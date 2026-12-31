@@ -29,5 +29,17 @@ export const STUDY_START_EVENT = "bakshi:study-start";
 /** Put words into the message box for the owner to send or change (detail: { text }). */
 export const DRAFT_EVENT = "bakshi:draft";
 
+/**
+ * A hand gesture (or its key) for whatever is open. The calendar and the chat take what they know with preventDefault;
+ * `turn` that nobody took moves the orb. None of them can answer an approval.
+ */
+export const GESTURE_EVENT = "bakshi:gesture";
+export type HudGesture = { kind: "turn"; across: number } | { kind: "swipe"; to: "next" | "previous" } | { kind: "help"; to: "more" | "less" };
+
+/** Whether something open took it. */
+export function sendGesture(gesture: HudGesture): boolean {
+  return !window.dispatchEvent(new CustomEvent<HudGesture>(GESTURE_EVENT, { detail: gesture, cancelable: true }));
+}
+
 /** Show a PDF Bakshi made (detail: { id }). */
 export const OPEN_PDF_EVENT = "bakshi:open-pdf";

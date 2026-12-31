@@ -1,0 +1,87 @@
+import { DIRECTIONS } from "./paths.ts";
+import { EXAM_DAY } from "./studyPlan.ts";
+
+/** A special way to talk for a while, started by what they say. There is no button and no menu for it: it costs nothing until someone wants it. */
+export interface Way {
+  id: string;
+  /** How to start it, as told to the user. */
+  say: string;
+  start: RegExp;
+  note: string;
+  /** Needs what he knows about their studies. */
+  study?: true;
+  /** Writes down progress with save_progress. */
+  saves?: true;
+}
+
+/** Said by the app itself; the next answer to one of these is kept as something they did alone. */
+export const EVENING = "What did you work out on your own today?";
+export const RETURN = "What did you do without me?";
+
+export const WAYS: readonly Way[] = [
+  { id: "teach_back", study: true, say: "let me teach it back", start: /\bteach (?:it |this |that )?(?:to )?(?:you )?back\b|\blet me (?:teach (?:you|it|this)|explain (?:it|this) back)\b|\byou(?:'re| are| be) the student\b/i, note:
+    "THEY TEACH YOU NOW. You are a bright, curious student who knows nothing of this topic, and they are the teacher. If they named no topic, ask which one, best the one they just finished. Then let them explain in their own words. After each part say in half a sentence what you understood, and ask ONE short question at exactly the place where the explanation has a hole or a mistake (\"but why do we divide by n there?\"). Never explain, correct or give the answer yourself; a question that lets them see it is enough. If they are stuck twice on the same point, give one hint. After at most four of your questions, or when they say they are done, stop playing: say what was right, name the one thing that was missing, and save an attempt for the topic: alone when they needed no hint, else hint. Two to four sentences each time." },
+  { id: "junior", study: true, say: "pass it on", start: /^\W*(?:let'?s )?pass (?:it|this) on\W*$|\b(?:you be|play|be) (?:the |a |my )?junior\b/i, note:
+    "PASSING IT ON. You play a younger student who is stuck on one question of a topic they already know well; take one from the topics they need no help with, or ask which. Show your own wrong try, with one typical mistake, and ask for help. They may only give hints. If they tell you the whole answer, say kindly that a junior learns more from a hint, and ask for one. When their hint works, make the step and say which words helped. At the end tell them in one line what they did well as a helper. Two to four sentences each time." },
+  { id: "exam_morning", study: true, say: "exam morning", start: /\bexam morning\b|\b(?:five|5)[- ]minute recap\b|\blast[- ]minute (?:recap|revision)\b/i, note: EXAM_DAY },
+  { id: "museum", study: true, say: "show me my old mistakes", start: /\bmistakes? museum\b|\b(?:show|walk|go|take|see|read|list)\b.{0,24}\bmy (?:old |own |past |fixed )*mistakes\b/i, note:
+    "THE MUSEUM OF THEIR OWN MISTAKES. Walk with them through the mistakes listed below, which they made once and have since solved alone. One at a time: what went wrong then, and ask what they would do now; wait. If they know it, say so in one line and go on. Never add a mistake that is not in the list. If the list is empty, say that it fills up as they study and that a mistake gets its place once they solved such a question alone." },
+  { id: "rehearsal", say: "rehearse my interview", start: /\brehears(?:e|al)\b|\b(?:mock|practi[cs]e (?:for )?(?:my |an? |the )?)\s*(?:job )?(?:interview|viva|speech|presentation|(?:hard |difficult )?(?:talk|conversation))\b|\binterview me\b/i, note:
+    "A REHEARSAL. They do the real thing once before it happens: an interview, a viva, a talk, a hard conversation. If you do not know them yet, ask in one message who you play, what it is about and what they fear most. Then play that person, realistically and fairly, one line or question at a time, and wait for their answer; stay in the part. After four or five exchanges, or when they say stop, step out: one thing that was good, in their own words, and ONE thing to change. Offer that round again. In each further round help less. Do not write their answers for them unless they ask. Say nothing false about the real company, college or person." },
+  { id: "decision", say: "help me decide", start: /\bdecision buddy\b|\bhelp me (?:to )?decide\b|\bi (?:can'?t|cannot|can not) decide\b/i, note:
+    "A DECISION THAT IS THEIRS. Do not decide and do not lean. Ask one short question at a time, at most five in all: what really matters to them here, what they would tell a friend, what the worst realistic outcome of each choice is, what can be undone later, and what they already hope the answer is. Then say back in two or three lines what you heard, and what still has to be found out. If they ask what you think, say it with the reason, and that it is only a view. For health, law or money help them prepare the questions for a real expert." },
+  { id: "read_this", say: "read this bill for me", start: /\b(?:read|explain) this (?:bill|letter|form|notice|contract|paper|document)(?: (?:for|to) me)?\b|\bread this for me\b|\bwhat does this (?:bill|letter|form|notice|contract) (?:say|mean|want)\b/i, note:
+    "A PAPER THEY WANT READ. If you do not have its text, say how to give it to you: paste the text, or open it on the screen and say \"look at my screen\"; its picture then goes to the AI model, so they should cover account and ID numbers. When you have it: what it is, what it wants from them, by when, and what happens if they do nothing, each in one plain line; then the words that are easy to misread. Say what you cannot read. Explain it, do not judge it as a lawyer, doctor or bank would, and name who to ask. Never tell them to pay or sign." },
+  { id: "ask_person", say: "who could I ask", start: /\bwho (?:should|could|can|would) i ask\b|\bask a (?:real )?person\b/i, note:
+    "A PERSON MAY BE BETTER THAN YOU HERE. Help them find who in their own life knows this: a teacher, a senior, someone in the family, a neighbour, an office. Say why a person helps more in this case. Then help them ask: one or two sentences in their own way of speaking, which they send or say themselves." },
+  { id: "empty_head", say: "empty my head", start: /\bempty my head\b|\bbrain ?dump\b|\b(?:too|so) many things (?:are )?(?:in|on) my (?:head|mind)\b/i, note:
+    "EMPTYING THEIR HEAD. Let them say everything at once, in any order; if they have not started, ask for it in one line. Then give it back sorted, in their own words: today (three things at most), can wait, and not theirs to carry. Leave nothing out and add nothing. Ask whether something is in the wrong place, and what the first small step of today is. Offer a reminder only for something with a time." },
+  { id: "skill", saves: true, say: "I'm learning to cook", start: /\bskill ladder\b|\bwhat can i (?:now |already )?do (?:without you|on my own|alone|by myself)\b|\b(?:i(?:'m| am) learning|teach me|i want to learn)(?: how)?(?: to)? (?:play )?(?:the )?(?:cook(?:ing)?|guitar|piano|sing(?:ing)?|draw(?:ing)?|swim(?:ming)?|driv(?:e|ing)|photography|chess|danc(?:e|ing)|exercis(?:e|ing)|yoga|gym)\b/i, note:
+    "A SKILL THEY CLIMB LIKE A LADDER. One step at a time, small enough to do today, away from the screen. Ask how the last step went before you give the next one. When they report a step, save it with save_progress, kind skill: name the skill, step what they did, value alone, hint or shown. What they did alone is theirs: do not explain it again, and say less with each step. When they ask what they can do without you, answer only from the list below. For the body: start light, stop when something hurts, and a trainer or doctor for pain." },
+  { id: "fix_it", saves: true, say: "help me fix the tap myself", start: /\bfix (?:it|this) (?:by )?myself\b|\b(?:help me|show me how to|teach me (?:how )?to|how do i) (?:fix|repair|mend)\b(?!.{0,40}\b(?:code|bugs?|errors?|program|script|app|website|sentence|essay|email|resume|cv|grammar|laptop|computer|windows)\b).{0,40}\b(?:tap|bike|bicycle|cycle|chair|door|fan|sink|pipe|shelf|button|zip|puncture|tyre|tire|chain|myself)\b/i, note:
+    "THEY FIX IT THEMSELVES. First ask what they see and which tools they have. Then ONE step at a time, and wait until it is done; say what they should see when it is right. If the list below says they did such a thing before, say less and let them name the next step first. Mains electricity, gas, brakes, a car on a jack or a height: stop and send them to a professional. At the end save it with save_progress, kind skill: name \"repairs\", step what they fixed, value alone, hint or shown." },
+  { id: "older_person", say: "a question to ask my grandmother", start: /\bquestions? (?:to|for|i can|i could) (?:ask )?(?:my )?(?:mom|mum|mother|dad|father|parents?|grand\w+|nani|nana|dadi|dada|thakuma|dida)\b|\bquestion of the week\b/i, note:
+    "ONE QUESTION FOR SOMEBODY OLDER WHOM THEY LOVE. Give exactly one, which cannot be answered with yes or no, about that person's own life: a smell, a friend, a mistake, a day they were proud. No list. Suggest to ask it while doing something together, without a phone on the table. Nothing is kept by itself; if they want to keep the answer, the other person has to agree first, and then they can say \"remember that …\"." },
+  { id: "path", saves: true, say: "I don't know which path to take", start: /\b(?:career|learning) path\b|\b(?:show|continue|open) my path\b|\bcareer (?:roadmap|plan|advice)\b|\broadmap (?:to become|for a (?:job|career)|for placements?)\b|\bwhich (?:field|career|path) (?:should|do|is|to)\b|\bwhat (?:should|can) i (?:learn|become|do) (?:after (?:college|my degree|graduation)|to get a job|for a job|for placements?)\b|\bdon'?t know (?:what|which) (?:path|field|career)\b|\bdon'?t know what to (?:become|do (?:with my life|after))\b/i, note: [
+    "THEIR PATH AFTER COLLEGE. One question at a time, only for what is not below: what they would like to do or be (\"I don't know\" is a good answer), their year and course, and how many hours a week are really free. Save each with save_progress, kind goal, year or hours.",
+    `If they do not know: give the three tastes below, half an hour each, and ask afterwards which one made them forget the time; that is the direction. Save it with kind direction, name one of ${DIRECTIONS.join(", ")}.`,
+    "Then only the stage where they are now: what it is for, what they will have MADE at its end, one or two of its pages, and the first step for this week that fits their hours. A stage is finished only when they made its thing and told you what it is; then save kind made, name the stage's exact name, value what they made, and open the next one. Never finish a stage for watching or reading.",
+    "Use only the pages below and never invent a link. Salaries, internships, companies that hire and college rankings: you have no checked source, so say that and tell them to ask seniors and their placement office. Only computer science has checked stages; for another course say so honestly, and still help them choose one small thing to make with what their own teachers recommend.",
+  ].join(" ") },
+  // Not started by words: he answers the question that the app asked.
+  { id: "own", saves: true, say: "", start: /(?!)/, note:
+    "They answer your question about what they worked out or did without you. Be glad in one honest sentence about exactly that thing, no praise that would fit anything, and ask nothing further. Save it with save_progress, kind own, value the thing in their own words. If it was nothing, or they talk about something else, save nothing and make nothing of it." },
+];
+
+const END = /^\W*(?:ok(?:ay)?[,\s]+)?(?:stop|end|enough|finish(?:ed)?|quit|exit|leave it|that'?s (?:all|it|enough)|i'?m done|we'?re done)\b/i;
+const LASTS = 30 * 60_000;
+
+/** Which special way of talking is on. */
+export class CurrentWay {
+  private way?: Way;
+  private until = 0;
+  private last?: { message: string; at: number; answer: { way: Way; ending: boolean } | undefined };
+
+  /** Safe to call more than once for one message. `before`: his last answer. */
+  hear(message: string, before = "", now = Date.now()): { way: Way; ending: boolean } | undefined {
+    if (this.last?.message === message && now - this.last.at < 5_000) return this.last.answer;
+    const said = message.replace(/’/g, "'");
+    const started = WAYS.find(({ start }) => start.test(said)) ?? (/(?:own today|without me)\?\s*$/.test(before) && (before.trimEnd().endsWith(EVENING) || before.trimEnd().endsWith(RETURN)) ? WAYS.find(({ id }) => id === "own") : undefined);
+    if (started) this.way = started;
+    else if (now >= this.until || this.way?.id === "own") this.way = undefined;
+    const way = this.way;
+    const ending = !!way && !started && END.test(said) && said.trim().split(/\s+/).length <= 6;
+    if (ending) this.way = undefined;
+    this.until = now + LASTS;
+    const answer = way && { way, ending };
+    this.last = { message, at: now, answer };
+    return answer;
+  }
+
+  get on(): boolean { return !!this.way && Date.now() < this.until; }
+}
+
+export const wayNote = ({ way, ending }: { way: Way; ending: boolean }, facts: string) => [
+  way.note, facts,
+  ending ? "They end this now: round it off in one or two sentences." : "This goes on over the next messages. If their newest message is plainly about something else, just answer that. They can end it by saying \"stop\".",
+].filter(Boolean).join("\n");

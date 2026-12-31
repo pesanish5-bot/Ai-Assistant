@@ -49,6 +49,8 @@ import { brainFailureMessage } from "./brainFailure.ts";
 import { Heart } from "./heart.ts";
 import { StudyMode } from "./studyMode.ts";
 import { StudyPlan } from "./studyPlan.ts";
+import { Together } from "./together.ts";
+import { createTogetherSkill } from "./skills/togetherSkill.ts";
 import { captureScreenJpeg, createScreenShare, geminiScreenDescriber, STUDY_PAGE_PROMPT, prewarmScreenCapture } from "./integrations/vision.ts";
 import { frontEyes, windowsEyes } from "./integrations/windowEyes.ts";
 import { bakshiVersion } from "./version.ts";
@@ -176,6 +178,7 @@ class SwitchableProvider implements LanguageModelProvider {
 // Conservative exclusions even for users who enable journal excerpts.
 /** "Remember, after each topic we solve its tutorial": a rule for the lessons, so it belongs in the study plan and not in a note. */
 const LESSON_RULE = /^remember\b(?=.*\b(?:every|each|whatever|whichever|whenever|always|after|before|from now on)\b)(?=.*\b(?:stud(?:y|ying)|lessons?|teach|units?|topics?|tutorials?|chapters?)\b)/is;
+const BETWEEN_US: RouteDecision = { target: { type: "skill", id: "together" }, score: 100, matchedPhrase: "together" };
 const PRIVATE_TURN = /\b(?:do not|don['’]?t|never)\s+(?:remember|save|record|log|store)\b/i;
 const SENSITIVE_TEXT = /\b(?:password|passphrase|otp|api[ _-]?key|auth(?:entication)? token|access token|bearer|secret|sk-[\w-]{12,}|AIza[\w-]{20,}|gh[pousr]_[\w]{15,})/i;
 
@@ -223,6 +226,7 @@ export class BakshiRuntime {
   readonly studyFiles: StudyFiles;
   readonly studyPapers: StudyPapers;
   readonly studyPlan: StudyPlan;
+  readonly together: Together;
   readonly studyMode: StudyMode;
   readonly siteWatch?: SiteWatch;
   readonly heart?: Heart;
@@ -290,6 +294,12 @@ export class BakshiRuntime {
     const vision = this.config.screenShare;
     const pageDescriber = vision && geminiScreenDescriber(vision.apiKey, vision.model, STUDY_PAGE_PROMPT, 4_096);
     this.studyPlan = new StudyPlan({ dataDir: this.config.dataDir, timezone: this.config.timezone });
+    this.together = new Together({ dataDir: this.config.dataDir, timezone: this.config.timezone,
+      remind: (text, fireAt) => createFileReminderStore(this.config.dataDir).create({ kind: "reminder", text, fireAt }),
+      around: () => {
+        const left = this.studyPlan.calendar().exams.flatMap(({ left }) => left !== null && left >= 0 ? [left] : []);
+        return { ...(left.length ? { examIn: Math.min(...left) } : {}), worried: !!this.heart?.view().worry, lastExam: this.studyPlan.lastExam() };
+      } });
     // Spoken like a reminder and kept in the chat.
     const tellOwner = async (text: string, details = "") => {
       this.conversation.add("local", "assistant", [text, details].filter(Boolean).join(" "), "text", true);
@@ -404,6 +414,7 @@ export class BakshiRuntime {
         studyFiles: (request) => this.studyFiles.answer(request),
         studyPlan: this.studyPlan,
         studyMode: this.studyMode,
+        together: this.together,
         heart: this.heart,
         studyPapers: this.studyPapers,
         studyLesson: this.studyFiles,
@@ -414,6 +425,7 @@ export class BakshiRuntime {
     this.skills = new SkillRegistry();
     this.skills.register(createMemorySkill(this.journal, this.journalEnabled));
     this.skills.register(createVaultSkill());
+    this.skills.register(createTogetherSkill(this.together));
     this.skills.register(createInboxSkill());
     this.skills.register(createMetricsSkill());
     this.skills.register(createTrendsSkill());
@@ -645,7 +657,7 @@ export class BakshiRuntime {
 
     // Dictation / Vault commands carry private text; never copy their bodies into the journal.
     // A step in the owner's own tab names people, so it is noted only as that.
-    if (route === "dictation" || route === "vault" || ownTab) {
+    if (route === "dictation" || route === "vault" || route === "together" || ownTab) {
       await this.journal.append({
         source, route, status: response.status, request: ownTab ? "[own browser tab]" : `[${route}]`, outcome: "",
         tools: tools.filter((tool) => tool.ok).map((tool) => tool.tool),
@@ -806,8 +818,7 @@ export class BakshiRuntime {
         yield { type: "error", response: { status: "error", requestId: randomUUID(), human: "Enter a request for Bakshi." } };
         return;
       }
-      const authoring = /^(?:draft|translate|rewrite|rephrase|explain|compose|reply|write (?:an? |the |some |code|me ))/i.test(message);
-      const route = authoring || LESSON_RULE.test(withoutPoliteLead(message)) ? null : this.router.route(withoutPoliteLead(message));
+      const route = this.routeOf(message, !!request.confirmationId);
       const canStreamConversation = !route
         && !request.confirmationId
         && !/^(?:dictate|write this down|type this)(?:\s*[:,-]\s*|\s+)/i.test(message)
@@ -819,6 +830,16 @@ export class BakshiRuntime {
         return;
       }
       const requestId = randomUUID();
+      const away = this.together.dayOff(message);
+      if (away) {
+        const response: RuntimeResponse = {
+          status: "ok", requestId, route: BETWEEN_US, human: away,
+          output: { skill: "together", timestamp: new Date().toISOString(), summary: away, sections: [], data: { cloudUsed: false }, warnings: [] },
+        };
+        await this.finalizeSession(sessionId, request, response, source, { startedAt, streamed: false });
+        yield { type: "done", response };
+        return;
+      }
       const conversationRoute: RouteDecision = { target: { type: "workflow", id: "conversation" }, score: 0, matchedPhrase: "conversation" };
       const pieces: string[] = [];
       try {
@@ -838,8 +859,12 @@ export class BakshiRuntime {
           pieces.push(part);
           yield { type: "delta", text: part };
         }
-        const text = pieces.join("").trim();
-        if (!text) throw new Error("Conversation returned no text.");
+        const said = pieces.join("").trim();
+        if (!said) throw new Error("Conversation returned no text.");
+        // One question is enough: nothing is added under an answer that ends with one.
+        const more = this.together.after(message, this.brain!.occupied || said.endsWith("?"));
+        if (more) yield { type: "delta", text: `\n\n${more}` };
+        const text = [said, more].filter(Boolean).join("\n\n");
         const response: RuntimeResponse = {
           status: "ok", requestId, route: conversationRoute, human: text,
           output: { skill: "conversation", timestamp: new Date().toISOString(), summary: text, sections: [], data: { draftOnly: true, streamed: true }, warnings: [] },
@@ -873,6 +898,15 @@ export class BakshiRuntime {
         yield { type: "error", response };
       }
     } finally { this.conversation.finish(sessionId); }
+  }
+
+  /** What answers this: something kept between them first, then a local command; null is a talk with the model. */
+  private routeOf(message: string, approved: boolean): RouteDecision | null {
+    const command = withoutPoliteLead(message);
+    // An approved action comes back with its old words; those are not the letter he waits for.
+    if (!approved && this.together.wants(command)) return BETWEEN_US;
+    const authoring = /^(?:draft|translate|rewrite|rephrase|explain|compose|reply|write (?:an? |the |some |code|me ))/i.test(message);
+    return authoring || LESSON_RULE.test(command) ? null : this.router.route(command);
   }
 
   /** A voice request after a barge-in: the last reply is kept only as far as it was heard. */
@@ -930,9 +964,8 @@ export class BakshiRuntime {
         output: { skill: "dictation", timestamp: new Date().toISOString(), summary: text, sections: [], data: { text, cloudUsed: false, saved: false }, warnings: [] },
       };
     }
-    const authoring = /^(?:draft|translate|rewrite|rephrase|explain|compose|reply|write (?:an? |the |some |code|me ))/i.test(message);
     const command = withoutPoliteLead(message);
-    const route = authoring || LESSON_RULE.test(command) ? null : this.router.route(command);
+    const route = this.routeOf(message, !!request.confirmationId);
     if (!route) {
       return this.executeConversation(request, requestId);
     }

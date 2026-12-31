@@ -27,6 +27,8 @@ import { drawValues } from "./drawing.ts";
 import { sumAgain, withRightSum, wrongSum } from "./sums.ts";
 import { HEART_RULES, type Heart } from "./heart.ts";
 import { STUDY_CHANGES, type StudyChange, type StudyPlan } from "./studyPlan.ts";
+import { PROGRESS, type Progress, type Together } from "./together.ts";
+import { CurrentWay, wayNote } from "./ways.ts";
 import { PAPER_KINDS, type PaperChange, type PaperKind, type PaperRequest, type StudyPapers } from "./studyPapers.ts";
 import type { StudyMode } from "./studyMode.ts";
 import { plainMath, plainMathStream, plainWords, squares } from "./plainMath.ts";
@@ -195,7 +197,13 @@ const LESSON_START = /\b(?:tutorials?|exercises?|worksheets?|quiz|practi[cs]e|qu
 const LESSON_WORDS = /\d|\b(?:next|more|another|ans(?:wers?)?|hints?|steps?|questions?|correct|wrong|right)\b|सवाल|जवाब|उत्तर|প্রশ্ন|উত্তর/iu;
 /** A student's own word that a topic is finished; "yes" answers his question whether it is. */
 const SAID_DONE = /(?<![\p{L}\p{M}])(?:yes|yeah|yep|ok|okay|haan?|ji|done|next|clear|cover\p{L}*|finish\p{L}*|complete\p{L}*|studied|revised|learn\p{L}*|know|i did|understood|understand|got it|move|khatam|ho ?ga(?:ya|yi|i)|samajh\p{L}*|kar liya|हाँ|हां|हो गय\p{M}*|हो गई|पूर\p{M}*|ख़?त्म|समझ\S*|कर लिया|হ্যাঁ|শেষ|হয়ে গেছে|বুঝ\S*)(?![\p{L}\p{M}])/iu;
-const CORRECTABLE = new Set(["study_files", "save_study", "make_study_pdf"]);
+const CORRECTABLE = new Set(["study_files", "save_study", "save_progress", "make_study_pdf"]);
+/** Said by the app after save_study found it, so it is never said too early. */
+const GRADUATED: Record<ReplyLanguage, (topic: string) => string> = {
+  en: topic => `You don't need me for “${topic}” any more. You solved it alone three times, days apart. If a friend is stuck on it, you can be the one who helps.`,
+  hi: topic => `“${topic}” के लिए अब आपको मेरी ज़रूरत नहीं। आपने इसे अलग-अलग दिनों में तीन बार अकेले हल किया। कोई दोस्त इसमें अटके, तो आप उसकी मदद कर सकते हैं।`,
+  bn: topic => `“${topic}”-এর জন্য তোমার আর আমাকে দরকার নেই। আলাদা দিনে তিনবার একাই করেছ। কোনো বন্ধু আটকে গেলে তুমিই সাহায্য করতে পারো।`,
+};
 
 const ACCOUNT_QUESTION = /\b(?:portal|att?[ae]nd[ae]n[cs]e?|assignments?|deadlines?|due|submissions?|marks|grades?|results?|time\s?table|notices?|dashboard|my\s+(?:account|college|classes|courses?|tasks?))\b|पोर्टल|अटेंडेंस|हाज़?िरी|उपस्थिति|असाइनमेंट|मार्क्स|रिज़?ल्ट|नोटिस|পোর্টাল|অ্যাটেনডেন্স|উপস্থিতি|অ্যাসাইনমেন্ট|মার্কস|রেজাল্ট|নোটিশ/iu;
 /** "Check it again", "I signed in now": said after a look at an account, it names no account (owner, 2026-12-26). */
@@ -1167,7 +1175,7 @@ const BINDINGS: BrainToolBinding[] = [
       "mark: subject, exam, value like 18/25. past_mark: a finished term; subject, exam (the term), value (mark or grade).",
       "scope: subject, exam, topic, value coming, important or not_coming. topic: subject, topic, value started, done, practised, revise (covered before, wants to go over it again), hard or later. remove_topic: subject, topic. skip_question: value.",
       "rule: value, how they want every lesson to go, the whole rule in one or two sentences; remove_rule: value, that rule word for word.",
-      "attempt: after you marked their answer to a question; subject, topic, value alone (right without any hint), hint (right after a hint) or shown (you gave the answer). correction: you taught something wrong; subject, topic, value what was wrong and what is right.",
+      "attempt: after you marked their answer to a question; subject, topic, value alone (right without any hint), hint (right after a hint) or shown (you gave the answer). mistake: THEIR answer was wrong; subject, topic, value the wrong step and the right one. correction: you taught something wrong; subject, topic, value what was wrong and what is right.",
     ].join(" "), {
       changes: { type: "array", minItems: 1, maxItems: 40, items: { type: "object", additionalProperties: false, required: ["kind", "subject", "exam", "topic", "date", "value"], properties: {
         kind: { type: "string", enum: [...STUDY_CHANGES] }, subject: { type: "string", maxLength: 120 }, exam: { type: "string", maxLength: 120 }, topic: { type: "string", maxLength: 120 },
@@ -1182,6 +1190,27 @@ const BINDINGS: BrainToolBinding[] = [
         const change = exactObject(item, ["kind", "subject", "exam", "topic", "date", "value"], error);
         if (Object.values(change).some(value => typeof value !== "string" || value.length > 1_000) || !STUDY_CHANGES.includes(change.kind as StudyChange["kind"])) throw new Error(error);
         return change;
+      }) };
+    },
+  },
+  {
+    name: "save_progress", offered: () => true,
+    schema: () => functionTool("save_progress", [
+      "Write down, on this PC, what they did or told you for this way of talking. Several items in one call; unused fields are empty. Only what they said themselves.",
+      "skill: name the skill, step what they did, value alone, hint or shown. goal, year, hours: value. direction: name. made: name the stage's exact name, value what they made. own: value what they worked out or did without you.",
+    ].join(" "), {
+      items: { type: "array", minItems: 1, maxItems: 10, items: { type: "object", additionalProperties: false, required: ["kind", "name", "step", "value"], properties: {
+        kind: { type: "string", enum: [...PROGRESS] }, name: { type: "string", maxLength: 120 }, step: { type: "string", maxLength: 200 }, value: { type: "string", maxLength: 300 },
+      } } },
+    }),
+    bind(input) {
+      const error = "Malformed progress.";
+      const { items } = exactObject(input, ["items"], error);
+      if (!Array.isArray(items) || !items.length || items.length > 10) throw new Error(error);
+      return { tool: "save_progress", input: items.map(item => {
+        const one = exactObject(item, ["kind", "name", "step", "value"], error);
+        if (Object.values(one).some(value => typeof value !== "string" || value.length > 1_000) || !PROGRESS.includes(one.kind as Progress["kind"])) throw new Error(error);
+        return one;
       }) };
     },
   },
@@ -1566,6 +1595,8 @@ interface TurnOffer {
   tools?: ModelFunctionTool[];
   unconfigured: string[];
   studyNote?: string;
+  /** The special way of talking that is on, for the end of the instructions. */
+  way?: string;
   about: string;
   search: boolean;
   lookUp: boolean;
@@ -1627,7 +1658,9 @@ export interface ConversationBrainOptions {
   /** His own notebook about the owner; empty until they say yes in the HUD. */
   heart?: Pick<Heart, "note">;
   /** What the student told Bakshi about their course; kept on this PC. */
-  studyPlan?: Pick<StudyPlan, "started" | "subjects" | "note" | "save" | "loses"> & { rules?: readonly string[] };
+  studyPlan?: Pick<StudyPlan, "started" | "subjects" | "note" | "save" | "loses"> & Partial<Pick<StudyPlan, "museum">> & { rules?: readonly string[] };
+  /** Skills, the path and what they did alone; kept on this PC. */
+  together?: Pick<Together, "facts" | "keep">;
   /** Calls the student back from distractions; starts and ends by what they say. */
   studyMode?: Pick<StudyMode, "hear" | "note">;
   studyPapers?: Pick<StudyPapers, "start" | "change">;
@@ -1704,6 +1737,8 @@ export class ConversationBrain {
   private readonly checkAccount?: ConversationBrainOptions["checkAccount"];
   private readonly studyFiles?: ConversationBrainOptions["studyFiles"];
   private readonly studyPlan?: ConversationBrainOptions["studyPlan"];
+  private readonly together?: ConversationBrainOptions["together"];
+  private readonly ways = new CurrentWay();
   /** Before something saved about their studies is deleted or replaced. */
   private readonly askTwice = new AskTwice();
   private readonly studyMode?: ConversationBrainOptions["studyMode"];
@@ -1742,6 +1777,7 @@ export class ConversationBrain {
     this.checkAccount = options.checkAccount;
     this.studyFiles = options.studyFiles;
     this.studyPlan = options.studyPlan;
+    this.together = options.together;
     this.studyMode = options.studyMode;
     this.studyPapers = options.studyPapers;
     this.studyLesson = options.studyLesson;
@@ -1778,6 +1814,9 @@ export class ConversationBrain {
       return { ...EMPTY_CATALOG, fileToolsEnabled };
     }
   }
+
+  /** In the middle of a lesson or a special way of talking nothing is added under an answer. */
+  get occupied(): boolean { return this.ways.on || Date.now() < this.studyUntil; }
 
   /** During a lesson or a talk about the screen a plain "next" is not the next song. */
   private directMedia(message: string): PcMediaAction | undefined {
@@ -1830,6 +1869,7 @@ export class ConversationBrain {
     if (name === "play_on_youtube_music") return catalog.youtubeMusicEnabled === true;
     if (name === "study_files") return !!this.studyFiles;
     if (name === "save_study") return !!this.studyPlan;
+    if (name === "save_progress") return !!this.together;
     if (name === "make_study_pdf") return !!this.studyPapers;
     if (name === "check_my_account") return !!catalog.loginSites?.length && !!this.checkAccount;
     if (name === "do_on_website") return !!this.siteJob;
@@ -1848,7 +1888,7 @@ export class ConversationBrain {
   }
 
   /** Tools for this turn, what Bakshi can do right now, and notes for what has nothing configured. */
-  private async toolsFor(message: string): Promise<TurnOffer> {
+  private async toolsFor(message: string, before = ""): Promise<TurnOffer> {
     const wanted = BINDINGS.filter((binding) => binding.offered(message));
     const catalog = await this.loadCatalog();
     const search = this.geminiSearchEnabled();
@@ -1859,7 +1899,10 @@ export class ConversationBrain {
     }, catalog.apps);
     const tools: ModelFunctionTool[] = [];
     const unconfigured: string[] = [];
-    const studying = this.isStudyTurn(message, catalog.studySubjects ?? []);
+    const now = this.together && this.ways.hear(message, before);
+    // Another way of talking ends the lesson; one about their studies stays in it.
+    if (now) this.studyUntil = now.way.study ? Date.now() + STUDY_FOLLOW_UP_MS : 0;
+    const studying = now ? !!now.way.study && !!this.studyPlan : this.isStudyTurn(message, catalog.studySubjects ?? []);
     // Without Google, a live fact can still be looked up for free in Bakshi's own browser.
     const talking = this.watch?.talking === true && !!this.seeingProvider;
     const lookUp = !talking && !search && !catalog.webSearch && (!studying || LIVE_WHILE_STUDYING.test(message)) && catalog.ownBrowserEnabled === true && !!this.siteJob && needsLiveWebFacts(message);
@@ -1876,6 +1919,7 @@ export class ConversationBrain {
         if (namesOwnersBrowser(message) && ["open_own_browser", "play_on_youtube_music", "play_media_search", "read_web_page"].includes(binding.name)) continue;
       }
       if ((binding.name === "study_files" || binding.name === "save_study" || binding.name === "make_study_pdf") && !studying) continue;
+      if (binding.name === "save_progress" && !now?.way.saves) continue;
       if (binding.name === "check_my_account" && !ACCOUNT_QUESTION.test(message) && Date.now() >= this.accountUntil) continue;
       if (binding.name === "pc_media" && this.inLesson(message)) continue;
       if (binding.name === "read_document" && !documentRead(message) && !this.isDocumentFollowUp(message)) continue;
@@ -1889,7 +1933,8 @@ export class ConversationBrain {
     }
     // The picture is untrusted, so it only goes with a question that has no tools.
     const seeing = talking && !tools.length;
-    return { about, search: search && !seeing, lookUp, seeing, ...(catalog.blockedJob && this.goOnSiteJob ? { blockedJob: catalog.blockedJob } : {}), ...(tools.length ? { tools } : {}), unconfigured, ...(studying && this.studyPlan ? { studyNote: this.studyPlan.note(catalog.studySubjects ?? []) } : {}) };
+    return { about, search: search && !seeing, lookUp, seeing, ...(catalog.blockedJob && this.goOnSiteJob ? { blockedJob: catalog.blockedJob } : {}), ...(tools.length ? { tools } : {}), unconfigured, ...(studying && this.studyPlan ? { studyNote: this.studyPlan.note(catalog.studySubjects ?? [], !now) } : {}),
+      ...(now ? { way: wayNote(now, now.way.id === "museum" ? `Their solved mistakes:\n${this.studyPlan?.museum?.().join("\n") || "none yet"}` : this.together!.facts(now.way.id)) } : {}) };
   }
 
   private language(message: string, messages: LanguageModelRequest["messages"], source: "text" | "voice"): { language: ReplyLanguage | null; note: string } {
@@ -2014,7 +2059,7 @@ export class ConversationBrain {
     const sure = invocation.confirmationId ? undefined : this.hearMemory(sessionId, invocation.message);
     if (sure) { yield sure; return; }
     if (!invocation.confirmationId) this.studyMode?.hear(invocation.message);
-    const offer = await this.toolsFor(invocation.message);
+    const offer = await this.toolsFor(invocation.message, messages.findLast(({ role }) => role === "assistant")?.content);
     const provider = this.currentProvider();
     if (offer.tools?.length || invocation.confirmationId || !(offer.seeing ? this.seeingProvider! : provider).streamText) {
       if (source === "voice" && offer.tools?.length) yield { type: "status", status: "working" };
@@ -2036,7 +2081,7 @@ export class ConversationBrain {
     // tool call as text, which must never be shown or spoken (reliability sprint P1-12).
     let held = "";
     for await (const delta of answering.streamText({
-      system: [this.systemFor(source, offer, note), ...(seen ? [seen.note] : [])].join("\n"),
+      system: [this.systemFor(source, offer, note), ...(offer.way ? [offer.way] : []), ...(seen ? [seen.note] : [])].join("\n"),
       ...(seen ? { picture: seen.picture, noProviderFallback: true as const } : {}),
       messages: withNote(messages, source, note),
       ...(offer.search ? { geminiSearch: true as const } : {}),
@@ -2137,7 +2182,7 @@ export class ConversationBrain {
     const sure = invocation.confirmationId ? undefined : this.hearMemory(sessionId, invocation.message);
     if (sure) return sure;
     if (!invocation.confirmationId) this.studyMode?.hear(invocation.message);
-    const offer = await this.toolsFor(invocation.message);
+    const offer = await this.toolsFor(invocation.message, messages.findLast(({ role }) => role === "assistant")?.content);
     // Right after the Yes he answers the question itself, already seeing the window.
     const seen = offer.seeing || (invocation.confirmationId && previous?.call.name === "look_together" && this.seeingProvider)
       ? await this.watch!.see() : null;
@@ -2148,12 +2193,15 @@ export class ConversationBrain {
     if (off) return off;
     const replies = [
       ...messages.filter(({ role }) => role === "assistant").slice(-4).reverse().map(({ content }) => content), .../^Last worked on: .+$/m.exec(offer.studyNote ?? "") ?? []];
-    const sheets = offer.studyNote && [await this.studyLesson?.lesson(invocation.message, replies), await this.studyLesson?.exam?.(invocation.message, replies)].filter(Boolean).join("\n");
-    let system = [this.systemFor(source, offer, note), ...(offer.studyNote ? [offer.studyNote] : []), ...(sheets ? [sheets] : []),
-      ...(offer.studyNote && asksForQuestion(invocation.message) ? [QUESTION_ONLY] : []),
-      ...(offer.studyNote && saysNext(invocation.message, replies[0]) ? [NEXT_ONE] : []),
-      ...(offer.studyNote ? [startsPlan(invocation.message, replies[0])].filter(note => note !== undefined) : []),
-      ...(offer.studyNote && source === "voice" ? [TALK] : offer.studyNote ? [LAYOUT] : []),
+    // His lesson, with its sheets and its checks of a page; another way of talking has none of that.
+    const lesson = offer.studyNote && !offer.way;
+    const sheets = lesson && [await this.studyLesson?.lesson(invocation.message, replies), await this.studyLesson?.exam?.(invocation.message, replies)].filter(Boolean).join("\n");
+    let system = [this.systemFor(source, lesson ? offer : { ...offer, studyNote: undefined }, note), ...(offer.studyNote ? [offer.studyNote] : []), ...(sheets ? [sheets] : []),
+      ...(lesson && asksForQuestion(invocation.message) ? [QUESTION_ONLY] : []),
+      ...(lesson && saysNext(invocation.message, replies[0]) ? [NEXT_ONE] : []),
+      ...(lesson ? [startsPlan(invocation.message, replies[0])].filter(note => note !== undefined) : []),
+      ...(lesson ? [source === "voice" ? TALK : LAYOUT] : []),
+      ...(offer.way ? [offer.way] : []),
       // "Okay" to his question had no tool, and he said songs need an app list (owner, 2026-12-24).
       ...(this.youtubeMusic?.waits?.() ? ["The song they asked for waits only for one click on Yes, on the card on Bakshi's screen. If they say yes or ask about it, tell them that; nothing else is missing."] : []),
       ...(seen ? [seen.note] : [])].join("\n");
@@ -2164,6 +2212,7 @@ export class ConversationBrain {
     // The window draws a formula on its own line; a voice would read its code.
     const drawn = source !== "voice";
     let noted = false;
+    const graduated: string[] = [];
     for (; remaining > 0; remaining--) {
       // Keep the matching schema for the response envelope, but never execute
       // another tool after handing the model untrusted clipboard or page text.
@@ -2184,24 +2233,24 @@ export class ConversationBrain {
         const written = toolWrittenAsText(response.text);
         if (written) return toolMisuseReply(written);
         const said = (drawn ? plainWords : plainMath)(squares(response.text));
-        const text = asksWhatMatters(invocation.message) && offer.studyNote ? fairTable(said) : sheets && sheets.includes("<outline>") ? fairOverview(said, sheets) : fairPlan(said);
+        const text = asksWhatMatters(invocation.message) && lesson ? fairTable(said) : sheets && sheets.includes("<outline>") ? fairOverview(said, sheets) : fairPlan(said);
         const bare = plainMath(text);
-        const page = offer.studyNote && source === "voice" ? readsLikeAPage(text) : undefined;
+        const page = lesson && source === "voice" ? readsLikeAPage(text) : undefined;
         const answer = drawValues(page ? talkAndShow(text) : text, messages.map(({ content }) => content).reverse());
-        const invented = offer.studyNote && this.studyLesson?.invented(bare);
+        const invented = lesson && this.studyLesson?.invented(bare);
         // With the sheet open in front of him he still made up "question 2" (2026-12-26), so he gets one more try.
         const wrong = offer.studyNote ? wrongSum(plainMath(answer), messages.map(({ content }) => content).reverse()) : undefined;
         // Only the reason and the size: what was said stays out of the log.
         if (response.stopped) console.warn(JSON.stringify({ event: "answer.cut", reason: response.stopped, letters: response.text.length, written: response.usage?.outputTokens }));
         const busy = !!response.stopped && response.stopped !== "MAX_TOKENS"; // It was asked again already, inside the provider.
-        const early = offer.studyNote && !busy ? (response.stopped && sheets ? CUT : undefined) ?? unfinishedOverview(text, sheets) ?? rushed(invocation.message, bare, messages.filter(({ role }) => role === "assistant").map(({ content }) => content)) ?? unclear(text, invocation.message) ?? page : undefined;
+        const early = lesson && !busy ? (response.stopped && sheets ? CUT : undefined) ?? unfinishedOverview(text, sheets) ?? rushed(invocation.message, bare, messages.filter(({ role }) => role === "assistant").map(({ content }) => content)) ?? unclear(text, invocation.message) ?? page : undefined;
         if (!busy && (invented && sheets || wrong || early) && remaining > 1 && !system.endsWith(AGAIN)) {
           system += `\n${invented && sheets ? inventedAgain(invented, answer) : wrong ? sumAgain(wrong, answer) : early}\n${AGAIN}`;
           continue;
         }
         const waiting = this.askTwice.waiting(sessionId);
         const right = wrong ? withRightSum(answer, wrong, language ?? "en") : answer;
-        return [...(waiting ? [withoutClaims(right)].filter(Boolean) : [right]), ...(wish && !noted && !waiting ? [this.keepRule(wish)] : []), ...(waiting ? [waiting] : []), ...(invented ? [inventedWarning(invented, language ?? "en")] : []), ...(busy ? [BROKE_OFF[language ?? "en"]] : [])].join("\n\n");
+        return [...(waiting ? [withoutClaims(right)].filter(Boolean) : [right]), ...(wish && !noted && !waiting ? [this.keepRule(wish)] : []), ...graduated.map(GRADUATED[language ?? "en"]), ...(waiting ? [waiting] : []), ...(invented ? [inventedWarning(invented, language ?? "en")] : []), ...(busy ? [BROKE_OFF[language ?? "en"]] : [])].join("\n\n");
       }
       if (lastTool === "read_owner_tab") return tabLine("afterRead", language ?? "en");
       if (lastTool) throw new Error("Clipboard results cannot trigger an additional tool.");
@@ -2217,7 +2266,8 @@ export class ConversationBrain {
           ?? (call.name === "act_in_owner_tab" || call.name === "read_owner_tab" ? ownTabWords(result) : undefined);
         if (finished) return finished;
         // A topic or an attempt he noted on the way is not what they asked him to remember.
-        if (call.name === "save_study" && /"saved":[1-9]/.test(result) && /"kind"\s*:\s*"(?!topic|attempt|correction|skip)/.test(call.arguments)) noted = true;
+        if (call.name === "save_study" && /"saved":[1-9]/.test(result) && /"kind"\s*:\s*"(?!topic|attempt|mistake|correction|skip)/.test(call.arguments)) noted = true;
+        if (call.name === "save_study") graduated.push(...(JSON.parse(result) as { graduated?: string[] }).graduated ?? []);
         lastTool = ONLY_ANSWER.has(call.name) ? call.name : undefined;
         continuation.push({ type: "function_call_output", call_id: call.callId, output: result });
       } catch (error) {
@@ -2307,11 +2357,16 @@ export class ConversationBrain {
       const wanted = (bound.input as StudyChange[]).filter(change => !early(change));
       const kept = (bound.input as StudyChange[]).filter(early).map(({ topic }) => `"${topic}" was not saved as done: they did not say that it is. Ask them.`);
       const losses = wanted.map(change => ({ change, what: plan.loses(change) }));
-      const { saved, problems: refused } = plan.save(losses.filter(({ what }) => !what).map(({ change }) => change));
+      const { saved, problems: refused, graduated } = plan.save(losses.filter(({ what }) => !what).map(({ change }) => change));
       const problems = [...kept, ...refused];
       const asking = losses.flatMap(({ change, what }) => what ? [{ what, run: () => { const [problem] = plan.save([change]).problems; if (problem) throw new Error(problem); } }] : []);
       if (asking.length) this.askTwice.start(sessionId, asking);
-      return JSON.stringify({ succeeded: saved > 0, saved, ...(problems.length ? { problems } : {}), ...(asking.length ? { notChangedYet: asking.map(({ what }) => what), note: "The app asks them twice under your answer before these are done. Do not say they are done and do not ask yourself." } : {}) });
+      return JSON.stringify({ succeeded: saved > 0, saved, ...(problems.length ? { problems } : {}), ...(graduated ? { graduated, tells: "The app tells them under your answer that they need no help with this any more. Do not say it yourself." } : {}), ...(asking.length ? { notChangedYet: asking.map(({ what }) => what), note: "The app asks them twice under your answer before these are done. Do not say they are done and do not ask yourself." } : {}) });
+    }
+    if (call.name === "save_progress") {
+      if (!this.together) throw new Error("Unknown or unavailable conversation tool.");
+      const { saved, problems } = this.together.keep(bound.input as Progress[]);
+      return JSON.stringify({ succeeded: saved > 0, saved, ...(problems.length ? { problems } : {}) });
     }
     if (call.name === "check_my_account") {
       // The owner's yes for this site in the HUD is the approval; the browser checks it again.

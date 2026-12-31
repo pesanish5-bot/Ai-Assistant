@@ -10,7 +10,8 @@ import {
   storeDeviceToken,
 } from "@/lib/deviceToken";
 import { brainPrivacy } from "@/lib/brainPrivacy";
-import { APPROVAL_EVENT, DRAFT_EVENT, OPEN_PDF_EVENT, WRITE_RESOLVED_EVENT } from "@/lib/hudEvents";
+import { APPROVAL_EVENT, DRAFT_EVENT, GESTURE_EVENT, type HudGesture, OPEN_PDF_EVENT, sendGesture, WRITE_RESOLVED_EVENT } from "@/lib/hudEvents";
+import { shouldHandleHudShortcut } from "@/interaction/gesture/keyboardControls";
 import s from "./hud/Hud.module.css";
 import StudyFiles from "./hud/StudyFiles";
 import DiffView from "./hud/DiffView";
@@ -74,6 +75,10 @@ const STARTER =
 // Keep these examples aligned with docs/USER_GUIDE.md.
 const COMMAND_EXAMPLES = [
   { title: "Talk", phrase: "Bakshi, what time is it?", note: "Turn Voice On and wait for readiness, or type the same question." },
+  { title: "Learn it yourself", phrase: "Let me teach it back. / Show me my old mistakes. / Exam morning.", note: "You explain and Bakshi asks. Say “stop” to end it." },
+  { title: "Everyday", phrase: "Help me decide. / Rehearse my interview. / Empty my head. / Show my path.", note: "He asks, you decide. Say “stop” to end it." },
+  { title: "Kept for later", phrase: "Letter to future me. / Sleep on it. / Take the day off.", note: "Letters and kept messages stay on this PC; no AI gets them." },
+  { title: "Hands", phrase: "Press G to turn the camera on.", note: "An open hand stops Bakshi, a swipe turns the page (arrow keys do too). In the chat, a pinch pulled down asks for more help (H), pushed up means you do it alone (A)." },
   { title: "Timers and reminders", phrase: "Set a timer for twenty seconds.", note: "Today shows your next reminder; Voice Off silences spoken alerts." },
   { title: "Apps and projects", phrase: "Open Notepad. / Run the tests for my project.", note: "Only configured apps, projects, and commands are available. Check any approval and the reported result." },
   { title: "Screen", phrase: "What's on my screen?", note: "Review one screenshot; approving sends it to Gemini." },
@@ -531,14 +536,42 @@ export default function AssistantConsole() {
     }
   }
 
+  // Hands and keys in the open chat: the next depth of an answer, and more or less help. Never while an approval waits.
+  const hand = useRef<(event: Event) => void>(undefined);
+  useEffect(() => {
+    hand.current = event => {
+      const gesture = (event as CustomEvent<HudGesture>).detail;
+      if (gesture.kind === "turn" || !messagesEnd.current?.closest('[data-view="chat"]')) return;
+      event.preventDefault();
+      if (gesture.kind === "swipe") {
+        if (gesture.to === "next" ? deeper : diving && dive.open > 1) setDive({ ...dive, open: dive.open + (gesture.to === "next" ? 1 : -1) });
+      } else if (!working && !pending && newest?.role === "assistant") send(gesture.to === "more" ? "One more step of help, please." : "I'll do it alone from here.");
+    };
+  });
+  useEffect(() => {
+    const wave = (event: Event) => hand.current?.(event);
+    const press = (event: globalThis.KeyboardEvent) => {
+      if (event.repeat || event.defaultPrevented || !shouldHandleHudShortcut(event) || !messagesEnd.current?.closest('[data-view="chat"]')) return;
+      const gesture = ({ ArrowRight: { kind: "swipe", to: "next" }, ArrowLeft: { kind: "swipe", to: "previous" }, h: { kind: "help", to: "more" }, a: { kind: "help", to: "less" } } as Record<string, HudGesture>)[event.key];
+      if (gesture) sendGesture(gesture);
+    };
+    window.addEventListener(GESTURE_EVENT, wave);
+    window.addEventListener("keydown", press);
+    return () => { window.removeEventListener(GESTURE_EVENT, wave); window.removeEventListener("keydown", press); };
+  }, []);
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const message = input.trim();
     if (!message || working) return;
+    setInput("");
+    send(message);
+  }
+
+  function send(message: string) {
     atEnd.current = true;
     append("user", message);
     setDive({ asked: message, open: 1 });
-    setInput("");
     setPending(null);
     void run(message);
   }

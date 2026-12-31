@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { plus, type Task } from "../../core/dayPlan.ts";
+import { GESTURE_EVENT, type HudGesture } from "../../lib/hudEvents.ts";
 import { cells, dayOf, monthOf, type CalendarView } from "../../lib/calendarDays.ts";
 import type { CalendarScene, Design } from "../../lib/calendarScene.ts";
 import "./calendar.css";
@@ -82,6 +83,22 @@ export default function Calendar({ load, onPlan, onStart, canStart }: { load: ()
     };
   });
   useEffect(() => { const press = (event: KeyboardEvent) => keys.current?.(event); addEventListener("keydown", press); return () => removeEventListener("keydown", press); }, []);
+  // With the hand: a pinch turns the days, half the picture is about a week; an open hand turns the month or the week.
+  const turned = useRef(0);
+  const hand = useRef<(event: Event) => void>(undefined);
+  useEffect(() => {
+    hand.current = event => {
+      const gesture = (event as CustomEvent<HudGesture>).detail;
+      if (gesture.kind === "help" || !chosen) return;
+      event.preventDefault();
+      if (gesture.kind === "swipe") { const by = gesture.to === "next" ? 1 : -1; if (month) turn(by); else go(plus(chosen, by * 7)); return; }
+      turned.current -= gesture.across * 3;
+      const days = Math.trunc(turned.current);
+      turned.current -= days;
+      if (days) go(plus(chosen, days));
+    };
+  });
+  useEffect(() => { const wave = (event: Event) => hand.current?.(event); addEventListener(GESTURE_EVENT, wave); return () => removeEventListener(GESTURE_EVENT, wave); }, []);
   // The keys move the focus along, so a screen reader says the day.
   useEffect(() => { if (labels.current?.contains(document.activeElement)) (labels.current.children[at] as HTMLElement | undefined)?.focus(); }, [at]);
 

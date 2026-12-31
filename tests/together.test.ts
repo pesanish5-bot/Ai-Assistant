@@ -1,0 +1,198 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test, type TestContext } from "node:test";
+import { ConversationBrain } from "../core/brain.ts";
+import type { LanguageModelRequest } from "../core/llm.ts";
+import { MemoryLogger } from "../core/observability.ts";
+import { DIRECTIONS, stagesOf } from "../core/paths.ts";
+import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
+import { StudyPlan, type StudyChange } from "../core/studyPlan.ts";
+import { Together, type Around } from "../core/together.ts";
+import { ToolRegistry } from "../core/tools.ts";
+import { CurrentWay, EVENING, RETURN, WAYS } from "../core/ways.ts";
+
+const change = (kind: StudyChange["kind"], rest: Partial<StudyChange> = {}): StudyChange => ({ kind, subject: "", exam: "", topic: "", date: "", value: "", ...rest });
+
+async function fixture(t: TestContext, day = "2027-03-01T10:00:00") {
+  const dataDir = await mkdtemp(path.join(tmpdir(), "bakshi-together-"));
+  t.after(() => rm(dataDir, { recursive: true, force: true }));
+  const clock = { now: new Date(day) }, around: Around = { worried: false }, reminders: Array<{ text: string; at: Date }> = [];
+  const open = () => new Together({ dataDir, now: () => clock.now, around: () => around, remind: async (text, at) => { reminders.push({ text, at }); } });
+  return { dataDir, clock, around, reminders, open, bakshi: open() };
+}
+
+test("every way starts with the words we tell people, and ordinary questions start none", () => {
+  for (const { id, say, start } of WAYS) if (say) assert.equal(WAYS.find(way => way.start.test(say))?.id, id, `${say} ${start}`);
+  for (const ordinary of ["What is binary search?", "Fix this code for me", "How do I fix this error in my program?", "Read this file", "Who is the prime minister?", "Teach me joint probability", "What should I do in question 3?",
+    "I'm learning Python", "Explain back propagation", "Remind me to call mom", "What is the shortest path in a graph?", "Give me a question on trees", "Fix the bug myself or ask you?", "Show my calendar"]) {
+    assert.equal(WAYS.find(({ start }) => start.test(ordinary))?.id, undefined, ordinary);
+  }
+});
+
+test("a way goes on, ends on stop, and makes room for another", () => {
+  const ways = new CurrentWay();
+  const at = 1_000_000;
+  assert.equal(ways.hear("rehearse my interview", "", at)?.way.id, "rehearsal");
+  assert.equal(ways.hear("I worked on a small robot last year", "", at + 60_000)?.way.id, "rehearsal");
+  assert.equal(ways.hear("help me decide", "", at + 120_000)?.way.id, "decision");
+  assert.equal(ways.hear("stop", "", at + 180_000)?.ending, true);
+  assert.equal(ways.hear("What is a heap?", "", at + 240_000), undefined);
+  ways.hear("rehearse my interview", "", at + 300_000);
+  assert.equal(ways.hear("hello", "", at + 300_000 + 31 * 60_000), undefined, "it does not come back after a pause");
+  // His own question in the evening: the answer to it, and only that.
+  assert.equal(ways.hear("the second tutorial question", `Good night.\n\n${EVENING}`, at + 9e6)?.way.id, "own");
+  assert.equal(ways.hear("ok thanks", "Nice.", at + 9e6 + 60_000), undefined);
+  assert.equal(ways.hear("I cooked", `I'm back. ${RETURN}`, at + 2e7)?.way.id, "own");
+});
+
+test("a letter stays here and is remembered after the last exam", async t => {
+  const { dataDir, around, reminders, open, bakshi } = await fixture(t);
+  around.lastExam = "2027-03-20";
+  assert.equal(bakshi.wants("Write a letter to my friend"), false);
+  assert.ok(bakshi.wants("I want to write a letter to future me"));
+  assert.match(await bakshi.command("I want to write a letter to future me"), /next message is the letter/);
+  assert.ok(bakshi.wants("Dear me, you were so afraid of this. Look at you now."));
+  assert.match(await bakshi.command("Dear me, you were so afraid of this. Look at you now."), /Kept, on this PC only\. On 21 March 2027/);
+  assert.equal(bakshi.wants("What is a tree?"), false);
+  assert.equal(reminders[0]!.at.getTime(), new Date("2027-03-21T18:00:00").getTime());
+  assert.match(await open().command("open my letter"), /Look at you now\./);
+  assert.match(await bakshi.command("delete my letter"), /can't be undone/);
+  assert.match(await readFile(path.join(dataDir, "together", "together.json"), "utf8"), /Look at you now/);
+  await bakshi.command("yes, delete my letter");
+  assert.match(await open().command("open my letter"), /no letter yet/);
+});
+
+test("a message waits until morning, and someone in danger is never taken for one", async t => {
+  const { clock, reminders, bakshi } = await fixture(t, "2027-03-01T23:30:00");
+  await bakshi.command("Sleep on it");
+  assert.equal(bakshi.wants("I want to kill myself"), false);
+  assert.match(await bakshi.command("You never listen to me."), /nobody gets it/);
+  assert.equal(reminders[0]!.at.getTime(), new Date("2027-03-02T09:00:00").getTime());
+  assert.match(await bakshi.command("sleep on it: and another thing"), /already keeping/);
+  clock.now = new Date("2027-03-02T09:05:00");
+  assert.match(await bakshi.command("Show my message"), /You never listen to me\.[^]*Do you still want to send it\?/);
+  await bakshi.command("delete my message");
+  assert.match(await bakshi.command("show my message"), /not keeping/);
+  await bakshi.command("sleep on it");
+  assert.match(await bakshi.command("cancel"), /nothing is kept/);
+});
+
+test("the day off is offered rarely, taken only on their word, and never stands in the way", async t => {
+  const { clock, around, bakshi } = await fixture(t);
+  const day = (n: number, time = "18:00") => { clock.now = new Date(`2027-03-0${n}T${time}:00`); };
+  for (const n of [1, 2, 3, 4]) { day(n); assert.equal(bakshi.after("hi", false), undefined); }
+  day(5);
+  around.examIn = 2;
+  assert.equal(bakshi.after("hi", false), undefined, "not before an exam");
+  around.examIn = undefined; around.worried = true;
+  assert.equal(bakshi.after("hi", false), undefined, "not in hard days");
+  around.worried = false;
+  assert.equal(bakshi.after("hi", true), undefined, "not in the middle of something");
+  assert.match(bakshi.after("hi", false)!, /take tomorrow off/);
+  day(6);
+  assert.equal(bakshi.dayOff("hello"), undefined, "nobody said yes");
+  assert.equal(bakshi.after("hi", false), undefined, "once a week");
+  day(6, "19:00");
+  assert.ok(bakshi.wants("Take the day off"));
+  await bakshi.command("Take the day off");
+  assert.equal(bakshi.dayOff("hello"), undefined);
+  day(7, "10:00");
+  assert.match(bakshi.dayOff("What is a heap?")!, /just say it again/);
+  assert.equal(bakshi.dayOff("What is a heap?"), undefined, "the second time he answers");
+  // Someone in need is answered the first time.
+  await bakshi.command("take today off");
+  assert.equal(bakshi.dayOff("I want to die"), undefined);
+  await bakshi.command("take today off");
+  day(8, "10:00");
+  assert.equal(bakshi.after("morning", false), `I'm back. ${RETURN}`);
+  assert.equal(bakshi.after("morning", false), undefined);
+});
+
+test("the evening question and the tips come once, and can be switched off", async t => {
+  const { clock, bakshi } = await fixture(t);
+  for (const n of [1, 2, 3]) { clock.now = new Date(`2027-03-0${n}T12:00:00`); bakshi.after("hi", false); }
+  assert.match(bakshi.after("My interview is tomorrow", false)!, /rehearse my interview/);
+  assert.equal(bakshi.after("I am so angry at him", false), undefined, "one tip a day");
+  clock.now = new Date("2027-03-03T20:30:00");
+  assert.equal(bakshi.after("ok", false), EVENING);
+  assert.equal(bakshi.after("ok", false), undefined);
+  clock.now = new Date("2027-03-04T12:00:00");
+  assert.equal(bakshi.after("My interview is tomorrow", false), undefined, "a tip is never repeated");
+  assert.ok(bakshi.wants("No more evening questions"));
+  await bakshi.command("No more evening questions");
+  clock.now = new Date("2027-03-04T20:30:00");
+  assert.equal(bakshi.after("ok", false), undefined);
+});
+
+test("the path moves on only when something was made", async t => {
+  const { open, bakshi } = await fixture(t);
+  for (const direction of DIRECTIONS) for (const { make, pages } of stagesOf(direction)) { assert.ok(make); assert.ok(pages.every(page => / https:\/\/\S+$/.test(page))); }
+  assert.match(bakshi.facts("path"), /direction: not chosen[^]*Three tastes[^]*Stage now: First programs/);
+  assert.deepEqual(bakshi.keep([{ kind: "direction", name: "web", step: "", value: "" }, { kind: "hours", name: "", step: "", value: "6" }, { kind: "made", name: "First programs", step: "", value: "a marks counter" }]), { saved: 3, problems: [] });
+  assert.match(bakshi.keep([{ kind: "made", name: "Watched videos", step: "", value: "20 hours" }]).problems[0]!, /No stage/);
+  assert.match(open().facts("path"), /hours a week: 6; direction: web[^]*They made: a marks counter\nStage now: Work like a programmer/);
+  bakshi.keep([{ kind: "skill", name: "cooking", step: "rice", value: "alone" }]);
+  assert.match(open().facts("skill"), /cooking: rice \(alone\)/);
+});
+
+test("a topic is finished after three times alone on different days, and only then", async t => {
+  const { dataDir } = await fixture(t);
+  const clock = { now: new Date("2027-03-01T10:00:00Z") };
+  const plan = new StudyPlan({ dataDir, timezone: "Asia/Kolkata", now: () => clock.now });
+  plan.save([change("subject", { subject: "Statics" }), change("mistake", { subject: "Statics", topic: "Beams", value: "forgot the reaction at B; take moments first" })]);
+  const attempt = (day: number, value: string) => { clock.now = new Date(Date.UTC(2027, 2, day, 10)); return plan.save([change("attempt", { subject: "Statics", topic: "Beams", value })]).graduated; };
+  assert.deepEqual(plan.museum(), []);
+  assert.match(plan.note([]), /not solved alone yet[^\n]*take moments first/);
+  assert.equal(attempt(1, "alone"), undefined);
+  assert.equal(attempt(1, "alone"), undefined);
+  assert.equal(attempt(1, "alone"), undefined, "one good evening is not enough");
+  assert.deepEqual(plan.museum(), ["Beams (Statics): forgot the reaction at B; take moments first"]);
+  assert.deepEqual(attempt(4, "alone"), ["Beams"]);
+  assert.equal(attempt(5, "alone"), undefined, "said once");
+  assert.match(plan.note([]), /do not need you for these any more[^\n]*Beams/);
+  assert.deepEqual(plan.view().subjects[0]!.alone, ["Beams"]);
+  attempt(6, "shown");
+  assert.deepEqual(plan.view().subjects[0]!.alone, []);
+  assert.equal(attempt(10, "alone"), undefined, "it starts again after an answer was shown");
+  plan.save([change("exam", { subject: "Statics", exam: "Final", date: "2027-03-10" })]);
+  assert.match(plan.note([]), /Exam today: Statics\. TODAY IS THE EXAM/);
+  assert.equal(plan.lastExam(), "2027-03-10");
+});
+
+test("the brain plays the part, saves only there, and says itself when a topic is finished", async t => {
+  const { dataDir, clock, bakshi } = await fixture(t);
+  const plan = new StudyPlan({ dataDir, timezone: "Asia/Kolkata", now: () => clock.now });
+  plan.save([change("subject", { subject: "Statics" })]);
+  for (const day of [1, 2]) { clock.now = new Date(`2027-03-0${day}T10:00:00Z`); plan.save([change("attempt", { subject: "Statics", topic: "Beams", value: "alone" })]); }
+  clock.now = new Date("2027-03-06T10:00:00Z");
+  const requests: LanguageModelRequest[] = [];
+  let call: { name: string; arguments: string } | undefined;
+  const brain = new ConversationBrain({ id: "mock", async generate(request) {
+    requests.push(request);
+    return call && !request.continuation?.length ? { text: "", model: "mock", output: [{}], toolCalls: [{ ...call, callId: "c" }] } : { text: "Good.", model: "mock" };
+  } }, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), { catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false }), studyPlan: plan, together: bakshi });
+  const say = async (message: string, session = "s") => { let text = ""; for await (const part of brain.replyStream(session, [{ role: "user", content: message }], { requestId: message, message }, "text")) if (typeof part === "string") text += part; return text; };
+  const tools = () => requests.at(-1)!.tools?.map(({ name }) => name) ?? [];
+
+  await say("Rehearse my interview");
+  assert.match(requests.at(-1)!.system!, /A REHEARSAL/);
+  assert.ok(!tools().includes("save_progress") && !tools().includes("save_study"));
+  assert.equal(brain.occupied, true);
+  await say("stop");
+  assert.match(requests.at(-1)!.system!, /They end this now/);
+  await say("What is the capital of France?");
+  assert.doesNotMatch(requests.at(-1)!.system!, /A REHEARSAL/);
+
+  call = { name: "save_progress", arguments: JSON.stringify({ items: [{ kind: "goal", name: "", step: "", value: "make games" }] }) };
+  await say("Show my path");
+  assert.ok(tools().includes("save_progress"));
+  assert.match(bakshi.facts("path"), /goal: make games/);
+
+  call = { name: "save_study", arguments: JSON.stringify({ changes: [change("attempt", { subject: "Statics", topic: "Beams", value: "alone" })] }) };
+  const answer = await say("Let me teach it back");
+  assert.match(requests.at(-1)!.system!, /THEY TEACH YOU NOW/);
+  assert.doesNotMatch(requests.at(-1)!.system!, /TEACH IT BEFORE YOU ASK ANYTHING/);
+  assert.match(answer, /You don't need me for “Beams” any more/);
+});
