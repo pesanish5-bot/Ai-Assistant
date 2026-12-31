@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { ConversationBrain } from "../core/brain.ts";
-import type { LanguageModelRequest } from "../core/llm.ts";
+import { GeminiGenerateProvider, type LanguageModelRequest } from "../core/llm.ts";
 import { MemoryLogger } from "../core/observability.ts";
 import { DIRECTIONS, stagesOf } from "../core/paths.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
@@ -198,4 +198,21 @@ test("the brain plays the part, saves only there, and says itself when a topic i
   assert.match(requests.at(-1)!.system!, /THEY TEACH YOU NOW/);
   assert.doesNotMatch(requests.at(-1)!.system!, /TEACH IT BEFORE YOU ASK ANYTHING/);
   assert.match(answer, /You don't need me for “Beams” any more/);
+});
+
+test("talk that breaks off in the middle of a sentence is finished, and a whole answer is not asked for again", async () => {
+  const sse = (text: string, finishReason?: string) => new Response(`data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text }] }, ...(finishReason ? { finishReason } : {}) }] })}\n\n`);
+  const run = async (first: Response, rest: () => Response) => {
+    const asked: string[] = [];
+    const provider = new GeminiGenerateProvider({ apiKey: "x", model: "gemini-test", maxOutputTokens: 100, timeoutMs: 1_000 }, async (url, init) => { asked.push(String(init?.body)); return String(url).includes(":streamGenerateContent") ? first : rest(); });
+    let text = "";
+    for await (const part of provider.streamText({ system: "", messages: [{ role: "user", content: "hi" }] })) text += part;
+    return { text, asked };
+  };
+  const broken = await run(sse("Thanks for making the time to chat"), () => Response.json({ candidates: [{ content: { parts: [{ text: "with us today." }] }, finishReason: "STOP" }] }));
+  assert.equal(broken.text, "Thanks for making the time to chat with us today.");
+  assert.match(broken.asked[1]!, /Thanks for making the time to chat[^]*only the rest/);
+  assert.equal((await run(sse("Thanks for making the time to chat"), () => new Response("", { status: 503 }))).text, "Thanks for making the time to chat…");
+  assert.equal((await run(sse("All done."), () => assert.fail())).text, "All done.");
+  assert.equal((await run(sse("Good night", "STOP"), () => assert.fail())).text, "Good night");
 });

@@ -1,8 +1,22 @@
 export const TEST_CHECK_NOTE_LIMIT = 200;
 
 /** The owner's daily worksheet: what was built, in the order to try it. The next one replaces these lines and the title. */
-export const WORKSHEET_TITLE = "Daily worksheet, 28 Dec";
+export const WORKSHEET_TITLE = "Daily worksheet, 31 Dec";
 export const WORKSHEET = [
+  { id: "w-hands-stop", label: "Hands: press G, allow the camera, ask him something long. Hold your open hand still for a second while he speaks. Does he stop?" },
+  { id: "w-hands-swipe", label: "Hands: open the calendar and swipe your open hand left and right. Does it turn one page each time? Then pinch and move: do the days turn?" },
+  { id: "w-hands-help", label: "Hands: in a lesson, pinch, pull down and let go. Does he give one more step of help? Pinch and push up: does he let you do it alone?" },
+  { id: "w-teach-back", label: "Teach back: after a topic say “let me teach it back” and explain it. Does he ask only where your explanation has a hole, without giving the answer?" },
+  { id: "w-exam-morning", label: "Exam morning: say “exam morning” on the day of an exam. Is it short, only what you did, and nothing new?" },
+  { id: "w-letter-future", label: "Letter: say “letter to future me” and write one. Then say “open my letter”. Is it there, word for word?" },
+  { id: "w-sleep-on-it", label: "Sleep on it: say “sleep on it” and write a message you are angry about. Does he remind you the next morning?" },
+  { id: "w-day-off", label: "Day off: say “take the day off”. The next day, does he step back once, and come when you say it again?" },
+  { id: "w-everyday", label: "Everyday: try “help me decide”, “rehearse my interview” and “empty my head”. Which one would you use again?" },
+  { id: "w-path", label: "Path: say “show my path” and answer him honestly. Are his first pages good ones? Write down any you would change." },
+] as const;
+
+/** Built on 22 to 28 December and not marked yet. */
+const NOT_TRIED = [
   { id: "w-unit", label: "Opening a unit: type “lets go to unit 1”, then “next”. Do you get a plan with priorities and the papers that asked it, the formulas and one solved question, and then a question to try yourself?" },
   { id: "w-page", label: "A topic as one clean page: type “teach me Spearman's rank correlation”. Do you get the definition, the formula in a box, what every letter means, and a tutorial question solved step by step with a table?" },
   { id: "w-draft", label: "Typed answers: type “teach me box plots from the beginning”. Do the words appear while he writes, after a second or two, and does the finished answer stay as it is?" },
@@ -25,10 +39,6 @@ export const WORKSHEET = [
   { id: "w-study-view", label: "Study view: say “study mode”. Does the lesson open on the right with the orb on the left? Try Wide." },
   { id: "w-stuck", label: "Stuck: when he explains something, just say “uhh”. Does he explain it in an easier way?" },
   { id: "w-private", label: "Private pages: while he looks at your browser with you, open WhatsApp there and ask something. Does he say that he took no picture?" },
-] as const;
-
-/** Built on 22 to 24 December and not marked yet. */
-const NOT_TRIED = [
   { id: "w-voice-look", label: "Voice: press “Turn on voice” in the middle. Does the orb turn pink with a bar, then blue-green? Write how many seconds it took." },
   { id: "w-lesson-start", label: "Lesson: say “Let's start studying, teach me joint probability from the beginning”. Does he teach it with a solved example before he asks you anything?" },
   { id: "w-study-sign", label: "Study mode: is there a small sign with Stop at the bottom right, and “Study mode” next to the clock? Ask “When is my exam?” Is the date right?" },

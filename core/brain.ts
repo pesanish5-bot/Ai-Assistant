@@ -1902,7 +1902,8 @@ export class ConversationBrain {
     const now = this.together && this.ways.hear(message, before);
     // Another way of talking ends the lesson; one about their studies stays in it.
     if (now) this.studyUntil = now.way.study ? Date.now() + STUDY_FOLLOW_UP_MS : 0;
-    const studying = now ? !!now.way.study && !!this.studyPlan : this.isStudyTurn(message, catalog.studySubjects ?? []);
+    // "What can you do?" in the middle of a lesson is not about the lesson.
+    const studying = now ? !!now.way.study && !!this.studyPlan : !/^\W*what (?:all |else )*can you (?:all |else )*do\W*$/i.test(message) && this.isStudyTurn(message, catalog.studySubjects ?? []);
     // Without Google, a live fact can still be looked up for free in Bakshi's own browser.
     const talking = this.watch?.talking === true && !!this.seeingProvider;
     const lookUp = !talking && !search && !catalog.webSearch && (!studying || LIVE_WHILE_STUDYING.test(message)) && catalog.ownBrowserEnabled === true && !!this.siteJob && needsLiveWebFacts(message);

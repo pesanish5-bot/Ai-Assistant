@@ -428,12 +428,23 @@ export class GeminiGenerateProvider implements LanguageModelProvider {
   }
 
   private async *openStream(request: LanguageModelRequest, signal: AbortSignal): AsyncGenerator<string> {
-    let yielded = false;
-    for await (const piece of this.openPieces(this.requestBody(request), signal)) {
+    const body = this.requestBody(request);
+    let said = "", finishReason: unknown;
+    for await (const piece of this.openPieces(body, signal)) {
+      finishReason = asRecord((piece.candidates as unknown[] | undefined)?.[0])?.finishReason ?? finishReason;
       const text = geminiStreamDelta(piece);
-      if (text) { yielded = true; yield text; }
+      if (text) { said += text; yield text; }
     }
-    if (!yielded) throw new ModelProviderError("invalid_response");
+    if (!said) throw new ModelProviderError("invalid_response");
+    if (/[\p{P}\p{S}]\s*$/u.test(said) || finishReason === "MAX_TOKENS") return;
+    // "Thanks for making the time to chat" and then nothing (2026-12-31). What was said stands already, so only the rest is asked for.
+    console.warn(JSON.stringify({ event: "answer.broke", reason: finishReason ?? "ENDED", letters: said.length, talk: true }));
+    if (finishReason || request.geminiSearch) return;
+    try {
+      const { text } = await this.generateOnce({ ...body, contents: [...body.contents as unknown[], { role: "model", parts: [{ text: said }] },
+        { role: "user", parts: [{ text: "Your answer broke off there. Write only the rest of it, from the next word on." }] }] }, signal);
+      yield `${/\s$/.test(said) ? "" : " "}${text}`;
+    } catch { yield "…"; }
   }
 
   private async *openPieces(body: Record<string, unknown>, signal: AbortSignal): AsyncGenerator<Record<string, unknown>> {
