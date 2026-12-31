@@ -24,6 +24,7 @@ import type { StudyFiles, StudyRequest } from "./studyFiles.ts";
 import { asksForQuestion, asksOverview, asksWhatMatters, BROKE_OFF, CUT, fairOverview, fairTable, unfinishedOverview, fromFile, inventedAgain, inventedWarning, fairPlan, NEXT_ONE, QUESTION_ONLY, saysNext, startsPlan, readsLikeAPage, rushed, LAYOUT, TALK, talkAndShow, unclear } from "./studyLesson.ts";
 import { AskTwice, asksToRemember, rulesToForget, withoutClaims } from "./remember.ts";
 import { drawValues } from "./drawing.ts";
+import { FROM_MEMORY, KnownLinks } from "./links.ts";
 import { sumAgain, withRightSum, wrongSum } from "./sums.ts";
 import { HEART_RULES, type Heart } from "./heart.ts";
 import { STUDY_CHANGES, type StudyChange, type StudyPlan } from "./studyPlan.ts";
@@ -2132,13 +2133,15 @@ export class ConversationBrain {
     // A reply that opens like JSON is held until it can be checked: free models may write a
     // tool call as text, which must never be shown or spoken (reliability sprint P1-12).
     let held = "";
-    for await (const delta of answering.streamText({
-      system: [this.systemFor(source, offer, note), ...(offer.way ? [offer.way] : []), ...(seen ? [seen.note] : [])].join("\n"),
+    const system = [this.systemFor(source, offer, note), ...(offer.way ? [offer.way] : []), ...(seen ? [seen.note] : [])].join("\n");
+    const links = new KnownLinks([system, ...messages.map(({ content }) => content)]);
+    for await (const delta of links.stream(answering.streamText({
+      system,
       ...(seen ? { picture: seen.picture, noProviderFallback: true as const } : {}),
       messages: withNote(messages, source, note),
       ...(offer.search ? { geminiSearch: true as const } : {}),
       ...this.tier(invocation.message, source),
-    })) {
+    }))) {
       if (!delta) continue;
       if (!produced) {
         held += delta;
@@ -2156,6 +2159,8 @@ export class ConversationBrain {
       yield written ? toolMisuseReply(written) : held;
     }
     if (!produced) throw new Error("Conversation returned no text.");
+    // What a search found is not from memory; a voice does not read addresses.
+    if (links.unknown.size && source !== "voice" && !offer.search) yield `\n\n${FROM_MEMORY[language ?? "en"](links.unknown)}`;
   }
 
   async reply(
@@ -2269,6 +2274,7 @@ export class ConversationBrain {
       // Keep the matching schema for the response envelope, but never execute
       // another tool after handing the model untrusted clipboard or page text.
       const offered = lastTool ? offer.tools?.filter(({ name }) => name === lastTool) : offer.tools;
+      const links = new KnownLinks([system, ...messages.map(({ content }) => content), ...continuation.flatMap(({ type, output }) => type === "function_call_output" && typeof output === "string" ? [output] : [])]);
       const response = await answering.generate({
         system, ...(seen ? { picture: seen.picture, noProviderFallback: true as const } : {}),
         messages: withNote(messages, source, note), continuation,
@@ -2276,7 +2282,7 @@ export class ConversationBrain {
         ...(sheets ? { maxOutputTokens: PAGE_TOKENS } : {}),
         ...(offered?.length ? { tools: offered } : {}),
         ...(lastTool ? { noProviderFallback: true as const } : {}),
-        ...(onDraft ? { onDraft: (text: string) => { if (!mightBeToolJson(text)) onDraft(drawn ? plainWords(text, true) : plainMath(text)); } } : {}),
+        ...(onDraft ? { onDraft: (text: string) => { if (!mightBeToolJson(text)) onDraft(links.right(drawn ? plainWords(text, true) : plainMath(text), true)); } } : {}),
         ...tier,
       });
       const calls = response.toolCalls ?? [];
@@ -2302,7 +2308,8 @@ export class ConversationBrain {
         }
         const waiting = this.askTwice.waiting(sessionId);
         const right = wrong ? withRightSum(answer, wrong, language ?? "en") : answer;
-        return [...(waiting ? [withoutClaims(right)].filter(Boolean) : [right]), ...(wish && !noted && !waiting ? [this.keepRule(wish)] : []), ...graduated.map(GRADUATED[language ?? "en"]), ...(waiting ? [waiting] : []), ...(invented ? [inventedWarning(invented, language ?? "en")] : []), ...(busy ? [BROKE_OFF[language ?? "en"]] : [])].join("\n\n");
+        const whole = links.right([...(waiting ? [withoutClaims(right)].filter(Boolean) : [right]), ...(wish && !noted && !waiting ? [this.keepRule(wish)] : []), ...graduated.map(GRADUATED[language ?? "en"]), ...(waiting ? [waiting] : []), ...(invented ? [inventedWarning(invented, language ?? "en")] : []), ...(busy ? [BROKE_OFF[language ?? "en"]] : [])].join("\n\n"));
+        return links.unknown.size && drawn && !offer.search ? `${whole}\n\n${FROM_MEMORY[language ?? "en"](links.unknown)}` : whole;
       }
       if (lastTool === "read_owner_tab") return tabLine("afterRead", language ?? "en");
       if (lastTool) throw new Error("Clipboard results cannot trigger an additional tool.");

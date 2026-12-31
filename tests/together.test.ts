@@ -321,3 +321,25 @@ test("a teacher gets the whole plan on a sheet, and what they say stands before 
   bakshi.keep([{ kind: "checked", name: "professor of civil engineering", step: "", value: "learn surveying first" }]);
   assert.match(bakshi.facts("path"), /\(professor of civil engineering\) looked at this plan and said: learn surveying first/);
 });
+
+test("a misspelled study link is put right before anyone sees it, and one from memory is named", async t => {
+  const { bakshi } = await fixture(t);
+  bakshi.keep([{ kind: "direction", name: "web", step: "", value: "" }]);
+  const answer = "Start with https://cs50.harvard.end/x/ and then https://react.dev/learn today.", shown: string[] = [];
+  const brain = new ConversationBrain({ id: "mock",
+    async generate(request) { request.onDraft?.(answer); await new Promise(resolve => setTimeout(resolve, 5)); return { text: answer, model: "mock" }; },
+    async *streamText() { for (let i = 0; i < answer.length; i += 4) yield answer.slice(i, i + 4); } },
+    new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), { catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false }), together: bakshi });
+  const say = async (message: string, source: "text" | "voice") => {
+    let text = "";
+    const messages = [{ role: "user" as const, content: "We talked about https://cs50.harvard.edu/x/" }, { role: "assistant" as const, content: "Yes." }, { role: "user" as const, content: message }];
+    for await (const part of brain.replyStream("s", messages, { requestId: message, message }, source)) if (typeof part === "string") text += part; else if (part.type === "draft") shown.push(part.text);
+    return text;
+  };
+  for (const message of ["show my path", "Where do I begin?"]) {
+    const said = await say(message, "text");
+    assert.match(said, /^Start with https:\/\/cs50\.harvard\.edu\/x\/ and then https:\/\/react\.dev\/learn today\.\n\nFrom my memory, not checked: react\.dev\./, message);
+    assert.doesNotMatch(await say(message, "voice"), /harvard\.end|From my memory/);
+  }
+  assert.ok(shown.length && shown.every(text => !text.includes("harvard.end")), "nor in the draft");
+});

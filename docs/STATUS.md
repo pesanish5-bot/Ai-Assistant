@@ -5,6 +5,7 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
 
+- **v0.2.121** (2026-12-31, D-191): every link in an answer is held against the links he was really given (`core/links.ts`): a misspelled one becomes the right one, also while the answer is still being written, and one from memory is named as "not checked". Nothing is opened to find out. Code is left alone.
 - **v0.2.120** (2026-12-31, D-190): from the first real try of 0.2.119: "what should I do next on my path?" is answered from the path, not with today's plan, and hackathons are no longer called unpaid.
 - **v0.2.119** (2026-12-31, D-190): the four open parts of the path, on the PC. Open internships and hackathons come from Unstop's public list (`core/openings.ts`; only a field is sent), and "keep me posted on internships" looks once a week by day and tells at most three new ones; "help me write my resume" uses only what they really made; "let a teacher check my path" makes a sheet for a person of the field, whose answer then stands before the list; a small editor beside the chat during "coach me while I code" (`lib/codeBoard.ts`, `components/hud/CodeView.tsx`): JavaScript and web pages run in a sealed frame without network, stopped after 5 seconds. Python does not run in it (that needs a download).
 - **v0.2.118** (2026-12-31, D-189): the first real try of 0.2.117 answered "no live search" for internships and pay; he now looks them up in his own browser (Internshala, Unstop, AmbitionBox; one click for a new site), and no longer says that a college list has no pay.
