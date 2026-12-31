@@ -17,7 +17,7 @@ export const WORKSHEET = [
   { id: "w-internship", label: "Internships: say “show my path”, then “find me internships that fit me”. Are they real, open, and right for your level? Then say “keep me posted on internships”: does he name how to end it?" },
   { id: "w-resume", label: "Resume: say “help me write my resume”. Does he ask what you really did, let you write the lines, and add nothing you did not say? At the end say “save it as a Word file”." },
   { id: "w-path-check", label: "A teacher's check: after “show my path”, say “let a teacher check my path” and save the sheet. When a teacher has looked, say “my teacher checked my path” and tell him what they said." },
-  { id: "w-coach", label: "Coding coach: say “coach me while I code” and make something tiny. The editor opens beside the chat. Press Run, then Show Bakshi. Does he only give hints?" },
+  { id: "w-coach", label: "Coding coach: say “coach me while I code” and make something tiny. The editor opens beside the chat. Pick Python, press Run, then Show Bakshi. Does he only give hints?" },
 ] as const;
 
 /** Built on 22 to 28 December and not marked yet. */
