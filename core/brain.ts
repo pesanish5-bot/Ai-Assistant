@@ -29,6 +29,7 @@ import { HEART_RULES, type Heart } from "./heart.ts";
 import { STUDY_CHANGES, type StudyChange, type StudyPlan } from "./studyPlan.ts";
 import { PROGRESS, type Progress, type Together } from "./together.ts";
 import { COLLEGE_FIELDS, type CollegeField, type CollegeQuestion, type Colleges } from "./colleges.ts";
+import { LOOK_UP } from "./paths.ts";
 import { CurrentWay, wayNote } from "./ways.ts";
 import { PAPER_KINDS, type PaperChange, type PaperKind, type PaperRequest, type StudyPapers } from "./studyPapers.ts";
 import type { StudyMode } from "./studyMode.ts";
@@ -1216,7 +1217,7 @@ const BINDINGS: BrainToolBinding[] = [
     name: "save_progress", offered: () => true,
     schema: () => functionTool("save_progress", [
       "Write down, on this PC, what they did or told you for this way of talking. Several items in one call; unused fields are empty. Only what they said themselves.",
-      "skill: name the skill, step what they did, value alone, hint or shown. goal, year, hours: value. direction: name. made: name the stage's exact name, value what they made. step: value the step they agreed to do next. own: value what they worked out or did without you.",
+      "skill: name the skill, step what they did, value alone, hint or shown. goal (what they want to become, not their question), year, hours: value. direction: name. made: name the stage's exact name, value what they made. step: value the step they agreed to do next. own: value what they worked out or did without you.",
     ].join(" "), {
       items: { type: "array", minItems: 1, maxItems: 10, items: { type: "object", additionalProperties: false, required: ["kind", "name", "step", "value"], properties: {
         kind: { type: "string", enum: [...PROGRESS] }, name: { type: "string", maxLength: 120 }, step: { type: "string", maxLength: 200 }, value: { type: "string", maxLength: 300 },
@@ -1930,8 +1931,9 @@ export class ConversationBrain {
     const studying = now ? !!now.way.study && !!this.studyPlan : !/^\W*what (?:all |else )*can you (?:all |else )*do\W*$/i.test(message) && this.isStudyTurn(message, catalog.studySubjects ?? []);
     // Without Google, a live fact can still be looked up for free in Bakshi's own browser.
     const talking = this.watch?.talking === true && !!this.seeingProvider;
+    const livePath = (now?.way.id === "path" || now?.way.id === "college") && LIVE_ON_PATH.test(message);
     const lookUp = !talking && !search && !catalog.webSearch && (!studying || LIVE_WHILE_STUDYING.test(message)) && catalog.ownBrowserEnabled === true && !!this.siteJob
-      && (needsLiveWebFacts(message) || ((now?.way.id === "path" || now?.way.id === "college") && LIVE_ON_PATH.test(message)));
+      && (needsLiveWebFacts(message) || livePath);
     for (const binding of wanted) {
       if (!this.hasSource(binding.name, catalog)) continue;
       if (talking && (answeredBySeeing(binding.name, message) || (binding.name === "look_together" && !needsLookTogether(message)))) continue;
@@ -1961,7 +1963,7 @@ export class ConversationBrain {
     // The picture is untrusted, so it only goes with a question that has no tools.
     const seeing = talking && !tools.length;
     return { about, search: search && !seeing, lookUp, seeing, ...(catalog.blockedJob && this.goOnSiteJob ? { blockedJob: catalog.blockedJob } : {}), ...(tools.length ? { tools } : {}), unconfigured, ...(studying && this.studyPlan ? { studyNote: this.studyPlan.note(catalog.studySubjects ?? [], !now) } : {}),
-      ...(now ? { way: wayNote(now, now.way.id === "museum" ? `Their solved mistakes:\n${this.studyPlan?.museum?.().join("\n") || "none yet"}` : now.way.id === "exam_morning" ? this.studyPlan?.recap?.() ?? "" : this.together!.facts(now.way.id)) } : {}) };
+      ...(now ? { way: wayNote(now, now.way.id === "museum" ? `Their solved mistakes:\n${this.studyPlan?.museum?.().join("\n") || "none yet"}` : now.way.id === "exam_morning" ? this.studyPlan?.recap?.() ?? "" : [this.together!.facts(now.way.id), lookUp && livePath ? LOOK_UP : ""].filter(Boolean).join("\n")) } : {}) };
   }
 
   private language(message: string, messages: LanguageModelRequest["messages"], source: "text" | "voice"): { language: ReplyLanguage | null; note: string } {

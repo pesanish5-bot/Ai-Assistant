@@ -167,6 +167,9 @@ export const AHEAD = {
 } as const;
 export const ahead = (direction: string): string[] => [...(isCode(direction) ? AHEAD.code : []), ...(isCode(direction) || track(direction)?.field === "engineering" ? AHEAD.engineering : []), ...AHEAD.all];
 
+/** Where he looks a live fact up in his own browser during this talk. */
+export const LOOK_UP = "LOOK IT UP NOW. This question needs a live fact and you can look: call do_on_website before you answer, and do not say that you have no search. Start pages: internships https://internshala.com/internships/; hackathons and contests https://unstop.com/hackathons; pay for a job https://www.ambitionbox.com/salaries (what employees reported themselves; say so); admission, cut-offs and fees: the official page below or the college's own site. Put the job title or field, the city and the year of study into the goal.";
+
 /** Official pages for getting into a college; each opened on PATH_CHECKED. */
 export const ADMISSION = [
   "Engineering after class 12: JoSAA https://josaa.nic.in/ and the rounds after it, CSAB https://csab.nic.in/",

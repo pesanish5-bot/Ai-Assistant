@@ -56,7 +56,7 @@ export class Colleges {
     const place = words(state).join(" ");
     const there = list.colleges.filter(college => words(college.state).join(" ").includes(place));
     const base = { source: `NIRF ${list.year}, Ministry of Education, India`, link: list.url, checkedOn: this.now().toISOString().slice(0, 10), listed: list.colleges.length };
-    if (!names.length) return { ...base, colleges: there.slice(0, 10).map(({ file: _, ...college }) => college), ...(there.length ? {} : { note: "None from this state is in this list." }) };
+    if (!names.length) return { ...base, colleges: there.slice(0, 10).map(({ file: _, ...college }) => college), note: there.length ? "Median pay is there too, but only when you ask with names." : "None from this state is in this list." };
     const notListed: string[] = [];
     const wanted = new Set(names.flatMap(name => {
       const asked = words(name), found = asked.length ? there.filter(college => { const has = words(`${college.name} ${college.city}`); return asked.every(word => has.includes(word)); }).slice(0, 3) : [];

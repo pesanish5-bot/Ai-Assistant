@@ -220,6 +220,7 @@ test("the brain plays the part, saves only there, and says itself when a topic i
   await say("Which colleges are best for law in Karnataka?");
   assert.match(requests.at(-1)!.system!, /CHOOSING A COLLEGE[^]*https:\/\/josaa\.nic\.in/);
   assert.match(JSON.stringify(requests.at(-1)!.continuation), /nirfindia/);
+  assert.doesNotMatch(requests.at(-1)!.system!, /LOOK IT UP NOW/, "the ranking has a tool of its own");
   await say("stop");
   call = undefined;
   await say("What is the capital of France?");
@@ -230,6 +231,22 @@ test("the brain plays the part, saves only there, and says itself when a topic i
   assert.match(requests.at(-1)!.system!, /THEY TEACH YOU NOW/);
   assert.doesNotMatch(requests.at(-1)!.system!, /TEACH IT BEFORE YOU ASK ANYTHING/);
   assert.match(answer, /You don't need me for “Beams” any more/);
+});
+
+test("internships and pay for a job are looked up in his own browser, not only refused", async t => {
+  const { bakshi } = await fixture(t);
+  const requests: LanguageModelRequest[] = [];
+  const make = (ownBrowserEnabled: boolean) => new ConversationBrain({ id: "mock", async generate(request) { requests.push(request); return { text: "Good.", model: "mock" }; } },
+    new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), { catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false, ownBrowserEnabled }), siteJob: async () => null, together: bakshi });
+  const say = async (brain: ConversationBrain, message: string) => { for await (const _ of brain.replyStream("s", [{ role: "user", content: message }], { requestId: message, message }, "text")); return requests.at(-1)!; };
+  const brain = make(true);
+  for (const asked of ["find me internships that fit me", "How much does a data analyst earn?"]) {
+    const request = await say(brain, asked);
+    assert.ok(request.tools?.some(({ name }) => name === "do_on_website"), asked);
+    assert.match(request.system!, /LOOK IT UP NOW/);
+  }
+  assert.doesNotMatch((await say(brain, "I like drawing")).system!, /LOOK IT UP NOW/);
+  assert.doesNotMatch((await say(make(false), "find me internships that fit me")).system!, /LOOK IT UP NOW/);
 });
 
 test("talk that breaks off in the middle of a sentence is finished, and a whole answer is not asked for again", async () => {
