@@ -138,7 +138,8 @@ test("the path moves on only when something was made", async t => {
   assert.ok(TASTES.every(taste => DIRECTIONS.some(direction => taste.startsWith(`${direction}: `))));
   assert.ok(ahead("mechanical").some(page => page.startsWith("GATE")) && !ahead("law").some(page => page.startsWith("GATE")));
   assert.match(bakshi.facts("path"), /direction: not chosen[^]*engineering: embedded[^]*Tastes: web/);
-  assert.doesNotMatch(bakshi.facts("path"), /Stage now/);
+  assert.doesNotMatch(bakshi.facts("path"), /Stage now|sih\.gov/);
+  assert.match(bakshi.facts("path"), /MONEY: you know no salary/);
   assert.match(bakshi.keep([{ kind: "made", name: "First programs", step: "", value: "a game" }]).problems[0]!, /direction first/);
   assert.deepEqual(bakshi.keep([{ kind: "direction", name: "web", step: "", value: "" }, { kind: "hours", name: "", step: "", value: "6" }, { kind: "made", name: "First programs", step: "", value: "a marks counter" }]), { saved: 3, problems: [] });
   assert.match(bakshi.keep([{ kind: "made", name: "Watched videos", step: "", value: "20 hours" }]).problems[0]!, /No stage/);
@@ -207,6 +208,9 @@ test("the brain plays the part, saves only there, and says itself when a topic i
   await say("Show my path");
   assert.ok(tools().includes("save_progress"));
   assert.match(bakshi.facts("path"), /goal: make games/);
+  call = { name: "save_progress", arguments: JSON.stringify({ items: [{ kind: "direction", name: "vehicles", step: "", value: "" }] }) };
+  await say("vehicles");
+  assert.match(JSON.stringify(requests.at(-1)!.continuation), /Stage now: See the real job/, "the real stage comes back at once");
 
   call = { name: "save_study", arguments: JSON.stringify({ changes: [change("attempt", { subject: "Statics", topic: "Beams", value: "alone" })] }) };
   const answer = await say("Let me teach it back");

@@ -2366,8 +2366,10 @@ export class ConversationBrain {
     }
     if (call.name === "save_progress") {
       if (!this.together) throw new Error("Unknown or unavailable conversation tool.");
-      const { saved, problems } = this.together.keep(bound.input as Progress[]);
-      return JSON.stringify({ succeeded: saved > 0, saved, ...(problems.length ? { problems } : {}) });
+      const items = bound.input as Progress[], { saved, problems } = this.together.keep(items);
+      // A new direction or a finished stage changes what comes next; without it he made a stage up.
+      const next = saved && items.some(({ kind }) => kind === "direction" || kind === "made") ? { now: this.together.facts("path") } : {};
+      return JSON.stringify({ succeeded: saved > 0, saved, ...(problems.length ? { problems } : {}), ...next });
     }
     if (call.name === "check_my_account") {
       // The owner's yes for this site in the HUD is the approval; the browser checks it again.

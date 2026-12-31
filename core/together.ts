@@ -253,8 +253,9 @@ export class Together {
       way.direction ? "" : `Directions:\n${choices()}\nTastes: ${TASTES.join("; ")}.`,
       way.step ? `Agreed on ${day(way.step.at)} as their next step: ${way.step.text}. Ask first how it went.` : "",
       ...way.made.map(({ stage, what }) => `Finished: ${stage}. They made: ${what}`),
-      now ? `Stage now: ${now.name}. Made at its end: ${now.make}. Pages: ${now.pages.join("; ") || "none, a person helps more here"}. After it: ${stages.slice(stages.indexOf(now) + 1).map(({ name }) => name).join(", ") || "nothing, this is the last one"}.` : way.direction ? "Every stage is finished: they do not need this path any more. Tell them so." : "The stages come once a direction is chosen.",
+      now ? `Stage now: ${now.name}. Made at its end: ${now.make}. Pages: ${now.pages.join("; ") || "none, a person helps more here"}. After it: ${stages.slice(stages.indexOf(now) + 1).map(({ name }) => name).join(", ") || "nothing, this is the last one"}.` : way.direction ? "Every stage is finished: they do not need this path any more. Tell them so." : "No direction is saved, so you do not have the stages. When they named something that fits, save goal, year, hours and direction now: the tool answers with the real stage. Until then name no stage, no page and nothing to make.",
       way.direction ? `Looking ahead, only when they ask or in their last two years: ${ahead(way.direction).join("; ")}` : "",
+      "MONEY: you know no salary. Name no amount, not even a range or \"typically\", unless a web search in this answer gave it with a link and a date. Say that you have no checked number, and that seniors who took such a job last year and the placement office know it.",
     ].filter(Boolean).join("\n");
   }
 }
