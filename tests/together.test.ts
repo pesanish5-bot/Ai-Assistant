@@ -31,6 +31,7 @@ test("every way starts with the words we tell people, and ordinary questions sta
   for (const asked of ["which colleges are best for law in Karnataka?", "top engineering colleges", "how does JoSAA counselling work"]) assert.equal(WAYS.find(({ start }) => start.test(asked))?.id, "college", asked);
   for (const asked of ["teach me to code", "help me build a website myself"]) assert.equal(WAYS.find(({ start }) => start.test(asked))?.id, "code", asked);
   for (const asked of ["Can you review my CV?", "write a resume"]) assert.equal(WAYS.find(({ start }) => start.test(asked))?.id, "resume", asked);
+  assert.equal(WAYS.find(({ start }) => start.test("What should I do next on my path?"))?.id, "path");
   for (const asked of ["my professor checked my path", "can a senior look at my roadmap"]) assert.equal(WAYS.find(({ start }) => start.test(asked))?.id, "judge", asked);
   for (const plain of ["Resume the lesson", "help me resume this video", "My teacher checked my homework", "Build me a website", "Write a program that sorts numbers", "I have college tomorrow", "What did my college send to me?", "What is my college website for?", "Write code for this", "What is coding theory?", "How much does this phone cost?", "Which college bus is late?"]) assert.equal(WAYS.find(({ start }) => start.test(plain))?.id, undefined, plain);
   for (const ordinary of ["What is binary search?", "Fix this code for me", "How do I fix this error in my program?", "Read this file", "Who is the prime minister?", "Teach me joint probability", "What should I do in question 3?",

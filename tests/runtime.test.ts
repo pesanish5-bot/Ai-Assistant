@@ -197,6 +197,10 @@ test("GitHub activity feeds trends and inbox after one remembered approval", asy
       permissions: new PermissionService(new MemoryPermissionGrantStore()),
       logger: new MemoryLogger(),
     });
+    // Only the decision: a whole answer still writes its notes after the test is over.
+    const planned = (message: string) => runtime["routeOf"](message, false)?.target.id === "plan";
+    assert.equal(planned("What should I do next?"), true);
+    assert.equal(planned("What should I do next on my path?"), false, "that is the college path, not today's plan");
     const first = await runtime.execute({ message: "What's changed since yesterday?" });
     assert.equal(first.status, "confirmation_required");
     if (first.status !== "confirmation_required") return;

@@ -1218,7 +1218,7 @@ const BINDINGS: BrainToolBinding[] = [
     name: "find_openings", offered: () => true,
     schema: () => functionTool("find_openings", [
       "Internships or hackathons that are open today in India, from the public list of Unstop: title, company, place, pay, last day to apply, skills, link. Read-only and free.",
-      "Its search is loose, so leave out what does not fit. Nobody checked these companies: say so once, say when one is unpaid, and that a real one never asks for money.",
+      "Its search is loose, so leave out what does not fit. Nobody checked these companies: say so once, say when an internship is unpaid, and that a real one never asks for money.",
     ].join(" "), {
       kind: { type: "string", enum: [...OPENING_KINDS] },
       about: { type: "string", maxLength: 40, description: "One field in one to three English words, like web development, or empty. Nothing about the user." },
@@ -2419,7 +2419,7 @@ export class ConversationBrain {
       if (!this.openings) throw new Error("Unknown or unavailable conversation tool.");
       try {
         const found = await this.openings.find(bound.input as OpeningQuestion);
-        return JSON.stringify({ source: "Unstop", today: this.now().toISOString().slice(0, 10), open: found.slice(0, 15).map(({ id: _, ...one }) => one), ...(found.length ? {} : { note: "None is open for these words now. Say so; try a wider field once." }) });
+        return JSON.stringify({ source: "Unstop", today: this.now().toISOString().slice(0, 10), open: found.slice(0, 15).map(({ id: _, pay, ...one }) => pay ? { ...one, pay } : one), ...(found.length ? {} : { note: "None is open for these words now. Say so; try a wider field once." }) });
       } catch (error) { return JSON.stringify({ succeeded: false, error: safeToolError(error), note: "Name no opening from memory. The page is https://unstop.com/internships" }); }
     }
     if (call.name === "find_colleges") {

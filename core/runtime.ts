@@ -911,7 +911,8 @@ export class BakshiRuntime {
     // An approved action comes back with its old words; those are not the letter he waits for.
     if (!approved && this.together.wants(command)) return BETWEEN_US;
     const authoring = /^(?:draft|translate|rewrite|rephrase|explain|compose|reply|write (?:an? |the |some |code|me ))/i.test(message);
-    return authoring || LESSON_RULE.test(command) ? null : this.router.route(command);
+    // "What should I do next on my path?" is not about today's plan.
+    return authoring || LESSON_RULE.test(command) || /\bmy (?:learning |career )?path\b/i.test(command) ? null : this.router.route(command);
   }
 
   /** A voice request after a barge-in: the last reply is kept only as far as it was heard. */
