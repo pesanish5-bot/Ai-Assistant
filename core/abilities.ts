@@ -120,5 +120,6 @@ export function describeAbilities(offered: (tool: string) => boolean, apps: read
 export function abilityHint(message: string): string {
   if (!asksAboutBakshi(message)) return "";
   const fitting = ABILITIES.filter(({ words }) => words.test(message)).slice(0, 3).map(({ name }) => name);
-  return `This is about your own features: answer from "About yourself"${fitting.length ? `, see ${fitting.join(", ")}` : ""}.`;
+  if (!fitting.length) return "This is about your own features: answer from \"About yourself\", in four short lines at most: what you are, then three things that fit this person now, each with the words that start it, at least one of them from Ways to talk.";
+  return `This is about your own features: answer from "About yourself", see ${fitting.join(", ")}.`;
 }

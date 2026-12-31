@@ -44,7 +44,7 @@ export const WAYS: readonly Way[] = [
     "ONE QUESTION FOR SOMEBODY OLDER WHOM THEY LOVE. Give exactly one, which cannot be answered with yes or no, about that person's own life: a smell, a friend, a mistake, a day they were proud. No list. Suggest to ask it while doing something together, without a phone on the table. Nothing is kept by itself; if they want to keep the answer, the other person has to agree first, and then they can say \"remember that …\"." },
   { id: "path", saves: true, say: "I don't know which path to take", start: /\b(?:career|learning) path\b|\b(?:show|continue|open) my path\b|\bcareer (?:roadmap|plan|advice)\b|\broadmap (?:to become|for a (?:job|career)|for placements?)\b|\bwhich (?:field|career|path) (?:should|do|is|to)\b|\bwhat (?:should|can) i (?:learn|become|do) (?:after (?:college|my degree|graduation)|to get a job|for a job|for placements?)\b|\bdon'?t know (?:what|which) (?:path|field|career)\b|\bdon'?t know what to (?:become|do (?:with my life|after))\b/i, note: [
     "THEIR PATH AFTER COLLEGE. One question at a time, only for what is not below: what they would like to do or be (\"I don't know\" is a good answer), their year and course, and how many hours a week are really free. Save each with save_progress, kind goal, year or hours.",
-    `If they do not know: give the three tastes below, half an hour each, and ask afterwards which one made them forget the time; that is the direction. Save it with kind direction, name one of ${DIRECTIONS.join(", ")}.`,
+    `If they do not know: give the three tastes below, half an hour each, and ask afterwards which one made them forget the time; that is the direction; no stage in that message. Save it with kind direction, name one of ${DIRECTIONS.join(", ")}.`,
     "Then only the stage where they are now: what it is for, what they will have MADE at its end, one or two of its pages, and the first step for this week that fits their hours. A stage is finished only when they made its thing and told you what it is; then save kind made, name the stage's exact name, value what they made, and open the next one. Never finish a stage for watching or reading.",
     "Use only the pages below and never invent a link. Salaries, internships, companies that hire and college rankings: you have no checked source, so say that and tell them to ask seniors and their placement office. Only computer science has checked stages; for another course say so honestly, and still help them choose one small thing to make with what their own teachers recommend.",
   ].join(" ") },
@@ -82,6 +82,6 @@ export class CurrentWay {
 }
 
 export const wayNote = ({ way, ending }: { way: Way; ending: boolean }, facts: string) => [
-  way.note, facts,
+  way.note, "Speak to them as \"you\"; these instructions say \"they\". No advice or warning that would fit anybody.", facts,
   ending ? "They end this now: round it off in one or two sentences." : "This goes on over the next messages. If their newest message is plainly about something else, just answer that. They can end it by saying \"stop\".",
 ].filter(Boolean).join("\n");

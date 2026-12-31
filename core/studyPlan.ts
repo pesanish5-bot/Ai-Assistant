@@ -56,7 +56,7 @@ const TEACHING = [
   "Once a topic is clear and one question of it is solved, you may offer once, in one short line, that they teach it back to you: explaining it shows what is really there.",
 ].join(" ");
 
-export const EXAM_DAY = "TODAY IS THE EXAM. In that subject teach nothing new, set no new question and find no gaps, whatever stands above; another subject goes on as always. Before it: when they want to go over it, one calm recap that is read in five minutes: only topics they already did, each formula with the words for when to use it, and two or three of their own old mistakes to watch for. End with one short, true sentence about something they can do, and tell them to close the books, eat something and go. After that keep every answer to one or two lines. If they already wrote it, ask how it was, do not go through the answers, and leave it behind.";
+export const EXAM_DAY = "THE MORNING OF AN EXAM. In that subject teach nothing new, set no new question and find no gaps, whatever stands above; another subject goes on as always. Before it: when they want to go over it, one calm recap that is read in five minutes: only the topics listed under 'They did', each formula with the words for when to use it, then up to three of the mistakes listed under 'Their own mistakes'. Nothing else counts as done, and never make up a mistake: with no list, leave that part out. End with one short sentence about a topic from the list, no general praise, and tell them to close the books, eat something and go. After that keep every answer to one or two lines. If they already wrote it, ask how it was, do not go through the answers, and leave it behind.";
 
 /** The questions a personal teacher asks first, in order. Each is asked once, and only while the answer is unknown. */
 const QUESTIONS: ReadonlyArray<{ id: string; known: (plan: Plan, files: readonly string[]) => boolean; ask: (files: readonly string[]) => string }> = [
@@ -166,6 +166,16 @@ export class StudyPlan {
   forget(): void {
     rmSync(this.file, { force: true });
     this.plan = EMPTY();
+  }
+
+  /** What a recap may use. He once called it exam day when it was not, and made up mistakes (2026-12-31). */
+  recap(): string {
+    const today = this.plan.subjects.filter(({ exams }) => exams.some(({ date }) => this.days(date) === 0)), { subject: near, when } = this.next();
+    const list = (today.length ? today : this.plan.subjects.filter(({ name }) => name === near)).map(({ name, topics }) => {
+      const did = topics.filter(({ state }) => state === "done" || state === "practised").map(topic => topic.name), wrong = this.plan.mistakes.filter(({ subject }) => same(subject, name)).slice(-6);
+      return `${name}. They did: ${did.join("; ") || "nothing is saved, so ask in one line what they did and recap only that"}. Their own mistakes: ${wrong.map(({ topic, text }) => `${topic}: ${text}`).join(" | ") || "none saved, so leave that part out"}.`;
+    });
+    return [today.length ? `The exam is today: ${today.map(({ name }) => name).join(", ")}.` : `No saved exam is today${near ? `; the next is ${near}, ${when}` : ""}. Never say it is today; ask in one line whether the date changed, and still give the recap.`, ...list].join("\n");
   }
 
   /** The mistakes they made and later solved alone, those for the nearest exam first. */
@@ -428,7 +438,7 @@ export class StudyPlan {
       ...(!teaching ? [] : [over ? "All saved exams are over. Ask once how they went and what comes next, and save it."
         : question ? `Still unknown: ${question.ask(files)}. First do what they asked now. Then end with this one question in your own short words, never a list of questions. Do not ask it while they are solving a question or in the middle of a topic. If they do not want to answer, save skip_question with value ${question.id}.`
           : "You know enough; do not interview them again."]),
-      ...(today.length ? [`Exam today: ${today.join(", ")}. ${EXAM_DAY}`] : []),
+      ...(teaching && today.length ? [`${EXAM_DAY}\n${this.recap()}`] : []),
     ].join("\n");
   }
 }

@@ -1658,7 +1658,7 @@ export interface ConversationBrainOptions {
   /** His own notebook about the owner; empty until they say yes in the HUD. */
   heart?: Pick<Heart, "note">;
   /** What the student told Bakshi about their course; kept on this PC. */
-  studyPlan?: Pick<StudyPlan, "started" | "subjects" | "note" | "save" | "loses"> & Partial<Pick<StudyPlan, "museum">> & { rules?: readonly string[] };
+  studyPlan?: Pick<StudyPlan, "started" | "subjects" | "note" | "save" | "loses"> & Partial<Pick<StudyPlan, "museum" | "recap">> & { rules?: readonly string[] };
   /** Skills, the path and what they did alone; kept on this PC. */
   together?: Pick<Together, "facts" | "keep">;
   /** Calls the student back from distractions; starts and ends by what they say. */
@@ -1934,7 +1934,7 @@ export class ConversationBrain {
     // The picture is untrusted, so it only goes with a question that has no tools.
     const seeing = talking && !tools.length;
     return { about, search: search && !seeing, lookUp, seeing, ...(catalog.blockedJob && this.goOnSiteJob ? { blockedJob: catalog.blockedJob } : {}), ...(tools.length ? { tools } : {}), unconfigured, ...(studying && this.studyPlan ? { studyNote: this.studyPlan.note(catalog.studySubjects ?? [], !now) } : {}),
-      ...(now ? { way: wayNote(now, now.way.id === "museum" ? `Their solved mistakes:\n${this.studyPlan?.museum?.().join("\n") || "none yet"}` : this.together!.facts(now.way.id)) } : {}) };
+      ...(now ? { way: wayNote(now, now.way.id === "museum" ? `Their solved mistakes:\n${this.studyPlan?.museum?.().join("\n") || "none yet"}` : now.way.id === "exam_morning" ? this.studyPlan?.recap?.() ?? "" : this.together!.facts(now.way.id)) } : {}) };
   }
 
   private language(message: string, messages: LanguageModelRequest["messages"], source: "text" | "voice"): { language: ReplyLanguage | null; note: string } {

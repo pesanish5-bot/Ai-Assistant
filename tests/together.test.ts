@@ -157,7 +157,10 @@ test("a topic is finished after three times alone on different days, and only th
   assert.deepEqual(plan.view().subjects[0]!.alone, []);
   assert.equal(attempt(10, "alone"), undefined, "it starts again after an answer was shown");
   plan.save([change("exam", { subject: "Statics", exam: "Final", date: "2027-03-10" })]);
-  assert.match(plan.note([]), /Exam today: Statics\. TODAY IS THE EXAM/);
+  assert.match(plan.note([]), /THE MORNING OF AN EXAM[^]*The exam is today: Statics\.\nStatics\. They did: Beams\. Their own mistakes: Beams: forgot the reaction/);
+  clock.now = new Date("2027-03-08T10:00:00Z");
+  assert.doesNotMatch(plan.note([]), /THE MORNING OF AN EXAM/);
+  assert.match(plan.recap(), /^No saved exam is today; the next is Statics, in 2 days\. Never say it is today/);
   assert.equal(plan.lastExam(), "2027-03-10");
 });
 
