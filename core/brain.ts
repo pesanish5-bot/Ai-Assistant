@@ -29,6 +29,7 @@ import { HEART_RULES, type Heart } from "./heart.ts";
 import { STUDY_CHANGES, type StudyChange, type StudyPlan } from "./studyPlan.ts";
 import { PROGRESS, type Progress, type Together } from "./together.ts";
 import { COLLEGE_FIELDS, type CollegeField, type CollegeQuestion, type Colleges } from "./colleges.ts";
+import { OPENING_KINDS, type OpeningKind, type OpeningQuestion, type Openings } from "./openings.ts";
 import { LOOK_UP } from "./paths.ts";
 import { CurrentWay, wayNote } from "./ways.ts";
 import { PAPER_KINDS, type PaperChange, type PaperKind, type PaperRequest, type StudyPapers } from "./studyPapers.ts";
@@ -180,7 +181,7 @@ const FILE_MUTATIONS = new Set<string>(["create_file", "edit_file", "move_file",
 const FILE_NAMES = new Set(["find_file", "read_file", "save_document", "read_document", "change_document", ...FILE_MUTATIONS]);
 const OWN_BROWSER_NAMES = new Set(["open_own_browser", "sign_in_own_browser", "read_own_browser", "stop_own_browser", "do_on_website"]);
 /** "Current" and "latest" are also physics and Java; these are not. */
-const LIVE_ON_PATH = /\b(?:salar(?:y|ies)|pay|paid|earn|package|lpa|internships?|hackathons?|contests?|hiring|last date|deadline|cut-?offs?|closing ranks?|fees?|counselling|counseling|scholarships?)\b/i;
+const LIVE_ON_PATH = /\b(?:salar(?:y|ies)|pay|paid|earn|package|lpa|hiring|last date|deadline|cut-?offs?|closing ranks?|fees?|counselling|counseling|scholarships?)\b/i;
 const LIVE_WHILE_STUDYING = /\bnext\s+(?:\w+\s+){0,2}(?:match|game|fixture|flight)\b|\b(?:who\s+won|live\s+score|match\s+score|weather|news|price\s+of)\b|मौसम|समाचार|আবহাওয়া|খবর/iu;
 /** Something only a signed-in page can answer: attendance, tasks, marks, and the like. */
 const STUDY_QUESTION = /\b(?:stud(?:y|ying)|exams?|syllabus|notes?|slides?|lectures?|tutorials?|chapters?|units?|modules?|subjects?|topics?|question\s*(?:papers?|banks?)|(?:old|past|previous|model|sample)\s+papers?|papers|pyqs?|keeps\s+coming\s+back|asked\s+again|quiz|practi[cs]e|revis(?:e|ion)|semester|sem|mock|marks|course\s+files?|zip|pdfs?|photos?|photographs?|formulas?|formulae|cheat\s*sheet|explain|teach|define|derive|solve|prove|doubt)\b|पढ़|परीक्षा|एग्ज़?ाम|सिलेबस|नोट्स|पेपर|प्रश्न|सवाल|अध्याय|यूनिट|समझा|हल\s+कर|পড়|পরীক্ষা|সিলেবাস|নোট|প্রশ্ন|অধ্যায়|ইউনিট|বোঝা|বুঝি/iu;
@@ -200,7 +201,7 @@ const LESSON_START = /\b(?:tutorials?|exercises?|worksheets?|quiz|practi[cs]e|qu
 const LESSON_WORDS = /\d|\b(?:next|more|another|ans(?:wers?)?|hints?|steps?|questions?|correct|wrong|right)\b|सवाल|जवाब|उत्तर|প্রশ্ন|উত্তর/iu;
 /** A student's own word that a topic is finished; "yes" answers his question whether it is. */
 const SAID_DONE = /(?<![\p{L}\p{M}])(?:yes|yeah|yep|ok|okay|haan?|ji|done|next|clear|cover\p{L}*|finish\p{L}*|complete\p{L}*|studied|revised|learn\p{L}*|know|i did|understood|understand|got it|move|khatam|ho ?ga(?:ya|yi|i)|samajh\p{L}*|kar liya|हाँ|हां|हो गय\p{M}*|हो गई|पूर\p{M}*|ख़?त्म|समझ\S*|कर लिया|হ্যাঁ|শেষ|হয়ে গেছে|বুঝ\S*)(?![\p{L}\p{M}])/iu;
-const CORRECTABLE = new Set(["find_colleges", "study_files", "save_study", "save_progress", "make_study_pdf"]);
+const CORRECTABLE = new Set(["find_colleges", "find_openings", "study_files", "save_study", "save_progress", "make_study_pdf"]);
 /** Said by the app after save_study found it, so it is never said too early. */
 const GRADUATED: Record<ReplyLanguage, (topic: string) => string> = {
   en: topic => `You don't need me for “${topic}” any more. You solved it alone three times, days apart. If a friend is stuck on it, you can be the one who helps.`,
@@ -1214,10 +1215,26 @@ const BINDINGS: BrainToolBinding[] = [
     },
   },
   {
+    name: "find_openings", offered: () => true,
+    schema: () => functionTool("find_openings", [
+      "Internships or hackathons that are open today in India, from the public list of Unstop: title, company, place, pay, last day to apply, skills, link. Read-only and free.",
+      "Its search is loose, so leave out what does not fit. Nobody checked these companies: say so once, say when one is unpaid, and that a real one never asks for money.",
+    ].join(" "), {
+      kind: { type: "string", enum: [...OPENING_KINDS] },
+      about: { type: "string", maxLength: 40, description: "One field in one to three English words, like web development, or empty. Nothing about the user." },
+    }),
+    bind(input) {
+      const error = "Malformed question about openings.";
+      const { kind, about } = exactObject(input, ["kind", "about"], error);
+      if (!OPENING_KINDS.includes(kind as OpeningKind) || typeof about !== "string" || about.length > 40) throw new Error(error);
+      return { tool: "find_openings", input: { kind, about: about.trim() } };
+    },
+  },
+  {
     name: "save_progress", offered: () => true,
     schema: () => functionTool("save_progress", [
       "Write down, on this PC, what they did or told you for this way of talking. Several items in one call; unused fields are empty. Only what they said themselves.",
-      "skill: name the skill, step what they did, value alone, hint or shown. goal (what they want to become, not their question), year, hours: value. direction: name. made: name the stage's exact name, value what they made. step: value the step they agreed to do next. own: value what they worked out or did without you.",
+      "skill: name the skill, step what they did, value alone, hint or shown. goal (what they want to become, not their question), year, hours: value. direction: name. made: name the stage's exact name, value what they made. step: value the step they agreed to do next. own: value what they worked out or did without you. checked: name the role of the person who checked their path, value what that person said.",
     ].join(" "), {
       items: { type: "array", minItems: 1, maxItems: 10, items: { type: "object", additionalProperties: false, required: ["kind", "name", "step", "value"], properties: {
         kind: { type: "string", enum: [...PROGRESS] }, name: { type: "string", maxLength: 120 }, step: { type: "string", maxLength: 200 }, value: { type: "string", maxLength: 300 },
@@ -1683,6 +1700,8 @@ export interface ConversationBrainOptions {
   together?: Pick<Together, "facts" | "keep">;
   /** The official ranking of Indian colleges. */
   colleges?: Pick<Colleges, "find">;
+  /** Open internships and hackathons. */
+  openings?: Pick<Openings, "find">;
   /** Calls the student back from distractions; starts and ends by what they say. */
   studyMode?: Pick<StudyMode, "hear" | "note">;
   studyPapers?: Pick<StudyPapers, "start" | "change">;
@@ -1761,6 +1780,7 @@ export class ConversationBrain {
   private readonly studyPlan?: ConversationBrainOptions["studyPlan"];
   private readonly together?: ConversationBrainOptions["together"];
   private readonly colleges?: ConversationBrainOptions["colleges"];
+  private readonly openings?: ConversationBrainOptions["openings"];
   private readonly ways = new CurrentWay();
   /** Before something saved about their studies is deleted or replaced. */
   private readonly askTwice = new AskTwice();
@@ -1802,6 +1822,7 @@ export class ConversationBrain {
     this.studyPlan = options.studyPlan;
     this.together = options.together;
     this.colleges = options.colleges;
+    this.openings = options.openings;
     this.studyMode = options.studyMode;
     this.studyPapers = options.studyPapers;
     this.studyLesson = options.studyLesson;
@@ -1895,6 +1916,7 @@ export class ConversationBrain {
     if (name === "save_study") return !!this.studyPlan;
     if (name === "save_progress") return !!this.together;
     if (name === "find_colleges") return !!this.colleges;
+    if (name === "find_openings") return !!this.openings;
     if (name === "make_study_pdf") return !!this.studyPapers;
     if (name === "check_my_account") return !!catalog.loginSites?.length && !!this.checkAccount;
     if (name === "do_on_website") return !!this.siteJob;
@@ -1948,6 +1970,7 @@ export class ConversationBrain {
       }
       if ((binding.name === "study_files" || binding.name === "save_study" || binding.name === "make_study_pdf") && !studying) continue;
       if (binding.name === "save_progress" && !now?.way.saves) continue;
+      if (binding.name === "find_openings" && now?.way.id !== "path" && now?.way.id !== "resume") continue;
       if (binding.name === "find_colleges" && now?.way.id !== "college" && now?.way.id !== "path") continue;
       if (binding.name === "check_my_account" && !ACCOUNT_QUESTION.test(message) && Date.now() >= this.accountUntil) continue;
       if (binding.name === "pc_media" && this.inLesson(message)) continue;
@@ -2391,6 +2414,13 @@ export class ConversationBrain {
       const asking = losses.flatMap(({ change, what }) => what ? [{ what, run: () => { const [problem] = plan.save([change]).problems; if (problem) throw new Error(problem); } }] : []);
       if (asking.length) this.askTwice.start(sessionId, asking);
       return JSON.stringify({ succeeded: saved > 0, saved, ...(problems.length ? { problems } : {}), ...(graduated ? { graduated, tells: "The app tells them under your answer that they need no help with this any more. Do not say it yourself." } : {}), ...(asking.length ? { notChangedYet: asking.map(({ what }) => what), note: "The app asks them twice under your answer before these are done. Do not say they are done and do not ask yourself." } : {}) });
+    }
+    if (call.name === "find_openings") {
+      if (!this.openings) throw new Error("Unknown or unavailable conversation tool.");
+      try {
+        const found = await this.openings.find(bound.input as OpeningQuestion);
+        return JSON.stringify({ source: "Unstop", today: this.now().toISOString().slice(0, 10), open: found.slice(0, 15).map(({ id: _, ...one }) => one), ...(found.length ? {} : { note: "None is open for these words now. Say so; try a wider field once." }) });
+      } catch (error) { return JSON.stringify({ succeeded: false, error: safeToolError(error), note: "Name no opening from memory. The page is https://unstop.com/internships" }); }
     }
     if (call.name === "find_colleges") {
       if (!this.colleges) throw new Error("Unknown or unavailable conversation tool.");

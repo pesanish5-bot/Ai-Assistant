@@ -50,6 +50,7 @@ import { Heart } from "./heart.ts";
 import { StudyMode } from "./studyMode.ts";
 import { StudyPlan } from "./studyPlan.ts";
 import { Colleges } from "./colleges.ts";
+import { Openings } from "./openings.ts";
 import { Together } from "./together.ts";
 import { createTogetherSkill } from "./skills/togetherSkill.ts";
 import { captureScreenJpeg, createScreenShare, geminiScreenDescriber, STUDY_PAGE_PROMPT, prewarmScreenCapture } from "./integrations/vision.ts";
@@ -295,7 +296,8 @@ export class BakshiRuntime {
     const vision = this.config.screenShare;
     const pageDescriber = vision && geminiScreenDescriber(vision.apiKey, vision.model, STUDY_PAGE_PROMPT, 4_096);
     this.studyPlan = new StudyPlan({ dataDir: this.config.dataDir, timezone: this.config.timezone });
-    this.together = new Together({ dataDir: this.config.dataDir, timezone: this.config.timezone,
+    const openings = new Openings();
+    this.together = new Together({ dataDir: this.config.dataDir, timezone: this.config.timezone, openings, tell: (text, details) => tellOwner(text, details),
       remind: (text, fireAt) => createFileReminderStore(this.config.dataDir).create({ kind: "reminder", text, fireAt }),
       around: () => {
         const left = this.studyPlan.calendar().exams.flatMap(({ left }) => left !== null && left >= 0 ? [left] : []);
@@ -417,6 +419,7 @@ export class BakshiRuntime {
         studyMode: this.studyMode,
         together: this.together,
         colleges: new Colleges(),
+        openings,
         heart: this.heart,
         studyPapers: this.studyPapers,
         studyLesson: this.studyFiles,

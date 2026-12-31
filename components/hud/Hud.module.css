@@ -954,6 +954,21 @@
 
 .pdfView iframe { flex: 1; width: 100%; min-height: 0; border: 0; border-radius: 14px; background: #fff; }
 
+/* ——— The student's own editor, in the place of a PDF ——— */
+.codeView select { min-height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 12px; background: rgba(5, 30, 38, 0.94); color: inherit; font: inherit; }
+.codeBox { flex: 2; display: flex; min-height: 120px; border: 1px solid var(--line); border-radius: 14px; background: rgba(0, 12, 17, 0.72); overflow: hidden; }
+.codeBox:focus-within { outline: 2px solid var(--mood); outline-offset: 1px; }
+.codeBox pre, .codeBox textarea, .codeOut { margin: 0; font: 400 15px/1.55 ui-monospace, "Cascadia Mono", Consolas, monospace; tab-size: 2; }
+.codeBox pre { padding: 12px 6px 40px 12px; overflow: hidden; opacity: 0.5; text-align: right; user-select: none; }
+.codeBox textarea { flex: 1; min-width: 0; padding: 12px; border: 0; outline: 0; resize: none; background: none; color: inherit; white-space: pre; overflow: auto; }
+.codeBox textarea:focus-visible { outline: 0; box-shadow: none; }
+.codeActions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.codeActions span { flex: 1; min-width: 12ch; font-size: 14px; opacity: 0.85; }
+.codeOut { flex: 0 1 auto; max-height: 32%; padding: 12px; border-radius: 14px; background: rgba(0, 12, 17, 0.72); overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.codeOut [data-error] { color: #ffb4a2; }
+.codeView iframe { min-height: 140px; }
+.codeView iframe[hidden] { display: none; }
+
 /* ——— Bakshi's browser, beside the orb ——— */
 .browserView {
   grid-area: browser;

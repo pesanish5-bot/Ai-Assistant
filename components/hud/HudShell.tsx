@@ -4,8 +4,9 @@ import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } 
 import Calendar from "@/components/calendar/Calendar";
 import type { CalendarView } from "@/lib/calendarDays";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
-import { DRAFT_EVENT, ORB_TAP_EVENT, STUDY_START_EVENT } from "@/lib/hudEvents";
+import { DRAFT_EVENT, OPEN_CODE_EVENT, ORB_TAP_EVENT, STUDY_START_EVENT } from "@/lib/hudEvents";
 import BrowserView from "./BrowserView";
+import CodeView, { hasCode } from "./CodeView";
 import PdfView from "./PdfView";
 import s from "./Hud.module.css";
 
@@ -38,6 +39,9 @@ export default function HudShell({ children }: { children: ReactNode }) {
   const showHome = useCallback(() => setView("home"), []);
   const showChat = useCallback(() => setView("chat"), []);
   const [wide, setWide] = useState(false);
+  /** The Code button is only there for someone who has used the editor. */
+  const [coder, setCoder] = useState(false);
+  const showCode = useCallback(() => { setView("chat"); setCoder(true); }, []);
   const sheet = view !== "home" && view !== "menu" && view !== "chat" && view !== "calendar";
   const draft = (text: string) => { showChat(); window.dispatchEvent(new CustomEvent(DRAFT_EVENT, { detail: { text } })); };
   const ringOpen = view === "menu" || sheet;
@@ -48,6 +52,7 @@ export default function HudShell({ children }: { children: ReactNode }) {
       // Escape first stops Bakshi speaking or closes a plan; only a free Escape closes the menu.
       if (event.key === "Escape" && !event.defaultPrevented) setView("home");
     };
+    setCoder(hasCode());
     window.addEventListener(ORB_TAP_EVENT, onTap);
     window.addEventListener(STUDY_START_EVENT, showChat);
     window.addEventListener("keydown", onKey);
@@ -68,6 +73,7 @@ export default function HudShell({ children }: { children: ReactNode }) {
       {children}
       <BrowserView onOpen={showHome} />
       <PdfView onOpen={showChat} />
+      <CodeView onOpen={showCode} onShow={draft} />
       {view === "calendar" && <Calendar load={loadDays} onPlan={() => draft("My exams are on these dates: ")} onStart={draft} canStart />}
 
       <nav className={s.ring} id="bakshi-menu" aria-label="Bakshi menu">
@@ -88,6 +94,7 @@ export default function HudShell({ children }: { children: ReactNode }) {
       </nav>
 
       <div className={s.corner}>
+        {view === "chat" && coder && <button type="button" className={s.pill} onClick={() => window.dispatchEvent(new Event(OPEN_CODE_EVENT))}>Code</button>}
         {view === "chat" && (
           <button type="button" className={`${s.pill} ${s.wideButton}`} aria-pressed={wide} title="More room for the lesson, or for the open PDF" onClick={() => setWide(!wide)}>
             Wide

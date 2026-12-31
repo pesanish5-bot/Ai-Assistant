@@ -6,9 +6,10 @@ import { test, type TestContext } from "node:test";
 import { ConversationBrain } from "../core/brain.ts";
 import { GeminiGenerateProvider, type LanguageModelRequest } from "../core/llm.ts";
 import { MemoryLogger } from "../core/observability.ts";
-import { ahead, choices, DIRECTIONS, stagesOf, TASTES } from "../core/paths.ts";
+import { ahead, choices, DIRECTIONS, openingWords, stagesOf, TASTES } from "../core/paths.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
 import { StudyPlan, type StudyChange } from "../core/studyPlan.ts";
+import { Openings, type Opening } from "../core/openings.ts";
 import { Together, type Around } from "../core/together.ts";
 import { ToolRegistry } from "../core/tools.ts";
 import { CurrentWay, EVENING, RETURN, WAYS } from "../core/ways.ts";
@@ -29,7 +30,9 @@ test("every way starts with the words we tell people, and ordinary questions sta
   for (const asked of ["find me internships that fit me", "How much does a data analyst earn?", "what is the salary of a pilot", "any hackathons for me?"]) assert.equal(WAYS.find(({ start }) => start.test(asked))?.id, "path", asked);
   for (const asked of ["which colleges are best for law in Karnataka?", "top engineering colleges", "how does JoSAA counselling work"]) assert.equal(WAYS.find(({ start }) => start.test(asked))?.id, "college", asked);
   for (const asked of ["teach me to code", "help me build a website myself"]) assert.equal(WAYS.find(({ start }) => start.test(asked))?.id, "code", asked);
-  for (const plain of ["Build me a website", "Write a program that sorts numbers", "I have college tomorrow", "What did my college send to me?", "What is my college website for?", "Write code for this", "What is coding theory?", "How much does this phone cost?", "Which college bus is late?"]) assert.equal(WAYS.find(({ start }) => start.test(plain))?.id, undefined, plain);
+  for (const asked of ["Can you review my CV?", "write a resume"]) assert.equal(WAYS.find(({ start }) => start.test(asked))?.id, "resume", asked);
+  for (const asked of ["my professor checked my path", "can a senior look at my roadmap"]) assert.equal(WAYS.find(({ start }) => start.test(asked))?.id, "judge", asked);
+  for (const plain of ["Resume the lesson", "help me resume this video", "My teacher checked my homework", "Build me a website", "Write a program that sorts numbers", "I have college tomorrow", "What did my college send to me?", "What is my college website for?", "Write code for this", "What is coding theory?", "How much does this phone cost?", "Which college bus is late?"]) assert.equal(WAYS.find(({ start }) => start.test(plain))?.id, undefined, plain);
   for (const ordinary of ["What is binary search?", "Fix this code for me", "How do I fix this error in my program?", "Read this file", "Who is the prime minister?", "Teach me joint probability", "What should I do in question 3?",
     "I'm learning Python", "Explain back propagation", "Remind me to call mom", "What is the shortest path in a graph?", "Give me a question on trees", "Fix the bug myself or ask you?", "Show my calendar", "How do I become better at chess?", "What jobs are running?"]) {
     assert.equal(WAYS.find(({ start }) => start.test(ordinary))?.id, undefined, ordinary);
@@ -233,20 +236,18 @@ test("the brain plays the part, saves only there, and says itself when a topic i
   assert.match(answer, /You don't need me for “Beams” any more/);
 });
 
-test("internships and pay for a job are looked up in his own browser, not only refused", async t => {
+test("pay for a job is looked up in his own browser, not only refused", async t => {
   const { bakshi } = await fixture(t);
   const requests: LanguageModelRequest[] = [];
   const make = (ownBrowserEnabled: boolean) => new ConversationBrain({ id: "mock", async generate(request) { requests.push(request); return { text: "Good.", model: "mock" }; } },
     new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), { catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false, ownBrowserEnabled }), siteJob: async () => null, together: bakshi });
   const say = async (brain: ConversationBrain, message: string) => { for await (const _ of brain.replyStream("s", [{ role: "user", content: message }], { requestId: message, message }, "text")); return requests.at(-1)!; };
   const brain = make(true);
-  for (const asked of ["find me internships that fit me", "How much does a data analyst earn?"]) {
-    const request = await say(brain, asked);
-    assert.ok(request.tools?.some(({ name }) => name === "do_on_website"), asked);
-    assert.match(request.system!, /LOOK IT UP NOW/);
-  }
+  const request = await say(brain, "How much does a data analyst earn?");
+  assert.ok(request.tools?.some(({ name }) => name === "do_on_website"));
+  assert.match(request.system!, /LOOK IT UP NOW/);
   assert.doesNotMatch((await say(brain, "I like drawing")).system!, /LOOK IT UP NOW/);
-  assert.doesNotMatch((await say(make(false), "find me internships that fit me")).system!, /LOOK IT UP NOW/);
+  assert.doesNotMatch((await say(make(false), "How much does a data analyst earn?")).system!, /LOOK IT UP NOW/);
 });
 
 test("talk that breaks off in the middle of a sentence is finished, and a whole answer is not asked for again", async () => {
@@ -264,4 +265,58 @@ test("talk that breaks off in the middle of a sentence is finished, and a whole 
   assert.equal((await run(sse("Thanks for making the time to chat"), () => new Response("", { status: 503 }))).text, "Thanks for making the time to chat…");
   assert.equal((await run(sse("All done."), () => assert.fail())).text, "All done.");
   assert.equal((await run(sse("Good night", "STOP"), () => assert.fail())).text, "Good night");
+});
+
+test("news about openings comes once a week, only new ones, and only when asked for", async t => {
+  const { dataDir, clock, around } = await fixture(t);
+  const told: string[] = [], asked: string[] = [];
+  let down = false;
+  const one = (id: number, title: string, pay = "unpaid"): Opening => ({ id, title, by: "Acme", where: "from home", lastDay: "2027-04-01", pay, skills: [], link: `https://unstop.com/internships/x-${id}` });
+  let open = [one(1, "HR Internship"), one(2, "Web Development Internship"), one(3, "Frontend Internship", "5000 rupees monthly"), one(4, "Full Stack Internship"), one(5, "Web Developer")];
+  const bakshi = new Together({ dataDir, now: () => clock.now, around: () => around, remind: async () => {}, openings: { find: async ({ kind, about }) => { asked.push(`${kind}:${about}`); if (down) throw new Error("down"); return open; } }, tell: async (text, details) => { told.push(text + details); } });
+  assert.equal(bakshi.wants("tell me about internships"), false);
+  assert.ok(bakshi.wants("Keep me posted on internships."));
+  assert.match(await bakshi.command("Keep me posted on internships"), /For which field\?/);
+  bakshi.keep([{ kind: "direction", name: "web", step: "", value: "" }]);
+  const first = await bakshi.command("keep me posted on internships");
+  assert.match(first, /\[Frontend Internship\]\(https:\/\/unstop\.com\/internships\/x-3\), Acme\. from home, 5000 rupees monthly\. Last day: 1 April 2027\.[^]*Web Development[^]*did not check these companies/, "paid ones first");
+  assert.doesNotMatch(first, /HR Internship/);
+  assert.deepEqual(asked, ["internships:web development"]);
+  await bakshi.lookForNews();
+  assert.equal(asked.length, 1, "not before a week is over");
+  clock.now = new Date("2027-03-08T23:30:00"); await bakshi.lookForNews();
+  assert.equal(asked.length, 1, "not at night");
+  clock.now = new Date("2027-03-09T10:00:00"); down = true; await assert.rejects(bakshi.lookForNews());
+  clock.now = new Date("2027-03-09T10:30:00"); await bakshi.lookForNews();
+  assert.equal(asked.length, 2, "a site that is down is left alone for two hours");
+  down = false; clock.now = new Date("2027-03-09T12:30:00"); await bakshi.lookForNews();
+  assert.match(told[0]!, /^There is one new opening for you[^]*x-5/, "only the one that was not told");
+  clock.now = new Date("2027-03-17T10:00:00"); await bakshi.lookForNews();
+  assert.equal(told.length, 1, "nothing new, nothing said");
+  open = [one(9, "Web Designer")];
+  await bakshi.command("no more internship news");
+  clock.now = new Date("2027-03-27T10:00:00"); await bakshi.lookForNews();
+  assert.equal(told.length, 1);
+  for (const name of DIRECTIONS) assert.ok(name === "other" || openingWords(name).length, name);
+});
+
+test("an opening is read with its pay and last day, and a closed or strange one is left out", async () => {
+  const item = (id: number, rest: object) => ({ id, title: "Law [Intern]", seo_url: `https://unstop.com/internships/a-${id}`, organisation: { name: "Court" }, regnRequirements: { end_regn_dt: "2027-01-14T00:00:00+05:30" }, jobDetail: { paid_unpaid: "paid", min_salary: 5000, max_salary: 8000, pay_in: "monthly", type: "in_office", locations: ["Pune"] }, ...rest });
+  let url = "";
+  const openings = new Openings({ now: () => new Date("2027-01-01T10:00:00"), fetch: (async (asked: string) => { url = asked; return Response.json({ data: { data: [item(1, {}), item(2, { seo_url: "https://evil.example/x" }), item(3, { regnRequirements: { end_regn_dt: "2027-01-01T23:00:00+05:30" } }), item(4, { jobDetail: { paid_unpaid: "unpaid", type: "wfh" } }), null] } }); }) as unknown as typeof fetch });
+  const found = await openings.find({ kind: "internships", about: "law & order" });
+  assert.match(url, /opportunity=internships&.*searchTerm=law%20%26%20order$/);
+  assert.deepEqual(found.map(({ id, title, where, pay, lastDay }) => [id, title, where, pay, lastDay]), [[1, "Law Intern", "Pune", "5000 to 8000 rupees monthly", "2027-01-14"], [4, "Law Intern", "from home", "unpaid", "2027-01-14"]]);
+});
+
+test("a teacher gets the whole plan on a sheet, and what they say stands before the list", async t => {
+  const { bakshi } = await fixture(t);
+  assert.match(bakshi.facts("judge"), /show my path/);
+  bakshi.keep([{ kind: "direction", name: "civil", step: "", value: "" }, { kind: "made", name: "See the real job", step: "", value: "a page about a site engineer's day" }]);
+  for (const { name } of stagesOf("civil")) assert.ok(bakshi.facts("judge").includes(name), name);
+  assert.match(bakshi.facts("resume"), /site engineer's day/);
+  assert.match(bakshi.facts("path"), /Nobody of the field has checked/);
+  assert.equal(bakshi.keep([{ kind: "checked", name: "", step: "", value: "fine" }]).saved, 0);
+  bakshi.keep([{ kind: "checked", name: "professor of civil engineering", step: "", value: "learn surveying first" }]);
+  assert.match(bakshi.facts("path"), /\(professor of civil engineering\) looked at this plan and said: learn surveying first/);
 });

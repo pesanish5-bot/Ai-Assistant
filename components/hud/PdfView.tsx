@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { deviceAuthHeaders } from "@/lib/deviceToken";
-import { OPEN_PDF_EVENT } from "@/lib/hudEvents";
+import { OPEN_CODE_EVENT, OPEN_PDF_EVENT } from "@/lib/hudEvents";
 import s from "./Hud.module.css";
 
 interface OpenPdf { url: string; name: string }
@@ -27,8 +27,11 @@ export default function PdfView({ onOpen }: { onOpen: () => void }) {
       onOpen();
       loadPdf(id).then(setPdf, () => { setPdf(null); setProblem("This PDF is not here any more."); });
     };
+    // Both stand in the same place.
+    const close = () => { setPdf(null); setProblem(""); };
     window.addEventListener(OPEN_PDF_EVENT, open);
-    return () => window.removeEventListener(OPEN_PDF_EVENT, open);
+    window.addEventListener(OPEN_CODE_EVENT, close);
+    return () => { window.removeEventListener(OPEN_PDF_EVENT, open); window.removeEventListener(OPEN_CODE_EVENT, close); };
   }, [onOpen]);
 
   useEffect(() => () => { if (pdf) URL.revokeObjectURL(pdf.url); }, [pdf]);

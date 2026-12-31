@@ -143,6 +143,19 @@ export function stagesOf(direction: string): Stage[] {
 export const choices = (): string => [...new Set(DIRECTIONS.map(name => TRACKS[name].field))].map(field =>
   `${field}: ${DIRECTIONS.filter(name => TRACKS[name].field === field).map(name => `${name} (${TRACKS[name].is})`).join(", ")}`).join("\n");
 
+/** Words in the title of an opening for each direction; the first one is searched for. */
+const OPENINGS: Record<Direction, string> = {
+  web: "web development|web dev|frontend|front end|full stack|fullstack", data: "data|analytics", ai: "machine learning|artificial intelligence|ai|computer vision", mobile: "app development|android|mobile|flutter|ios",
+  security: "cyber security|cybersecurity|security", systems: "software development|software|backend", cloud: "cloud|devops", games: "game|unity|gaming",
+  ux: "ui/ux|ui ux|product design|user experience", writing: "content writing|writer|writing|journalis|editorial", film: "video editing|video|film|animat|graphic",
+  embedded: "embedded|iot|electronics", chips: "vlsi|chip|semiconductor", power: "electrical|solar|renewable|energy", mechanical: "mechanical|cad|manufacturing|fabrication", vehicles: "automotive|automobile|vehicle|ev",
+  robotics: "robotics|robot|drone|mechatronics", civil: "civil|structural|construction", chemical: "chemical|process engineer", architecture: "architect|interior",
+  research: "research|physics|chemistry|scientific", biology: "biotechnology|biotech|biolog|microbio|environment", health: "healthcare|health|pharma|medical|clinical|nurs", farming: "agriculture|agri|farm|food",
+  accounting: "accounting|accountant|accounts|audit|tax", finance: "finance|financial|banking|investment", marketing: "marketing|sales|seo|brand", founding: "business development|startup|entrepreneur|founder",
+  law: "legal|law", government: "public policy|policy|governance", teaching: "teaching|teacher|tutor|education", psychology: "psychology|counsel|mental health|social work", other: "",
+};
+export const openingWords = (direction: string): string[] => Object.hasOwn(OPENINGS, direction) ? OPENINGS[direction as Direction].split("|").filter(Boolean) : [];
+
 /** Half an hour each, for "I don't know"; three that feel different are enough. */
 export const TASTES = [
   "web: change a small page and see it change (https://developer.mozilla.org/en-US/docs/Learn_web_development)",
@@ -168,7 +181,7 @@ export const AHEAD = {
 export const ahead = (direction: string): string[] => [...(isCode(direction) ? AHEAD.code : []), ...(isCode(direction) || track(direction)?.field === "engineering" ? AHEAD.engineering : []), ...AHEAD.all];
 
 /** Where he looks a live fact up in his own browser during this talk. */
-export const LOOK_UP = "LOOK IT UP NOW. This question needs a live fact and you can look: call do_on_website before you answer, and do not say that you have no search. Start pages: internships https://internshala.com/internships/; hackathons and contests https://unstop.com/hackathons; pay for a job https://www.ambitionbox.com/salaries (what employees reported themselves; say so); admission, cut-offs and fees: the official page below or the college's own site. Put the job title or field, the city and the year of study into the goal.";
+export const LOOK_UP = "LOOK IT UP NOW. This question needs a live fact and you can look: call do_on_website before you answer, and do not say that you have no search. Start pages: pay for a job https://www.ambitionbox.com/salaries (what employees reported themselves; say so); admission, cut-offs and fees: the official page below or the college's own site. Put the job title or field, the city and the year of study into the goal.";
 
 /** Official pages for getting into a college; each opened on PATH_CHECKED. */
 export const ADMISSION = [

@@ -35,6 +35,7 @@ export async function POST(request: Request) {
   if (!claim && !finish) return Response.json({ error: "Invalid delivery request." }, { status: 400 });
   // Never awaited: a slow website must not hold up a due reminder.
   if (claim) void getBakshiRuntime().siteWatch?.tick().catch(() => getBakshiRuntime().logger.log("error", "site_watch.failed"));
+  if (claim) void getBakshiRuntime().together.lookForNews().catch(() => getBakshiRuntime().logger.log("error", "openings.failed"));
   try {
     const store = createFileReminderStore(loadConfig().dataDir);
     const reminder = claim ? await store.claimDue()

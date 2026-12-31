@@ -41,5 +41,8 @@ export function sendGesture(gesture: HudGesture): boolean {
   return !window.dispatchEvent(new CustomEvent<HudGesture>(GESTURE_EVENT, { detail: gesture, cancelable: true }));
 }
 
+/** Open the student's own editor beside the chat. */
+export const OPEN_CODE_EVENT = "bakshi:open-code";
+
 /** Show a PDF Bakshi made (detail: { id }). */
 export const OPEN_PDF_EVENT = "bakshi:open-pdf";

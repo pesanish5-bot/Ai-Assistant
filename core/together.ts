@@ -2,10 +2,11 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { plus } from "./dayPlan.ts";
-import { ADMISSION, ahead, choices, DIRECTIONS, stagesOf, TASTES } from "./paths.ts";
+import { fits, OPENING_KINDS, type Opening, type OpeningKind, type Openings } from "./openings.ts";
+import { ADMISSION, ahead, choices, DIRECTIONS, openingWords, stagesOf, TASTES } from "./paths.ts";
 import { EVENING, RETURN } from "./ways.ts";
 
-export const PROGRESS = ["skill", "goal", "year", "hours", "direction", "made", "step", "own"] as const;
+export const PROGRESS = ["skill", "goal", "year", "hours", "direction", "made", "step", "own", "checked"] as const;
 export interface Progress { kind: typeof PROGRESS[number]; name: string; step: string; value: string }
 
 const HOW = ["alone", "hint", "shown"];
@@ -15,7 +16,9 @@ interface State {
   message?: { text: string; at: number };
   skills: Array<{ name: string; step: string; how: string; at: number }>;
   own: Array<{ text: string; at: number }>;
-  path: { goal: string; year: string; hours: string; direction: string; made: Array<{ stage: string; what: string; at: number }>; step?: { text: string; at: number; asked?: true } };
+  path: { goal: string; year: string; hours: string; direction: string; made: Array<{ stage: string; what: string; at: number }>; step?: { text: string; at: number; asked?: true }; checked?: Array<{ by: string; said: string; at: number }> };
+  /** The weekly look for openings; only when they asked for it. */
+  news?: { kinds: OpeningKind[]; words: string[]; nextAt: number; seen: number[] };
   /** The last days he was talked to, for the day off. */
   days: string[];
   off?: { date: string; back?: true; asked?: true };
@@ -46,7 +49,11 @@ const TIPS_OFF = /^(?:no(?: more)?|stop|turn off|switch off)\b.{0,16}\b(?:tips?|
 const FORGET = /^(yes,? )?(?:forget|delete) my (path|skills?(?: ladder)?)$/i;
 
 /** One feature, shown once, at the moment it helps. */
+const NEWS_ON = /^(?:please )?(?:keep me (?:posted|updated) (?:on|about) |(?:tell|show|send) me (?=.*(?:every week|weekly)$))(?:new )?(.{0,40}?) ?\b(internships?|hackathons?)(?: (?:and|or) (internships?|hackathons?))?(?: every week| weekly)?$/i;
+const NEWS_OFF = /^(?:no(?: more)?|stop|turn off|switch off)(?: the)? (?:internships?|hackathons?)(?: and (?:internships?|hackathons?))? (?:news|updates?)$/i;
+const WEEK = 7 * 86_400_000;
 const TIPS: ReadonlyArray<{ id: string; when: RegExp; text: string }> = [
+  { id: "news", when: /\binternships?\b/i, text: "Say “keep me posted on internships” and I look once a week by myself." },
   { id: "rehearsal", when: /\bmy (?:job )?(?:interview|viva|presentation|speech)\b|\b(?:interview|viva|presentation) (?:is )?(?:today|tomorrow|on)\b/i, text: "If you like, we can practise it once before it's real. Say “rehearse my interview”." },
   { id: "sleep", when: /\b(?:so|very|really) (?:angry|furious|mad)\b|\b(?:angry|furious) (?:message|text|email|reply)\b/i, text: "If you want to write something to them, I can keep it until morning first. Say “sleep on it” and then your message. It stays on this PC." },
   { id: "letter", when: /\b(?:scared|afraid|nervous|worried|anxious)\b.{0,40}\b(?:exams?|results?|tests?|viva)\b|\b(?:exams?|results?|tests?|viva)\b.{0,40}\b(?:scares?|scared|afraid|nervous|worried|anxious)\b/i, text: "You can write that down for yourself and read it after the results. Say “letter to future me”. Only this PC keeps it." },
@@ -61,7 +68,9 @@ export interface Around { examIn?: number; worried: boolean; lastExam?: string }
 /** What stays between them: letters, a message kept until morning, skills, the path, and the day he takes off. All of it on this PC. */
 export class Together {
   private readonly file: string;
-  private readonly options: { dataDir: string; timezone?: string; now?: () => Date; around: () => Around; remind: (text: string, at: Date) => Promise<unknown> };
+  private readonly options: { dataDir: string; timezone?: string; now?: () => Date; around: () => Around; remind: (text: string, at: Date) => Promise<unknown>;
+    openings?: Pick<Openings, "find">; tell?: (text: string, details: string) => Promise<unknown> };
+  private lookedAt = 0;
   private state: State;
   /** Their next message is the letter or the message itself. */
   private waiting?: { for: "letter" | "message"; until: number };
@@ -95,7 +104,7 @@ export class Together {
   wants(message: string): boolean {
     const said = clean(message);
     if (this.waiting && this.waiting.until > this.now().getTime() && !NEED.test(message)) return true;
-    return (LETTER.test(said) || SLEEP.test(said) || [OPEN_LETTER, SHOW_MESSAGE, DROP_MESSAGE, DROP_LETTER, OFF, EVENING_OFF, EVENING_ON, TIPS_OFF, FORGET].some(pattern => pattern.test(said)))
+    return (LETTER.test(said) || SLEEP.test(said) || [OPEN_LETTER, SHOW_MESSAGE, DROP_MESSAGE, DROP_LETTER, OFF, EVENING_OFF, EVENING_ON, TIPS_OFF, FORGET, NEWS_ON, NEWS_OFF].some(pattern => pattern.test(said)))
       || (NOT_OFF.test(said) && this.state.off !== undefined && this.state.off.date >= this.today());
   }
 
@@ -141,6 +150,9 @@ export class Together {
     if (NOT_OFF.test(said)) { if (this.away) this.state.off!.back = true; else delete this.state.off; this.save(); return "I'm here."; }
     if (EVENING_OFF.test(said) || EVENING_ON.test(said)) { this.state.evening = EVENING_ON.test(said); this.save(); return this.state.evening ? "I'll ask you in the evening what you worked out on your own." : "Okay, no more evening question. Say “ask me the evening question” to have it back."; }
     if (TIPS_OFF.test(said)) { this.state.tips = false; this.save(); return "Okay, no more tips. Ask “what can you do?” whenever you want to know."; }
+    if (NEWS_OFF.test(said)) { delete this.state.news; this.save(); return "Okay, no more news about openings. Ask me whenever you want to look."; }
+    const news = NEWS_ON.exec(said);
+    if (news) return this.newsOn(news);
     const forget = FORGET.exec(said);
     if (forget) {
       const what = /path/i.test(forget[2]!) ? "path" : "skills";
@@ -149,6 +161,46 @@ export class Together {
       return `I forgot your ${what}.`;
     }
     return "Say “letter to future me”, “sleep on it” or “take the day off”.";
+  }
+
+  private async newsOn([, about, ...said]: RegExpExecArray): Promise<string> {
+    const kinds = OPENING_KINDS.filter(kind => said.some(word => word && kind.startsWith(word.toLowerCase().replace(/s$/, ""))));
+    const words = about?.trim() ? [about.trim().toLowerCase()] : openingWords(this.state.path.direction);
+    if (!words.length) return "For which field? Say it with the field, for example “keep me posted on web development internships”, or say “show my path” first and I'll take yours.";
+    this.state.news = { kinds, words, nextAt: this.now().getTime() + WEEK, seen: [] };
+    this.save();
+    const often = `Once a week I look on Unstop for new ${kinds.join(" and ")} (${words[0]}) and tell you, at most three each time. Say “no more internship news” to end it.`;
+    try {
+      const found = await this.newOnes();
+      return `${often}\n\n${found.length ? `Open now:\n\n${openingLines(found)}` : "Right now none is open that fits these words."}`;
+    } catch {
+      this.state.news.nextAt = this.now().getTime(); this.save();
+      return `${often} The site does not answer right now; I'll try again later.`;
+    }
+  }
+
+  /** At most three that they have not seen, paid ones first. */
+  private async newOnes(): Promise<Opening[]> {
+    const { news } = this.state;
+    if (!news || !this.options.openings) return [];
+    const found = (await Promise.all(news.kinds.map(kind => this.options.openings!.find({ kind, about: news.words[0]! })))).flat();
+    const fresh = found.filter(({ id, title }) => fits(title, news.words) && !news.seen.includes(id)).sort((a, b) => Number(/^\d/.test(b.pay)) - Number(/^\d/.test(a.pay))).slice(0, 3);
+    news.seen = [...news.seen, ...fresh.map(({ id }) => id)].slice(-300);
+    this.save();
+    return fresh;
+  }
+
+  /** Called often by the voice host; looks once a week, by day, and never on his day off. */
+  async lookForNews(): Promise<void> {
+    const { news } = this.state, now = this.now().getTime();
+    if (!news || news.nextAt > now || now - this.lookedAt < 60_000 || this.away || this.hour() < 9 || this.hour() >= 21) return;
+    this.lookedAt = now;
+    // Saved first: a site that is down is asked again in two hours, not every minute.
+    news.nextAt = now + 2 * 3_600_000; this.save();
+    const fresh = await this.newOnes();
+    if (this.state.news !== news) return;
+    news.nextAt = now + WEEK; this.save();
+    if (fresh.length) await this.options.tell?.(fresh.length === 1 ? "There is one new opening for you. The link is in our chat." : `There are ${fresh.length} new openings for you. The links are in our chat.`, `\n\n${openingLines(fresh)}`);
   }
 
   private waitFor(what: "letter" | "message", reply: string): string {
@@ -234,6 +286,9 @@ export class Together {
         if (!stage) { problems.push(`No stage "${name}". Stages: ${stagesOf(way.direction).map(({ name }) => name).join(", ")}.`); continue; }
         delete way.step;
         way.made = [...way.made.filter(old => old.stage !== stage.name), { stage: stage.name, what: value, at }];
+      } else if (kind === "checked") {
+        if (!name) { problems.push("checked needs name: who looked at it, as a role, not a person's name."); continue; }
+        way.checked = [...way.checked ?? [], { by: name, said: value, at }].slice(-5);
       } else way[kind] = value;
       saved++;
     }
@@ -246,6 +301,16 @@ export class Together {
     const { skills, path: way } = this.state;
     if (id === "skill" || id === "fix_it") return `What they did so far:\n${skills.slice(-60).map(({ name, step, how }) => `${name}: ${step} (${how})`).join("\n") || "nothing is saved yet"}${this.state.own.length ? `\nWorked out on their own: ${this.state.own.slice(-20).map(({ text }) => text).join("; ")}` : ""}`;
     if (id === "college") return `Known: goal: ${way.goal || "not known"}; year and course: ${way.year || "not known"}; direction: ${way.direction || "not chosen"}.\nOfficial pages: ${ADMISSION.join("; ")}.`;
+    if (id === "resume") return [
+      `Known: goal: ${way.goal || "not known"}; year and course: ${way.year || "not known"}; direction: ${way.direction || "not chosen"}.`,
+      `Things they MADE on their path: ${way.made.map(({ what }) => what).join("; ") || "nothing saved yet"}.`,
+      `Things they did alone: ${[...skills.filter(({ how }) => how === "alone").slice(-20).map(({ name, step }) => `${name}: ${step}`), ...this.state.own.slice(-10).map(({ text }) => text)].join("; ") || "nothing saved yet"}.`,
+    ].join("\n");
+    if (id === "judge") return way.direction ? [
+      `Goal: ${way.goal || "not known"}; year and course: ${way.year || "not known"}; direction: ${way.direction}.`, "THE SHEET:",
+      ...stagesOf(way.direction).map(({ name, make, pages }, n) => `${n + 1}. ${name}. Made at its end: ${make}. Pages: ${pages.join("; ") || "none, a person helps"}. Right? Yes / No, better: ____`),
+      "Questions: What is missing? What is out of date or not needed any more? What should a beginner make first? Who in this field could the student talk to?",
+    ].join("\n") : "No direction is saved, so there is no plan to check yet. Tell them to say \"show my path\" first.";
     if (id !== "path") return "";
     const done = new Map(way.made.map(({ stage, what }) => [stage, what]));
     const stages = stagesOf(way.direction), now = stages.find(({ name }) => !done.has(name));
@@ -253,9 +318,12 @@ export class Together {
       `Known: goal: ${way.goal || "not known"}; year and course: ${way.year || "not known"}; free hours a week: ${way.hours || "not known"}; direction: ${way.direction || "not chosen"}.`,
       way.direction ? "" : `Directions:\n${choices()}\nTastes: ${TASTES.join("; ")}.`,
       way.step ? `Agreed on ${day(way.step.at)} as their next step: ${way.step.text}. Ask first how it went.` : "",
+      ...(way.checked ?? []).map(({ by, said, at }) => `On ${day(at)} a person of the field (${by}) looked at this plan and said: ${said}. This counts more than the list.`),
       ...way.made.map(({ stage, what }) => `Finished: ${stage}. They made: ${what}`),
       now ? `Stage now: ${now.name}. Made at its end: ${now.make}. Pages: ${now.pages.join("; ") || "none, a person helps more here"}. After it: ${stages.slice(stages.indexOf(now) + 1).map(({ name }) => name).join(", ") || "nothing, this is the last one"}.` : way.direction ? "Every stage is finished: they do not need this path any more. Tell them so." : "No direction is saved, so you do not have the stages. When they named something that fits, save goal, year, hours and direction now: the tool answers with the real stage. Until then name no stage, no page and nothing to make.",
       way.direction ? `Looking ahead, only when they ask or in their last two years: ${ahead(way.direction).join("; ")}` : "",
+      this.state.news ? "News about openings is on: you look once a week by yourself." : "If they want openings to come by themselves, they say \"keep me posted on internships\" and you look once a week.",
+      way.checked?.length || !way.direction ? "" : "Nobody of the field has checked this plan; \"let a teacher check my path\" makes a sheet for one.",
       "MONEY: you know no salary. Name no amount, not even a range or \"typically\", unless a tool gave it in this answer; then say the source and the year. Otherwise say that you have no checked number, and that seniors who took such a job last year and the placement office know it.",
     ].filter(Boolean).join("\n");
   }
@@ -265,3 +333,4 @@ export class Together {
 function clean(message: string): string { return message.replace(/’/g, "'").trim().replace(/^([^\n]{0,60}?)[.!?]+$/, "$1"); }
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const day = (at: number) => new Date(at).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+const openingLines = (found: readonly Opening[]) => `${found.map(({ title, by, where, lastDay, pay, link }) => `- [${title}](${link}), ${by}. ${[where, pay].filter(Boolean).join(", ")}. Last day: ${day(Date.parse(lastDay))}.`).join("\n")}\n\nI did not check these companies. Look each one up before you apply, and never pay for an internship.`;

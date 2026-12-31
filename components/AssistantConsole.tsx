@@ -10,7 +10,8 @@ import {
   storeDeviceToken,
 } from "@/lib/deviceToken";
 import { brainPrivacy } from "@/lib/brainPrivacy";
-import { APPROVAL_EVENT, DRAFT_EVENT, GESTURE_EVENT, type HudGesture, OPEN_PDF_EVENT, sendGesture, WRITE_RESOLVED_EVENT } from "@/lib/hudEvents";
+import { STARTS_COACH } from "@/lib/codeBoard";
+import { APPROVAL_EVENT, DRAFT_EVENT, GESTURE_EVENT, type HudGesture, OPEN_CODE_EVENT, OPEN_PDF_EVENT, sendGesture, WRITE_RESOLVED_EVENT } from "@/lib/hudEvents";
 import { shouldHandleHudShortcut } from "@/interaction/gesture/keyboardControls";
 import s from "./hud/Hud.module.css";
 import StudyFiles from "./hud/StudyFiles";
@@ -303,6 +304,11 @@ export default function AssistantConsole() {
   useEffect(() => {
     window.dispatchEvent(new CustomEvent(APPROVAL_EVENT, { detail: { pending: hasPending } }));
   }, [hasPending]);
+
+  // "Coach me while I code", typed or spoken, opens the editor; an old one in the history does not.
+  const lastSaid = messages.findLast(({ role }) => role === "user");
+  const coach = lastSaid && STARTS_COACH.test(lastSaid.text) && Date.now() - Date.parse(lastSaid.timestamp ?? "") < 60_000 ? lastSaid.timestamp : "";
+  useEffect(() => { if (coach) window.dispatchEvent(new Event(OPEN_CODE_EVENT)); }, [coach]);
 
   const lastId = messages[messages.length - 1]?.id;
   // Whoever scrolled up to read is left there; a new message does not pull them down.
