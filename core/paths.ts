@@ -161,8 +161,21 @@ export const TASTES = [
 
 /** Beside the stages, in time. Dates change every year, so none stands here. */
 export const AHEAD = {
-  code: ["Google Summer of Code, open source https://summerofcode.withgoogle.com/", "First Contributions https://firstcontributions.github.io/"],
+  code: ["Google Summer of Code, open source https://summerofcode.withgoogle.com/", "First Contributions https://firstcontributions.github.io/", "Major League Hacking, student hackathons https://www.mlh.com/"],
   engineering: ["GATE 2027 https://gate2027.iitm.ac.in/"],
-  all: ["AICTE internship portal https://internship.aicte-india.org/", "National Apprenticeship Training Scheme https://nats.education.gov.in/", "National Career Service https://ncs.gov.in/", "Smart India Hackathon https://sih.gov.in/", "Unstop, competitions https://unstop.com/hackathons", "SWAYAM, courses with certificates https://swayam.gov.in/", "NIRF, the official college ranking by year https://www.nirfindia.org/"],
+  all: ["AICTE internship portal https://internship.aicte-india.org/", "National Apprenticeship Training Scheme https://nats.education.gov.in/", "National Career Service https://ncs.gov.in/", "PM Internship Scheme https://pminternship.mca.gov.in/", "Internshala, internships https://internshala.com/internships/", "Smart India Hackathon https://sih.gov.in/", "Unstop, competitions https://unstop.com/hackathons", "SWAYAM, courses with certificates https://swayam.gov.in/", "NIRF, the official college ranking by year https://www.nirfindia.org/"],
 } as const;
 export const ahead = (direction: string): string[] => [...(isCode(direction) ? AHEAD.code : []), ...(isCode(direction) || track(direction)?.field === "engineering" ? AHEAD.engineering : []), ...AHEAD.all];
+
+/** Official pages for getting into a college; each opened on PATH_CHECKED. */
+export const ADMISSION = [
+  "Engineering after class 12: JoSAA https://josaa.nic.in/ and the rounds after it, CSAB https://csab.nic.in/",
+  "Many universities after class 12: CUET https://cuet.nta.nic.in/",
+  "Medicine: Medical Counselling Committee https://mcc.nic.in/",
+  "Law: Consortium of National Law Universities https://consortiumofnlus.ac.in/",
+  "MTech, MArch: CCMT https://ccmt.admissions.nic.in/; MSc: CCMN https://ccmn.admissions.nic.in/",
+  "Is it real: UGC's list of fake universities https://www.ugc.gov.in/universitydetails/Fakeuniversity",
+  "Is the course accredited: NBA https://www.nbaind.org/ and NAAC https://www.naac.gov.in/",
+  "Money: scholarships https://scholarships.gov.in/ and education loans https://pmvidyalaxmi.co.in/",
+  "Ragging: https://www.antiragging.in/",
+];

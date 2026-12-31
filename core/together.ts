@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { plus } from "./dayPlan.ts";
-import { ahead, choices, DIRECTIONS, stagesOf, TASTES } from "./paths.ts";
+import { ADMISSION, ahead, choices, DIRECTIONS, stagesOf, TASTES } from "./paths.ts";
 import { EVENING, RETURN } from "./ways.ts";
 
 export const PROGRESS = ["skill", "goal", "year", "hours", "direction", "made", "step", "own"] as const;
@@ -245,6 +245,7 @@ export class Together {
   facts(id: string): string {
     const { skills, path: way } = this.state;
     if (id === "skill" || id === "fix_it") return `What they did so far:\n${skills.slice(-60).map(({ name, step, how }) => `${name}: ${step} (${how})`).join("\n") || "nothing is saved yet"}${this.state.own.length ? `\nWorked out on their own: ${this.state.own.slice(-20).map(({ text }) => text).join("; ")}` : ""}`;
+    if (id === "college") return `Known: goal: ${way.goal || "not known"}; year and course: ${way.year || "not known"}; direction: ${way.direction || "not chosen"}.\nOfficial pages: ${ADMISSION.join("; ")}.`;
     if (id !== "path") return "";
     const done = new Map(way.made.map(({ stage, what }) => [stage, what]));
     const stages = stagesOf(way.direction), now = stages.find(({ name }) => !done.has(name));
@@ -255,7 +256,7 @@ export class Together {
       ...way.made.map(({ stage, what }) => `Finished: ${stage}. They made: ${what}`),
       now ? `Stage now: ${now.name}. Made at its end: ${now.make}. Pages: ${now.pages.join("; ") || "none, a person helps more here"}. After it: ${stages.slice(stages.indexOf(now) + 1).map(({ name }) => name).join(", ") || "nothing, this is the last one"}.` : way.direction ? "Every stage is finished: they do not need this path any more. Tell them so." : "No direction is saved, so you do not have the stages. When they named something that fits, save goal, year, hours and direction now: the tool answers with the real stage. Until then name no stage, no page and nothing to make.",
       way.direction ? `Looking ahead, only when they ask or in their last two years: ${ahead(way.direction).join("; ")}` : "",
-      "MONEY: you know no salary. Name no amount, not even a range or \"typically\", unless a web search in this answer gave it with a link and a date. Say that you have no checked number, and that seniors who took such a job last year and the placement office know it.",
+      "MONEY: you know no salary. Name no amount, not even a range or \"typically\", unless a tool gave it in this answer; then say the source and the year. Otherwise say that you have no checked number, and that seniors who took such a job last year and the placement office know it.",
     ].filter(Boolean).join("\n");
   }
 }

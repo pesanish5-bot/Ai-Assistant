@@ -13,6 +13,9 @@ export const WORKSHEET = [
   { id: "w-day-off", label: "Day off: say “take the day off”. The next day, does he step back once, and come when you say it again?" },
   { id: "w-everyday", label: "Everyday: try “help me decide”, “rehearse my interview” and “empty my head”. Which one would you use again?" },
   { id: "w-path", label: "Path: say “show my path” and name any course, also one that is not computer science. Does the first step fit you? Write down any page you would change." },
+  { id: "w-college", label: "College: say “help me choose a college”, or “which colleges are best for law in Karnataka?”. Does he name the year of the ranking, and the median pay only with its source?" },
+  { id: "w-internship", label: "Internships: say “show my path”, then “find me internships that fit me”. He asks once before he opens a new website. Are they real, open, and right for your level?" },
+  { id: "w-coach", label: "Coding coach: say “coach me while I code” and make something tiny. Does he let you write it, and only give hints?" },
 ] as const;
 
 /** Built on 22 to 28 December and not marked yet. */

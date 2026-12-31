@@ -26,6 +26,10 @@ async function fixture(t: TestContext, day = "2027-03-01T10:00:00") {
 test("every way starts with the words we tell people, and ordinary questions start none", () => {
   for (const { id, say, start } of WAYS) if (say) assert.equal(WAYS.find(way => way.start.test(say))?.id, id, `${say} ${start}`);
   for (const asked of ["how do I become a nurse", "what jobs can I get after BCom", "careers in law"]) assert.equal(WAYS.find(({ start }) => start.test(asked))?.id, "path", asked);
+  for (const asked of ["find me internships that fit me", "How much does a data analyst earn?", "what is the salary of a pilot", "any hackathons for me?"]) assert.equal(WAYS.find(({ start }) => start.test(asked))?.id, "path", asked);
+  for (const asked of ["which colleges are best for law in Karnataka?", "top engineering colleges", "how does JoSAA counselling work"]) assert.equal(WAYS.find(({ start }) => start.test(asked))?.id, "college", asked);
+  for (const asked of ["teach me to code", "help me build a website myself"]) assert.equal(WAYS.find(({ start }) => start.test(asked))?.id, "code", asked);
+  for (const plain of ["Build me a website", "Write a program that sorts numbers", "I have college tomorrow", "What did my college send to me?", "What is my college website for?", "Write code for this", "What is coding theory?", "How much does this phone cost?", "Which college bus is late?"]) assert.equal(WAYS.find(({ start }) => start.test(plain))?.id, undefined, plain);
   for (const ordinary of ["What is binary search?", "Fix this code for me", "How do I fix this error in my program?", "Read this file", "Who is the prime minister?", "Teach me joint probability", "What should I do in question 3?",
     "I'm learning Python", "Explain back propagation", "Remind me to call mom", "What is the shortest path in a graph?", "Give me a question on trees", "Fix the bug myself or ask you?", "Show my calendar", "How do I become better at chess?", "What jobs are running?"]) {
     assert.equal(WAYS.find(({ start }) => start.test(ordinary))?.id, undefined, ordinary);
@@ -191,7 +195,7 @@ test("the brain plays the part, saves only there, and says itself when a topic i
   const brain = new ConversationBrain({ id: "mock", async generate(request) {
     requests.push(request);
     return call && !request.continuation?.length ? { text: "", model: "mock", output: [{}], toolCalls: [{ ...call, callId: "c" }] } : { text: "Good.", model: "mock" };
-  } }, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), { catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false }), studyPlan: plan, together: bakshi });
+  } }, new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), { catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false }), studyPlan: plan, together: bakshi, colleges: { find: async question => ({ question, link: "https://www.nirfindia.org/" }) } });
   const say = async (message: string, session = "s") => { let text = ""; for await (const part of brain.replyStream(session, [{ role: "user", content: message }], { requestId: message, message }, "text")) if (typeof part === "string") text += part; return text; };
   const tools = () => requests.at(-1)!.tools?.map(({ name }) => name) ?? [];
 
@@ -211,6 +215,15 @@ test("the brain plays the part, saves only there, and says itself when a topic i
   call = { name: "save_progress", arguments: JSON.stringify({ items: [{ kind: "direction", name: "vehicles", step: "", value: "" }] }) };
   await say("vehicles");
   assert.match(JSON.stringify(requests.at(-1)!.continuation), /Stage now: See the real job/, "the real stage comes back at once");
+
+  call = { name: "find_colleges", arguments: JSON.stringify({ field: "law", state: "Karnataka", names: [] }) };
+  await say("Which colleges are best for law in Karnataka?");
+  assert.match(requests.at(-1)!.system!, /CHOOSING A COLLEGE[^]*https:\/\/josaa\.nic\.in/);
+  assert.match(JSON.stringify(requests.at(-1)!.continuation), /nirfindia/);
+  await say("stop");
+  call = undefined;
+  await say("What is the capital of France?");
+  assert.ok(!tools().includes("find_colleges"));
 
   call = { name: "save_study", arguments: JSON.stringify({ changes: [change("attempt", { subject: "Statics", topic: "Beams", value: "alone" })] }) };
   const answer = await say("Let me teach it back");

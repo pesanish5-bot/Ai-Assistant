@@ -248,8 +248,9 @@ keeps its place and needs consent and teachers first.
 
 **Built 2026-12-31 (v0.2.115, D-188), "show my path":** points 3, 4, 5, 6, 8, 9 and
 "every branch": 32 directions in `core/paths.ts`, one step a week that he asks about
-later. Open: 1 (salaries and colleges need live search), 2 (choosing a college), 7
-(news about internships), 10 (coach coding mode), and a judge from each field.
+later. **v0.2.117, D-189:** 1 (official ranking and median pay, `core/colleges.ts`), 2
+("help me choose a college"), 7 when they ask, 10 as a talk ("coach me while I code").
+Open: news that comes by itself, resume help, an editor of his own, a judge from each field.
 
 **College students: career mentor (owner and Amit, 2026-12-16).** Not a
 tutor for each college's syllabus. Like a skills course (frontend, backend, AI),

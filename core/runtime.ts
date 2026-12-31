@@ -49,6 +49,7 @@ import { brainFailureMessage } from "./brainFailure.ts";
 import { Heart } from "./heart.ts";
 import { StudyMode } from "./studyMode.ts";
 import { StudyPlan } from "./studyPlan.ts";
+import { Colleges } from "./colleges.ts";
 import { Together } from "./together.ts";
 import { createTogetherSkill } from "./skills/togetherSkill.ts";
 import { captureScreenJpeg, createScreenShare, geminiScreenDescriber, STUDY_PAGE_PROMPT, prewarmScreenCapture } from "./integrations/vision.ts";
@@ -415,6 +416,7 @@ export class BakshiRuntime {
         studyPlan: this.studyPlan,
         studyMode: this.studyMode,
         together: this.together,
+        colleges: new Colleges(),
         heart: this.heart,
         studyPapers: this.studyPapers,
         studyLesson: this.studyFiles,

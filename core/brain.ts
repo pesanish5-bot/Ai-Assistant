@@ -28,6 +28,7 @@ import { sumAgain, withRightSum, wrongSum } from "./sums.ts";
 import { HEART_RULES, type Heart } from "./heart.ts";
 import { STUDY_CHANGES, type StudyChange, type StudyPlan } from "./studyPlan.ts";
 import { PROGRESS, type Progress, type Together } from "./together.ts";
+import { COLLEGE_FIELDS, type CollegeField, type CollegeQuestion, type Colleges } from "./colleges.ts";
 import { CurrentWay, wayNote } from "./ways.ts";
 import { PAPER_KINDS, type PaperChange, type PaperKind, type PaperRequest, type StudyPapers } from "./studyPapers.ts";
 import type { StudyMode } from "./studyMode.ts";
@@ -178,6 +179,7 @@ const FILE_MUTATIONS = new Set<string>(["create_file", "edit_file", "move_file",
 const FILE_NAMES = new Set(["find_file", "read_file", "save_document", "read_document", "change_document", ...FILE_MUTATIONS]);
 const OWN_BROWSER_NAMES = new Set(["open_own_browser", "sign_in_own_browser", "read_own_browser", "stop_own_browser", "do_on_website"]);
 /** "Current" and "latest" are also physics and Java; these are not. */
+const LIVE_ON_PATH = /\b(?:salar(?:y|ies)|pay|paid|earn|package|lpa|internships?|hackathons?|contests?|hiring|last date|deadline|cut-?offs?|closing ranks?|fees?|counselling|counseling|scholarships?)\b/i;
 const LIVE_WHILE_STUDYING = /\bnext\s+(?:\w+\s+){0,2}(?:match|game|fixture|flight)\b|\b(?:who\s+won|live\s+score|match\s+score|weather|news|price\s+of)\b|मौसम|समाचार|আবহাওয়া|খবর/iu;
 /** Something only a signed-in page can answer: attendance, tasks, marks, and the like. */
 const STUDY_QUESTION = /\b(?:stud(?:y|ying)|exams?|syllabus|notes?|slides?|lectures?|tutorials?|chapters?|units?|modules?|subjects?|topics?|question\s*(?:papers?|banks?)|(?:old|past|previous|model|sample)\s+papers?|papers|pyqs?|keeps\s+coming\s+back|asked\s+again|quiz|practi[cs]e|revis(?:e|ion)|semester|sem|mock|marks|course\s+files?|zip|pdfs?|photos?|photographs?|formulas?|formulae|cheat\s*sheet|explain|teach|define|derive|solve|prove|doubt)\b|पढ़|परीक्षा|एग्ज़?ाम|सिलेबस|नोट्स|पेपर|प्रश्न|सवाल|अध्याय|यूनिट|समझा|हल\s+कर|পড়|পরীক্ষা|সিলেবাস|নোট|প্রশ্ন|অধ্যায়|ইউনিট|বোঝা|বুঝি/iu;
@@ -197,7 +199,7 @@ const LESSON_START = /\b(?:tutorials?|exercises?|worksheets?|quiz|practi[cs]e|qu
 const LESSON_WORDS = /\d|\b(?:next|more|another|ans(?:wers?)?|hints?|steps?|questions?|correct|wrong|right)\b|सवाल|जवाब|उत्तर|প্রশ্ন|উত্তর/iu;
 /** A student's own word that a topic is finished; "yes" answers his question whether it is. */
 const SAID_DONE = /(?<![\p{L}\p{M}])(?:yes|yeah|yep|ok|okay|haan?|ji|done|next|clear|cover\p{L}*|finish\p{L}*|complete\p{L}*|studied|revised|learn\p{L}*|know|i did|understood|understand|got it|move|khatam|ho ?ga(?:ya|yi|i)|samajh\p{L}*|kar liya|हाँ|हां|हो गय\p{M}*|हो गई|पूर\p{M}*|ख़?त्म|समझ\S*|कर लिया|হ্যাঁ|শেষ|হয়ে গেছে|বুঝ\S*)(?![\p{L}\p{M}])/iu;
-const CORRECTABLE = new Set(["study_files", "save_study", "save_progress", "make_study_pdf"]);
+const CORRECTABLE = new Set(["find_colleges", "study_files", "save_study", "save_progress", "make_study_pdf"]);
 /** Said by the app after save_study found it, so it is never said too early. */
 const GRADUATED: Record<ReplyLanguage, (topic: string) => string> = {
   en: topic => `You don't need me for “${topic}” any more. You solved it alone three times, days apart. If a friend is stuck on it, you can be the one who helps.`,
@@ -1194,6 +1196,23 @@ const BINDINGS: BrainToolBinding[] = [
     },
   },
   {
+    name: "find_colleges", offered: () => true,
+    schema: () => functionTool("find_colleges", [
+      "Indian colleges from the official ranking NIRF, with its year and link, and for named colleges the median yearly pay of their placed graduates in rupees, as each college reported it. Read-only and free.",
+      "Use it before you name any college as good, any rank or any pay after a college. names empty: the ten best, of one state if given. names filled: only these, to compare them.",
+    ].join(" "), {
+      field: { type: "string", enum: [...COLLEGE_FIELDS], description: "college means arts, science and commerce colleges." },
+      state: { type: "string", maxLength: 40, description: "Indian state in English, or empty for all of India." },
+      names: { type: "array", maxItems: 3, items: { type: "string", maxLength: 100 }, description: "Full official names, never short forms: Indian Institute of Technology Madras, not IIT Madras." },
+    }),
+    bind(input) {
+      const error = "Malformed college question.";
+      const { field, state, names } = exactObject(input, ["field", "state", "names"], error);
+      if (!COLLEGE_FIELDS.includes(field as CollegeField) || typeof state !== "string" || state.length > 40 || !Array.isArray(names) || names.length > 3 || names.some(name => typeof name !== "string" || !name.trim() || name.length > 100)) throw new Error(error);
+      return { tool: "find_colleges", input: { field, state, names } };
+    },
+  },
+  {
     name: "save_progress", offered: () => true,
     schema: () => functionTool("save_progress", [
       "Write down, on this PC, what they did or told you for this way of talking. Several items in one call; unused fields are empty. Only what they said themselves.",
@@ -1661,6 +1680,8 @@ export interface ConversationBrainOptions {
   studyPlan?: Pick<StudyPlan, "started" | "subjects" | "note" | "save" | "loses"> & Partial<Pick<StudyPlan, "museum" | "recap">> & { rules?: readonly string[] };
   /** Skills, the path and what they did alone; kept on this PC. */
   together?: Pick<Together, "facts" | "keep">;
+  /** The official ranking of Indian colleges. */
+  colleges?: Pick<Colleges, "find">;
   /** Calls the student back from distractions; starts and ends by what they say. */
   studyMode?: Pick<StudyMode, "hear" | "note">;
   studyPapers?: Pick<StudyPapers, "start" | "change">;
@@ -1738,6 +1759,7 @@ export class ConversationBrain {
   private readonly studyFiles?: ConversationBrainOptions["studyFiles"];
   private readonly studyPlan?: ConversationBrainOptions["studyPlan"];
   private readonly together?: ConversationBrainOptions["together"];
+  private readonly colleges?: ConversationBrainOptions["colleges"];
   private readonly ways = new CurrentWay();
   /** Before something saved about their studies is deleted or replaced. */
   private readonly askTwice = new AskTwice();
@@ -1778,6 +1800,7 @@ export class ConversationBrain {
     this.studyFiles = options.studyFiles;
     this.studyPlan = options.studyPlan;
     this.together = options.together;
+    this.colleges = options.colleges;
     this.studyMode = options.studyMode;
     this.studyPapers = options.studyPapers;
     this.studyLesson = options.studyLesson;
@@ -1870,6 +1893,7 @@ export class ConversationBrain {
     if (name === "study_files") return !!this.studyFiles;
     if (name === "save_study") return !!this.studyPlan;
     if (name === "save_progress") return !!this.together;
+    if (name === "find_colleges") return !!this.colleges;
     if (name === "make_study_pdf") return !!this.studyPapers;
     if (name === "check_my_account") return !!catalog.loginSites?.length && !!this.checkAccount;
     if (name === "do_on_website") return !!this.siteJob;
@@ -1906,7 +1930,8 @@ export class ConversationBrain {
     const studying = now ? !!now.way.study && !!this.studyPlan : !/^\W*what (?:all |else )*can you (?:all |else )*do\W*$/i.test(message) && this.isStudyTurn(message, catalog.studySubjects ?? []);
     // Without Google, a live fact can still be looked up for free in Bakshi's own browser.
     const talking = this.watch?.talking === true && !!this.seeingProvider;
-    const lookUp = !talking && !search && !catalog.webSearch && (!studying || LIVE_WHILE_STUDYING.test(message)) && catalog.ownBrowserEnabled === true && !!this.siteJob && needsLiveWebFacts(message);
+    const lookUp = !talking && !search && !catalog.webSearch && (!studying || LIVE_WHILE_STUDYING.test(message)) && catalog.ownBrowserEnabled === true && !!this.siteJob
+      && (needsLiveWebFacts(message) || ((now?.way.id === "path" || now?.way.id === "college") && LIVE_ON_PATH.test(message)));
     for (const binding of wanted) {
       if (!this.hasSource(binding.name, catalog)) continue;
       if (talking && (answeredBySeeing(binding.name, message) || (binding.name === "look_together" && !needsLookTogether(message)))) continue;
@@ -1921,6 +1946,7 @@ export class ConversationBrain {
       }
       if ((binding.name === "study_files" || binding.name === "save_study" || binding.name === "make_study_pdf") && !studying) continue;
       if (binding.name === "save_progress" && !now?.way.saves) continue;
+      if (binding.name === "find_colleges" && now?.way.id !== "college" && now?.way.id !== "path") continue;
       if (binding.name === "check_my_account" && !ACCOUNT_QUESTION.test(message) && Date.now() >= this.accountUntil) continue;
       if (binding.name === "pc_media" && this.inLesson(message)) continue;
       if (binding.name === "read_document" && !documentRead(message) && !this.isDocumentFollowUp(message)) continue;
@@ -2363,6 +2389,11 @@ export class ConversationBrain {
       const asking = losses.flatMap(({ change, what }) => what ? [{ what, run: () => { const [problem] = plan.save([change]).problems; if (problem) throw new Error(problem); } }] : []);
       if (asking.length) this.askTwice.start(sessionId, asking);
       return JSON.stringify({ succeeded: saved > 0, saved, ...(problems.length ? { problems } : {}), ...(graduated ? { graduated, tells: "The app tells them under your answer that they need no help with this any more. Do not say it yourself." } : {}), ...(asking.length ? { notChangedYet: asking.map(({ what }) => what), note: "The app asks them twice under your answer before these are done. Do not say they are done and do not ask yourself." } : {}) });
+    }
+    if (call.name === "find_colleges") {
+      if (!this.colleges) throw new Error("Unknown or unavailable conversation tool.");
+      try { return JSON.stringify(await this.colleges.find(bound.input as CollegeQuestion)); }
+      catch (error) { return JSON.stringify({ succeeded: false, error: safeToolError(error), note: "Name no college, rank or pay from memory." }); }
     }
     if (call.name === "save_progress") {
       if (!this.together) throw new Error("Unknown or unavailable conversation tool.");
