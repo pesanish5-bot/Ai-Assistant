@@ -241,13 +241,14 @@ export class HandTracker {
       });
     } else if (result.intent) this.callbacks.onGesture?.(result.intent);
 
-    this.emitStatus(result.status);
+    this.emitStatus({ ...result.status, open: result.status.mode === "idle" && observations.some(({ palm }) => palm) });
   }
 
   private emitStatus(status: TrackerStatus): void {
     if (
       status.hands !== this.lastStatus.hands ||
-      status.mode !== this.lastStatus.mode
+      status.mode !== this.lastStatus.mode ||
+      status.open !== this.lastStatus.open
     ) {
       this.lastStatus = status;
       this.callbacks.onStatus(status);
@@ -294,9 +295,9 @@ export class HandTracker {
   }
 }
 
-/** All four fingers are stretched and the thumb is away from them. */
+/** All four fingers are stretched and the thumb is away from them. Measured with the model: a curled finger gives up to 0.75, an open hand 0.94 to 1.4. */
 export function isOpenHand(lm: ReadonlyArray<{ x: number; y: number }>, pinchRatio: number): boolean {
-  return pinchRatio > 0.6 && FINGERS.every(([joint, tip]) => dist2d(lm[WRIST], lm[tip]) > dist2d(lm[WRIST], lm[joint]) * 1.15);
+  return pinchRatio > 0.6 && FINGERS.every(([joint, tip]) => dist2d(lm[WRIST], lm[tip]) > dist2d(lm[WRIST], lm[joint]) * 0.88);
 }
 
 function dist2d(a: { x: number; y: number }, b: { x: number; y: number }): number {

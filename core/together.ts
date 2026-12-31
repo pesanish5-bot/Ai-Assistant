@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { plus } from "./dayPlan.ts";
-import { DIRECTIONS, stagesOf, TASTES } from "./paths.ts";
+import { ahead, choices, DIRECTIONS, stagesOf, TASTES } from "./paths.ts";
 import { EVENING, RETURN } from "./ways.ts";
 
-export const PROGRESS = ["skill", "goal", "year", "hours", "direction", "made", "own"] as const;
+export const PROGRESS = ["skill", "goal", "year", "hours", "direction", "made", "step", "own"] as const;
 export interface Progress { kind: typeof PROGRESS[number]; name: string; step: string; value: string }
 
 const HOW = ["alone", "hint", "shown"];
@@ -15,7 +15,7 @@ interface State {
   message?: { text: string; at: number };
   skills: Array<{ name: string; step: string; how: string; at: number }>;
   own: Array<{ text: string; at: number }>;
-  path: { goal: string; year: string; hours: string; direction: string; made: Array<{ stage: string; what: string; at: number }> };
+  path: { goal: string; year: string; hours: string; direction: string; made: Array<{ stage: string; what: string; at: number }>; step?: { text: string; at: number; asked?: true } };
   /** The last days he was talked to, for the day off. */
   days: string[];
   off?: { date: string; back?: true; asked?: true };
@@ -27,7 +27,7 @@ interface State {
 }
 const EMPTY = (): State => ({ letters: [], skills: [], own: [], path: { goal: "", year: "", hours: "", direction: "", made: [] }, days: [], evening: true, tips: true, given: {} });
 const MAX = { letters: 10, skills: 300, own: 60, letter: 8_000, text: 300 };
-const WAITS = 10 * 60_000;
+const WAITS = 10 * 60_000, DAY = 86_400_000;
 
 /** Someone in need always gets an answer, day off or not. */
 export const NEED = /\b(?:(?:kill|hurt|harm|cut)(?:ing)? myself|suicid\p{L}*|want(?:ed)? to die|end (?:my life|it all)|emergency|not safe|unsafe|(?:beating|hitting|hurting|touching|threatening) me|can'?t breathe|ambulance|police)\b|आत्महत्या|मर(?:ना| जाऊ)|जान दे|মরতে চাই|আত্মহত্যা/iu;
@@ -195,6 +195,8 @@ export class Together {
       if (off.date >= plus(today, -7)) return `I'm back. ${RETURN}`;
     }
     if (worried) return undefined;
+    const { step } = state.path, age = step ? this.now().getTime() - step.at : 0;
+    if (step && !step.asked && age > 7 * DAY && age < 30 * DAY) { step.asked = true; return `A week ago you wanted to do this for your path: ${step.text}. How did it go? Say “show my path” to tell me.`; }
     const hour = this.hour(), given = (id: string) => state.given[id];
     // Not to someone who only just met him.
     if (state.evening && hour >= 20 && state.days.length > 2 && given("evening") !== today) { state.given.evening = today; return EVENING; }
@@ -225,9 +227,12 @@ export class Together {
         way.direction = to;
       } else if (!value) { problems.push(`${kind} needs value.`); continue; }
       else if (kind === "own") this.state.own = [...this.state.own, { text: value, at }].slice(-MAX.own);
+      else if (kind === "step") way.step = { text: value.replace(/[.\s]+$/, ""), at };
       else if (kind === "made") {
+        if (!way.direction) { problems.push("Save their direction first."); continue; }
         const stage = stagesOf(way.direction).find(stage => same(stage.name, name));
         if (!stage) { problems.push(`No stage "${name}". Stages: ${stagesOf(way.direction).map(({ name }) => name).join(", ")}.`); continue; }
+        delete way.step;
         way.made = [...way.made.filter(old => old.stage !== stage.name), { stage: stage.name, what: value, at }];
       } else way[kind] = value;
       saved++;
@@ -245,9 +250,11 @@ export class Together {
     const stages = stagesOf(way.direction), now = stages.find(({ name }) => !done.has(name));
     return [
       `Known: goal: ${way.goal || "not known"}; year and course: ${way.year || "not known"}; free hours a week: ${way.hours || "not known"}; direction: ${way.direction || "not chosen"}.`,
-      way.direction ? "" : `Three tastes: ${TASTES.join("; ")}.`,
+      way.direction ? "" : `Directions:\n${choices()}\nTastes: ${TASTES.join("; ")}.`,
+      way.step ? `Agreed on ${day(way.step.at)} as their next step: ${way.step.text}. Ask first how it went.` : "",
       ...way.made.map(({ stage, what }) => `Finished: ${stage}. They made: ${what}`),
-      now ? `Stage now: ${now.name}. Made at its end: ${now.make}. Pages: ${now.pages.join("; ")}` : way.direction ? "Every stage is finished: they do not need this path any more. Tell them so." : "The next stages come once a direction is chosen.",
+      now ? `Stage now: ${now.name}. Made at its end: ${now.make}. Pages: ${now.pages.join("; ") || "none, a person helps more here"}. After it: ${stages.slice(stages.indexOf(now) + 1).map(({ name }) => name).join(", ") || "nothing, this is the last one"}.` : way.direction ? "Every stage is finished: they do not need this path any more. Tell them so." : "The stages come once a direction is chosen.",
+      way.direction ? `Looking ahead, only when they ask or in their last two years: ${ahead(way.direction).join("; ")}` : "",
     ].filter(Boolean).join("\n");
   }
 }

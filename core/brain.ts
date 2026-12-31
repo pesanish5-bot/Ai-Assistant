@@ -1197,7 +1197,7 @@ const BINDINGS: BrainToolBinding[] = [
     name: "save_progress", offered: () => true,
     schema: () => functionTool("save_progress", [
       "Write down, on this PC, what they did or told you for this way of talking. Several items in one call; unused fields are empty. Only what they said themselves.",
-      "skill: name the skill, step what they did, value alone, hint or shown. goal, year, hours: value. direction: name. made: name the stage's exact name, value what they made. own: value what they worked out or did without you.",
+      "skill: name the skill, step what they did, value alone, hint or shown. goal, year, hours: value. direction: name. made: name the stage's exact name, value what they made. step: value the step they agreed to do next. own: value what they worked out or did without you.",
     ].join(" "), {
       items: { type: "array", minItems: 1, maxItems: 10, items: { type: "object", additionalProperties: false, required: ["kind", "name", "step", "value"], properties: {
         kind: { type: "string", enum: [...PROGRESS] }, name: { type: "string", maxLength: 120 }, step: { type: "string", maxLength: 200 }, value: { type: "string", maxLength: 300 },

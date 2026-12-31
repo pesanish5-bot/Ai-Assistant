@@ -3,6 +3,8 @@ export type GestureMode = "idle" | "spin" | "zoom";
 export interface TrackerStatus {
   hands: number;
   mode: GestureMode;
+  /** The hand is open towards the camera. */
+  open?: boolean;
 }
 
 export interface GesturePoint {
@@ -56,10 +58,10 @@ export const DEFAULT_GESTURE_OPTIONS: Readonly<GestureControllerOptions> = {
 };
 
 const HOLD_MS = 600, HOLD_STILL = 0.05;
-const SWIPE_MS = 400, SWIPE_FAR = 0.28, REST_MS = 900;
+const SWIPE_MS = 400, SWIPE_FAR = 0.2, REST_MS = 900;
 /** A fast hand is blurred: for this long it may go unseen. */
 const BLUR_MS = 200;
-const PULL_FAR = 0.2, PULL_MS = 2_500;
+const PULL_FAR = 0.15, PULL_MS = 2_500;
 
 interface HandState {
   pinching: boolean;

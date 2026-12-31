@@ -542,10 +542,14 @@ export default function AssistantConsole() {
     hand.current = event => {
       const gesture = (event as CustomEvent<HudGesture>).detail;
       if (gesture.kind === "turn" || !messagesEnd.current?.closest('[data-view="chat"]')) return;
-      event.preventDefault();
       if (gesture.kind === "swipe") {
-        if (gesture.to === "next" ? deeper : diving && dive.open > 1) setDive({ ...dive, open: dive.open + (gesture.to === "next" ? 1 : -1) });
-      } else if (!working && !pending && newest?.role === "assistant") send(gesture.to === "more" ? "One more step of help, please." : "I'll do it alone from here.");
+        if (!(gesture.to === "next" ? deeper : diving && dive.open > 1)) return;
+        event.preventDefault();
+        setDive({ ...dive, open: dive.open + (gesture.to === "next" ? 1 : -1) });
+      } else if (!working && !pending && newest?.role === "assistant") {
+        event.preventDefault();
+        send(gesture.to === "more" ? "One more step of help, please." : "I'll do it alone from here.");
+      }
     };
   });
   useEffect(() => {

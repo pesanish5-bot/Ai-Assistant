@@ -6,7 +6,7 @@ import { test, type TestContext } from "node:test";
 import { ConversationBrain } from "../core/brain.ts";
 import { GeminiGenerateProvider, type LanguageModelRequest } from "../core/llm.ts";
 import { MemoryLogger } from "../core/observability.ts";
-import { DIRECTIONS, stagesOf } from "../core/paths.ts";
+import { ahead, choices, DIRECTIONS, stagesOf, TASTES } from "../core/paths.ts";
 import { MemoryPermissionGrantStore, PermissionService } from "../core/permissions.ts";
 import { StudyPlan, type StudyChange } from "../core/studyPlan.ts";
 import { Together, type Around } from "../core/together.ts";
@@ -25,8 +25,9 @@ async function fixture(t: TestContext, day = "2027-03-01T10:00:00") {
 
 test("every way starts with the words we tell people, and ordinary questions start none", () => {
   for (const { id, say, start } of WAYS) if (say) assert.equal(WAYS.find(way => way.start.test(say))?.id, id, `${say} ${start}`);
+  for (const asked of ["how do I become a nurse", "what jobs can I get after BCom", "careers in law"]) assert.equal(WAYS.find(({ start }) => start.test(asked))?.id, "path", asked);
   for (const ordinary of ["What is binary search?", "Fix this code for me", "How do I fix this error in my program?", "Read this file", "Who is the prime minister?", "Teach me joint probability", "What should I do in question 3?",
-    "I'm learning Python", "Explain back propagation", "Remind me to call mom", "What is the shortest path in a graph?", "Give me a question on trees", "Fix the bug myself or ask you?", "Show my calendar"]) {
+    "I'm learning Python", "Explain back propagation", "Remind me to call mom", "What is the shortest path in a graph?", "Give me a question on trees", "Fix the bug myself or ask you?", "Show my calendar", "How do I become better at chess?", "What jobs are running?"]) {
     assert.equal(WAYS.find(({ start }) => start.test(ordinary))?.id, undefined, ordinary);
   }
 });
@@ -127,12 +128,26 @@ test("the evening question and the tips come once, and can be switched off", asy
 });
 
 test("the path moves on only when something was made", async t => {
-  const { open, bakshi } = await fixture(t);
-  for (const direction of DIRECTIONS) for (const { make, pages } of stagesOf(direction)) { assert.ok(make); assert.ok(pages.every(page => / https:\/\/\S+$/.test(page))); }
-  assert.match(bakshi.facts("path"), /direction: not chosen[^]*Three tastes[^]*Stage now: First programs/);
+  const { open, bakshi, clock } = await fixture(t);
+  for (const direction of DIRECTIONS) {
+    const stages = stagesOf(direction);
+    assert.ok(stages.length >= 4 && new Set(stages.map(({ name }) => name)).size === stages.length, direction);
+    for (const { make, pages } of stages) { assert.ok(make); assert.ok(pages.every(page => / https:\/\/\S+$/.test(page))); }
+    assert.ok(choices().includes(`${direction} (`));
+  }
+  assert.ok(TASTES.every(taste => DIRECTIONS.some(direction => taste.startsWith(`${direction}: `))));
+  assert.ok(ahead("mechanical").some(page => page.startsWith("GATE")) && !ahead("law").some(page => page.startsWith("GATE")));
+  assert.match(bakshi.facts("path"), /direction: not chosen[^]*engineering: embedded[^]*Tastes: web/);
+  assert.doesNotMatch(bakshi.facts("path"), /Stage now/);
+  assert.match(bakshi.keep([{ kind: "made", name: "First programs", step: "", value: "a game" }]).problems[0]!, /direction first/);
   assert.deepEqual(bakshi.keep([{ kind: "direction", name: "web", step: "", value: "" }, { kind: "hours", name: "", step: "", value: "6" }, { kind: "made", name: "First programs", step: "", value: "a marks counter" }]), { saved: 3, problems: [] });
   assert.match(bakshi.keep([{ kind: "made", name: "Watched videos", step: "", value: "20 hours" }]).problems[0]!, /No stage/);
   assert.match(open().facts("path"), /hours a week: 6; direction: web[^]*They made: a marks counter\nStage now: Work like a programmer/);
+  bakshi.keep([{ kind: "direction", name: "Civil", step: "", value: "" }, { kind: "step", name: "", step: "", value: "talk to an engineer at the bridge." }]);
+  assert.match(open().facts("path"), /next step: talk to an engineer at the bridge\. Ask first[^]*Stage now: See the real job[^]*none, a person helps more here/);
+  clock.now = new Date(clock.now.getTime() + 8 * 86_400_000);
+  assert.match(bakshi.after("hello", false) ?? "", /A week ago you wanted to do this for your path: talk to an engineer/);
+  assert.doesNotMatch(bakshi.after("hello", false) ?? "", /A week ago/, "asked once");
   bakshi.keep([{ kind: "skill", name: "cooking", step: "rice", value: "alone" }]);
   assert.match(open().facts("skill"), /cooking: rice \(alone\)/);
 });

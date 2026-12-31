@@ -63,6 +63,7 @@ export default function AssistantOrb() {
 
   const [camera, setCamera] = useState<CameraState>("disabled");
   const [status, setStatus] = useState<TrackerStatus>({ hands: 0, mode: "idle" });
+  const [seen, setSeen] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [flatOrb, setFlatOrb] = useState(false);
   const [autoWake, setAutoWake] = useState<boolean | null>(null);
@@ -305,6 +306,12 @@ export default function AssistantOrb() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!seen) return;
+    const timer = setTimeout(() => setSeen(""), 3500);
+    return () => clearTimeout(timer);
+  }, [seen]);
+
   const stopGestures = useCallback(() => {
     trackerRef.current?.stop();
     trackerRef.current = null;
@@ -325,8 +332,24 @@ export default function AssistantOrb() {
     tracker = new HandTracker(video, overlay, {
       onRotate: (dt, dp) => { if (!sendGesture({ kind: "turn", across: dt })) sceneRef.current?.rotateBy(dt, dp); },
       onGesture: (gesture) => {
-        if (gesture.kind !== "stop") sendGesture(gesture);
-        else if (["thinking", "working", "speaking"].includes(faceRef.current)) void requestStop();
+        // Always say what was seen: a gesture with nothing to act on looked broken.
+        if (gesture.kind === "stop") {
+          const busy = ["thinking", "working", "speaking"].includes(faceRef.current);
+          if (busy) void requestStop();
+          setSeen(busy ? "Open hand: stopping him" : "Open hand seen. It stops him while he speaks");
+        } else {
+          const taken = sendGesture(gesture);
+          if (gesture.kind === "swipe") {
+            const way = gesture.to === "next" ? "next" : "back";
+            // Nothing to turn: the orb turns, so the hand is answered.
+            const by = gesture.to === "next" ? -0.08 : 0.08;
+            for (let i = 0; !taken && i < 20; i++) setTimeout(() => sceneRef.current?.rotateBy(by, 0), i * 16);
+            setSeen(taken ? `Swipe: ${way}` : `Swipe seen (${way}). It turns pages in the calendar or a long answer`);
+          } else {
+            const ask = gesture.to === "more" ? "more help" : "do it alone";
+            setSeen(taken ? `Pinch: ${ask}` : `Pinch seen (${ask}). It works under an answer in the chat`);
+          }
+        }
       },
       onZoom: (factor) => sceneRef.current?.zoomBy(factor),
       onStatus: setStatus,
@@ -605,14 +628,14 @@ export default function AssistantOrb() {
         )}
       </p>
 
-      <div className={s.cameraPanel} data-visible={cameraOn} aria-hidden={!cameraOn}>
+      <div className={s.cameraPanel} data-visible={cameraOn || camera === "starting"} aria-hidden={!cameraOn && camera !== "starting"}>
         {/* Mirrored preview so it behaves like a mirror */}
         <video ref={videoRef} muted playsInline className={s.cameraVideo} />
         <canvas ref={overlayRef} width={208} height={156} className={s.cameraOverlay} />
         <div className={s.cameraStatus}>
-          {status.hands > 0
-            ? `${status.hands} hand${status.hands > 1 ? "s" : ""}, ${MODE_LABEL[status.mode]}`
-            : "Show your hands to the camera"}
+          {camera === "starting" ? "Starting, a few seconds…" : seen || (status.hands > 0
+            ? `${status.hands} hand${status.hands > 1 ? "s" : ""}, ${status.open ? "open" : MODE_LABEL[status.mode]}`
+            : "Show your hands to the camera")}
         </div>
       </div>
     </>

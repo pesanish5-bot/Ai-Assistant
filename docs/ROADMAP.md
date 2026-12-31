@@ -246,6 +246,11 @@ subject spaces, weakness pack, diagrams and merging, then shared knowledge with
 sources for many students, college portals, gestures. The Class 10 pilot (Phase 2)
 keeps its place and needs consent and teachers first.
 
+**Built 2026-12-31 (v0.2.115, D-188), "show my path":** points 3, 4, 5, 6, 8, 9 and
+"every branch": 32 directions in `core/paths.ts`, one step a week that he asks about
+later. Open: 1 (salaries and colleges need live search), 2 (choosing a college), 7
+(news about internships), 10 (coach coding mode), and a judge from each field.
+
 **College students: career mentor (owner and Amit, 2026-12-16).** Not a
 tutor for each college's syllabus. Like a skills course (frontend, backend, AI),
 but free to follow. Bakshi asks what the student wants (for example "I know

@@ -212,6 +212,9 @@ test("an open hand is told from a fist and from a pinch", () => {
   for (const [joint, tip] of [[6, 8], [10, 12], [14, 16], [18, 20]]) { points[joint!] = { x: 0.5, y: 0.5 }; points[tip!] = { x: 0.5, y: 0.3 }; }
   assert.equal(isOpenHand(points, 1), true);
   assert.equal(isOpenHand(points, 0.3), false);
+  // What the model gave for a flat hand with the fingers together, which people show for stop.
+  for (const [joint, tip] of [[6, 8], [10, 12], [14, 16], [18, 20]]) points[tip!] = { x: 0.5, y: 0.9 - 0.4 * (joint === 18 ? 0.94 : 1.1) };
+  assert.equal(isOpenHand(points, 0.75), true);
   points[16] = { x: 0.5, y: 0.6 };
   assert.equal(isOpenHand(points, 1), false);
 });

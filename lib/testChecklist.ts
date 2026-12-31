@@ -3,7 +3,7 @@ export const TEST_CHECK_NOTE_LIMIT = 200;
 /** The owner's daily worksheet: what was built, in the order to try it. The next one replaces these lines and the title. */
 export const WORKSHEET_TITLE = "Daily worksheet, 31 Dec";
 export const WORKSHEET = [
-  { id: "w-hands-stop", label: "Hands: press G, allow the camera, ask him something long. Hold your open hand still for a second while he speaks. Does he stop?" },
+  { id: "w-hands-stop", label: "Hands: press G and wait until the small camera window says “Show your hands”. Ask him something long and hold your open hand still for a second while he speaks. Does he stop? The window says what he saw." },
   { id: "w-hands-swipe", label: "Hands: open the calendar and swipe your open hand left and right. Does it turn one page each time? Then pinch and move: do the days turn?" },
   { id: "w-hands-help", label: "Hands: in a lesson, pinch, pull down and let go. Does he give one more step of help? Pinch and push up: does he let you do it alone?" },
   { id: "w-teach-back", label: "Teach back: after a topic say “let me teach it back” and explain it. Does he ask only where your explanation has a hole, without giving the answer?" },
@@ -12,7 +12,7 @@ export const WORKSHEET = [
   { id: "w-sleep-on-it", label: "Sleep on it: say “sleep on it” and write a message you are angry about. Does he remind you the next morning?" },
   { id: "w-day-off", label: "Day off: say “take the day off”. The next day, does he step back once, and come when you say it again?" },
   { id: "w-everyday", label: "Everyday: try “help me decide”, “rehearse my interview” and “empty my head”. Which one would you use again?" },
-  { id: "w-path", label: "Path: say “show my path” and answer him honestly. Are his first pages good ones? Write down any you would change." },
+  { id: "w-path", label: "Path: say “show my path” and name any course, also one that is not computer science. Does the first step fit you? Write down any page you would change." },
 ] as const;
 
 /** Built on 22 to 28 December and not marked yet. */
