@@ -187,7 +187,7 @@ const OWN_BROWSER_NAMES = new Set(["open_own_browser", "sign_in_own_browser", "r
 const LIVE_ON_PATH = /\b(?:salar(?:y|ies)|pay|paid|earn|package|lpa|hiring|last date|deadline|cut-?offs?|closing ranks?|fees?|counselling|counseling|scholarships?)\b/i;
 const LIVE_WHILE_STUDYING = /\bnext\s+(?:\w+\s+){0,2}(?:match|game|fixture|flight)\b|\b(?:who\s+won|live\s+score|match\s+score|weather|news|price\s+of)\b|मौसम|समाचार|আবহাওয়া|খবর/iu;
 /** More of the same in ordinary talk; "again" and "and tomorrow?" belong to the question before them (2027-01-01). */
-const LIVE_MORE = /\b(?:rain(?:ing|y)?|umbrella|temperature|forecast|(?:hot|cold|humid)\s+outside|match(?:es)?|fixtures?|headlines?|who\s+is\s+the\s+(?:current\s+)?\w+\s+(?:of|minister))\b|बारिश|तापमान|मैच|বৃষ্টি|তাপমাত্রা|ম্যাচ/iu;
+const LIVE_MORE = /\b(?:rain(?:ing|y)?|umbrella|temperature|forecast|hot|cold|humid|match(?:es)?|fixtures?|plays?|playing|cricket|football|headlines?|right\s+now|today|tonight|tomorrow|who(?:\s+is|'s))\b|बारिश|तापमान|मैच|বৃষ্টি|তাপমাত্রা|ম্যাচ/iu;
 const LIVE_FOLLOW_UP_MS = 5 * 60_000;
 /** Something only a signed-in page can answer: attendance, tasks, marks, and the like. */
 const STUDY_QUESTION = /\b(?:stud(?:y|ying)|exams?|syllabus|notes?|slides?|lectures?|tutorials?|chapters?|units?|modules?|subjects?|topics?|question\s*(?:papers?|banks?)|(?:old|past|previous|model|sample)\s+papers?|papers|pyqs?|keeps\s+coming\s+back|asked\s+again|quiz|practi[cs]e|revis(?:e|ion)|semester|sem|mock|marks|course\s+files?|zip|pdfs?|photos?|photographs?|formulas?|formulae|cheat\s*sheet|explain|teach|define|derive|solve|prove|doubt)\b|पढ़|परीक्षा|एग्ज़?ाम|सिलेबस|नोट्स|पेपर|प्रश्न|सवाल|अध्याय|यूनिट|समझा|हल\s+कर|পড়|পরীক্ষা|সিলেবাস|নোট|প্রশ্ন|অধ্যায়|ইউনিট|বোঝা|বুঝি/iu;

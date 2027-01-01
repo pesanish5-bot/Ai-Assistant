@@ -25,6 +25,8 @@ export class LiveFacts {
   private readonly fetcher: typeof fetch;
   private readonly zone?: string;
   private readonly places = new Map<string, Record<string, unknown>>();
+  /** The match source allows few questions a minute, and "again" is often the next one. */
+  private readonly matches = new Map<string, { at: number; answer: Record<string, unknown> }>();
   constructor(options: { fetch?: typeof fetch; timezone?: string } = {}) { this.fetcher = options.fetch ?? fetch; this.zone = options.timezone; }
 
   async find({ kind, about, sport }: LiveQuestion): Promise<Record<string, unknown>> {
@@ -60,24 +62,26 @@ export class LiveFacts {
   }
 
   private async match(asked: string, sport: LiveQuestion["sport"]) {
+    const key = `${sport} ${plain(asked)}`, kept = this.matches.get(key);
+    if (kept && Date.now() - kept.at < 10 * 60_000) return kept.answer;
     const api = "https://www.thesportsdb.com/api/v1/json/123";
     const kind = sport === "football" ? "Soccer" : sport === "cricket" ? "Cricket" : "";
     const search = async (name: string) => list((await this.json(`${api}/searchteams.php?t=${encodeURIComponent(name)}`)).teams).map(record).filter(team => !kind || team.strSport === kind);
     // The source knows "India" and "Barcelona", not "India national cricket team" or "FC Barcelona".
     const short = asked.replace(/\b(?:national|men'?s|football|soccer|cricket|team|club|[fc]\.?[fc]\.?)(?![\p{L}\d])/giu, " ").replace(/\s+/g, " ").trim() || asked;
     let teams: Record<string, unknown>[] = [];
-    for (const name of new Set([asked, short, ...(kind === "Cricket" ? [`${short} Cricket`] : [])])) if (!teams.length) teams = await search(name);
+    for (const name of new Set([short, ...(kind === "Cricket" ? [`${short} Cricket`] : []), asked])) if (!teams.length) teams = await search(name);
     const team = teams.find(({ strTeam }) => plain(text(strTeam)) === plain(short)) ?? teams[0];
     const id = Number(team?.idTeam);
     if (!team || !id) throw new Error("No such team was found.");
-    const [next, last] = await Promise.all([this.json(`${api}/eventsnext.php?id=${id}`), this.json(`${api}/eventslast.php?id=${id}`).catch(() => record(null))]);
-    const named = (raw: unknown) => { const event = record(raw); return `${text(event.strEvent)} (${text(event.strLeague)})`; };
-    return {
+    const next = await this.json(`${api}/eventsnext.php?id=${id}`);
+    const answer = {
       source: "TheSportsDB", team: text(team.strTeam), sport: text(team.strSport),
-      next: list(next.events).slice(0, 3).map(raw => `${named(raw)}: ${this.when(record(raw))}`),
-      lastListed: list(last.results).slice(0, 1).map(raw => { const event = record(raw); return `${named(raw)}: ${text(event.intHomeScore)}-${text(event.intAwayScore)} on ${text(event.dateEvent)}`; }),
-      note: "next empty: none is listed yet, say so. lastListed often misses a newer away match, so never call it their last match for sure.",
+      next: list(next.events).slice(0, 3).map(record).map(event => `${text(event.strEvent)} (${text(event.strLeague)}): ${this.when(event)}`),
+      note: "next empty: none is listed yet, say so. Scores and past matches are not here; say that if they ask.",
     };
+    this.matches.set(key, { at: Date.now(), answer });
+    return answer;
   }
 
   /** The source writes UTC without saying so; a late match in Spain is already the next day in India. */

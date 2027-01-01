@@ -41,6 +41,9 @@ test("a late match in Spain is told in the user's own day and time, and one with
   assert.match(next[1]!, /2027-01-10, time not given/);
   const cricket = source({ "searchteams.php?t=India%20Cricket": { teams: [{ idTeam: "7", strTeam: "India Cricket", strSport: "Cricket" }] }, searchteams: { teams: null }, "eventsnext.php?id=7": { events: [] } });
   assert.equal((await cricket.live.find({ kind: "match", about: "India national cricket team", sport: "cricket" })).team, "India Cricket");
+  const asked = cricket.urls.length;
+  await cricket.live.find({ kind: "match", about: "India national cricket team", sport: "cricket" });
+  assert.equal(cricket.urls.length, asked, "asked again, the source is left alone");
 });
 
 test("the headlines are recent ones about the words asked for", async () => {
@@ -66,6 +69,7 @@ test("the weather and \"again\" after it can be looked up; a lesson and plain ta
   assert.match(JSON.stringify(requests.at(-1)!.continuation), /did not answer.*Give no number/s);
   calls = false;
   assert.equal(await offered("again"), true);
+  assert.equal(await offered("when does India play cricket next?"), true);
   await offered("when is the next Barcelona match?");
   assert.doesNotMatch(requests.at(-1)!.system!, /The user asked for live web facts/, "a flat \"search is off\" made him refuse");
 });
