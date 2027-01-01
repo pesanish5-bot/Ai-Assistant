@@ -64,4 +64,6 @@ test("the weather and \"again\" after it can be looked up; a lesson and plain ta
   assert.match(JSON.stringify(requests.at(-1)!.continuation), /did not answer.*Give no number/s);
   calls = false;
   assert.equal(await offered("again"), true);
+  await offered("when is the next Barcelona match?");
+  assert.doesNotMatch(requests.at(-1)!.system!, /The user asked for live web facts/, "a flat \"search is off\" made him refuse");
 });

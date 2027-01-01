@@ -2051,7 +2051,7 @@ export class ConversationBrain {
       // He once said the check was still there without looking (owner, 2026-12-24).
       parts.push(`Your job on ${blockedJob.host} stopped for a check that only the user can do. You have not looked at that page since, so never say what it shows now; call continue_on_website to look.`);
     }
-    if (quick) parts.push("Weather, a team's next match, today's news or a general fact: call look_up_live first. It takes a second; a website takes half a minute. What follows about live facts is only for what it cannot answer.");
+    if (quick) parts.push("Weather, a team's next match, today's news or a general fact: call look_up_live first. It takes a second; a website takes half a minute.");
     if (search) {
       parts.push(
         "When Gemini's built-in Google Search tool is offered, use it to verify public live facts. "
@@ -2059,12 +2059,13 @@ export class ConversationBrain {
       );
     } else if (lookUp) {
       parts.push(
-        "Live Google search is off (the user's own choice), but you can still look things up: if this needs a live or recent fact, call do_on_website with one well-known public site that shows it, "
+        "Live Google search is off (the user's own choice), but you can still look things up: if this needs a live or recent fact" + (quick ? " that look_up_live has no kind for" : "") + ", call do_on_website with one well-known public site that shows it, "
         + "the official site if there is one. Wikipedia has nothing live: no weather, scores, prices or times. Never a search engine, they stop you with a robot check. Never say that you cannot look it up, and never invent current news, scores, weather, or prices.",
       );
     } else if (unconfigured.includes("search_web")) {
       parts.push(
-        "The user asked for live web facts, but live web search is switched off. "
+        // Told flatly that search is off, he refused the next Barcelona match with the free lookup in his hands (2027-01-02).
+        (quick ? "Only for a live fact that look_up_live has no kind for, such as a price: live web search is switched off. " : "The user asked for live web facts, but live web search is switched off. ")
         + "Say so plainly, and that they can turn it on in Menu, Features, Live Google search, or with BAKSHI_GEMINI_SEARCH=on in .env.local "
         + "(it needs a Gemini key with billing turned on; Google may charge for searches). "
         + "Do not invent current news, scores, weather, or prices.",
