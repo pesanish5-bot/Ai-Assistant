@@ -63,9 +63,11 @@ export class LiveFacts {
     const api = "https://www.thesportsdb.com/api/v1/json/123";
     const kind = sport === "football" ? "Soccer" : sport === "cricket" ? "Cricket" : "";
     const search = async (name: string) => list((await this.json(`${api}/searchteams.php?t=${encodeURIComponent(name)}`)).teams).map(record).filter(team => !kind || team.strSport === kind);
-    let teams = await search(asked);
-    if (!teams.length && kind === "Cricket") teams = await search(`${asked} Cricket`);
-    const team = teams.find(({ strTeam }) => plain(text(strTeam)) === plain(asked)) ?? teams[0];
+    // The source knows "India" and "Barcelona", not "India national cricket team" or "FC Barcelona".
+    const short = asked.replace(/\b(?:national|men'?s|football|soccer|cricket|team|club|[fc]\.?[fc]\.?)(?![\p{L}\d])/giu, " ").replace(/\s+/g, " ").trim() || asked;
+    let teams: Record<string, unknown>[] = [];
+    for (const name of new Set([asked, short, ...(kind === "Cricket" ? [`${short} Cricket`] : [])])) if (!teams.length) teams = await search(name);
+    const team = teams.find(({ strTeam }) => plain(text(strTeam)) === plain(short)) ?? teams[0];
     const id = Number(team?.idTeam);
     if (!team || !id) throw new Error("No such team was found.");
     const [next, last] = await Promise.all([this.json(`${api}/eventsnext.php?id=${id}`), this.json(`${api}/eventslast.php?id=${id}`).catch(() => record(null))]);
@@ -105,6 +107,6 @@ export class LiveFacts {
     const pages = Object.values(record(record(answer.query).pages)).map(record);
     const found = pages.sort((a, b) => Number(a.index) - Number(b.index)).map(page => ({ title: text(page.title), text: text(page.extract, 1_200) })).filter(page => page.text);
     if (!found.length) throw new Error("Wikipedia has no page about this.");
-    return { source: "Wikipedia", found, note: "Say only what stands here. If the answer is not in it, say that." };
+    return { source: "Wikipedia", found, today: new Date().toLocaleDateString("en-CA", { timeZone: this.zone }), note: "Say only what stands here, and check that its year is the one they mean: \"last year\" is the year before today's. If the answer is not in it, look once more with other words or say that you did not find it; never from memory." };
   }
 }

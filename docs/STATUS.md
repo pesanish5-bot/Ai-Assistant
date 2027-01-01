@@ -5,6 +5,7 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
 
+- **v0.2.128** (2027-01-02, D-195): a team is found by its short name too ("India national cricket team", "FC Barcelona" gave nothing), and a fact is searched with its year ("last year" had brought the winner of 2022).
 - **v0.2.127** (2027-01-02, D-195): the first real try of 0.2.126 refused the next Barcelona match, because the note "live web search is switched off" stood beside the free lookup; the note now speaks only of what the lookup has no kind for.
 - **v0.2.126** (2027-01-02, D-195): weather, a team's next match, today's headlines and general facts come straight from free sources without a key (`core/liveFacts.ts`: Open-Meteo, TheSportsDB, BBC, Wikipedia), tool `look_up_live`. Before, "what's the weather" clicked through Wikipedia for 31 s and failed. Only the place, team or topic is sent. "Again" works for five minutes after. TheSportsDB often misses a newer away match in the last results. Before money or a public release, check each source's terms (Open-Meteo is free for non-commercial use).
 - **v0.2.125** (2027-01-01, D-194): the owner's final green glass logo is the icon of the window, the taskbar and the desktop shortcut (`app/icon1.png`, `app/icon2.png`, `public/bakshi.ico` with nine sizes, flat up to 48 px and glass above). Sources in `D:\bakshi\design-concepts\logo-final`. Not beside the orb, and not on the website yet.

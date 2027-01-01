@@ -39,6 +39,8 @@ test("a late match in Spain is told in the user's own day and time, and one with
   const { next } = await live.find({ kind: "match", about: "barcelona", sport: "football" }) as { next: string[] };
   assert.match(next[0]!, /Sunday,? 3 January at 1:30 am/);
   assert.match(next[1]!, /2027-01-10, time not given/);
+  const cricket = source({ "searchteams.php?t=India%20Cricket": { teams: [{ idTeam: "7", strTeam: "India Cricket", strSport: "Cricket" }] }, searchteams: { teams: null }, "eventsnext.php?id=7": { events: [] } });
+  assert.equal((await cricket.live.find({ kind: "match", about: "India national cricket team", sport: "cricket" })).team, "India Cricket");
 });
 
 test("the headlines are recent ones about the words asked for", async () => {

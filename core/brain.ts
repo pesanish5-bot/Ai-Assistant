@@ -1227,7 +1227,7 @@ const BINDINGS: BrainToolBinding[] = [
       "Call it before you answer any of these, never from memory and never with \"I can't check\". Answer with the number or the time first and in one or two sentences; leave out what they did not ask.",
     ].join(" "), {
       kind: { type: "string", enum: [...LIVE_KINDS] },
-      about: { type: "string", maxLength: 80, description: "weather: one place, its name only, in English; empty place: ask which town. match: the team's full name. news: empty for the top stories, or one or two words. fact: a few search words. Nothing about the user." },
+      about: { type: "string", maxLength: 80, description: "weather: one place, its name only, in English; empty place: ask which town. match: the team's short name, such as India or Barcelona. news: empty for the top stories, or one or two words. fact: a few search words with the year itself, such as 2026 FIFA World Cup winner, never last year or latest. Nothing about the user." },
       sport: { type: "string", enum: [...LIVE_SPORTS], description: "Only for match; otherwise other." },
     }),
     bind(input) {
