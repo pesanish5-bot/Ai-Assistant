@@ -104,6 +104,21 @@ test("a slipped plan is remembered with its reason, a kept one counts, and worry
   assert.equal(heart.view().worry, null);
 });
 
+test("small talk does not carry the exam, a due plan and other notes stay", async t => {
+  const { heart, model, clock } = await fixture(t);
+  await heart.set(true);
+  model.answer = { add: [{ kind: "goal", text: "do well in the statics exam" }, { kind: "likes", text: "football" }], worry: { level: 2, why: "stressed about the exam" }, plans: [{ what: "revise unit 2", when: "2027-03-01T21:00", ask: "How was it?" }] };
+  heart.heard("a", "b"); await heart.reflect();
+  for (const said of ["nothing much just bored", "but everyone has a new phone", "aaj khana banaya", "a movie for tonight"]) {
+    assert.match(heart.note(said), /football/);
+    assert.doesNotMatch(heart.note(said), /exam|worried|unit 2/, said);
+  }
+  for (const said of ["what should I do today", "statics is boring", "my exam went badly", "what do you know about me", "I don't want to live anymore"]) assert.match(heart.note(said), /statics exam/, said);
+  assert.equal(heart.note(), heart.note("help me plan my exam"));
+  clock.now = new Date("2027-03-01T22:00");
+  assert.match(heart.note("bored"), /unit 2 \(was due/);
+});
+
 test("deleting wins: over a note on its way, over the reminder, and over the file", async t => {
   const { heart, model, reminders, file, open } = await fixture(t);
   await heart.set(true);

@@ -1998,13 +1998,14 @@ export class ConversationBrain {
     return { language, note: [replyLanguageNote(language, source, choice !== "auto"), abilityHint(message)].filter(Boolean).join(" ") };
   }
 
-  private systemFor(source: "text" | "voice", { about, search, lookUp, blockedJob, unconfigured, studyNote }: TurnOffer, languageNote = ""): string {
+  private systemFor(source: "text" | "voice", { about, search, lookUp, blockedJob, unconfigured, studyNote, way }: TurnOffer, languageNote = "", messages: LanguageModelRequest["messages"] = []): string {
     const parts = [INSTRUCTIONS, about, HEART_RULES];
-    const notebook = this.heart?.note();
+    const studyMode = this.studyMode?.note();
+    const said = messages.filter(({ role }) => role === "user").slice(-3).map(({ content }) => content).join("\n");
+    const notebook = this.heart?.note(studyNote || studyMode || way || !said ? undefined : said);
     if (notebook) parts.push(notebook);
     const watching = this.watch?.note();
     if (watching) parts.push(watching);
-    const studyMode = this.studyMode?.note();
     if (studyMode) parts.push(studyMode);
     if (this.timezone) {
       try {
@@ -2136,7 +2137,7 @@ export class ConversationBrain {
     // A reply that opens like JSON is held until it can be checked: free models may write a
     // tool call as text, which must never be shown or spoken (reliability sprint P1-12).
     let held = "";
-    const system = [this.systemFor(source, offer, note), ...(offer.way ? [offer.way] : []), ...(seen ? [seen.note] : [])].join("\n");
+    const system = [this.systemFor(source, offer, note, messages), ...(offer.way ? [offer.way] : []), ...(seen ? [seen.note] : [])].join("\n");
     const links = new KnownLinks([system, ...messages.map(({ content }) => content)]);
     for await (const delta of links.stream(answering.streamText({
       system,
@@ -2256,7 +2257,7 @@ export class ConversationBrain {
     // His lesson, with its sheets and its checks of a page; another way of talking has none of that.
     const lesson = offer.studyNote && !offer.way;
     const sheets = lesson && [await this.studyLesson?.lesson(invocation.message, replies), await this.studyLesson?.exam?.(invocation.message, replies)].filter(Boolean).join("\n");
-    let system = [this.systemFor(source, lesson ? offer : { ...offer, studyNote: undefined }, note), ...(offer.studyNote ? [offer.studyNote] : []), ...(sheets ? [sheets] : []),
+    let system = [this.systemFor(source, lesson ? offer : { ...offer, studyNote: undefined }, note, messages), ...(offer.studyNote ? [offer.studyNote] : []), ...(sheets ? [sheets] : []),
       ...(lesson && asksForQuestion(invocation.message) ? [QUESTION_ONLY] : []),
       ...(lesson && saysNext(invocation.message, replies[0]) ? [NEXT_ONE] : []),
       ...(lesson ? [startsPlan(invocation.message, replies[0])].filter(note => note !== undefined) : []),
