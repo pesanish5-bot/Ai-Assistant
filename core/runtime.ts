@@ -50,6 +50,7 @@ import { Heart } from "./heart.ts";
 import { StudyMode } from "./studyMode.ts";
 import { StudyPlan } from "./studyPlan.ts";
 import { Colleges } from "./colleges.ts";
+import { LiveFacts } from "./liveFacts.ts";
 import { Openings } from "./openings.ts";
 import { Together } from "./together.ts";
 import { createTogetherSkill } from "./skills/togetherSkill.ts";
@@ -420,6 +421,7 @@ export class BakshiRuntime {
         together: this.together,
         colleges: new Colleges(),
         openings,
+        liveFacts: new LiveFacts({ timezone: this.config.timezone }),
         heart: this.heart,
         studyPapers: this.studyPapers,
         studyLesson: this.studyFiles,

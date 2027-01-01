@@ -167,7 +167,8 @@ test("Runtime enables Gemini Search and updates the live-facts prompt for text a
 
   assert.equal(requests.length, 3);
   const [off, text, stream] = requests.map((request) => JSON.parse(request.body));
-  assert.equal(off.tools, undefined);
+  assert.deepEqual(off.tools.flatMap((tool: { functionDeclarations?: { name: string }[] }) => tool.functionDeclarations?.map(({ name }) => name) ?? tool), ["look_up_live"], "no Google, only the free lookup");
+  assert.match(off.systemInstruction.parts[0].text, /call look_up_live first/);
   assert.match(off.systemInstruction.parts[0].text, /live web search is switched off.*BAKSHI_GEMINI_SEARCH=on/s);
   for (const body of [text, stream]) {
     assert.deepEqual(body.tools, [{ googleSearch: {} }]);
