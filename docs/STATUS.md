@@ -5,6 +5,7 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
 
+- **v0.2.123** (2027-01-01, D-193): ordinary talk has rules of its own (`core/chatting.ts`, every answer that is not a lesson or study mode, also Grok's voice): answer first, match the size, no question at the end by habit, no turning back to the exam, a view of his own, garbled words are not sadness. Written from the owner's own chats; the model itself is not trained. The website's teacher can use the same file; it does not yet.
 - **v0.2.122** (2026-12-31, D-192): the code editor runs Python 3.14 and SQL (Pyodide 314.0.8 in `public/python`, 13 MB, owner's OK for the download), TypeScript with its type errors (`core/typescriptCheck.ts`: a process of its own that may read only the packages and never runs the code), JavaScript and web pages. All of it runs in the sealed frame without network. C, C++ and Java can be written and shown, not run. The first Python run takes a few seconds, later ones a moment; packages such as numpy are not in it.
 - **v0.2.121** (2026-12-31, D-191): every link in an answer is held against the links he was really given (`core/links.ts`): a misspelled one becomes the right one, also while the answer is still being written, and one from memory is named as "not checked". Nothing is opened to find out. Code is left alone.
 - **v0.2.120** (2026-12-31, D-190): from the first real try of 0.2.119: "what should I do next on my path?" is answered from the path, not with today's plan, and hackathons are no longer called unpaid.

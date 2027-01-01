@@ -142,6 +142,7 @@ test("every answer gets the heart rules, and the notebook only when there is one
     await brain.reply("s", [{ role: "user", content: "hi" }], { requestId: source, message: "hi" }, source);
     assert.match(requests.at(-1)!.system, /Caring is not pleasing/);
     assert.equal(requests.at(-1)!.system.includes("Your notebook: goal"), source === "voice");
+    assert.match(requests.at(-1)!.system, /Most replies end without a question/);
   }
 });
 

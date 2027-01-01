@@ -26,6 +26,7 @@ import { AskTwice, asksToRemember, rulesToForget, withoutClaims } from "./rememb
 import { drawValues } from "./drawing.ts";
 import { FROM_MEMORY, KnownLinks } from "./links.ts";
 import { sumAgain, withRightSum, wrongSum } from "./sums.ts";
+import { CHAT_RULES } from "./chatting.ts";
 import { HEART_RULES, type Heart } from "./heart.ts";
 import { STUDY_CHANGES, type StudyChange, type StudyPlan } from "./studyPlan.ts";
 import { PROGRESS, type Progress, type Together } from "./together.ts";
@@ -2068,6 +2069,8 @@ export class ConversationBrain {
         + "(a friend, family member, teacher or counsellor), or a local helpline if they may be unsafe; do not promise to always be there. Be especially gentle with students.",
       );
     }
+    // A lesson has its own way of talking, and study mode leads back to the work on purpose.
+    if (!studyNote && !studyMode) parts.push(CHAT_RULES);
     if (languageNote) parts.push(languageNote);
     return parts.join("\n");
   }

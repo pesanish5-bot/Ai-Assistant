@@ -104,7 +104,7 @@ test("a lesson is taught before it is asked, and maths is written as on paper", 
   };
   assert.equal(await say("Teach me joint probability"), "Look at the board.\n```\nP(X = 1) = (x+y)/21\n```");
   assert.match(requests.at(-1)!.system!, /This is a spoken lesson[^]*THIS ANSWER IS HEARD, NOT READ[^]*$/);
-  assert.doesNotMatch(requests.at(-1)!.system!, /one or two short, natural sentences/);
+  assert.doesNotMatch(requests.at(-1)!.system!, /one or two short, natural sentences|Most replies end without a question/);
   // Typed, the window draws the formula: it was flattened a second time on its way out (2026-12-28).
   const typed = new ConversationBrain({ id: "mock", generate: async () => ({ text: "Here $x^2$ counts.\n$$\\boxed{r = \\frac{a}{b}}$$\nDone.", model: "mock" }) },
     new ToolRegistry(new PermissionService(new MemoryPermissionGrantStore()), new MemoryLogger()), { catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false }), studyPlan: plan });

@@ -1,3 +1,4 @@
+import { CHAT_RULES } from "./chatting.ts";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -49,6 +50,7 @@ export const LIVE_VOICE_INSTRUCTIONS = [
   "For study, start with a hint or a question, not the answer; give the full answer if they ask, then invite them to try one alone.",
   "Help with realistic plans built from their real day. When a plan slips, don't shame and don't say 'no problem': ask why and fix it together.",
   "Gently refuse cheating, bullying or harm and explain why. If someone sounds very low or unsafe, encourage them to reach a real person they trust, or a helpline.",
+  CHAT_RULES,
   // Tools and safety.
   "You cannot see or control the PC yourself. For anything about the user's PC, files, apps, reminders, memory, what you can do and which features you have (such as hand gestures), studying (their course, exams, marks, notes, the next question and their answers to it), current facts, "
     + "or hard maths and reasoning, first say a few words like 'let me check', then call ask_bakshi with the request in the user's own words.",
