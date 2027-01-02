@@ -207,6 +207,7 @@ export class BrowserJob {
     let refused = false;
     let filled: { label: string; text: string }[] = [];
     const seen: string[] = [];
+    const allowed = new Set<string>();
     for (let step = 1; step <= MAX_JOB_STEPS; step++) {
       const page = await hands.look();
       job.host = page.host;
@@ -233,7 +234,13 @@ export class BrowserJob {
       const say = plainLine(next.say, 120) || move.action;
       job.steps.push(say);
       try {
-        const result = await hands.act(move, target => this.askOwner(job, target.label, filled, signal, onQuestion));
+        const result = await hands.act(move, async target => {
+          // The same press on a page that did not change is a repeat, not a next step: eight times "Add to basket" (2027-01-02).
+          const press = JSON.stringify([target.label, shown, filled]);
+          if (allowed.has(press)) throw new NoClick(`"${target.label}" was already pressed here once and the page did not change, so it was not pressed again.`);
+          await this.askOwner(job, target.label, filled, signal, onQuestion);
+          allowed.add(press);
+        });
         failures = result.ok ? 0 : failures + 1;
         if (result.ok && (move.action === "fill" || move.action === "choose")) {
           filled = [...filled.filter(({ label }) => label !== result.label), { label: result.label, text: move.text }].slice(-12);

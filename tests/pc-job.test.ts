@@ -186,6 +186,7 @@ test("a wrong plan is refused before the owner is asked, and the model may corre
     [[site], /leaves out the file/],
     [[step("convert", { file: "budget-notes", to: "budget.pdf" })], /leaves out the folder Applications/, "Turn my file budget-notes into a PDF and save it in the Applications folder"],
     [[step("read", { file: "budget-notes", text: "Read the contents" }), step("new_file", { to: "a.pdf", text: "{1}" })], /use one convert/],
+    [[step("read", { file: "budget-notes", text: "Read the budget-notes.txt file." }), step("new_file", { to: "a.pdf", text: "{1}" })], /use one convert/],
     [[step("copy", { file: "budget-notes", folder: "C:\\Windows" })], /./],
     [[...Array.from({ length: 5 }, (_, i) => step("website", { site: "quotes.toscrape.com", text: `${i} ${"find a long thing ".repeat(20)}` })), step("new_file", { to: "a.txt", text: "{1}{2}{3}{4}{5}" })], /too much for one yes/],
   ];

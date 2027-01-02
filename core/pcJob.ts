@@ -294,7 +294,9 @@ export class PcJob {
         const unused = steps.filter(({ kind, number }) => (kind === "website" || kind === "read") && !used.has(number));
         if (!from.length && unused.length) throw new Error(`Never write down a result before it is found. Put {${unused.at(-1)!.number}} in the text where the result of that step belongs.`);
         const whole = /^\{(\d+)\}$/.exec(step.text.trim()), source = whole && input.steps[Number(whole[1]) - 1];
-        if (source?.do === "read" && /\b(?:contents?|(?:whole|full|entire|all(?: the)?) text|everything)\b/i.test(source.text) && !/summar/i.test(source.text)) {
+        // "Read the budget-notes.txt file" asks nothing: an AI's retelling is not his file.
+        const asks = source?.do === "read" ? source.text.replace(/\S+\.\w{2,4}\b/g, " ").replaceAll(source.file, " ").replace(/\b(?:please|read|open|get|take|copy|the|this|that|my|a|an|it|its|file|document|notes?|text|from|in|of|and)\b/gi, " ") : "";
+        if (source?.do === "read" && (!/[\p{L}\p{N}]/u.test(asks) || /\b(?:contents?|(?:whole|full|entire|all(?: the)?) text|everything)\b/i.test(source.text) && !/summar/i.test(source.text))) {
           throw new Error("To put a whole file into another one, use one convert step instead of read and new_file.");
         }
         for (const one of from) used.add(one);

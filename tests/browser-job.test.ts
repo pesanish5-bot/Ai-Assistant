@@ -123,6 +123,20 @@ test("a step that sends something waits for the owner's click", async t => {
   assert.ok(!late.pressed().includes("click @e2"));
 });
 
+test("the same press on a page that did not change is not asked or made twice (2027-01-02)", async t => {
+  const add = { action: "click", ref: "e2", changes: true };
+  const f = await site(t, { e1: { role: "textbox", name: "Count" }, e2: { role: "button", name: "Add" } }, [add, { action: "fill", ref: "e1", text: "2" }, add, add, { action: "done", answer: "Added." }], { jobs: true });
+  await f.go();
+  for (let press = 1; press <= 2; press++) {
+    await f.until(() => f.job.view()?.phase === "asking");
+    assert.equal(f.job.answer(f.job.view()!.question!.id, true), true);
+    await f.until(() => f.pressed().filter(command => command === "click @e2").length === press);
+  }
+  await f.until(() => f.job.view()?.phase === "done");
+  assert.equal(f.pressed().filter(command => command === "click @e2").length, 2, "a changed box makes it a new press");
+  assert.match(JSON.stringify(f.asked.at(-1)), /already pressed here once/);
+});
+
 test("which clicks ask first", async t => {
   const asks = async (item: Item, forms = 0, changes = false) => {
     const f = await site(t, { e1: item }, [{ action: "click", ref: "e1", changes }, DONE], { jobs: true, forms });

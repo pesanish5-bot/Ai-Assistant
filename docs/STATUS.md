@@ -5,6 +5,7 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
 
+- **v0.2.137** (2 Jan 2027, D-197): two faults from the full run of the 12 jobs: "read my file and save it as a PDF" now puts the file's own text in the PDF instead of an AI's retelling, and the same press on a page that did not change is not asked or made twice. Tested with a pretend AI; the real run was on 0.2.136 (docs/PC-JOBS.md).
 - **v0.2.136** (2027-01-02, D-197): a plan that forgets the folder he named is sent back too, and "the file does not say that" is said as such.
 - **v0.2.135** (2027-01-02, D-197): "copy it to Applications" had become a file Applications.txt and the original was renamed; a folder in the wrong field is now still that folder. When he answers in words instead of starting the job, he gets one more try.
 - **v0.2.134** (2027-01-02, D-197): six other sentences, tried with the real AI, found four more causes: a folder the model made up ("Documents\Bakshi") no longer stops a job, a guessed ending neither; he no longer asks for paths; Hindi, Bengali and mixed sentences about files get the planner; a short answer to "which one do you mean?" goes back to it. Folders can be renamed and moved by name too.
