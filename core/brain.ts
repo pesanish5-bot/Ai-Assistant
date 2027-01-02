@@ -39,7 +39,7 @@ import { PAPER_KINDS, type PaperChange, type PaperKind, type PaperRequest, type 
 import type { StudyMode } from "./studyMode.ts";
 import { plainMath, plainMathStream, plainWords, squares } from "./plainMath.ts";
 import { SEARCH_ENGINE, type BrowserJobInput } from "./browserJob.ts";
-import { MAX_PC_STEPS, PC_STEPS, PcJobQuestion, type PcJob, type PcJobInput, type PcStep } from "./pcJob.ts";
+import { MAX_PC_STEPS, PC_STEPS, PcJobQuestion, withoutSites, type PcJob, type PcJobInput, type PcStep } from "./pcJob.ts";
 import type { ScreenWatch } from "./screenWatch.ts";
 import { youtubeMusicQuery, type YoutubeMusicSource } from "./integrations/youtubeMusic.ts";
 import { abilityHint, describeAbilities } from "./abilities.ts";
@@ -696,8 +696,7 @@ const fileUndo = (message: string) => /\b(?:undo|revert)\b/i.test(message) && (f
  * editing, deleting and undoing, the single tools show the exact change, so those stay as they are.
  */
 export function wantsPcJob(spoken: string): boolean {
-  // "books.toscrape.com" is a website, not a file, and "https:/" is no drive.
-  const message = spoken.replace(/https?:\/\/\S+|\b(?:[\w-]+\.)+(?:com|org|net|edu|gov|in|io|dev|app|ai|co)\b(?:\/\S*)?/gi, "that website");
+  const message = withoutSites(spoken);
   if (/[a-z]:[\\/]/i.test(message) || fileEdit(message) || fileDelete(message) || fileUndo(message)) return false;
   return fileFind(message) || fileCreate(message) || fileMove(message) || fileRename(message) || fileCopy(message)
     || (wantsMore(message) && (documentSave(message) || documentChange(message)) && (/\b(?:find|open|read|search|look\s+up|rename|move|copy)\b/i.test(message) || wantsSiteJob(spoken)));
@@ -724,8 +723,8 @@ const BINDINGS: BrainToolBinding[] = [
       `Do a job with the user's own files, or a job with several parts, as one plan of 1 to ${MAX_PC_STEPS} steps. Plan everything they asked for, in order, and nothing they did not ask for.`,
       "The app finds files and folders by name, shows the exact steps, asks the user once, does them and checks each one. So never ask for a path or a folder first, and never say yourself that something is done.",
       "Each step fills only the fields named here and leaves the others empty:",
-      ...(catalog.ownBrowserEnabled ? ["website: site = its official https address, text = the whole job there in the user's words; for finding or doing something on one website."] : []),
-      "read: file, text = the question to answer from that file, or what to summarise.",
+      ...(catalog.ownBrowserEnabled ? ["website: site = its official https address, text = only what to find or do there, in the user's words; saving the result in a file is a new_file step of its own."] : []),
+      "read: file, text = the question to answer from that file, or what to summarise; never to copy a whole file, that is convert.",
       "new_file: to = name ending in .txt, .md, .csv, .docx or .pdf, folder, text = the content. Where the result of an earlier website or read step belongs, write {1} for step 1, {2} for step 2; never write that result yourself.",
       "convert: file, to = new name with the new ending, folder; puts a whole existing file into another format, such as .txt or .docx to .pdf.",
       "rename: file, to = new name. move and copy: file, folder, and to only for a new name.",
@@ -2641,7 +2640,7 @@ export class ConversationBrain {
       const language = replyLanguage(invocation.message, this.talkLanguage?.() ?? "auto") ?? "en";
       return this.runPrepared({
         tool: bound.tool, sessionId, invocation, match: JSON.stringify(bound.input),
-        prepare: () => job.prepare(bound.input as PcJobInput, language), discard: (id) => job.discard(id), input: (id) => job.approvalInput(id),
+        prepare: () => job.prepare(bound.input as PcJobInput, language, invocation.message), discard: (id) => job.discard(id), input: (id) => job.approvalInput(id),
         expired: "This plan expired. Ask again.",
       });
     }

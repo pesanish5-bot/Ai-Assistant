@@ -154,14 +154,17 @@ test("a wrong plan is refused before the owner is asked, and the model may corre
     [[step("new_file", { to: "..\\a.txt", text: "x" })], /file name alone/],
     [[step("open", { file: path.join(path.dirname(path.dirname(s.at("x"))), "data", "config", "file-folders.json") })], /./],
     [[step("open", { file: "C:\\Windows\\win.txt" })], /./],
+    [[site], /leaves out the file/],
+    [[step("read", { file: "budget-notes", text: "Read the contents" }), step("new_file", { to: "a.pdf", text: "{1}" })], /use one convert/],
     [[step("copy", { file: "budget-notes", folder: "C:\\Windows" })], /./],
-    [Array.from({ length: 6 }, (_, i) => step("website", { site: "quotes.toscrape.com", text: `${i} ${"find a long thing ".repeat(20)}` })), /too much for one yes/],
+    [[...Array.from({ length: 5 }, (_, i) => step("website", { site: "quotes.toscrape.com", text: `${i} ${"find a long thing ".repeat(20)}` })), step("new_file", { to: "a.txt", text: "{1}{2}{3}{4}{5}" })], /too much for one yes/],
   ];
   for (const [steps, why] of wrong) {
     const answer = await s.say("Find it and save it in a file", [{ steps }], () => assert.fail(`asked for ${JSON.stringify(steps)}`));
     assert.match(answer, /"succeeded":false/);
     assert.match(answer, why);
   }
+  assert.match(await s.say("Find it on quotes.toscrape.com and note it in born.txt, a file", [{ steps: [site] }], () => assert.fail("half a plan")), /leaves out born\.txt/);
   const right = { steps: [site, step("new_file", { to: "a.txt", text: "{1}" })] };
   assert.match(await s.say("Find it and save it in a file", [{ steps: wrong[0]![0] }, right]), /I saved a\.txt/);
 });
