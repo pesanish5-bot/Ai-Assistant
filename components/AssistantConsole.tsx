@@ -900,6 +900,9 @@ export default function AssistantConsole() {
                 <p>Approve in the Windows dialog after checking this diff</p>
               </>
             )}
+            {pending.scope.startsWith("pc:job:") && pending.preview && "kind" in pending.preview && pending.preview.kind === "pc_job" && (
+              <ol className={s.pcPlanSteps}>{pending.preview.steps.map((step, index) => <li key={index}><p>{step}</p></li>)}</ol>
+            )}
             {(pending.scope === "computer:screen:share" || pending.scope === "computer:screen:watch") && pending.risk === "consequential_write" && isSafeScreenPreview(pending.preview) && (
               <ScreenPreview preview={pending.preview} />
             )}

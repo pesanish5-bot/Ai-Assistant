@@ -7,6 +7,8 @@ import type { ToolRegistry } from "./tools.ts";
 /** Each step is one look at the page by the paid model, so this is also the limit on what a job can cost. */
 export const MAX_JOB_STEPS = 15;
 const MAX_FAILURES = 3;
+/** A robot check waits there, so no job starts on one. */
+export const SEARCH_ENGINE = /^(?:www\.)?(?:google\.[a-z.]+|bing\.com|duckduckgo\.com|search\.brave\.com)$/i;
 const CLICK_WAIT_MS = 2 * 60_000;
 /** The chat and the voice wait this long for a quick job; a longer one tells its result by itself. */
 const REPLY_WAIT_MS = 25_000;
@@ -126,14 +128,25 @@ export class BrowserJob {
     return this.start(this.waiting!.input, true);
   }
 
-  private async start(input: BrowserJobInput, goOn = false): Promise<BrowserJobReply> {
+  private async start(input: BrowserJobInput, goOn = false, inJob?: (label: string) => void): Promise<BrowserJobReply> {
     if (this.running) throw new Error("Another browser job is still running. Stop it or wait for it.");
     this.waiting = undefined;
     const url = assertPublicHttpsUrl(input.url.trim());
     const job: BrowserJobView = { id: randomUUID(), goal: plainLine(input.goal, 600), host: url.hostname, phase: "working", steps: [], question: null, answer: "", checked: null };
     if (!job.goal) throw new Error("The job needs a goal.");
     // The start page only: a query could carry private words out of the talk without the owner seeing it.
-    return this.run(job, asked => this.options.browser.runJob(`${url.origin}${url.pathname}`, (hands, signal) => this.loop(job, hands, signal, asked, () => { this.waiting = { input, host: job.host, at: Date.now() }; }), goOn));
+    return this.run(job, asked => this.options.browser.runJob(`${url.origin}${url.pathname}`, (hands, signal) => this.loop(job, hands, signal, asked, () => { this.waiting = { input, host: job.host, at: Date.now() }; }), goOn), inJob);
+  }
+
+  /**
+   * One step of a job on the PC. The owner's yes to that job named this site and this goal.
+   * It ends when the step is over; the bigger job tells the news, also that a click is needed.
+   */
+  async step(input: BrowserJobInput, asked: (label: string) => void): Promise<{ checked: JobCheck; answer: string }> {
+    if (!await this.options.browser.mayDoJobs(input.url)) await this.options.browser.allowJobsAt(input.url, input.name);
+    const reply = await this.start(input, false, asked);
+    const answer = "answer" in reply ? reply.answer : "";
+    return { checked: reply.state === "done" ? "yes" : reply.state === "not_sure" ? "unknown" : "no", answer };
   }
 
   /**
@@ -154,12 +167,12 @@ export class BrowserJob {
     });
   }
 
-  private async run(job: BrowserJobView, work: (asked: () => void) => Promise<string>): Promise<BrowserJobReply> {
+  private async run(job: BrowserJobView, work: (asked: () => void) => Promise<string>, inJob?: (label: string) => void): Promise<BrowserJobReply> {
     this.current = job;
     this.listening = true;
     let asked = () => {};
-    const click = new Promise<void>(resolve => { asked = resolve; });
-    const running = work(asked)
+    const click = new Promise<void>(resolve => { asked = inJob ? () => inJob(job.question?.label ?? "") : resolve; });
+    const running = work(() => asked())
       .then(answer => { job.answer = answer; job.phase = "done"; }, (error: unknown) => {
         const reason = error instanceof ModelProviderError ? "My AI model did not answer." : error instanceof Error ? plainLine(error.message, 200) : "";
         job.answer = /was stopped/.test(reason) ? "Stopped." : `I had to stop. ${reason}`.trim();
@@ -169,6 +182,11 @@ export class BrowserJob {
         job.question = null;
         if (!this.listening && job.answer !== "Stopped.") await this.options.tell(job.answer);
       }).catch(() => undefined);
+    if (inJob) {
+      await running;
+      this.listening = false;
+      return this.reply(job);
+    }
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([running, click, new Promise(resolve => { timer = setTimeout(resolve, this.options.replyWaitMs ?? REPLY_WAIT_MS); })]);
     clearTimeout(timer);

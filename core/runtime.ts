@@ -13,6 +13,7 @@ import { FileJournal, MemoryJournal, type Journal } from "./journal.ts";
 import { createActivityRecallTool } from "./integrations/memory.ts";
 import { createProjectCommandTool, createProjectStatusTool } from "./integrations/developer.ts";
 import { createPatchTools } from "./integrations/patches.ts";
+import { createDocumentTool } from "./integrations/documents.ts";
 import { createFileTools } from "./integrations/files.ts";
 import { createYoutubeMusic } from "./integrations/youtubeMusic.ts";
 import { loadComputerAllowlist } from "./integrations/allowlist.ts";
@@ -38,6 +39,7 @@ import { createWebSearchTool, type WebResolver } from "./integrations/web.ts";
 import { createBrowserReadTool, loadBrowserAllowlist } from "./integrations/browser.ts";
 import { BrowserHelper } from "./browserHelper.ts";
 import { BrowserJob } from "./browserJob.ts";
+import { PcJob } from "./pcJob.ts";
 import { OwnerTab } from "./ownerTab.ts";
 import { Desktop } from "./integrations/openOnPc.ts";
 import { OwnBrowser } from "./integrations/ownBrowser.ts";
@@ -222,6 +224,7 @@ export class BakshiRuntime {
   readonly pcPlans: PcPlanApproval;
   readonly ownBrowser: OwnBrowser;
   readonly browserJob?: BrowserJob;
+  readonly pcJob?: PcJob;
   /** The extension in the owner's own browser, and what Bakshi does with it. */
   readonly browserHelper: BrowserHelper;
   readonly ownerTab: OwnerTab;
@@ -379,6 +382,13 @@ export class BakshiRuntime {
       this.browserJob = new BrowserJob({ browser: this.ownBrowser, model: () => this.switchable?.current ?? provider,
         tell: tellOwner });
       this.browserJob.registerTool(this.tools);
+      const files = createFileTools(this.config.dataDir);
+      const siteJobs = this.browserJob;
+      this.pcJob = new PcJob({ files, documents: createDocumentTool(files, undefined, { courseFile: (name) => this.studyFiles.path(name) }), desktop: this.desktop,
+        website: { known: url => this.ownBrowser.mayDoJobs(url), step: (input, asked) => siteJobs.step(input, asked), stop: () => { this.ownBrowser.stop(); } },
+        model: () => this.switchable?.current ?? provider, tell: tellOwner,
+        log: (step, result) => this.logger.log(result === "yes" ? "info" : "warn", "pc_job.step", { step, result }) });
+      this.pcJob.registerTool(this.tools);
       this.brain = new ConversationBrain(() => this.switchable?.current ?? provider, this.tools, {
         maxToolSteps: this.config.agent?.maxToolSteps ?? 4,
         timezone: this.config.timezone,
@@ -400,7 +410,8 @@ export class BakshiRuntime {
         ...(uiAction ? { uiAction } : {}),
         ...(clipboard ? { clipboard } : {}),
         // Offered only once <dataDir>/config/file-folders.json lists allowed folders (D-123).
-        files: createFileTools(this.config.dataDir),
+        files,
+        pcJob: this.pcJob,
         openKnownSite: (url) => this.ownBrowser.openKnown(url),
         siteJob: (input) => this.browserJob!.startKnown(input),
         goOnSiteJob: () => this.browserJob!.goOn(),
@@ -761,7 +772,7 @@ export class BakshiRuntime {
 
   clearConversation(sessionId = "local"): boolean {
     if (!this.conversation.clear(sessionId)) return false;
-    if (sessionId === "local") this.pcPlans.stop();
+    if (sessionId === "local") { this.pcJob?.stop(); this.pcPlans.stop(); }
     this.brain?.clear(sessionId);
     return true;
   }
@@ -1144,7 +1155,9 @@ function createDefaultPermissionService(dataDir: string, actionLog: AppendOnlyAc
 const shared = globalThis as typeof globalThis & { __bakshiRuntime?: BakshiRuntime };
 
 export function stopPcPlanFromVoice(spokenAt: number): boolean {
-  return shared.__bakshiRuntime?.pcPlans.stop(undefined, spokenAt) ?? false;
+  const runtime = shared.__bakshiRuntime;
+  const job = runtime?.pcJob?.stop(undefined, spokenAt) ?? false;
+  return (runtime?.pcPlans.stop(undefined, spokenAt) ?? false) || job;
 }
 
 export function getBakshiRuntime(): BakshiRuntime {

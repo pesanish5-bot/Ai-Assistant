@@ -12,6 +12,7 @@ export default function Home() {
       <AssistantConsole />
       <HudStatusPanels />
       <PcPlanPanel />
+      <PcPlanPanel route="/api/pc-job" />
       <NativeInteractionBridge />
     </HudShell>
   );

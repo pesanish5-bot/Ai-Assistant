@@ -69,12 +69,19 @@ export interface ClipboardPermissionPreview {
   readonly capturedAt: string;
 }
 
+/** Display-only: every step of a planned job, with exact paths and the whole text of new files. */
+export interface PcJobPermissionPreview {
+  readonly kind: "pc_job";
+  readonly steps: readonly string[];
+}
+
 export type PermissionPreview =
   | PatchPermissionPreview
   | ScreenPermissionPreview
   | WindowTextPermissionPreview
   | UiActionPermissionPreview
-  | ClipboardPermissionPreview;
+  | ClipboardPermissionPreview
+  | PcJobPermissionPreview;
 
 export interface PermissionChallenge extends PermissionRequest {
   id: string;

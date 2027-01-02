@@ -6,7 +6,7 @@ import { assertPublicHttpsUrl, assertResolvesToPublicAddress } from "./web.ts";
 import { warmPowerShellRunner } from "./windowsHelper.ts";
 
 /** One thing to open: an installed app, or a page in one of the owner's own browsers. */
-export interface DesktopItem { name: string; url: string }
+export interface DesktopItem { name: string; url: string; /** A file on this PC that the caller checked; never from the model. */ file?: string }
 export interface DesktopRequest { items: DesktopItem[]; split: boolean }
 interface ReadyItem { label: string; url: string; id: string }
 /** What the owner approves: exact Start menu ids and full addresses, never the model's loose names. */
@@ -27,6 +27,9 @@ const NEVER = /uninstall|reset settings|recovery|defragment|disk cleanup|registr
 const SEARCH_PAGES: Record<string, RegExp> = {
   "music.youtube.com": /^\/search$/, "www.youtube.com": /^\/results$/, "www.google.com": /^\/search$/, "open.spotify.com": /^\/search\//,
 };
+
+/** Opening these starts a reader or an editor, never the file itself. */
+export const OPENABLE = /\.(?:txt|md|csv|pdf|docx|pptx|xlsx|png|jpe?g)$/i;
 
 const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 const list = (names: string[]) => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
@@ -86,7 +89,12 @@ export class Desktop {
   async prepare(request: DesktopRequest): Promise<{ input: ReadyRequest; known: boolean }> {
     if (request.items.length < 1 || request.items.length > 4) throw new Error("One to four things can be opened at once.");
     const items: ReadyItem[] = [];
-    for (const { name, url } of request.items) {
+    for (const { name, url, file } of request.items) {
+      if (file) {
+        if (!OPENABLE.test(file) || !this.exists(file)) throw new Error(`${path.basename(file)} cannot be opened.`);
+        items.push({ label: path.basename(file), url: "", id: `file:${file}` });
+        continue;
+      }
       const browser = (Object.keys(BROWSERS) as BrowserId[]).find(id => plain(name).split(" ").includes(id));
       if (browser) {
         if (!this.exe(browser)) throw new Error(`${BROWSERS[browser].label} is not installed on this PC.`);
@@ -110,9 +118,11 @@ export class Desktop {
       const [kind, value] = [id.slice(0, id.indexOf(":")), id.slice(id.indexOf(":") + 1)];
       if (kind === "browser" && Object.hasOwn(BROWSERS, value)) {
         const exe = this.exe(value as BrowserId);
-        if (exe) return { exe, process: BROWSERS[value as BrowserId].process, label, url: url && assertPublicHttpsUrl(url).href, app: "" };
+        if (exe) return { exe, process: BROWSERS[value as BrowserId].process, label, url: url && assertPublicHttpsUrl(url).href, app: "", file: "" };
+      } else if (kind === "file" && OPENABLE.test(value) && this.exists(value)) {
+        return { exe: "", process: "", label: path.parse(value).name, url: "", app: "", file: value };
       } else if (kind === "app" && (await this.startMenu()).some(({ Name, AppID }) => AppID === value && Name === label && !NEVER.test(Name))) {
-        return { exe: "", process: "", label, url: "", app: value };
+        return { exe: "", process: "", label, url: "", app: value, file: "" };
       }
       throw new Error(`${label} cannot be opened.`);
     }));
@@ -152,6 +162,7 @@ export class Desktop {
 
 /** What one yes covers: an app, or one site in one browser. Null: this address asks every time. */
 function keyOf({ id, url }: ReadyItem): string | null {
+  if (id.startsWith("file:")) return null;
   if (!url) return id;
   const { hostname, pathname, search, hash } = new URL(url);
   return (search || hash) && !SEARCH_PAGES[hostname]?.test(pathname) ? null : `${id}:${hostname}`;
@@ -211,7 +222,7 @@ public class BakshiTile {
   }
 }`;
 
-function openScript(items: Array<{ exe: string; process: string; label: string; url: string; app: string }>, split: boolean): string {
+function openScript(items: Array<{ exe: string; process: string; label: string; url: string; app: string; file: string }>, split: boolean): string {
   return `$ErrorActionPreference = 'Stop'
 if (-not ('BakshiTile' -as [type])) { Add-Type -TypeDefinition ${powershellSingleQuoted(WINDOWS_SOURCE)} }
 $items = ConvertFrom-Json ${powershellSingleQuoted(JSON.stringify(items))}
@@ -226,6 +237,8 @@ function Get-Free { [BakshiTile]::All() | Where-Object { -not $used.Contains($_.
 function Test-Mine($w, $item) {
   $name = Get-Name $w
   if ($item.process) { return $name -eq $item.process }
+  # A file shows its name in the window title, also as a page in a browser.
+  if ($item.file) { return $w.Title.IndexOf($item.label, [StringComparison]::OrdinalIgnoreCase) -ge 0 }
   if ($browsers -contains $name) { return $false }
   return $w.Title -eq $item.label -or $w.Title.EndsWith(' ' + $item.label) -or $name -eq ($item.label -replace '\\W', '')
 }
@@ -239,10 +252,11 @@ $jobs = @(foreach ($item in @($items)) {
     $list = @(); if ($split) { $list += '--new-window' }; if ($item.url) { $list += '"' + $item.url + '"' }
     if ($list.Count) { Start-Process -FilePath $item.exe -ArgumentList $list } else { Start-Process -FilePath $item.exe }
   }
+  elseif ($item.file) { Start-Process -FilePath $item.file }
   elseif ($item.app -match '^[a-z]+://') { Start-Process -FilePath $item.app }
   else { Start-Process -FilePath explorer.exe -ArgumentList ('"shell:AppsFolder\\' + $item.app + '"') }
   # A page goes into the browser window that is already open, unless every page needs its own place.
-  @{ item = $item; window = $window; fresh = $split -or -not $mine }
+  @{ item = $item; window = $window; fresh = -not $item.file -and ($split -or -not $mine) }
 })
 for ($i = 0; $i -lt 60 -and ($jobs | Where-Object { -not $_.window }); $i++) {
   Start-Sleep -Milliseconds 200

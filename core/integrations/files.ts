@@ -506,6 +506,48 @@ export function createFileTools(dataDir: string, operations: FileOperations = de
     });
   }
 
+  /** Walks the allowed folders; protected, inaccessible and linked entries are skipped. */
+  function search(matches: (name: string, directory: boolean, parent: string) => boolean): { found: string[]; limited: boolean } {
+    const roots = folders(), results = new Set<string>(), visited = new Set<string>();
+    if (!roots.length) refuse("File folders are not configured.");
+    const directories = [...roots];
+    const deadline = Date.now() + 2000;
+    let inspected = 0;
+    while (directories.length && results.size < 20 && inspected < 20_000 && Date.now() < deadline) {
+      const directory = directories.pop()!;
+      if (visited.has(directory)) continue;
+      visited.add(directory);
+      noLinks(directory);
+      const handle = opendirSync(directory);
+      try {
+        for (let entry; results.size < 20 && inspected < 20_000 && Date.now() < deadline && (entry = handle.readSync());) {
+          inspected++;
+          const target = path.join(directory, entry.name);
+          try {
+            resolve(target, roots);
+            const info = stat(target);
+            if (info?.isDirectory()) directories.push(target);
+            if ((info?.isDirectory() || info?.isFile() && info.nlink === 1) && matches(entry.name, info.isDirectory(), directory)) results.add(target);
+          } catch { /* Protected, inaccessible or linked entries are skipped. */ }
+        }
+      } finally { handle.closeSync(); }
+    }
+    return { found: [...results], limited: results.size === 20 || inspected >= 20_000 || Date.now() >= deadline };
+  }
+
+  function read(requested: unknown): { path: string; content: string } {
+    return safe(() => {
+      const target = resolve(requested);
+      return { path: target, content: checkedText(boundedRead(target).bytes) };
+    });
+  }
+
+  function approvalInput(id: string) {
+    const item = prepared.get(id);
+    if (!item) refuse("Unknown or expired file preview.");
+    return { id, pathDigest: changeDigest(item.change) };
+  }
+
   function register(registry: ToolRegistry) {
     registry.register<{ query: string }, unknown>({
       name: "files.find", description: "Find files by name in owner-allowed folders.", risk: "read",
@@ -513,31 +555,9 @@ export function createFileTools(dataDir: string, operations: FileOperations = de
       async execute(input) {
         return safe(() => {
           if (typeof input?.query !== "string" || !input.query.trim() || input.query.length > 200 || /[\\/\p{Cc}]/u.test(input.query)) refuse("Provide a file name or part of a name.");
-          const roots = folders(), results = new Set<string>(), visited = new Set<string>();
-          if (!roots.length) refuse("File folders are not configured.");
-          const query = input.query.toLowerCase(), directories = [...roots];
-          const deadline = Date.now() + 2000;
-          let inspected = 0;
-          while (directories.length && results.size < 20 && inspected < 20_000 && Date.now() < deadline) {
-            const directory = directories.pop()!;
-            if (visited.has(directory)) continue;
-            visited.add(directory);
-            noLinks(directory);
-            const handle = opendirSync(directory);
-            try {
-              for (let entry; results.size < 20 && inspected < 20_000 && Date.now() < deadline && (entry = handle.readSync());) {
-                inspected++;
-                const target = path.join(directory, entry.name);
-                try {
-                  resolve(target, roots);
-                  const info = stat(target);
-                  if (info?.isDirectory()) directories.push(target);
-                  else if (info?.isFile() && info.nlink === 1 && entry.name.toLowerCase().includes(query)) results.add(target);
-                } catch { /* Protected, inaccessible or linked entries are skipped. */ }
-              }
-            } finally { handle.closeSync(); }
-          }
-          return { files: [...results], limited: results.size === 20 || inspected >= 20_000 || Date.now() >= deadline, untrusted: true, notice: NOTICE };
+          const query = input.query.toLowerCase();
+          const { found, limited } = search((name, directory) => !directory && name.toLowerCase().includes(query));
+          return { files: found, limited, untrusted: true, notice: NOTICE };
         });
       },
     });
@@ -545,11 +565,7 @@ export function createFileTools(dataDir: string, operations: FileOperations = de
       name: "files.read", description: "Read one allowlisted UTF-8 text file (up to 256 KB).", risk: "read",
       permissionScope: (input) => `files:read:${digest(String(input?.path))}`,
       async execute(input) {
-        return safe(() => {
-          const target = resolve(input?.path);
-          const content = checkedText(boundedRead(target).bytes);
-          return { path: target, content, untrusted: true, notice: NOTICE };
-        });
+        return { ...read(input?.path), untrusted: true, notice: NOTICE };
       },
     });
     for (const action of ["create_file", "edit_file", "move_file", "rename_file", "copy_file", "delete_file", "undo_file_change"] as const) {
@@ -569,11 +585,13 @@ export function createFileTools(dataDir: string, operations: FileOperations = de
 
   return {
     register, prepare,
-    approvalInput(id: string) {
-      const item = prepared.get(id);
-      if (!item) refuse("Unknown or expired file preview.");
-      return { id, pathDigest: changeDigest(item.change) };
-    },
+    approvalInput,
+    search: (matches: Parameters<typeof search>[0]) => safe(() => search(matches)),
+    read,
+    /** The real path of something inside the allowed folders; anything else is refused. */
+    allowed: (requested: string) => safe(() => resolve(requested)),
+    /** Only for a step of a job whose card named this exact change and got the owner's yes. */
+    applyApproved: (action: FileMutation, id: string) => apply(action, approvalInput(id)),
     discard: (id: string) => prepared.delete(id),
     folders,
     enabled: () => { try { return folders().length > 0; } catch { return false; } },

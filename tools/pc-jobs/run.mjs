@@ -50,14 +50,19 @@ const call = async (route, body) => {
   const response = await fetch(origin + route, { headers, ...(body ? { method: "POST", body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(70_000) });
   return response.json();
 };
+/** Everything on the disk, to see that nothing happened that was not on the card. */
+const tree = () => readdirSync(files, { recursive: true }).map(name => String(name).replace(/\\/g, "/")).sort();
 const ask = async body => (await call("/api/bakshi", { ...body, source: "text" }));
 
 async function run(job, number) {
   const sessionId = `job-${number}-${Date.now()}`, began = Date.now(), pressed = [], approved = [];
-  const before = (await call("/api/own-browser/job")).job?.id;
+  const before = (await call("/api/own-browser/job")).job?.id, planBefore = (await call("/api/pc-job", { action: "view" })).plan?.id, disk = tree();
+  let plan;
   let site, over = false;
   const watch = (async () => {
-    while (!over || site && ["working", "asking"].includes(site.phase)) {
+    while (!over || site && ["working", "asking"].includes(site.phase) || plan?.phase === "running") {
+      const now = (await call("/api/pc-job", { action: "view" }).catch(() => ({}))).plan;
+      if (now && now.id !== planBefore) plan = now;
       const view = (await call("/api/own-browser/job").catch(() => ({}))).job;
       if (view && view.id !== before) site = view;
       if (site?.question) {
@@ -74,7 +79,7 @@ async function run(job, number) {
   let reply = await ask({ message: job.say, sessionId });
   for (let i = 0; i < 4 && reply.status === "confirmation_required"; i++) {
     const { id, toolName } = reply.confirmation;
-    trace("asks", toolName, reply.confirmation.scope);
+    trace("asks", toolName, reply.confirmation.scope, reply.confirmation.approvalSummary ?? "");
     approved.push(toolName);
     trace("answer", JSON.stringify(await call("/api/permissions/write-confirm", { challengeId: id, approve: true })));
     reply = await ask({ message: job.say, sessionId, confirmationId: id });
@@ -82,9 +87,12 @@ async function run(job, number) {
   over = true;
   await watch;
   const last = reply.human ?? reply.error ?? reply.status;
-  const said = site?.answer && site.answer !== last ? `${last} || later: ${site.answer}` : String(last);
+  const later = plan?.answer || site?.answer;
+  const said = later && later !== last ? `${last} || later: ${later}` : String(last);
+  const after = tree(), changed = [...disk.filter(name => !after.includes(name)).map(name => `-${name}`), ...after.filter(name => !disk.includes(name)).map(name => `+${name}`)];
+  const planned = plan && (plan.outcomes.every(one => one?.status === "done") ? "yes" : plan.outcomes.some(one => one?.reason === "expected_not_visible") ? "unknown" : "no");
   const seconds = Math.round((Date.now() - began) / 1000), steps = site?.steps.length ?? 0;
-  return { number, can: job.can !== false, really: job.truth({ said, pressed }), checked: site?.checked ?? null, seconds, steps, approved, said };
+  return { number, can: job.can !== false, really: job.truth({ said, pressed }), checked: planned ?? site?.checked ?? null, seconds, steps, approved, changed, card: plan?.steps.flat(), said };
 }
 
 try {
@@ -95,7 +103,7 @@ try {
     const job = JOBS[index];
     const result = await run(job, index + 1).catch(error => ({ number: index + 1, really: false, said: `TEST ERROR ${error.message}`, steps: 0, seconds: 0 }));
     results.push(result);
-    console.log(`${result.number}. ${result.can === false ? "[made to fail] " : ""}really done: ${result.really ? "YES" : "no"} | checker: ${result.checked ?? "-"} | ${result.seconds} s, ${result.steps} steps | clicks: ${result.approved?.join(", ") || "-"}\n   ${result.said.replace(/\s+/g, " ").slice(0, 420)}`);
+    console.log(`${result.number}. ${result.can === false ? "[made to fail] " : ""}really done: ${result.really ? "YES" : "no"} | checker: ${result.checked ?? "-"} | ${result.seconds} s, ${result.steps} steps | clicks: ${result.approved?.join(", ") || "-"} | files: ${result.changed?.join(" ") || "-"}\n   ${result.said.replace(/\s+/g, " ").slice(0, 420)}`);
     // The free key allows 15 requests a minute, shared with the real Bakshi.
     await wait(Math.max(0, (result.steps + 4) * 4_000 - result.seconds * 1000));
   }

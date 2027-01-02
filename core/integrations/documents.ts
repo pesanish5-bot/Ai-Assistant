@@ -304,15 +304,70 @@ export function createDocumentTool(files: ReturnType<typeof createFileTools>, wr
     return item;
   }
 
+  /** Writes what was prepared, at exactly the path that was shown. */
+  async function save(input: { id: string }): Promise<{ succeeded: true; path: string; replaced?: number }> {
+    const item = get(input);
+    pending.delete(input.id);
+    const { target, content, change } = item;
+    // Word can overwrite on SaveAs. Give it a fresh staging directory,
+    // then publish the completed file exclusively at the approved path.
+    const verifyDestination = () => {
+      checkedPath(target);
+      if (stat(target)) throw new Error("The approved document name is now occupied. Ask again for a new name.");
+    };
+    verifyDestination();
+    const staging = mkdtempSync(path.join(path.dirname(target), ".bakshi-document-"));
+    const staged = path.join(staging, `document${path.extname(target)}`);
+    const copy = change && path.join(staging, `source${path.extname(change.source).toLowerCase()}`);
+    const initial = lstatSync(staging);
+    const sameStaging = () => {
+      const current = stat(staging);
+      return current?.isDirectory() && !current.isSymbolicLink() && current.dev === initial.dev && current.ino === initial.ino
+        && path.relative(realpathSync.native(staging), staging) === "";
+    };
+    try {
+      previewCreate(staged, content);
+      if (change && copy) {
+        // Word gets a copy, so it can never touch or lock the original.
+        const data = await readFile(change.source);
+        if (findSource(change.asked) !== change.source || stampOf(change.source) !== change.stamp) throw new Error("The document changed after you saw the preview. Ask again.");
+        writeFileSync(copy, data, { flag: "wx" });
+      }
+      const replaced = await write(staged, content, change && copy ? { source: copy, edits: change.edits } : undefined);
+      verifyDestination();
+      if (!sameStaging()) throw new Error("The document staging folder changed.");
+      const result = stat(staged);
+      if (!result?.isFile() || result.nlink !== 1 || result.size === 0 ||
+        path.relative(realpathSync.native(staged), staged) !== "") throw new Error("Word did not produce a verifiable document.");
+      linkSync(staged, target); // Fails if another file appeared after verification.
+      return { succeeded: true, path: target, ...(change?.edits.length && typeof replaced === "number" ? { replaced } : {}) };
+    } finally {
+      // Never follow a replacement link or recursively delete a directory.
+      try {
+        if (sameStaging()) {
+          const output = stat(staged);
+          if (output?.isFile() && !output.isSymbolicLink()) unlinkSync(staged);
+          if (copy && stat(copy)?.isFile()) unlinkSync(copy);
+          rmdirSync(staging);
+        }
+      } catch { /* Word may still hold a temporary file after a failure. */ }
+    }
+  }
+
+  /** Every page of one document. */
+  async function pagesOf(requested: string) {
+    const source = findSource(requested);
+    checkDocument(await readFile(source), path.extname(source).toLowerCase());
+    return { source, pages: await readPages(source) };
+  }
+
   function register(registry: ToolRegistry) {
     registry.register<{ source: string; page: number }, unknown>({
       name: "documents.read", description: "Read the text of one Word or PDF document in an allowed folder or the course files.", risk: "read",
       permissionScope: (input) => `documents:read:${createHash("sha256").update(String(input?.source)).digest("hex")}`,
       timeoutMs: 65_000,
       async execute(input) {
-        const source = findSource(input.source);
-        checkDocument(await readFile(source), path.extname(source).toLowerCase());
-        const pages = await readPages(source);
+        const { source, pages } = await pagesOf(input.source);
         const from = Math.min(Math.max(input.page, 1), Math.max(pages.length, 1));
         return { name: path.basename(source), ofPages: pages.length, untrusted: true,
           pages: pages.slice(from - 1, from + 4).map(({ text, how }, i) => ({ page: from + i, text, ...(how === "scan" ? { scan: true } : {}) })) };
@@ -328,57 +383,10 @@ export function createDocumentTool(files: ReturnType<typeof createFileTools>, wr
         return `Make ${target} from ${path.basename(change.source)}${changes}. The original stays as it is. Review the exact change in the Bakshi card before approving.`;
       },
       timeoutMs: WORD_TIMEOUT + 5_000,
-      async execute(input) {
-        const item = get(input);
-        pending.delete(input.id);
-        const { target, content, change } = item;
-        // Word can overwrite on SaveAs. Give it a fresh staging directory,
-        // then publish the completed file exclusively at the approved path.
-        const verifyDestination = () => {
-          checkedPath(target);
-          if (stat(target)) throw new Error("The approved document name is now occupied. Ask again for a new name.");
-        };
-        verifyDestination();
-        const staging = mkdtempSync(path.join(path.dirname(target), ".bakshi-document-"));
-        const staged = path.join(staging, `document${path.extname(target)}`);
-        const copy = change && path.join(staging, `source${path.extname(change.source).toLowerCase()}`);
-        const initial = lstatSync(staging);
-        const sameStaging = () => {
-          const current = stat(staging);
-          return current?.isDirectory() && !current.isSymbolicLink() && current.dev === initial.dev && current.ino === initial.ino
-            && path.relative(realpathSync.native(staging), staging) === "";
-        };
-        try {
-          previewCreate(staged, content);
-          if (change && copy) {
-            // Word gets a copy, so it can never touch or lock the original.
-            const data = await readFile(change.source);
-            if (findSource(change.asked) !== change.source || stampOf(change.source) !== change.stamp) throw new Error("The document changed after you saw the preview. Ask again.");
-            writeFileSync(copy, data, { flag: "wx" });
-          }
-          const replaced = await write(staged, content, change && copy ? { source: copy, edits: change.edits } : undefined);
-          verifyDestination();
-          if (!sameStaging()) throw new Error("The document staging folder changed.");
-          const result = stat(staged);
-          if (!result?.isFile() || result.nlink !== 1 || result.size === 0 ||
-            path.relative(realpathSync.native(staged), staged) !== "") throw new Error("Word did not produce a verifiable document.");
-          linkSync(staged, target); // Fails if another file appeared after verification.
-          return { succeeded: true, path: target, ...(change?.edits.length && typeof replaced === "number" ? { replaced } : {}) };
-        } finally {
-          // Never follow a replacement link or recursively delete a directory.
-          try {
-            if (sameStaging()) {
-              const output = stat(staged);
-              if (output?.isFile() && !output.isSymbolicLink()) unlinkSync(staged);
-              if (copy && stat(copy)?.isFile()) unlinkSync(copy);
-              rmdirSync(staging);
-            }
-          } catch { /* Word may still hold a temporary file after a failure. */ }
-        }
-      },
+      execute: save,
     });
   }
 
-  return { register, prepare: (input: DocumentInput) => prepare(input), prepareChange, discard: (id: string) => pending.delete(id), approvalInput: (id: string) => ({ id }) };
+  return { register, prepare: (input: DocumentInput) => prepare(input), prepareChange, save, pagesOf, discard: (id: string) => pending.delete(id), approvalInput: (id: string) => ({ id }) };
 }
 

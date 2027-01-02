@@ -24,8 +24,8 @@ const outcomeLabels: Record<PcPlanStepOutcome["reason"], string> = {
   plan_ended: "Not run",
 };
 
-function post(body: object, signal = AbortSignal.timeout(4_000)) {
-  return fetch("/api/pc-plan", {
+function post(route: string, body: object, signal = AbortSignal.timeout(4_000)) {
+  return fetch(route, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -33,7 +33,8 @@ function post(body: object, signal = AbortSignal.timeout(4_000)) {
   });
 }
 
-export default function PcPlanPanel() {
+/** `/api/pc-plan` has the plans for apps, `/api/pc-job` the jobs asked for in the chat. */
+export default function PcPlanPanel({ route = "/api/pc-plan" }: { route?: string }) {
   const [plan, setPlan] = useState<PcPlanView | null>(null);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -45,31 +46,33 @@ export default function PcPlanPanel() {
   useEffect(() => {
     const lifetime = new AbortController();
     let timer: number;
+    let busyPlan = false;
     async function poll() {
       try {
-        const response = await post({ action: "view" }, AbortSignal.any([lifetime.signal, AbortSignal.timeout(4_000)]));
+        const response = await post(route, { action: "view" }, AbortSignal.any([lifetime.signal, AbortSignal.timeout(4_000)]));
         if (response.status === 401 || response.status === 403 || response.status === 404) {
           setPlan(null);
           return;
         }
         if (response.ok) {
           const body = await response.json() as { plan: PcPlanView | null };
+          busyPlan = body.plan?.phase === "running" || body.plan?.phase === "pending";
           if (!lifetime.signal.aborted) setPlan(body.plan);
         }
       } catch {
         // Preserve the last plan so Stop remains available during a transient failure.
       }
-      if (!lifetime.signal.aborted) timer = window.setTimeout(poll, 400);
+      if (!lifetime.signal.aborted) timer = window.setTimeout(poll, busyPlan || route === "/api/pc-plan" ? 400 : 1_500);
     }
     void poll();
     return () => { lifetime.abort(); window.clearTimeout(timer); };
-  }, []);
+  }, [route]);
 
   const decide = useCallback(async (action: Decision, id: string, index?: number) => {
     if (action !== "stop") setBusy(true);
     setError("");
     try {
-      const response = await post({ action, id, index });
+      const response = await post(route, { action, id, index });
       if (!response.ok) {
         const body = await response.json() as { error: string };
         throw new Error(body.error);
@@ -80,7 +83,7 @@ export default function PcPlanPanel() {
     } finally {
       if (action !== "stop") setBusy(false);
     }
-  }, []);
+  }, [route]);
 
   useEffect(() => {
     if (!planId) return;

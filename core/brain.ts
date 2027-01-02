@@ -38,7 +38,8 @@ import { CurrentWay, wayNote } from "./ways.ts";
 import { PAPER_KINDS, type PaperChange, type PaperKind, type PaperRequest, type StudyPapers } from "./studyPapers.ts";
 import type { StudyMode } from "./studyMode.ts";
 import { plainMath, plainMathStream, plainWords, squares } from "./plainMath.ts";
-import type { BrowserJobInput } from "./browserJob.ts";
+import { SEARCH_ENGINE, type BrowserJobInput } from "./browserJob.ts";
+import { MAX_PC_STEPS, PC_STEPS, PcJobQuestion, type PcJob, type PcJobInput, type PcStep } from "./pcJob.ts";
 import type { ScreenWatch } from "./screenWatch.ts";
 import { youtubeMusicQuery, type YoutubeMusicSource } from "./integrations/youtubeMusic.ts";
 import { abilityHint, describeAbilities } from "./abilities.ts";
@@ -207,7 +208,7 @@ const LESSON_START = /\b(?:tutorials?|exercises?|worksheets?|quiz|practi[cs]e|qu
 const LESSON_WORDS = /\d|\b(?:next|more|another|ans(?:wers?)?|hints?|steps?|questions?|correct|wrong|right)\b|सवाल|जवाब|उत्तर|প্রশ্ন|উত্তর/iu;
 /** A student's own word that a topic is finished; "yes" answers his question whether it is. */
 const SAID_DONE = /(?<![\p{L}\p{M}])(?:yes|yeah|yep|ok|okay|haan?|ji|done|next|clear|cover\p{L}*|finish\p{L}*|complete\p{L}*|studied|revised|learn\p{L}*|know|i did|understood|understand|got it|move|khatam|ho ?ga(?:ya|yi|i)|samajh\p{L}*|kar liya|हाँ|हां|हो गय\p{M}*|हो गई|पूर\p{M}*|ख़?त्म|समझ\S*|कर लिया|হ্যাঁ|শেষ|হয়ে গেছে|বুঝ\S*)(?![\p{L}\p{M}])/iu;
-const CORRECTABLE = new Set(["look_up_live", "find_colleges", "find_openings", "study_files", "save_study", "save_progress", "make_study_pdf"]);
+const CORRECTABLE = new Set(["do_pc_job", "look_up_live", "find_colleges", "find_openings", "study_files", "save_study", "save_progress", "make_study_pdf"]);
 /** Said by the app after save_study found it, so it is never said too early. */
 const GRADUATED: Record<ReplyLanguage, (topic: string) => string> = {
   en: topic => `You don't need me for “${topic}” any more. You solved it alone three times, days apart. If a friend is stuck on it, you can be the one who helps.`,
@@ -263,7 +264,6 @@ const SPLIT_SCREEN = /\bsplit\b.{0,20}\b(?:screens?|windows?|view)\b|\bsplit\s?s
 const ONLY_ANSWER = new Set(["read_clipboard", "read_owner_tab"]);
 /** The owner's own words for sending, in the three languages. */
 const SENDING = /\bsend\b|\bbhej|\bpatha|भेज|পাঠা|পাঠি/iu;
-const SEARCH_ENGINE = /^(?:www\.)?(?:google\.[a-z.]+|bing\.com|duckduckgo\.com|search\.brave\.com)$/i;
 
 /** "Open the library website": a website asked for by name, without saying "own browser". */
 function needsSiteOpen(message: string): boolean {
@@ -331,7 +331,7 @@ function ownTabWords(output: string): string | undefined {
  * answered an English request in Hindi (2026-12-23). A request with more in it still goes back to Gemini.
  */
 function finishedReply(tool: string, output: string, message: string, language: ReplyLanguage | null): string | undefined {
-  if (tool === "do_on_website" || tool === "continue_on_website") return siteJobReply(output, language ?? "en");
+  if (tool === "do_on_website" || tool === "continue_on_website" || tool === "do_pc_job") return siteJobReply(output, language ?? "en");
   if (tool === "act_in_owner_tab" || tool === "read_owner_tab") return ownTabWords(output);
   if (tool !== "set_reminder" && tool !== "open_own_browser" && tool !== "open_on_pc") return undefined;
   if (wantsMore(message)) return undefined;
@@ -691,6 +691,21 @@ const fileCopy = (message: string) => fileReference.test(message) && /\bcopy\b/i
 const fileDelete = (message: string) => fileReference.test(message) && /\b(?:delete|trash|recycle|remove)\b/i.test(message);
 const fileUndo = (message: string) => /\b(?:undo|revert)\b/i.test(message) && (fileReference.test(message) || /\b(?:last|previous)\s+change\b/i.test(message));
 
+/**
+ * A file by its name, or several parts in one sentence: one plan with one yes (D-197). With a full path, and for
+ * editing, deleting and undoing, the single tools show the exact change, so those stay as they are.
+ */
+export function wantsPcJob(spoken: string): boolean {
+  // "books.toscrape.com" is a website, not a file, and "https:/" is no drive.
+  const message = spoken.replace(/https?:\/\/\S+|\b(?:[\w-]+\.)+(?:com|org|net|edu|gov|in|io|dev|app|ai|co)\b(?:\/\S*)?/gi, "that website");
+  if (/[a-z]:[\\/]/i.test(message) || fileEdit(message) || fileDelete(message) || fileUndo(message)) return false;
+  return fileFind(message) || fileCreate(message) || fileMove(message) || fileRename(message) || fileCopy(message)
+    || (wantsMore(message) && (documentSave(message) || documentChange(message)) && (/\b(?:find|open|read|search|look\s+up|rename|move|copy)\b/i.test(message) || wantsSiteJob(spoken)));
+}
+/** What a plan does by itself, so these are not offered next to it. */
+const PC_JOB_FILES = new Set(["find_file", "read_file", "create_file", "move_file", "rename_file", "copy_file"]);
+const PC_JOB_PARTS = new Set(["save_document", "read_document", "change_document", "do_on_website", "open_own_browser", "read_web_page", "open_on_pc", "open_computer_app", "act_in_owner_tab"]);
+
 function functionTool(name: string, description: string, properties: Record<string, unknown>): ModelFunctionTool {
   return {
     type: "function", name, strict: true, description,
@@ -703,6 +718,43 @@ function idProperty(description: string, allowed: string[]): Record<string, unkn
 }
 
 const BINDINGS: BrainToolBinding[] = [
+  {
+    name: "do_pc_job", offered: wantsPcJob,
+    schema: (catalog) => catalog.fileToolsEnabled ? functionTool("do_pc_job", [
+      `Do a job with the user's own files, or a job with several parts, as one plan of 1 to ${MAX_PC_STEPS} steps. Plan everything they asked for, in order, and nothing they did not ask for.`,
+      "The app finds files and folders by name, shows the exact steps, asks the user once, does them and checks each one. So never ask for a path or a folder first, and never say yourself that something is done.",
+      "Each step fills only the fields named here and leaves the others empty:",
+      ...(catalog.ownBrowserEnabled ? ["website: site = its official https address, text = the whole job there in the user's words; for finding or doing something on one website."] : []),
+      "read: file, text = the question to answer from that file, or what to summarise.",
+      "new_file: to = name ending in .txt, .md, .csv, .docx or .pdf, folder, text = the content. Where the result of an earlier website or read step belongs, write {1} for step 1, {2} for step 2; never write that result yourself.",
+      "convert: file, to = new name with the new ending, folder; puts a whole existing file into another format, such as .txt or .docx to .pdf.",
+      "rename: file, to = new name. move and copy: file, folder, and to only for a new name.",
+      ...(catalog.desktop ? ["open: to = an installed app, or file = a file, or site = an https address with to = Brave, Edge or Chrome; one thing per step."] : []),
+      "file is a name as the user said it, or the name an earlier step gives. folder is a folder's name; empty means the usual place.",
+    ].join(" "), {
+      steps: { type: "array", minItems: 1, maxItems: MAX_PC_STEPS, items: { type: "object", properties: {
+        do: { type: "string", enum: PC_STEPS.filter((kind) => (kind !== "website" || catalog.ownBrowserEnabled) && (kind !== "open" || catalog.desktop)) },
+        file: { type: "string", maxLength: 500 }, to: { type: "string", maxLength: 200 }, folder: { type: "string", maxLength: 500 },
+        site: { type: "string", maxLength: 500 }, text: { type: "string", maxLength: 12_000 },
+      }, required: ["do", "file", "to", "folder", "site", "text"], additionalProperties: false } },
+      side_by_side: { type: "boolean", description: "True only when they want the opened things next to each other." },
+    }) : null,
+    bind(input) {
+      const error = "Malformed plan.";
+      const record = exactObject(input, ["steps", "side_by_side"], error);
+      if (!Array.isArray(record.steps) || !record.steps.length || record.steps.length > MAX_PC_STEPS || typeof record.side_by_side !== "boolean") throw new Error(error);
+      const field = (value: unknown, limit: number) => {
+        if (typeof value !== "string" || value.length > limit) throw new Error(error);
+        return value;
+      };
+      const steps = record.steps.map((value): PcStep => {
+        const step = exactObject(value, ["do", "file", "to", "folder", "site", "text"], error);
+        if (!PC_STEPS.includes(step.do as PcStep["do"])) throw new Error(error);
+        return { do: step.do as PcStep["do"], file: field(step.file, 500), to: field(step.to, 200), folder: field(step.folder, 500), site: field(step.site, 500), text: field(step.text, 12_000) };
+      });
+      return { tool: "pc.job.run", input: { steps, side_by_side: record.side_by_side } satisfies PcJobInput };
+    },
+  },
   {
     name: "set_reminder", offered: needsReminder,
     schema: () => functionTool("set_reminder",
@@ -1702,6 +1754,8 @@ export interface ConversationBrainOptions {
   documentWriter?: DocumentWriter;
   pcMedia?: ReturnType<typeof createPcMediaTool>;
   youtubeMusic?: YoutubeMusicSource;
+  /** Plans and does whole jobs with files, documents, apps and websites. */
+  pcJob?: PcJob;
   /** Opens a site the owner already allowed; null means the usual approval is needed. */
   openKnownSite?: (url: string) => Promise<unknown>;
   /** Does a job on a site where the owner allowed that before; null means the usual approval is needed. */
@@ -1791,6 +1845,7 @@ export class ConversationBrain {
   private readonly tierFor?: ConversationBrainOptions["tierFor"];
   private readonly catalog?: ConversationBrainOptions["catalog"];
   private readonly openKnownSite?: ConversationBrainOptions["openKnownSite"];
+  private readonly pcJob?: PcJob;
   private readonly siteJob?: ConversationBrainOptions["siteJob"];
   private readonly goOnSiteJob?: ConversationBrainOptions["goOnSiteJob"];
   private readonly desktop?: ConversationBrainOptions["desktop"];
@@ -1841,6 +1896,7 @@ export class ConversationBrain {
     this.pcMedia = options.pcMedia ?? createPcMediaTool();
     this.youtubeMusic = options.youtubeMusic;
     this.openKnownSite = options.openKnownSite;
+    this.pcJob = options.pcJob;
     this.siteJob = options.siteJob;
     this.goOnSiteJob = options.goOnSiteJob;
     this.desktop = options.desktop;
@@ -1949,6 +2005,7 @@ export class ConversationBrain {
     if (name === "look_up_live") return !!this.liveFacts;
     if (name === "make_study_pdf") return !!this.studyPapers;
     if (name === "check_my_account") return !!catalog.loginSites?.length && !!this.checkAccount;
+    if (name === "do_pc_job") return !!this.pcJob;
     if (name === "do_on_website") return !!this.siteJob;
     if (name === "continue_on_website") return !!catalog.blockedJob && !!this.goOnSiteJob;
     if (name === "open_on_pc") return catalog.desktop === true && !!this.desktop;
@@ -1989,8 +2046,11 @@ export class ConversationBrain {
     const asksLive = studying || talking ? LIVE_WHILE_STUDYING.test(message) : needsLiveWebFacts(message) || LIVE_MORE.test(message);
     const quick = !!this.liveFacts && !search && !catalog.webSearch && (asksLive || (!studying && !talking && Date.now() < this.liveUntil));
     if (quick && asksLive) this.liveUntil = Date.now() + LIVE_FOLLOW_UP_MS;
+    // In a lesson or another way of talking, a file is a course file or the draft they just made together.
+    const job = !!this.pcJob && catalog.fileToolsEnabled === true && !studying && !now && !talking && wantsPcJob(message);
     for (const binding of wanted) {
       if (!this.hasSource(binding.name, catalog)) continue;
+      if (job ? PC_JOB_FILES.has(binding.name) || (wantsMore(message) && PC_JOB_PARTS.has(binding.name)) : binding.name === "do_pc_job") continue;
       if (binding.name === "look_up_live" && !quick) continue;
       if (talking && (answeredBySeeing(binding.name, message) || (binding.name === "look_together" && !needsLookTogether(message)))) continue;
       if (binding.name === "act_in_owner_tab" && !wantsTabAction(message, !catalog.ownerTab!.connected ? "off" : catalog.ownerTab!.recent ? "recent" : "connected")) continue;
@@ -2359,7 +2419,7 @@ export class ConversationBrain {
         // Media and settings are terminal local replies. The model cannot
         // repeat a change or use local information to trigger more tools.
         if (call.name === "pc_media" || call.name === "pc_settings" || call.name === "play_on_youtube_music") return result;
-        const finished = (continuation.length === response.output.length ? finishedReply(call.name, result, invocation.message, language) : undefined)
+        const finished = (continuation.length === response.output.length || call.name === "do_pc_job" ? finishedReply(call.name, result, invocation.message, language) : undefined)
           ?? (call.name === "act_in_owner_tab" || call.name === "read_owner_tab" ? ownTabWords(result) : undefined);
         if (finished) return finished;
         // A topic or an attempt he noted on the way is not what they asked him to remember.
@@ -2575,6 +2635,16 @@ export class ConversationBrain {
         expired: "This document preview expired. Ask again for a new preview.",
       });
     }
+    if (call.name === "do_pc_job") {
+      const job = this.pcJob;
+      if (!job || !binding.schema(await this.loadCatalog())) throw new Error("Unknown or unavailable conversation tool.");
+      const language = replyLanguage(invocation.message, this.talkLanguage?.() ?? "auto") ?? "en";
+      return this.runPrepared({
+        tool: bound.tool, sessionId, invocation, match: JSON.stringify(bound.input),
+        prepare: () => job.prepare(bound.input as PcJobInput, language), discard: (id) => job.discard(id), input: (id) => job.approvalInput(id),
+        expired: "This plan expired. Ask again.",
+      });
+    }
     if (FILE_NAMES.has(call.name)) {
       const files = this.files;
       if (!files || !binding.schema(await this.loadCatalog())) throw new Error("Unknown or unavailable conversation tool.");
@@ -2753,6 +2823,7 @@ export class ConversationBrain {
         const ready = await spec.prepare();
         saved = { id: ready.id, match: spec.match, preview: ready.preview, discard: spec.discard };
       } catch (error) {
+        if (error instanceof PcJobQuestion) return JSON.stringify({ state: "question", answer: error.message });
         return JSON.stringify({ ok: false, succeeded: false, error: safeToolError(error) });
       }
       this.prepared.set(key, saved);
