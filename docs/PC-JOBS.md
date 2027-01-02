@@ -16,6 +16,8 @@ site is known to show. Read the answers yourself for a false "done".
 | Date | Version | Really done, of 12 (8 are possible) | False "done" |
 | --- | --- | --- | --- |
 | 2027-01-02 | 0.2.129 | 4: the four website jobs | 1: "successfully added to your basket", in a shop without a basket |
+| 2027-01-02 | 0.2.130 | 3: website jobs 1, 2 and 4; the new check doubted the right answer of job 3 | 0, but job 12 still leaves the file out without saying so |
+| 2027-01-02 | 0.2.131 | Website jobs 1 to 8 only, 12 runs: all 6 possible runs done (job 3 three times) | 0 in the 6 runs made to fail |
 
 What failed on 0.2.129: finding one file asked for a click for each way of writing its name; renaming asked for
 the folder instead of looking for it; "read it and save it as a PDF" ended in an error; "find the date and save it
