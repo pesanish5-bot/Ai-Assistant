@@ -56,9 +56,9 @@ async function setup(t: TestContext, options: { site?: { checked: JobCheck; answ
   const brain = new ConversationBrain(provider, tools, { files, pcJob: job, siteJob: async () => assert.fail("not in a plan"),
     catalog: async () => ({ apps: [], projectApps: [], projects: [], webSearch: false, ownBrowserEnabled: true, desktop: true }) });
   /** Says it, and presses Yes when asked. `card` sees what the owner sees, before the yes. */
-  async function say(message: string, given: typeof plans, card?: (summary: string, steps: readonly string[]) => void | Promise<void>): Promise<string> {
+  async function say(message: string, given: typeof plans, card?: (summary: string, steps: readonly string[]) => void | Promise<void>, before?: string): Promise<string> {
     plans = [...given];
-    const turn = (confirmationId?: string) => brain.reply("s", [{ role: "user", content: message }], { requestId: "r", message, ...(confirmationId ? { confirmationId } : {}) });
+    const turn = (confirmationId?: string) => brain.reply("s", [...(before ? [{ role: "assistant" as const, content: before }] : []), { role: "user", content: message }], { requestId: "r", message, ...(confirmationId ? { confirmationId } : {}) });
     try { return await turn(); } catch (error) {
       if (!(error instanceof PermissionRequiredError)) throw error;
       assert.ok(formatNativeWriteApproval(error.challenge), "the Windows box can show the whole plan");
@@ -103,9 +103,24 @@ test("a file is found by its name as people say it; which one of two is asked wi
   assert.ok(existsSync(s.at("riya-cv.txt")) && !existsSync(s.at("riya-cv-old.txt")));
   await writeFile(s.at("Applications/budget-plan.txt"), "x");
   const before = s.requests.length;
-  assert.match(await s.say("Copy my file budget to the Applications folder", [{ steps: [step("copy", { file: "budget", folder: "Applications" })] }]), /^More than one file fits: .*budget-.*Which one do you mean\?$/);
+  const question = await s.say("Copy my file budget to the Applications folder", [{ steps: [step("copy", { file: "budget", folder: "Applications" })] }]);
+  assert.match(question, /^More than one file fits: .*budget-.*Which one do you mean\?$/);
   assert.match(await s.say("Copy my file holiday to the Applications folder", [{ steps: [step("copy", { file: "holiday", folder: "Applications" })] }]), /^I found no file called “holiday”\. I can only look in Papers\.$/);
   assert.equal(s.requests.length, before + 2, "the names of files did not go back to the model");
+  const again = s.requests.length;
+  await s.say("the notes", [], undefined, await s.say("Copy my file budget to the Applications folder", [{ steps: [step("copy", { file: "budget", folder: "Applications" })] }]));
+  assert.ok(s.requests[again + 1]!.tools?.some(({ name }) => name === "do_pc_job"), "his short answer reaches the plan");
+  assert.ok(!(await s.say("the notes", []), s.requests.at(-1)!.tools?.some(({ name }) => name === "do_pc_job")));
+});
+
+test("a folder or an ending the model made up does not stop the job; a short answer reaches the plan (2027-01-02)", async t => {
+  const s = await setup(t);
+  assert.equal(await s.say("Meri budget-notes file ko PDF banao aur Applications folder mein save karo.", [{ steps: [step("convert", { file: "budget-notes.docx", to: "budget.pdf", folder: "Applications" })] }]), "मैंने सेव कर दिया: Applications फ़ोल्डर में budget.pdf।");
+  assert.equal(await s.say("Make a new file list.txt with milk and eggs", [{ steps: [step("new_file", { to: "list.txt", folder: "Documents\\Bakshi", text: "milk, eggs" })] }]), "I saved list.txt in the folder Papers.");
+  assert.match(await s.say("Make a new file list.txt in the folder Recipes", [{ steps: [step("new_file", { to: "list.txt", folder: "Recipes", text: "x" })] }]), /^I found no folder “Recipes”/);
+  assert.equal(await s.say("Rename my folder Money to Budget", [{ steps: [step("rename", { file: "Money", to: "Budget" })] }]), "Money is now called Budget.");
+  assert.ok(existsSync(s.at("Budget/budget-notes.txt")));
+  assert.match(s.requests.at(-1)!.system, /do_pc_job does all of it/);
 });
 
 test("reading: the answer counts only with its words and numbers in the file", async t => {
@@ -196,6 +211,6 @@ test("Stop ends the job at once, a long one tells its result by itself, and a cl
 });
 
 test("a plan is offered for files by name and for several parts, not for a full path, an edit or one document", () => {
-  for (const yes of ["Find my file budget-notes and tell me the rent", "Rename my file a.txt to b.txt", "Find my resume, turn it into a PDF, and open Internshala next to it", "On books.toscrape.com find the price and save it as a PDF", "On https://books.toscrape.com/ find the price and save it in a file"]) assert.ok(wantsPcJob(yes), yes);
-  for (const no of ["Read C:\\Papers\\a.txt", "Edit my file a.txt", "Delete the file a.txt", "Undo the last file change", "Turn my resume.docx into a PDF", "Write a leave letter as a Word file", "On books.toscrape.com find the price", "What is the weather today?"]) assert.ok(!wantsPcJob(no), no);
+  for (const yes of ["Find my file budget-notes and tell me the rent", "Rename my file a.txt to b.txt", "Find my resume, turn it into a PDF, and open Internshala next to it", "On books.toscrape.com find the price and save it as a PDF", "On https://books.toscrape.com/ find the price and save it in a file", "Meri budget-notes file ko PDF banao aur Applications folder mein save karo.", "मेरी बजट फ़ाइल ढूँढो"]) assert.ok(wantsPcJob(yes), yes);
+  for (const no of ["Read C:\\Papers\\a.txt", "Edit my file a.txt", "Delete the file a.txt", "Undo the last file change", "Turn my resume.docx into a PDF", "Write a leave letter as a Word file", "On books.toscrape.com find the price", "What is the weather today?", "Meri budget file hata do"]) assert.ok(!wantsPcJob(no), no);
 });

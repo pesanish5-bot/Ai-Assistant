@@ -698,9 +698,16 @@ const fileUndo = (message: string) => /\b(?:undo|revert)\b/i.test(message) && (f
 export function wantsPcJob(spoken: string): boolean {
   const message = withoutSites(spoken);
   if (/[a-z]:[\\/]/i.test(message) || fileEdit(message) || fileDelete(message) || fileUndo(message)) return false;
+  // "Meri budget-notes file ko PDF banao aur Applications folder mein save karo."
+  if (FILE_WORD.test(message) && FILE_DOING.test(message)) return !FILE_DELETING.test(message);
   return fileFind(message) || fileCreate(message) || fileMove(message) || fileRename(message) || fileCopy(message)
     || (wantsMore(message) && (documentSave(message) || documentChange(message)) && (/\b(?:find|open|read|search|look\s+up|rename|move|copy)\b/i.test(message) || wantsSiteJob(spoken)));
 }
+const FILE_WORD = /\b(?:files?|folders?)\b|फ़ाइल|फ़ाइल|फाइल|फ़ोल्डर|फ़ोल्डर|फोल्डर|ফাইল|ফোল্ডার/iu;
+const FILE_DOING = /\b(?:banao|bana\s*do|karo|kar\s*do|kardo|dhoo?ndh?o|kholo|khol\s*do|padho|rakho|rakh\s*do|batao|koro|kore\s*dao|khoj[oa]|poro)\b|बना|कर|ढूँढ|ढूंढ|खोल|पढ़|पढ़|रख|बता|বানা|কর|খোঁজ|খুঁজ|খোল|পড়|পড়|রাখ|বল/iu;
+const FILE_DELETING = /\b(?:hatao|hata\s*do|mitao|mita\s*do|muche?)\b|हटा|मिटा|डिलीट|মুছ|ডিলিট/iu;
+const ONE_PLAN = "Your last reply had several calls. Put every step into one single do_pc_job call.";
+const PC_JOB_NOTE = "This message is about their files or a job on the PC: do_pc_job does all of it. Call it now, once, with the whole plan. The names as they said them are enough: never ask them for a path, an ending, a folder or a permission first, and leave folder empty when they named none. Only a question that needs none of their files is answered in words.";
 /** What a plan does by itself, so these are not offered next to it. */
 const PC_JOB_FILES = new Set(["find_file", "read_file", "create_file", "move_file", "rename_file", "copy_file"]);
 const PC_JOB_PARTS = new Set(["save_document", "read_document", "change_document", "do_on_website", "open_own_browser", "read_web_page", "open_on_pc", "open_computer_app", "act_in_owner_tab"]);
@@ -1845,6 +1852,8 @@ export class ConversationBrain {
   private readonly catalog?: ConversationBrainOptions["catalog"];
   private readonly openKnownSite?: ConversationBrainOptions["openKnownSite"];
   private readonly pcJob?: PcJob;
+  /** "Which one do you mean?": a short answer to it ("the one in Money") goes back to the plan. */
+  private pcQuestion = "";
   private readonly siteJob?: ConversationBrainOptions["siteJob"];
   private readonly goOnSiteJob?: ConversationBrainOptions["goOnSiteJob"];
   private readonly desktop?: ConversationBrainOptions["desktop"];
@@ -2022,7 +2031,8 @@ export class ConversationBrain {
 
   /** Tools for this turn, what Bakshi can do right now, and notes for what has nothing configured. */
   private async toolsFor(message: string, before = ""): Promise<TurnOffer> {
-    const wanted = BINDINGS.filter((binding) => binding.offered(message));
+    const answers = !!this.pcQuestion && before.trim() === this.pcQuestion;
+    const wanted = BINDINGS.filter((binding) => binding.offered(message) || (answers && binding.name === "do_pc_job"));
     const catalog = await this.loadCatalog();
     const search = this.geminiSearchEnabled();
     const about = describeAbilities((name) => {
@@ -2046,7 +2056,7 @@ export class ConversationBrain {
     const quick = !!this.liveFacts && !search && !catalog.webSearch && (asksLive || (!studying && !talking && Date.now() < this.liveUntil));
     if (quick && asksLive) this.liveUntil = Date.now() + LIVE_FOLLOW_UP_MS;
     // In a lesson or another way of talking, a file is a course file or the draft they just made together.
-    const job = !!this.pcJob && catalog.fileToolsEnabled === true && !studying && !now && !talking && wantsPcJob(message);
+    const job = !!this.pcJob && catalog.fileToolsEnabled === true && !studying && !now && !talking && (answers || wantsPcJob(message));
     for (const binding of wanted) {
       if (!this.hasSource(binding.name, catalog)) continue;
       if (job ? PC_JOB_FILES.has(binding.name) || (wantsMore(message) && PC_JOB_PARTS.has(binding.name)) : binding.name === "do_pc_job") continue;
@@ -2356,6 +2366,7 @@ export class ConversationBrain {
       ...(lesson ? [startsPlan(invocation.message, replies[0])].filter(note => note !== undefined) : []),
       ...(lesson ? [source === "voice" ? TALK : LAYOUT] : []),
       ...(offer.way ? [offer.way] : []),
+      ...(offer.tools?.some(({ name }) => name === "do_pc_job") && !invocation.confirmationId ? [PC_JOB_NOTE] : []),
       // "Okay" to his question had no tool, and he said songs need an app list (owner, 2026-12-24).
       ...(this.youtubeMusic?.waits?.() ? ["The song they asked for waits only for one click on Yes, on the card on Bakshi's screen. If they say yes or ask about it, tell them that; nothing else is missing."] : []),
       ...(seen ? [seen.note] : [])].join("\n");
@@ -2410,6 +2421,11 @@ export class ConversationBrain {
       }
       if (lastTool === "read_owner_tab") return tabLine("afterRead", language ?? "en");
       if (lastTool) throw new Error("Clipboard results cannot trigger an additional tool.");
+      // Nothing ran yet, so a job in several calls is simply asked for again as one.
+      if (calls.length > 1 && calls.some(({ name }) => name === "do_pc_job") && remaining > 1 && !system.endsWith(ONE_PLAN)) {
+        system += `\n${ONE_PLAN}`;
+        continue;
+      }
       if (calls.length !== 1 || !response.output) throw new Error("Malformed conversation tool response.");
       continuation.push(...response.output);
       const call = calls[0];
@@ -2822,6 +2838,7 @@ export class ConversationBrain {
         const ready = await spec.prepare();
         saved = { id: ready.id, match: spec.match, preview: ready.preview, discard: spec.discard };
       } catch (error) {
+        if (error instanceof PcJobQuestion) this.pcQuestion = error.message;
         if (error instanceof PcJobQuestion) return JSON.stringify({ state: "question", answer: error.message });
         return JSON.stringify({ ok: false, succeeded: false, error: safeToolError(error) });
       }

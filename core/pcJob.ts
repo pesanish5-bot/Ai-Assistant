@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 import { plainLine, SEARCH_ENGINE, type BrowserJobInput, type JobCheck } from "./browserJob.ts";
 import type { createDocumentTool } from "./integrations/documents.ts";
@@ -173,7 +173,7 @@ export class PcJob {
   private rootNames(): string { return this.roots().map(root => path.basename(root)).join(", "); }
 
   /** The one file meant by a name as people say it: "budget notes" is budget-notes.txt. */
-  private findFile(asked: string, made: Map<string, string>, say: (typeof WORDS)[PcJobLanguage]): string {
+  private findFile(asked: string, made: Map<string, string>, say: (typeof WORDS)[PcJobLanguage], message: string, folders = false): string {
     const value = asked.trim();
     if (!value) throw new Error("This step needs the name of a file.");
     for (const [name, file] of made) if (flat(name) === flat(path.basename(value)) || flat(path.parse(name).name) === flat(path.basename(value))) return file;
@@ -186,21 +186,28 @@ export class PcJob {
     const wanted = words(name), inFolder = words(parts.join(" "));
     if (!wanted.length) throw new Error("This step needs the name of a file.");
     const fits = (entry: string) => { const has = new Set(words(entry)); return wanted.every(word => has.has(word)); };
-    const { found } = this.options.files.search((entry, directory, parent) => !directory && fits(entry) && inFolder.every(word => words(parent).includes(word)));
+    const { found } = this.options.files.search((entry, directory, parent) => (folders || !directory) && fits(entry) && inFolder.every(word => words(parent).includes(word)));
     const exact = found.filter(file => flat(path.basename(file)) === flat(name));
     const stem = found.filter(file => flat(path.parse(file).name) === flat(name));
     const best = exact.length ? exact : stem.length ? stem : found;
+    // An ending the owner never said was guessed.
+    const bare = path.parse(name).name;
+    if (!best.length && bare !== name && !flat(message).includes(flat(name))) return this.findFile([...parts, bare].join("/"), made, say, message, folders);
+    if (!best.length && inFolder.length && !inFolder.every(word => words(message).includes(word))) return this.findFile(name, made, say, message, folders);
     if (!best.length) throw new PcJobQuestion(say.none(name, this.rootNames()));
     if (best.length > 1) throw new PcJobQuestion(say.several(best.slice(0, 5).map(file => this.shown(file)).join("; ")));
     return best[0]!;
   }
 
-  private findFolder(asked: string, say: (typeof WORDS)[PcJobLanguage]): string {
+  private findFolder(asked: string, say: (typeof WORDS)[PcJobLanguage], message: string): string | undefined {
     const value = asked.trim();
+    if (!value) return undefined;
     if (path.isAbsolute(value)) return this.options.files.allowed(value);
     const parts = value.split(/[\\/]/).filter(Boolean), name = flat(parts.pop() ?? "").replace(/^(?:the|my) | folder$/g, ""), above = words(parts.join(" "));
     const roots = this.roots().filter(root => flat(path.basename(root)) === name);
     const found = roots.length ? roots : this.options.files.search((entry, directory, parent) => directory && flat(entry) === name && above.every(word => words(parent).includes(word))).found;
+    // The model made this folder up ("Documents\\Bakshi", 2027-01-02): then it is as if none was named.
+    if (!found.length && !words(name).every(word => words(message).includes(word))) return undefined;
     if (!found.length) throw new PcJobQuestion(say.noFolder(value, this.rootNames()));
     if (found.length > 1) throw new PcJobQuestion(say.folders(found.slice(0, 5).map(folder => this.shown(folder)).join("; ")));
     return found[0]!;
@@ -266,7 +273,7 @@ export class PcJob {
           return { checked, say: answer, result: answer };
         } });
       } else if (step.do === "read") {
-        const file = this.findFile(step.file, made, say), question = oneLine(step.text);
+        const file = this.findFile(step.file, made, say, message), question = oneLine(step.text);
         if (!question) throw new Error("A read step needs the question in text.");
         if (!made.has(path.basename(file)) && !DOCUMENT.test(file)) files.read(file);
         steps.push({ kind: step.do, number, line: `Read ${file} and answer: ${question}`, short: `Read ${this.shown(file)}: ${cut(question, 80)}`, what: path.basename(file),
@@ -275,7 +282,7 @@ export class PcJob {
         const name = this.newName(step.to, "");
         if (!TEXT_FILE.test(name) && !DOCUMENT.test(name)) throw new Error("A new file ends in .txt, .md, .csv, .docx or .pdf.");
         if (!step.text.trim()) throw new Error("A new file needs its text.");
-        const target = free(step.folder.trim() ? this.findFolder(step.folder, say) : this.roots()[0]!, name);
+        const target = free(this.findFolder(step.folder, say, message) ?? this.roots()[0]!, name);
         const from = [...step.text.matchAll(/\{(\d+)\}/g)].map(match => Number(match[1]));
         for (const source of from) if (!steps.some(({ kind, number }) => number === source && (kind === "website" || kind === "read"))) throw new Error(`{${source}} is not an earlier website or read step.`);
         const unused = steps.filter(({ kind, number }) => (kind === "website" || kind === "read") && !used.has(number));
@@ -294,11 +301,11 @@ export class PcJob {
           return await this.holdsText(target, text) ? { checked: "yes", say: say.saved(where(target)) } : { checked: "unknown", say: say.unread(where(target)) };
         } });
       } else if (step.do === "convert") {
-        const file = this.findFile(step.file, made, say), ready = !made.has(path.basename(file));
+        const file = this.findFile(step.file, made, say, message), ready = !made.has(path.basename(file));
         const name = this.newName(step.to, "");
         if (!TEXT_FILE.test(name) && !DOCUMENT.test(name)) throw new Error("`to` needs the new name with its ending: .pdf, .docx, .txt, .md or .csv.");
         if (!DOCUMENT.test(file) && !TEXT_FILE.test(file)) throw new Error("Only .txt, .md, .csv, .docx and .pdf files can be converted.");
-        const target = free(step.folder.trim() ? this.findFolder(step.folder, say) : path.dirname(file), name);
+        const target = free(this.findFolder(step.folder, say, message) ?? path.dirname(file), name);
         // Word keeps the look of a document; plain text goes in as it is, and none of it goes to a model.
         const word = DOCUMENT.test(file) && DOCUMENT.test(target);
         const change = () => documents.prepareChange({ source: file, target, edits: [] });
@@ -316,13 +323,15 @@ export class PcJob {
           return await this.holdsText(target, text) ? { checked: "yes", say: say.saved(where(target)) } : { checked: "unknown", say: say.unread(where(target)) };
         } });
       } else if (step.do === "rename" || step.do === "move" || step.do === "copy") {
-        const file = this.findFile(step.file, made, say), ending = path.extname(file);
+        const file = this.findFile(step.file, made, say, message, step.do !== "copy"), directory = statSync(file, { throwIfNoEntry: false })?.isDirectory() === true;
+        const ending = directory ? "" : path.extname(file);
         let name = this.newName(step.to, path.basename(file));
-        if (!path.extname(name)) name += ending;
+        if (!directory && !path.extname(name)) name += ending;
         // A harmless file must not become one that runs.
-        if (path.extname(name).toLowerCase() !== ending.toLowerCase() && !TEXT_FILE.test(name)) throw new Error(`The new name has to end in ${ending} too. To make another kind of file, use convert.`);
-        if (step.do !== "rename" && !step.folder.trim() && !step.to.trim()) throw new Error("Say where it goes in folder.");
-        const target = path.join(step.do !== "rename" && step.folder.trim() ? this.findFolder(step.folder, say) : path.dirname(file), name);
+        if (!directory && path.extname(name).toLowerCase() !== ending.toLowerCase() && !TEXT_FILE.test(name)) throw new Error(`The new name has to end in ${ending} too. To make another kind of file, use convert.`);
+        const folder = step.do === "rename" ? undefined : this.findFolder(step.folder, say, message);
+        if (step.do !== "rename" && !folder && !step.to.trim()) throw new Error("Say in folder where it goes, with the name the user gave.");
+        const target = path.join(folder ?? path.dirname(file), name);
         if (taken.has(target.toLowerCase())) throw new Error("Two steps would make the same file.");
         const action = `${step.do}_file` as const, change = { path: file, target };
         if (made.has(path.basename(file))) await this.create(`${target}.${randomUUID().slice(0, 8)}.txt`, "x", false);
@@ -336,7 +345,7 @@ export class PcJob {
           return { checked: "yes", say: step.do === "rename" ? say.renamed(path.basename(file), name) : step.do === "move" ? say.moved(where(target)) : say.copied(where(target)) };
         } });
       } else {
-        const file = step.file.trim() ? this.findFile(step.file, made, say) : "";
+        const file = step.file.trim() ? this.findFile(step.file, made, say, message) : "";
         if (file && !OPENABLE.test(file)) throw new Error("This kind of file is not opened by a job.");
         const url = step.site.trim() && !/^https:\/\//i.test(step.site.trim()) ? `https://${step.site.trim()}` : step.site.trim();
         const item: DesktopItem = file ? { name: "", url: "", file } : { name: step.to.trim() || (url ? "Edge" : ""), url };
