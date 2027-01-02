@@ -123,6 +123,19 @@ test("a folder or an ending the model made up does not stop the job; a short ans
   assert.match(s.requests.at(-1)!.system, /do_pc_job does all of it/);
 });
 
+test("a folder in the wrong place still is the folder, and the copy is renamed, not the original (2027-01-02)", async t => {
+  const s = await setup(t);
+  assert.match(await s.say("Find my budget notes, copy them to the Applications folder, and rename the copy to january.txt.", [{ steps: [step("copy", { file: "budget-notes", to: "Applications" }), step("rename", { file: "budget-notes", to: "january.txt" })] }]), /is now called january\.txt\.$/);
+  assert.ok(existsSync(s.at("Applications/january.txt")) && existsSync(s.at("Money/budget-notes.txt")));
+});
+
+test("words instead of the job get one more try (2027-01-02)", async t => {
+  const s = await setup(t);
+  assert.equal(await s.say("Find my file budget-notes and tell me the rent", []), "No tool.");
+  assert.equal(s.requests.length, 2);
+  assert.match(s.requests[1]!.system, /nothing has been done/);
+});
+
 test("reading: the answer counts only with its words and numbers in the file", async t => {
   const ask = { steps: [step("read", { file: "budget-notes", text: "How much is the hostel rent?" })] }, say = "Find my file budget-notes and tell me how much the hostel rent is.";
   const good = await setup(t, { reads: { proof: "Hostel rent: 6200", found: true, answer: "The hostel rent is 6,200." } });

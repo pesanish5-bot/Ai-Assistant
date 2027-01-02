@@ -707,6 +707,7 @@ const FILE_WORD = /\b(?:files?|folders?)\b|फ़ाइल|फ़ाइल|फ�
 const FILE_DOING = /\b(?:banao|bana\s*do|karo|kar\s*do|kardo|dhoo?ndh?o|kholo|khol\s*do|padho|rakho|rakh\s*do|batao|koro|kore\s*dao|khoj[oa]|poro)\b|बना|कर|ढूँढ|ढूंढ|खोल|पढ़|पढ़|रख|बता|বানা|কর|খোঁজ|খুঁজ|খোল|পড়|পড়|রাখ|বল/iu;
 const FILE_DELETING = /\b(?:hatao|hata\s*do|mitao|mita\s*do|muche?)\b|हटा|मिटा|डिलीट|মুছ|ডিলিট/iu;
 const ONE_PLAN = "Your last reply had several calls. Put every step into one single do_pc_job call.";
+const ACT_NOW = "You answered in words, so nothing has been done and nothing was looked at. Call do_pc_job now with the steps for what they asked. Every folder they name is an ordinary folder of theirs, and the app says itself what it cannot find. Only if the message needs none of their files, give your answer again.";
 const PC_JOB_NOTE = "This message is about their files or a job on the PC: do_pc_job does all of it. Call it now, once, with the whole plan. The names as they said them are enough: never ask them for a path, an ending, a folder or a permission first, and leave folder empty when they named none. Only a question that needs none of their files is answered in words.";
 /** What a plan does by itself, so these are not offered next to it. */
 const PC_JOB_FILES = new Set(["find_file", "read_file", "create_file", "move_file", "rename_file", "copy_file"]);
@@ -2396,6 +2397,11 @@ export class ConversationBrain {
       const calls = response.toolCalls ?? [];
       if (!calls.length) {
         if (!response.text.trim()) throw new Error("Conversation returned no text.");
+        // "I'll check your notes right away", and then nothing (2027-01-02).
+        if (!continuation.length && offered?.some(({ name }) => name === "do_pc_job") && remaining > 1 && !system.endsWith(ACT_NOW)) {
+          system += `\n${ACT_NOW}`;
+          continue;
+        }
         const written = toolWrittenAsText(response.text);
         if (written) return toolMisuseReply(written);
         const said = (drawn ? plainWords : plainMath)(squares(response.text));

@@ -213,6 +213,12 @@ export class PcJob {
     return found[0]!;
   }
 
+  private folderNamed(asked: string): string | undefined {
+    const name = flat(path.basename(asked.trim())).replace(/^(?:the|my) | folder$/g, "");
+    const found = this.options.files.search((entry, directory) => directory && flat(entry) === name).found;
+    return found.length === 1 ? found[0] : undefined;
+  }
+
   /** A path without the part that is the same for every file of the owner. */
   private shown(file: string): string {
     const home = process.env.USERPROFILE;
@@ -325,11 +331,13 @@ export class PcJob {
       } else if (step.do === "rename" || step.do === "move" || step.do === "copy") {
         const file = this.findFile(step.file, made, say, message, step.do !== "copy"), directory = statSync(file, { throwIfNoEntry: false })?.isDirectory() === true;
         const ending = directory ? "" : path.extname(file);
-        let name = this.newName(step.to, path.basename(file));
+        // "Copy it to Applications" came as a new name once, and would have made "Applications.txt" (2027-01-02).
+        const into = step.do !== "rename" && !step.folder.trim() && step.to.trim() && !path.extname(step.to) ? this.folderNamed(step.to) : undefined;
+        let name = this.newName(into ? "" : step.to, path.basename(file));
         if (!directory && !path.extname(name)) name += ending;
         // A harmless file must not become one that runs.
         if (!directory && path.extname(name).toLowerCase() !== ending.toLowerCase() && !TEXT_FILE.test(name)) throw new Error(`The new name has to end in ${ending} too. To make another kind of file, use convert.`);
-        const folder = step.do === "rename" ? undefined : this.findFolder(step.folder, say, message);
+        const folder = step.do === "rename" ? undefined : into ?? this.findFolder(step.folder, say, message);
         if (step.do !== "rename" && !folder && !step.to.trim()) throw new Error("Say in folder where it goes, with the name the user gave.");
         const target = path.join(folder ?? path.dirname(file), name);
         if (taken.has(target.toLowerCase())) throw new Error("Two steps would make the same file.");
