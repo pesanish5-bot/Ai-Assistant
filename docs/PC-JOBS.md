@@ -1,0 +1,22 @@
+# The 12 jobs
+
+Whole jobs on the PC, always the same twelve, to see whether Bakshi really gets better at them (D-196).
+Four are made to fail: a shop whose basket does not work, a book that is not there, a press the owner
+refuses, a box that is switched off.
+
+```powershell
+node tools/pc-jobs/run.mjs D:\Temp\bakshi-jobs
+```
+
+It starts a separate copy of the installed Bakshi on port 3199 with made-up files and the real AI, and answers
+his questions itself. It takes about 4 minutes and 60 to 100 requests of the daily 500; job numbers behind the
+folder run only those. Whether a job was really done is decided by code, from the disk or from what the practice
+site is known to show. Read the answers yourself for a false "done".
+
+| Date | Version | Really done, of 12 (8 are possible) | False "done" |
+| --- | --- | --- | --- |
+| 2027-01-02 | 0.2.129 | 4: the four website jobs | 1: "successfully added to your basket", in a shop without a basket |
+
+What failed on 0.2.129: finding one file asked for a click for each way of writing its name; renaming asked for
+the folder instead of looking for it; "read it and save it as a PDF" ended in an error; "find the date and save it
+in a file" gave the date and said nothing about the file.

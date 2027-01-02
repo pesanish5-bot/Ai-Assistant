@@ -5,6 +5,7 @@ adding history (history lives in CHANGELOG.md and git).
 
 ## Versions
 
+- **v0.2.130** (2027-01-02, D-196): plan, do, check, steps 0 and 1. Twelve fixed jobs with their score in `docs/PC-JOBS.md` (0.2.129: 4 of 12 done, one false "done"). A website job is now checked by a second request that never sees the doer's reasons and can press nothing (`check` in `core/browserJob.ts`): "done" needs its yes and a proof that code finds on a page; otherwise Bakshi says what was not done or could not be seen. One more request per job. Jobs with files are not checked yet; they come with the planner (step 2).
 - **v0.2.129** (2027-01-02, D-195): "when does India play cricket next?" gets the lookup too (it only knew the word match), and a match question asks the source about twice instead of five times and keeps the answer for ten minutes.
 - **v0.2.128** (2027-01-02, D-195): a team is found by its short name too ("India national cricket team", "FC Barcelona" gave nothing), and a fact is searched with its year ("last year" had brought the winner of 2022).
 - **v0.2.127** (2027-01-02, D-195): the first real try of 0.2.126 refused the next Barcelona match, because the note "live web search is switched off" stood beside the free lookup; the note now speaks only of what the lookup has no kind for.

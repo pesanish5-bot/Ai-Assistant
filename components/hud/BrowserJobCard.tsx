@@ -26,6 +26,8 @@ export function useBrowserJob() {
   return [job, setJob] as const;
 }
 
+const CHECKED = { yes: "Done and checked", no: "Not done", unknown: "Could not be checked" };
+
 export default function BrowserJobCard({ job, onChange }: { job: BrowserJobView; onChange: (job: BrowserJobView | null) => void }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -62,6 +64,7 @@ export default function BrowserJobCard({ job, onChange }: { job: BrowserJobView;
   return (
     <div className={s.jobCard}>
       <p className={s.panelHint}>{job.goal}</p>
+      {ended && job.checked && <p><strong>{CHECKED[job.checked]}</strong></p>}
       <p role="status">{ended ? job.answer : job.steps.at(-1) ?? "Opening the page…"}</p>
       {job.steps.length > 0 && (
         <details>

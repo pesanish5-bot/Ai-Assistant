@@ -9,14 +9,14 @@ import { wantsSiteJob } from "../core/brain.ts";
 import { BrowserJob, MAX_JOB_STEPS } from "../core/browserJob.ts";
 import type { AgentBrowserRunner } from "../core/integrations/browser.ts";
 import { OwnBrowser } from "../core/integrations/ownBrowser.ts";
-import type { LanguageModelProvider } from "../core/llm.ts";
+import { ModelProviderError, type LanguageModelProvider } from "../core/llm.ts";
 import { MemoryLogger } from "../core/observability.ts";
 
 const HOME = "https://uni.example.com/";
 type Item = { role: string; name: string; attrs?: Record<string, string>; go?: string };
 
 /** A small made-up website behind the browser tool, and a brain that plays back its steps. */
-async function site(t: TestContext, items: Record<string, Item>, plan: Array<Record<string, unknown>>, options: { forms?: number; jobs?: boolean; login?: boolean; clickWaitMs?: number; replyWaitMs?: number } = {}) {
+async function site(t: TestContext, items: Record<string, Item>, plan: Array<Record<string, unknown>>, options: { forms?: number; jobs?: boolean; login?: boolean; clickWaitMs?: number; replyWaitMs?: number; verdict?: Record<string, unknown> | Error } = {}) {
   const dataDir = await realpath(await mkdtemp(path.join(tmpdir(), "bakshi-job-")));
   await mkdir(path.join(dataDir, "config"));
   const list = path.join(dataDir, "config", "browser-allowlist.json");
@@ -49,9 +49,16 @@ async function site(t: TestContext, items: Record<string, Item>, plan: Array<Rec
   const browser = new OwnBrowser({ dataDir, logger: new MemoryLogger(), settleMs: 0, actionLog: new AppendOnlyActionLog(dataDir), runner,
     enabled: () => true, edgePath: () => path.join(dataDir, "msedge.exe"), resolver: async () => ["93.184.216.34"] });
   const asked: Array<Record<string, unknown>> = [];
+  const checks: Array<Record<string, unknown>> = [];
   const model: LanguageModelProvider = { id: "stand-in", generate: async request => {
     assert.equal(request.noProviderFallback, true);
-    asked.push(JSON.parse(request.messages[0].content) as Record<string, unknown>);
+    const content = JSON.parse(request.messages[0].content) as Record<string, unknown>;
+    if ("claim" in content) {
+      checks.push(content);
+      if (options.verdict instanceof Error) throw options.verdict;
+      return { text: JSON.stringify(options.verdict ?? { result: "yes", proof: "Exam on 5 May." }), model: "stand-in" };
+    }
+    asked.push(content);
     return { text: JSON.stringify(plan[Math.min(asked.length, plan.length) - 1]), model: "stand-in" };
   } };
   const told: string[] = [];
@@ -59,7 +66,7 @@ async function site(t: TestContext, items: Record<string, Item>, plan: Array<Rec
   t.after(async () => { await browser.close(); await rm(dataDir, { recursive: true, force: true }); });
   const pressed = () => commands.filter(command => /^(?:click|press|fill|select)\b/.test(command));
   const until = async (ready: () => boolean) => { for (let i = 0; i < 400 && !ready(); i++) await pause(5); assert.ok(ready()); };
-  return { browser, job, asked, told, commands, pressed, until, list, go: (goal = "When is the exam?") => job.startKnown({ url: `${HOME}?private=words`, name: "uni", goal }) };
+  return { browser, job, asked, checks, told, commands, pressed, until, list, go: (goal = "When is the exam?") => job.startKnown({ url: `${HOME}?private=words`, name: "uni", goal }) };
 }
 const DONE = { action: "done", answer: "The exam is on 5 May." };
 
@@ -107,6 +114,7 @@ test("a step that sends something waits for the owner's click", async t => {
     await f.until(() => f.job.view()?.phase === "done");
     assert.equal(f.pressed().includes("click @e2"), allowed);
     assert.equal(f.asked.at(-1)?.lastStep, !allowed, "after a No he only reports");
+    assert.equal(f.job.view()?.checked, allowed ? "yes" : "unknown", "after the owner's No it is never done, whatever the check says");
     await f.until(() => f.told.length === 1);
   }
   const late = await site(t, items, plan, { jobs: true, clickWaitMs: 20 });
@@ -157,9 +165,9 @@ test("a page that moves to another site ends the job, even when that site is all
 });
 
 test("a job ends at its step limit, and Stop ends it at once", async t => {
-  const wander = { action: "scroll", answer: "I did not find it." };
+  const wander = { action: "scroll", answer: "I did not find it.", reached: false };
   const f = await site(t, {}, [wander], { jobs: true });
-  assert.deepEqual(await f.go(), { state: "done", answer: "I did not find it." });
+  assert.deepEqual(await f.go(), { state: "not_done", answer: "I did not find it." });
   assert.equal(f.asked.length, MAX_JOB_STEPS);
 
   const g = await site(t, { e1: { role: "button", name: "Send" } }, [{ action: "click", ref: "e1" }], { jobs: true });
@@ -174,6 +182,30 @@ test("a job ends at its step limit, and Stop ends it at once", async t => {
   assert.deepEqual(g.told, [], "the owner stopped it, so there is no news");
 });
 
+test("only a yes with its proof on a page counts as done, and the check hears none of the doer's reasons", async t => {
+  const plan = [{ action: "click", ref: "e1", say: "Putting it in", notes: "SECRET NOTE" }, { action: "done", answer: "It is in your basket.", reached: true }];
+  const cases: Array<[Record<string, unknown> | Error, string, RegExp]> = [
+    [{ result: "yes", proof: "exam ON 5 may" }, "done", /^It is in your basket\.$/],
+    [{ result: "yes", proof: "Your basket: 1 item" }, "not_sure", /^It is in your basket\. But I could not see/],
+    [{ result: "yes" }, "not_sure", /could not see/],
+    [{ result: "no", say: "I pressed the button, but the basket stayed empty." }, "not_done", /^I pressed the button, but the basket stayed empty\.$/],
+    [{ result: "cannot tell", say: "I pressed it. The page shows no basket." }, "not_sure", /^I pressed it\. The page shows no basket\.$/],
+    [new ModelProviderError("rate_limit"), "not_sure", /could not see/],
+  ];
+  for (const [verdict, state, answer] of cases) {
+    const f = await site(t, { e1: { role: "link", name: "Basket", attrs: { href: "/basket" } } }, plan, { jobs: true, verdict });
+    const reply = await f.go() as { state: string; answer: string };
+    assert.equal(reply.state, state);
+    assert.match(reply.answer, answer);
+    assert.equal(f.checks.length, 1);
+    assert.match(JSON.stringify(f.checks[0]), /"claim":"It is in your basket\.".*click .{1,3}Basket.{1,3} worked/);
+    assert.doesNotMatch(JSON.stringify(f.checks[0]), /SECRET NOTE/);
+  }
+  const honest = await site(t, {}, [{ action: "done", answer: "They do not have it.", reached: false }], { jobs: true });
+  assert.deepEqual(await honest.go(), { state: "not_done", answer: "They do not have it." });
+  assert.equal(honest.checks.length, 0, "no second opinion on an honest no");
+});
+
 test("jobs are offered for something to do on a site, not for every message", () => {
   const mine = ["Student portal (uni.example.com)", "Library (books.example.org)"];
   for (const yes of ["Find the exam dates on the university website", "search wikipedia for black holes", "check library for my book", "fill the form on example.com", "पोर्टल पर रिजल्ट देखो"]) assert.ok(wantsSiteJob(yes, mine), yes);
@@ -183,7 +215,7 @@ test("jobs are offered for something to do on a site, not for every message", ()
 test("a robot check is left to the owner, the page stays open, and he goes on from that page", async t => {
   const f = await site(t, {}, [{ action: "done", answer: "They want a check. Please do it on my screen.", blocked: true }, DONE], { jobs: true });
   assert.equal(f.job.blocked, undefined);
-  assert.equal((await f.go())?.state, "done");
+  assert.equal((await f.go())?.state, "not_done");
   assert.deepEqual(f.job.blocked, { goal: "When is the exam?", host: "uni.example.com" });
   assert.equal(f.browser.isOpen, true, "the owner needs the page");
   assert.deepEqual(await f.job.goOn(), { state: "done", answer: "The exam is on 5 May." });
