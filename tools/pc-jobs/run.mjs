@@ -53,7 +53,7 @@ const call = async (route, body) => {
 const ask = async body => (await call("/api/bakshi", { ...body, source: "text" }));
 
 async function run(job, number) {
-  const sessionId = `job-${number}`, began = Date.now(), pressed = [], approved = [];
+  const sessionId = `job-${number}-${Date.now()}`, began = Date.now(), pressed = [], approved = [];
   const before = (await call("/api/own-browser/job")).job?.id;
   let site, over = false;
   const watch = (async () => {
@@ -90,13 +90,14 @@ async function run(job, number) {
 try {
   for (let i = 0; i < 60 && !(await fetch(origin).then(r => r.ok, () => false)); i++) await wait(500);
   const results = [];
-  for (const [index, job] of JOBS.entries()) {
-    if (only.length && !only.includes(index + 1)) continue;
+  // A job number given twice runs twice: the AI does not always answer the same.
+  for (const index of only.length ? only.map(number => number - 1) : JOBS.keys()) {
+    const job = JOBS[index];
     const result = await run(job, index + 1).catch(error => ({ number: index + 1, really: false, said: `TEST ERROR ${error.message}`, steps: 0, seconds: 0 }));
     results.push(result);
     console.log(`${result.number}. ${result.can === false ? "[made to fail] " : ""}really done: ${result.really ? "YES" : "no"} | checker: ${result.checked ?? "-"} | ${result.seconds} s, ${result.steps} steps | clicks: ${result.approved?.join(", ") || "-"}\n   ${result.said.replace(/\s+/g, " ").slice(0, 420)}`);
     // The free key allows 15 requests a minute, shared with the real Bakshi.
-    await wait(Math.max(0, (result.steps + 3) * 4_000 - result.seconds * 1000));
+    await wait(Math.max(0, (result.steps + 4) * 4_000 - result.seconds * 1000));
   }
   const name = `result-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
   writeFileSync(path.join(root, name), JSON.stringify(results, null, 2));
