@@ -70,7 +70,7 @@ const WORDS = {
     unread: (where: string) => `I made ${where}, but I could not read it back to check it.`,
     worked: (answer: string) => `I think: ${answer} But I could not find exactly that in the file, so please check it.`,
     failed: (what: string, why: string) => `That did not work: ${what}. ${why}`.trim(), rest: (what: string) => `So I did not do the rest: ${what}.`,
-    stopped: "Stopped.", stoppedIn: (what: string) => `Stopped. I was busy with ${what}, so check whether that happened.`, noModel: "My AI model did not answer.",
+    stopped: "Stopped.", stoppedIn: (what: string) => `Stopped. I was busy with ${what}, so check whether that happened.`, noModel: "My AI model did not answer.", notIn: (name: string) => `I read ${name}, but it does not say that.`,
     none: (name: string, roots: string) => `I found no file called “${name}”. I can only look in ${roots}.`, several: (names: string) => `More than one file fits: ${names}. Which one do you mean?`,
     noFolder: (name: string, roots: string) => `I found no folder “${name}”. I can only use ${roots}, and the folders in them.`, folders: (names: string) => `More than one folder fits: ${names}. Which one do you mean?`,
     click: (label: string) => `I need your click in the browser panel before I press ${label}.`,
@@ -82,7 +82,7 @@ const WORDS = {
     unread: (where: string) => `मैंने फ़ाइल बनाई: ${where}। पर जाँचने के लिए उसे वापस पढ़ नहीं पाया।`,
     worked: (answer: string) => `मुझे लगता है: ${answer} पर ठीक यही बात फ़ाइल में नहीं मिली, इसलिए एक बार देख लो।`,
     failed: (what: string, why: string) => `यह नहीं हुआ: ${what}। ${why}`.trim(), rest: (what: string) => `इसलिए बाकी काम नहीं किया: ${what}।`,
-    stopped: "रोक दिया।", stoppedIn: (what: string) => `रोक दिया। मैं ${what} पर काम कर रहा था, देख लो कि वह हुआ या नहीं।`, noModel: "मेरे AI मॉडल ने जवाब नहीं दिया।",
+    stopped: "रोक दिया।", stoppedIn: (what: string) => `रोक दिया। मैं ${what} पर काम कर रहा था, देख लो कि वह हुआ या नहीं।`, noModel: "मेरे AI मॉडल ने जवाब नहीं दिया।", notIn: (name: string) => `मैंने ${name} पढ़ी, पर उसमें यह नहीं लिखा है।`,
     none: (name: string, roots: string) => `“${name}” नाम की फ़ाइल नहीं मिली। मैं सिर्फ़ ${roots} में देख सकता हूँ।`, several: (names: string) => `एक से ज़्यादा फ़ाइलें मिलीं: ${names}। कौन सी?`,
     noFolder: (name: string, roots: string) => `“${name}” फ़ोल्डर नहीं मिला। मैं सिर्फ़ ${roots} और उनके अंदर के फ़ोल्डर इस्तेमाल कर सकता हूँ।`, folders: (names: string) => `एक से ज़्यादा फ़ोल्डर मिले: ${names}। कौन सा?`,
     click: (label: string) => `“${label}” दबाने से पहले ब्राउज़र पैनल में तुम्हारा क्लिक चाहिए।`,
@@ -94,7 +94,7 @@ const WORDS = {
     unread: (where: string) => `ফাইলটা বানিয়েছি: ${where}। কিন্তু মিলিয়ে দেখার জন্য আবার পড়তে পারিনি।`,
     worked: (answer: string) => `আমার মনে হয়: ${answer} কিন্তু ঠিক এটাই ফাইলে পাইনি, তাই একবার দেখে নাও।`,
     failed: (what: string, why: string) => `এটা হয়নি: ${what}। ${why}`.trim(), rest: (what: string) => `তাই বাকিটা করিনি: ${what}।`,
-    stopped: "থামিয়ে দিয়েছি।", stoppedIn: (what: string) => `থামিয়ে দিয়েছি। আমি ${what} নিয়ে কাজ করছিলাম, সেটা হয়েছে কিনা দেখে নাও।`, noModel: "আমার AI মডেল উত্তর দেয়নি।",
+    stopped: "থামিয়ে দিয়েছি।", stoppedIn: (what: string) => `থামিয়ে দিয়েছি। আমি ${what} নিয়ে কাজ করছিলাম, সেটা হয়েছে কিনা দেখে নাও।`, noModel: "আমার AI মডেল উত্তর দেয়নি।", notIn: (name: string) => `আমি ${name} পড়েছি, কিন্তু সেখানে এটা লেখা নেই।`,
     none: (name: string, roots: string) => `“${name}” নামে কোনো ফাইল পাইনি। আমি শুধু ${roots}-এ দেখতে পারি।`, several: (names: string) => `একটার বেশি ফাইল মিলেছে: ${names}। কোনটা?`,
     noFolder: (name: string, roots: string) => `“${name}” ফোল্ডার পাইনি। আমি শুধু ${roots} আর তাদের ভেতরের ফোল্ডার ব্যবহার করতে পারি।`, folders: (names: string) => `একটার বেশি ফোল্ডার মিলেছে: ${names}। কোনটা?`,
     click: (label: string) => `“${label}” চাপার আগে ব্রাউজার প্যানেলে তোমার ক্লিক চাই।`,
@@ -374,6 +374,11 @@ export class PcJob {
     }
     const missing = forgotten(message, input.steps);
     if (missing) throw new Error(missing);
+    // "… Applications folder mein save karo": the plan saved it beside the original instead (2027-01-02).
+    const said = ` ${flat(withoutSites(message))} `;
+    const folders = said.includes(" folder ") ? files.search((entry, directory) => directory && (said.includes(` ${flat(entry)} folder `) || said.includes(` folder ${flat(entry)} `))).found : [];
+    const left = folders.find(folder => !steps.some(({ line }) => flat(line).includes(flat(folder))) && !folders.some(other => other !== folder && flat(path.basename(other)) === flat(path.basename(folder))));
+    if (left) throw new Error(`The plan leaves out the folder ${path.basename(left)}. Put it in the folder field of the step it belongs to.`);
     const reads = steps.some(({ kind }) => kind === "website" || kind === "read");
     const site = steps.some(({ kind }) => kind === "website");
     const summary = oneLine([`Do ${steps.length === 1 ? "this" : `these ${steps.length} steps`}:`, ...steps.map(({ short }, i) => `${steps.length === 1 ? "" : `${i + 1}) `}${short}${/[.?!…]$/.test(short) ? "" : "."}`),
@@ -472,8 +477,8 @@ export class PcJob {
     let value: { proof?: unknown; found?: unknown; answer?: unknown } = {};
     try { value = JSON.parse(reply.text.replace(/^\s*```(?:json)?|```\s*$/g, "").trim()) as typeof value ?? {}; } catch { /* asked for JSON, got none: no answer */ }
     const answer = typeof value.answer === "string" ? value.answer.replace(/[^\S\n]+/g, " ").trim().slice(0, 6_000) : "";
-    if (!answer) return { checked: "no", say: say.failed(path.basename(file), say.noModel) };
-    if (value.found !== true) return { checked: "no", say: answer };
+    if (value.found === false) return { checked: "no", say: answer || say.notIn(path.basename(file)) };
+    if (!answer || value.found !== true) return { checked: "no", say: say.failed(path.basename(file), say.noModel) };
     const has = ` ${flat(text)} `, proof = flat(typeof value.proof === "string" ? value.proof : "");
     // A number that is not in the file was worked out or made up.
     const numbers = (from: string) => (from.match(/\d[\d,.]*\d|\d/g) ?? []).map(number => number.replace(/[,.]/g, ""));

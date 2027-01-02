@@ -701,8 +701,10 @@ export function wantsPcJob(spoken: string): boolean {
   // "Meri budget-notes file ko PDF banao aur Applications folder mein save karo."
   if (FILE_WORD.test(message) && FILE_DOING.test(message)) return !FILE_DELETING.test(message);
   return fileFind(message) || fileCreate(message) || fileMove(message) || fileRename(message) || fileCopy(message)
-    || (wantsMore(message) && (documentSave(message) || documentChange(message)) && (/\b(?:find|open|read|search|look\s+up|rename|move|copy)\b/i.test(message) || wantsSiteJob(spoken)));
+    || ((documentSave(message) || documentChange(message)) && (FILE_BY_NAME.test(message) || wantsMore(message) && (/\b(?:find|open|read|search|look\s+up|rename|move|copy)\b/i.test(message) || wantsSiteJob(spoken))));
 }
+/** "my file budget-notes", "the Applications folder": only the plan finds these by name. */
+const FILE_BY_NAME = /\bfolders?\b|\b(?:my|the)\s+(?:[\w-]+\s+)?files?\s+[\w-]+/i;
 const FILE_WORD = /\b(?:files?|folders?)\b|फ़ाइल|फ़ाइल|फाइल|फ़ोल्डर|फ़ोल्डर|फोल्डर|ফাইল|ফোল্ডার/iu;
 const FILE_DOING = /\b(?:banao|bana\s*do|karo|kar\s*do|kardo|dhoo?ndh?o|kholo|khol\s*do|padho|rakho|rakh\s*do|batao|koro|kore\s*dao|khoj[oa]|poro)\b|बना|कर|ढूँढ|ढूंढ|खोल|पढ़|पढ़|रख|बता|বানা|কর|খোঁজ|খুঁজ|খোল|পড়|পড়|রাখ|বল/iu;
 const FILE_DELETING = /\b(?:hatao|hata\s*do|mitao|mita\s*do|muche?)\b|हटा|मिटा|डिलीट|মুছ|ডিলিট/iu;
@@ -2060,7 +2062,7 @@ export class ConversationBrain {
     const job = !!this.pcJob && catalog.fileToolsEnabled === true && !studying && !now && !talking && (answers || wantsPcJob(message));
     for (const binding of wanted) {
       if (!this.hasSource(binding.name, catalog)) continue;
-      if (job ? PC_JOB_FILES.has(binding.name) || (wantsMore(message) && PC_JOB_PARTS.has(binding.name)) : binding.name === "do_pc_job") continue;
+      if (job ? PC_JOB_FILES.has(binding.name) || ((wantsMore(message) || FILE_BY_NAME.test(message)) && PC_JOB_PARTS.has(binding.name)) : binding.name === "do_pc_job") continue;
       if (binding.name === "look_up_live" && !quick) continue;
       if (talking && (answeredBySeeing(binding.name, message) || (binding.name === "look_together" && !needsLookTogether(message)))) continue;
       if (binding.name === "act_in_owner_tab" && !wantsTabAction(message, !catalog.ownerTab!.connected ? "off" : catalog.ownerTab!.recent ? "recent" : "connected")) continue;

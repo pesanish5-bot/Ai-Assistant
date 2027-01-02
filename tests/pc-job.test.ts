@@ -145,6 +145,7 @@ test("reading: the answer counts only with its words and numbers in the file", a
     assert.match(await (await setup(t, { reads })).say(say, [ask]), /^I think: .* please check it\.$/);
   }
   assert.equal(await (await setup(t, { reads: { proof: "", found: false, answer: "The file says nothing about rent." } })).say(say, [ask]), "The file says nothing about rent.");
+  assert.equal(await (await setup(t, { reads: { proof: "", found: false, answer: "" } })).say(say, [ask]), "I read budget-notes.txt, but it does not say that.");
 });
 
 test("a text file becomes a PDF without its text going to a model, and nothing is overwritten", async t => {
@@ -171,7 +172,7 @@ test("steps build on each other, and what was made is opened side by side", asyn
 
 test("a wrong plan is refused before the owner is asked, and the model may correct it", async t => {
   const s = await setup(t), site = step("website", { site: "quotes.toscrape.com", text: "find it" });
-  const wrong: Array<[PcStep[], RegExp]> = [
+  const wrong: Array<[PcStep[], RegExp, string?]> = [
     [[site, step("new_file", { to: "a.txt", text: "Born on 14 March 1879" })], /Put \{1\}/],
     [[step("read", { file: "budget-notes", text: "rent?" }), step("website", { site: "quotes.toscrape.com", text: "search for {1}" })], /cannot use the result/],
     [[step("new_file", { to: "a.txt", text: "{2}" })], /\{2\} is not an earlier/],
@@ -183,12 +184,13 @@ test("a wrong plan is refused before the owner is asked, and the model may corre
     [[step("open", { file: path.join(path.dirname(path.dirname(s.at("x"))), "data", "config", "file-folders.json") })], /./],
     [[step("open", { file: "C:\\Windows\\win.txt" })], /./],
     [[site], /leaves out the file/],
+    [[step("convert", { file: "budget-notes", to: "budget.pdf" })], /leaves out the folder Applications/, "Turn my file budget-notes into a PDF and save it in the Applications folder"],
     [[step("read", { file: "budget-notes", text: "Read the contents" }), step("new_file", { to: "a.pdf", text: "{1}" })], /use one convert/],
     [[step("copy", { file: "budget-notes", folder: "C:\\Windows" })], /./],
     [[...Array.from({ length: 5 }, (_, i) => step("website", { site: "quotes.toscrape.com", text: `${i} ${"find a long thing ".repeat(20)}` })), step("new_file", { to: "a.txt", text: "{1}{2}{3}{4}{5}" })], /too much for one yes/],
   ];
-  for (const [steps, why] of wrong) {
-    const answer = await s.say("Find it and save it in a file", [{ steps }], () => assert.fail(`asked for ${JSON.stringify(steps)}`));
+  for (const [steps, why, message = "Find it and save it in a file"] of wrong) {
+    const answer = await s.say(message, [{ steps }], () => assert.fail(`asked for ${JSON.stringify(steps)}`));
     assert.match(answer, /"succeeded":false/);
     assert.match(answer, why);
   }
@@ -224,6 +226,6 @@ test("Stop ends the job at once, a long one tells its result by itself, and a cl
 });
 
 test("a plan is offered for files by name and for several parts, not for a full path, an edit or one document", () => {
-  for (const yes of ["Find my file budget-notes and tell me the rent", "Rename my file a.txt to b.txt", "Find my resume, turn it into a PDF, and open Internshala next to it", "On books.toscrape.com find the price and save it as a PDF", "On https://books.toscrape.com/ find the price and save it in a file", "Meri budget-notes file ko PDF banao aur Applications folder mein save karo.", "मेरी बजट फ़ाइल ढूँढो"]) assert.ok(wantsPcJob(yes), yes);
+  for (const yes of ["Find my file budget-notes and tell me the rent", "Rename my file a.txt to b.txt", "Find my resume, turn it into a PDF, and open Internshala next to it", "On books.toscrape.com find the price and save it as a PDF", "On https://books.toscrape.com/ find the price and save it in a file", "Meri budget-notes file ko PDF banao aur Applications folder mein save karo.", "मेरी बजट फ़ाइल ढूँढो", "Turn my file budget-notes into a PDF and save it in the Applications folder", "Turn my file budget-notes into a PDF"]) assert.ok(wantsPcJob(yes), yes);
   for (const no of ["Read C:\\Papers\\a.txt", "Edit my file a.txt", "Delete the file a.txt", "Undo the last file change", "Turn my resume.docx into a PDF", "Write a leave letter as a Word file", "On books.toscrape.com find the price", "What is the weather today?", "Meri budget file hata do"]) assert.ok(!wantsPcJob(no), no);
 });
